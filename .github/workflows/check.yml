@@ -56,11 +56,17 @@ jobs:
         with:
           ruby-version: "3.4.6" # as above
       - run: brew install llvm@14
-      # The tests run each program by its release's name. Homebrew installs clang 14 without it and off PATH.
+      - name: Homebrew's clang 14 is found and usable as it is
+        run: go run ./cmd/scrinia doctor | tee doctor.txt && grep '^yes  C and C++ .*/llvm@14/bin/clang$' doctor.txt && rm doctor.txt
+      # The tests run each program by its release's name. Homebrew installs clang 14 without it and off PATH. A script and no
+      # link: clang looks for its own headers beside the path it was run by.
       - run: |
           mkdir "$RUNNER_TEMP/bin"
           ln -s "$(command -v ruby)" "$RUNNER_TEMP/bin/ruby3.4"
-          for p in clang clang++ llvm-config; do ln -s "$(brew --prefix llvm@14)/bin/$p" "$RUNNER_TEMP/bin/$p-14"; done
+          for p in clang clang++ llvm-config; do
+            printf '#!/bin/sh\nexec "%s" "$@"\n' "$(brew --prefix llvm@14)/bin/$p" > "$RUNNER_TEMP/bin/$p-14"
+            chmod +x "$RUNNER_TEMP/bin/$p-14"
+          done
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: ruby3.4 --version && clang-14 --version && llvm-config-14 --version
       - run: make check

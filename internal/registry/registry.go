@@ -5,6 +5,7 @@ package registry
 import (
 	stdcontext "context"
 	"fmt"
+	osexec "os/exec"
 	"slices"
 	gosync "sync"
 
@@ -472,6 +473,11 @@ func ClangLanguages(ctx stdcontext.Context, cc, cxx, llvmConfig, pluginDir strin
 		return nil, fmt.Errorf("c/c++ language: %w", err)
 	}
 	return []lang.Language{l}, nil
+}
+
+// ClangCommand is a clang driver with args, to compile with the system's headers.
+func ClangCommand(ctx stdcontext.Context, driver string, args ...string) (*osexec.Cmd, error) {
+	return clangemit.Command(ctx, driver, args...)
 }
 
 // CheckClang proves the clang toolchain C and C++ are indexed with: each program runs and is the emitter's clang

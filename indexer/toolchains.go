@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -96,7 +95,10 @@ func compilesHeaders(ctx context.Context, driver, lang, source string) (rerr err
 		return err
 	}
 	defer func() { rerr = errors.Join(rerr, os.RemoveAll(dir)) }()
-	cmd := exec.CommandContext(ctx, driver, "-fsyntax-only", "-x", lang, "-")
+	cmd, err := registry.ClangCommand(ctx, driver, "-fsyntax-only", "-x", lang, "-")
+	if err != nil {
+		return err
+	}
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(source)
 	var stderr bytes.Buffer

@@ -241,7 +241,7 @@ var JavaLanguages = sync.OnceValues(func() ([]lang.Language, error) {
 // clangLangs are C and C++ on the kit, run by the machine's clang with the emitter built once per process.
 var clangLangs = sync.OnceValues(func() ([]lang.Language, error) {
 	var paths []string
-	for _, name := range []string{"clang", "clang++", "llvm-config-14"} {
+	for _, name := range []string{"clang-14", "clang++-14", "llvm-config-14"} {
 		p, err := osexec.LookPath(name)
 		if err != nil {
 			return nil, err

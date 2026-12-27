@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/corbulo-ai/scrinia/internal/kit/front"
 	"github.com/corbulo-ai/scrinia/internal/lang"
+	"github.com/corbulo-ai/scrinia/internal/lang/cfamily/clangemit"
 )
 
 // The build configuration (front.Configured). A compilation database (compile_commands.json, at the root or in
@@ -302,7 +302,10 @@ func (c *compiler) Emit(ctx context.Context, dir, p string) (_ []byte, rerr erro
 	}
 	args = append(args, "-fplugin="+plugin, "-Xclang", "-plugin", "-Xclang", "okemit", "-Xclang", "-plugin-arg-okemit",
 		"-Xclang", "root="+root, "-Xclang", "-plugin-arg-okemit", "-Xclang", "stub="+stub, filepath.FromSlash(p))
-	cmd := exec.CommandContext(ctx, d.d.Driver(c.l.tc), args...)
+	cmd, err := clangemit.Command(ctx, d.d.Driver(c.l.tc), args...)
+	if err != nil {
+		return nil, err
+	}
 	cmd.Dir = root
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
