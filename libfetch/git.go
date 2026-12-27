@@ -302,14 +302,14 @@ type gitStore struct {
 	program string // the git program
 	dir     string // the repository
 	tmp     string // where the fetch writes
-	// memory is the address space, in bytes, a git program that reads the pack may take (gitMemory); 0: no bound
+	// memory is what, in bytes, a git program that reads the pack may take (gitMemory); 0: no bound
 	memory int64
 }
 
 // The memory git needs to read a pack is that of the objects it rebuilds: a delta's base, the delta and what it makes,
 // beside the bases it keeps for the next delta. A few KB of pack can state an object of any size, and git allocates it
-// before any size could be refused, so the kernel holds the bound: past it git's allocation fails and that library is
-// the one that is not fetched.
+// before any size could be refused, so git is started under a bound (bounded): past it its allocation fails and that
+// library is the one that is not fetched.
 const (
 	// gitObjectBytes is the largest object that is read in memory: GitHub refuses a file over 100 MiB (GitHub Docs,
 	// "About large files on GitHub"). A larger file stored whole is read in pieces (core.bigFileThreshold).
@@ -327,25 +327,20 @@ func gitMemory(n int64) int64 {
 	return n + gitObjectsHeld*gitObjectBytes + gitBaseCacheBytes + gitProgramBytes
 }
 
-// limited starts its arguments after the first with the address space the first states, in KiB (POSIX sh's ulimit
-// has the option -v in dash, bash and busybox alike). The arguments are the program's own: none is read as text.
-const limited = `ulimit -v "$0" && exec "$@"`
-
 // command is git with args, reading no configuration but the empty repository's own and connecting to nothing.
 func (g gitStore) command(ctx context.Context, args ...string) *exec.Cmd {
 	if args[0] != "init" {
 		args = append([]string{"--git-dir=" + g.dir}, args...)
 	}
-	program := g.program
+	program, bound := g.program, []string(nil)
 	if g.memory > 0 {
-		program = "/bin/sh"
-		args = append([]string{"-c", limited, strconv.FormatInt(g.memory>>10, 10), g.program,
-			"-c", "core.bigFileThreshold=" + strconv.Itoa(gitObjectBytes), "-c", "core.deltaBaseCacheLimit=" + strconv.Itoa(gitBaseCacheBytes)}, args...)
+		args = append([]string{"-c", "core.bigFileThreshold=" + strconv.Itoa(gitObjectBytes), "-c", "core.deltaBaseCacheLimit=" + strconv.Itoa(gitBaseCacheBytes)}, args...)
+		program, args, bound = g.bounded(args)
 	}
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Dir = g.tmp
-	cmd.Env = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "HOME=" + g.tmp, "GIT_ALLOW_PROTOCOL=",
-		"GIT_NO_REPLACE_OBJECTS=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"}
+	cmd.Env = append(bound, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "HOME="+g.tmp, "GIT_ALLOW_PROTOCOL=",
+		"GIT_NO_REPLACE_OBJECTS=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	return cmd
 }
 

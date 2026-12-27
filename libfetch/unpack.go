@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path"
@@ -145,15 +146,30 @@ func newTree(dir string, sp space) *tree {
 	return &tree{dir: dir, sp: sp, files: map[string]int64{}, dirs: map[string]bool{}}
 }
 
+// oneName is the refusal of an entry whose path is another entry's on this disk though the archive tells them apart: the
+// disk ignores case (macOS's does by default), so one of the two would take the other's place unsaid.
+func oneName(name string) error {
+	return fmt.Errorf("archive entry %q: an earlier entry has the same name but for upper and lower case, and this disk holds only one of them", name)
+}
+
 // directory makes the directory rel (of entry name) and its parents.
 func (t *tree) directory(rel, name string) error {
-	for d := rel; d != "." && d != ""; d = path.Dir(d) {
-		if _, isFile := t.files[d]; isFile {
-			return fmt.Errorf("archive entry %q: %s is a file of an earlier entry and a directory of this one: %w", name, d, ErrNotATree)
-		}
-		t.dirs[d] = true
+	if rel == "." || t.dirs[rel] {
+		return os.MkdirAll(t.dir, 0o755)
 	}
-	return os.MkdirAll(filepath.Join(t.dir, filepath.FromSlash(rel)), 0o755)
+	if _, isFile := t.files[rel]; isFile {
+		return fmt.Errorf("archive entry %q: %s is a file of an earlier entry and a directory of this one: %w", name, rel, ErrNotATree)
+	}
+	if err := t.directory(path.Dir(rel), name); err != nil {
+		return err
+	}
+	if err := os.Mkdir(filepath.Join(t.dir, filepath.FromSlash(rel)), 0o755); errors.Is(err, fs.ErrExist) {
+		return oneName(name)
+	} else if err != nil {
+		return err
+	}
+	t.dirs[rel] = true
+	return nil
 }
 
 // file writes r as the file rel (of entry name), never executable: a file an earlier entry wrote there is replaced,
@@ -162,19 +178,18 @@ func (t *tree) file(rel, name string, r io.Reader) error {
 	if t.dirs[rel] {
 		return fmt.Errorf("archive entry %q: %s is a directory of an earlier entry and a file of this one: %w", name, rel, ErrNotATree)
 	}
-	if parent := path.Dir(rel); parent != "." {
-		if err := t.directory(parent, name); err != nil {
-			return err
-		}
-	}
-	if old, again := t.files[rel]; again {
-		t.n, t.sp.left = t.n-old, t.sp.left+old
-	}
-	full := filepath.Join(t.dir, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+	if err := t.directory(path.Dir(rel), name); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(full, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	how := os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	if old, again := t.files[rel]; again {
+		t.n, t.sp.left = t.n-old, t.sp.left+old
+		how = os.O_WRONLY | os.O_TRUNC
+	}
+	f, err := os.OpenFile(filepath.Join(t.dir, filepath.FromSlash(rel)), how, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return oneName(name)
+	}
 	if err != nil {
 		return err
 	}

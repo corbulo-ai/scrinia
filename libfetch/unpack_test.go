@@ -58,3 +58,23 @@ func TestUnpackDuplicateRefused(t *testing.T) {
 		entry{name: "package/../package/index.js", body: "y\n"})
 	require.ErrorContains(t, err, "leaves the archive's root")
 }
+
+// Two entries whose names differ only in case are both held where the disk tells them apart. Where it does not (macOS),
+// the archive is refused: the second would otherwise replace the first and the source would be short without a word.
+func TestUnpackNamesThatDifferInCase(t *testing.T) {
+	t.Parallel()
+	probe := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(probe, "a"), nil, 0o644))
+	_, err := os.Stat(filepath.Join(probe, "A"))
+	oneOnDisk := err == nil
+	for _, second := range []string{"package/lib/Node.js", "package/Lib/other.js"} {
+		dir, _, err := untarOf(t, space{}, entry{name: "package/lib/node.js", body: "first\n"}, entry{name: second, body: "second\n"})
+		if oneOnDisk {
+			require.ErrorContains(t, err, "this disk holds only one of them", second)
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, "first\n", read(t, filepath.Join(dir, "lib/node.js")))
+		require.Equal(t, "second\n", read(t, filepath.Join(dir, second[len("package/"):])))
+	}
+}
