@@ -8,15 +8,13 @@ import (
 	"runtime/pprof"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
-)
 
-// rusageThread is Linux's RUSAGE_THREAD: the calling thread's own CPU time.
-const rusageThread = 1
+	"github.com/corbulo-ai/scrinia/internal/testexec"
+)
 
 // burnCPU takes cpu of the calling goroutine's CPU time, on a thread of its own (its CPU read exactly, not sampled).
 func burnCPU(t *testing.T, cpu time.Duration) {
@@ -24,12 +22,12 @@ func burnCPU(t *testing.T, cpu time.Duration) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	threadCPU := func() (time.Duration, bool) {
-		var ru syscall.Rusage
-		if err := syscall.Getrusage(rusageThread, &ru); err != nil {
+		cpu, err := testexec.ThreadCPU()
+		if err != nil {
 			t.Errorf("reading the thread's CPU: %v", err)
 			return 0, false
 		}
-		return time.Duration(ru.Utime.Nano() + ru.Stime.Nano()), true
+		return cpu, true
 	}
 	start, ok := threadCPU()
 	x := uint64(1)

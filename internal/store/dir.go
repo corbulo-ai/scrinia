@@ -13,9 +13,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/run"
@@ -375,7 +376,7 @@ func (m *Mapped) ReadAhead() (int64, error) {
 	if len(m.data) == 0 {
 		return 0, nil
 	}
-	if err := syscall.Madvise(m.data, syscall.MADV_WILLNEED); err != nil {
+	if err := unix.Madvise(m.data, unix.MADV_WILLNEED); err != nil {
 		return 0, fmt.Errorf("read-ahead of a mapped blob: %w", err)
 	}
 	page := syscall.Getpagesize()
@@ -392,21 +393,3 @@ var readAheadSink atomic.Int64
 
 // mappedBlobs counts the blobs the process holds mapped (mapFile, Mapped.Close).
 var mappedBlobs atomic.Int64
-
-// mapBudget is how many blobs the process may hold mapped at once: three quarters of the kernel's limit on a
-// process's memory mappings (vm.max_map_count, 65,530 by default), leaving the rest to the Go heap, the parsers' C
-// heap, thread stacks and the spill files. Each mapped blob is one mapping, held while its generation is open: a
-// call layer over MCPJam inspector's 152,596 blobs passed the limit at 3.3 GB RSS ("mapping blob …: cannot
-// allocate memory"), and Web3Bugs's held generation left the Go heap no mapping to grow into ("runtime: out of
-// memory" at 8.3 GB of a 24 GB cap). Blobs past the budget are read onto the heap.
-var mapBudget = sync.OnceValues(func() (int64, error) {
-	b, err := os.ReadFile("/proc/sys/vm/max_map_count")
-	if err != nil {
-		return 0, fmt.Errorf("reading the process's mapping limit: %w", err)
-	}
-	n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
-	if err != nil || n <= 0 {
-		return 0, fmt.Errorf("the process's mapping limit %q is no positive count", strings.TrimSpace(string(b)))
-	}
-	return n / 4 * 3, nil
-})

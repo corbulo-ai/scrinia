@@ -16,9 +16,9 @@ var ErrInFlight = errors.New("run is in flight in another process")
 // ErrOtherRun is returned by Open when the output directory belongs to a different run identity (S1-1).
 var ErrOtherRun = errors.New("output directory belongs to another run")
 
-// lease is the single-flight lock of one run: an exclusive open-file-description lock (fcntl F_OFD_SETLK) on the
+// lease is the single-flight lock of one run: an exclusive open-file-description lock (fcntl setLease) on the
 // whole of Out/lease, held for the executor's life. The kernel releases it when the process dies, so a killed run
-// never leaves a stale lock. An OFD lock, unlike flock, can be tested without being taken (F_OFD_GETLK), so a
+// never leaves a stale lock. An OFD lock, unlike flock, can be tested without being taken (testLease), so a
 // process watching the run (LeaseHeld) never holds a lock a starting run would fail on.
 type lease struct {
 	f *os.File
@@ -32,7 +32,7 @@ func takeLease(out, run string) (*lease, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening lease: %w", err)
 	}
-	if err := unix.FcntlFlock(f.Fd(), unix.F_OFD_SETLK, &unix.Flock_t{Type: unix.F_WRLCK}); err != nil {
+	if err := unix.FcntlFlock(f.Fd(), setLease, &unix.Flock_t{Type: unix.F_WRLCK}); err != nil {
 		cerr := f.Close()
 		if errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.EACCES) { // fcntl(2): either means another holds it
 			return nil, errors.Join(ErrInFlight, cerr)
@@ -67,7 +67,7 @@ func Hold(dir, owner string) (release func() error, err error) {
 }
 
 // LeaseHeld reports whether a process holds Out's run lease now (the run is in flight there). It tests the lock
-// (F_OFD_GETLK) and takes nothing, so it never makes a starting run see the lease held: a lease file that does not
+// (testLease) and takes nothing, so it never makes a starting run see the lease held: a lease file that does not
 // exist is held by no one.
 func LeaseHeld(out string) (bool, error) {
 	f, err := os.Open(filepath.Join(out, "lease"))
@@ -78,12 +78,12 @@ func LeaseHeld(out string) (bool, error) {
 		return false, fmt.Errorf("opening lease: %w", err)
 	}
 	lk := unix.Flock_t{Type: unix.F_WRLCK}
-	if err := unix.FcntlFlock(f.Fd(), unix.F_OFD_GETLK, &lk); err != nil {
+	if err := unix.FcntlFlock(f.Fd(), testLease, &lk); err != nil {
 		return false, errors.Join(fmt.Errorf("testing lease: %w", err), f.Close())
 	}
 	return lk.Type != unix.F_UNLCK, f.Close()
 }
 
 func (l *lease) release() error {
-	return errors.Join(unix.FcntlFlock(l.f.Fd(), unix.F_OFD_SETLK, &unix.Flock_t{Type: unix.F_UNLCK}), l.f.Close())
+	return errors.Join(unix.FcntlFlock(l.f.Fd(), setLease, &unix.Flock_t{Type: unix.F_UNLCK}), l.f.Close())
 }
