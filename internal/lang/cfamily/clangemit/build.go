@@ -98,6 +98,11 @@ func (p *Plugin) Path(ctx context.Context) (string, error) {
 	return out, err
 }
 
+// OwnCommand is the clang driver with args, to compile a source of Scrinia's own with the system's headers.
+func OwnCommand(ctx context.Context, driver string, args ...string) (*exec.Cmd, error) {
+	return Command(ctx, driver, append(append([]string(nil), ownFlags...), args...)...)
+}
+
 // build compiles the emitter to out unless it is there. It is compiled beside out under a name of this build's own
 // and renamed into place, so two runs sharing the directory never read or write a half-written plugin.
 func (p *Plugin) build(ctx context.Context, out string) (rerr error) {
@@ -125,7 +130,7 @@ func (p *Plugin) build(ctx context.Context, out string) (rerr error) {
 	}
 	args := append(append([]string(nil), p.flags...), "-fno-rtti", "-fPIC", "-shared", "-O1", src, "-o", tmp.Name())
 	args = append(args, linkFlags...)
-	cmd, err := Command(ctx, p.cxx, args...)
+	cmd, err := OwnCommand(ctx, p.cxx, args...)
 	if err != nil {
 		return err
 	}
