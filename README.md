@@ -16,6 +16,8 @@ It follows each question through functions, SQL, settings and deployment files, 
 
 ## Try it
 
+You need Linux, Go 1.25 or later and a C compiler such as gcc.
+
 ```console
 $ go install github.com/corbulo-ai/scrinia/cmd/scrinia@latest
 $ cd your/repository

@@ -158,15 +158,27 @@ var version = ""
 func runVersion(_ context.Context, std streams, _ []string) error {
 	v := version
 	if v == "" {
-		v = "development build"
-		if b, ok := debug.ReadBuildInfo(); ok {
-			for _, s := range b.Settings {
-				if s.Key == "vcs.revision" {
-					v += " " + s.Value
-				}
-			}
-		}
+		info, _ := debug.ReadBuildInfo()
+		v = builtVersion(info)
 	}
 	fmt.Fprintln(std.out, "scrinia", v)
 	return nil
+}
+
+// builtVersion is the module version `go install module@version` records in the program. A build it records none for is
+// named by its commit.
+func builtVersion(info *debug.BuildInfo) string {
+	if info == nil {
+		return "development build"
+	}
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	v := "development build"
+	for _, s := range info.Settings {
+		if s.Key == "vcs.revision" {
+			v += " " + s.Value
+		}
+	}
+	return v
 }
