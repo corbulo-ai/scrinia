@@ -1,0 +1,23 @@
+The value-flow run on cellWrittenAfterCall (valueflow_cells_test.go TestValueFlow_cellWrittenAfterCall).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func hello() {}
+
+func after() {
+	var f func()
+	g := func() {
+		if f != nil {
+			f()
+		}
+	}
+	g()
+	f = hello
+	g()
+}
+
+func main() { after() }

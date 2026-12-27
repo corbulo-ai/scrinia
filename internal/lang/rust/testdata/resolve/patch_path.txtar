@@ -1,0 +1,47 @@
+A workspace root's [patch.crates-io] replaces a crates.io dependency by a package of the checkout (Cargo book,
+"Overriding Dependencies"). Answers from the source: app requires core "0.3" from crates.io; the root patches
+crates-io's core with the package in core/, whose version 0.3.1 satisfies ^0.3 (>=0.3.0, <0.4.0). So app's library
+depends on core's library unit (a path dependency in effect), and `use core::score` names core's score.
+-- want --
+unit core/lib lib core/src/lib.rs edition=2021
+unit core/lib#test lib-test core/src/lib.rs edition=2021
+unit app/lib lib app/src/lib.rs edition=2021
+unit app/lib#test lib-test app/src/lib.rs edition=2021
+file core/lib core/src/lib.rs crate owned
+file core/lib#test core/src/lib.rs crate member
+file app/lib app/src/lib.rs crate owned
+file app/lib#test app/src/lib.rs crate member
+dep core/lib#test core/lib
+dep app/lib core/lib
+dep app/lib#test app/lib
+dep app/lib#test core/lib
+decl app/src/lib.rs:1 import-plain score -> core/lib score exact
+-- Cargo.toml --
+[workspace]
+members = ["core", "app"]
+
+[patch.crates-io]
+core = { path = "core" }
+-- core/Cargo.toml --
+[package]
+name = "core"
+version = "0.3.1"
+edition = "2021"
+-- core/src/lib.rs --
+pub fn score(n: u32) -> u32 {
+    n * 2
+}
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+core = "0.3"
+-- app/src/lib.rs --
+use core::score;
+
+pub fn run() -> u32 {
+    score(3)
+}

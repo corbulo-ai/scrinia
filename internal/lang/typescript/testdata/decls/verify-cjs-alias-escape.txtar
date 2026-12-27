@@ -1,0 +1,26 @@
+rows: 68 70
+why: CommonJS exports reached through an alias. In alias.cjs, e is the module.exports object, so e.helper = fn
+     adds helper to the exports. The write's target is e.helper, not a direct module.exports/exports target, and
+     module.exports is not a call argument, but the exports object escapes into e, so the surface is open (Open
+     DynamicCode), as dyn.cjs's Object.assign case is in commonjs-exports.txtar. An importer of helper must not get "not exported" (TypeCheckError). The control,
+     plain.cjs, writes only exports.k: closed.
+-- alias.cjs --
+const e = module.exports;
+e.helper = function () {};
+-- plain.cjs --
+exports.k = 1;
+-- use.cjs --
+const { helper } = require('./alias.cjs');
+-- want decls use.cjs --
+file use.cjs package use.cjs class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member helper -> ?alias.cjs.helper (Resolved, Open, DynamicCode)
+d2 Variable.Global helper [ReadOnly] (Syntax, Exact)
+visibility d2 Private
+callable d0 role Init
+-- want surface alias.cjs --
+* open DynamicCode
+default exact namespace alias.cjs
+-- want surface plain.cjs --
+default exact namespace plain.cjs
+k exact plain.cjs.k

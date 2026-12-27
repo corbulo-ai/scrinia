@@ -1,0 +1,53 @@
+The ecosystem case in one checkout: a TypeScript frontend and a Go backend. fetch(`${api}/users/${id}`) (GET: no
+init) matches the chi route GET /users/{id}; axios.post(base + "/orders", body) matches POST /orders, never GET
+/orders; fetch with init { method: "DELETE" } matches DELETE /orders/{id} only.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- package.json --
+{"name": "web", "dependencies": {"axios": "1.13.2"}}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "lib": ["es2022", "dom"], "strict": true}}
+-- web/client.ts --
+import axios from "axios";
+
+export async function user(api: string, id: number) {
+  return fetch(`${api}/users/${id}`); // @fetch
+}
+
+export async function order(base: string, body: object) {
+  return axios.post(base + "/orders", body); // @axios
+}
+
+export async function cancel(base: string, id: string) {
+  return fetch(`${base}/orders/${id}`, { method: "DELETE" }); // @cancel
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getUser(w http.ResponseWriter, r *http.Request)     {}
+func listOrders(w http.ResponseWriter, r *http.Request)  {}
+func addOrder(w http.ResponseWriter, r *http.Request)    {}
+func cancelOrder(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/users/{id}", getUser)
+	r.Get("/orders", listOrders)
+	r.Post("/orders", addOrder)
+	r.Delete("/orders/{id}", cancelOrder)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@axios -> api.addOrder Constant, host Unknown, method Post
+@cancel -> api.cancelOrder Template, host Unknown, method Delete
+@fetch -> api.getUser Template, host Unknown, method Get

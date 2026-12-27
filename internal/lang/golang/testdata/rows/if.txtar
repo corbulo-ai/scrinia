@@ -1,0 +1,37 @@
+rows: S14
+ledger: A-070
+why: an if branches on its condition to the then block (and the else block when there is one); a join block is
+     reserved when a branch falls out of the statement; an else-if is an if inside the else block.
+-- p.go --
+package p
+
+func f(x int) int {
+	if x > 0 {
+		x = 1
+	} else if x < 0 {
+		x = 2
+	} else {
+		return 0
+	}
+	return x
+}
+-- want f --
+local x int param
+L3 `func f(x int) int` ops: Param.Positional
+L4 `x` ops: Use
+L4 `0` ops: Literal
+L4 `x > 0` ops: Operator.Gt branch
+L5 `1` ops: Literal
+L5 `x` ops: Assign.Copy
+L6 `x` ops: Use
+L6 `0` ops: Literal
+L6 `x < 0` ops: Operator.Lt branch
+L7 `2` ops: Literal
+L7 `x` ops: Assign.Copy
+L9 `0` ops: Literal
+L11 `x` ops: Use
+L4 `{ …` ops: jump.next
+L11 `return x` ops: return
+L6 `{ …` ops: jump.next
+L9 `return 0` ops: return
+L6 `if x < 0 { …` ops: jump.next

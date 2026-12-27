@@ -1,0 +1,1 @@
+{"name": "s1-class-larger", "ask": "find", "start": {"kinds": ["class"], "when": {"count": {"ge": 4}}}}

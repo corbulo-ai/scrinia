@@ -1,0 +1,29 @@
+The value-flow run on elementAddressed (valueflow_contents_test.go TestValueFlow_elementAddressed).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func a() {}
+
+func d() {}
+
+func viaAddr(fs []func()) {
+	fs[0]()
+}
+
+func viaCopy(fs []func()) {
+	fs[0]()
+}
+
+func main() {
+	fs := []func(){a}
+	p := &fs[0]
+	*p = d
+	viaAddr(fs)
+	dst := make([]func(), 1)
+	copy(dst, []func(){a})
+	viaCopy(dst)
+}

@@ -1,0 +1,27 @@
+rows: 5 6 7 8
+why: a module whose export = names a namespace exports the namespace's members by name: TypeScript binds
+     import { f } from './lib' to N.f (as @types/react's export = React makes useState importable). A name the
+     namespace does not declare is still unresolved (tsc TS2305). Checked with tsc 5.9.3 --noEmit (one error, g).
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler"}}
+-- lib.d.ts --
+declare namespace N {
+  function f(): void;
+  interface I { x: number }
+}
+export = N;
+-- use.ts --
+import { f, type I, g } from './lib';
+-- want surface lib.d.ts --
+I exact lib.d.ts.N.I type-only
+default exact lib.d.ts.N type-only
+export= exact lib.d.ts.N type-only
+f exact lib.d.ts.N.f
+-- want decls use.ts --
+file use.ts package use.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member f -> lib.d.ts.N.f (Resolved, Open, MissingDependency)
+d2 Import.Member I -> lib.d.ts.N.I [TypeOnly] (Resolved, Exact)
+d3 Import.Member g -> ?lib.d.ts.g (Resolved, Open, TypeCheckError)
+unresolved Member g TypeCheckError
+callable d0 role Init

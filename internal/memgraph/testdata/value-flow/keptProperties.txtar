@@ -1,0 +1,16 @@
+The value-flow run on keptProperties (valueflow_kept_test.go TestValueFlow_keptProperties): a property of no
+declaration written into an object the function makes and keeps is read by that function alone; written into one
+held beyond it, the value escapes.
+-- package.json --
+{"name": "m", "version": "1.0.0"}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true, "allowJs": true}}
+-- d.js --
+export function register(x) { x.onDone = (v) => v }
+export const lit = { onDone(v) { return v } }
+export function handed(r) { const y = { onDone: (v) => v + 4 }; keep(y); return r }
+function keep(o) { return o.onDone(1) }
+-- f.ts --
+export function fromLiteral(r: number): number { const x: any = { onDone: (v: number) => v + 1 }; return x.onDone(r) }
+-- h.js --
+export function fromLiteralUntyped(r) { const x = { onDone: (v) => v + 1 }; return x.onDone(r) }

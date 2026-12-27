@@ -1,0 +1,5 @@
+# Go: which locks are taken while another is held, in the same function or in one it calls: the recipe nested-locks.
+# A path ends only where the same lock is released. A library call that takes a lock and gives it back does not count as holding it.
+{ ops(effect: [LockAcquire], without: [LockRelease], op: [Call]) { total complete
+    then(effect: [LockAcquire], claim: SomePath, before: {effect: [LockRelease], same: Subject}, assume: [OutsideReturns]) {
+      key count rows(first: 100) { place name ends gaps { reason place read } } } } }

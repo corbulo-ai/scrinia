@@ -1,0 +1,3 @@
+{"wrong": "barrier and all state an origins or reach question's flow (ask follow)", "name": "wrong-s1-barrier", "ask": "follow", "direction": "forward",
+  "rules": [{"via": "operand", "family": "operand", "adj": "out"}],
+  "barrier": {"has": [{"family": "lib-flow", "adj": "in"}]}}

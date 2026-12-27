@@ -1,0 +1,68 @@
+why: a private member of a base is not visible in a contract deriving from it (Solidity documentation, "Visibility and
+     Getters"; the answers below are those of solc 0.8.30, which compiles this file). Job is Base, Tools, so Tools is the
+     more derived base and is searched first, and each of its members below is private: `tool` is Base's, of another
+     type; pick(1) is Base's pick(uint256), though Tools' pick(uint8) takes 1 too; `limit` and floor() are the file's;
+     super.pick(2) is Base's; Mid.pick(3) is the one Mid declares, not Tools'. Control: in Tools itself every one of
+     them is its own. A modifier has no visibility: Tools' modifier is Job's too.
+-- src/Job.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+interface Small { function go() external; }
+interface Large { function go() external; function more() external; }
+
+uint256 constant limit = 7;
+function floor() pure returns (uint256) { return 7; }
+
+abstract contract Base {
+    Large internal tool;
+    function pick(uint256 a) internal pure returns (uint256) { return a; }
+}
+
+abstract contract Tools {
+    Small private tool;
+    uint256 private constant limit = 1;
+    modifier once() { _; }
+    function pick(uint8 a) private pure returns (uint256) { return a + 1; }
+    function floor() private pure returns (uint256) { return 1; }
+    function own() internal returns (uint256) {
+        tool.go();
+        return pick(1) + limit + floor();
+    }
+}
+
+contract Job is Base, Tools {
+    function run() external returns (uint256) {
+        tool.more();
+        tool.go();
+        return pick(1) + limit + floor();
+    }
+    function up() external once returns (uint256) { return super.pick(2); }
+}
+
+abstract contract Mid is Tools {
+    function pick(uint256 a) internal pure returns (uint256) { return a; }
+}
+
+contract Low is Mid {
+    function low() external pure returns (uint256) { return Mid.pick(3); }
+}
+-- want Job.run --
+L29 `tool` names src/Job.sol.Base.tool
+L29 `tool.more` names src/Job.sol.Large.more
+L30 `tool.go` names src/Job.sol.Large.go
+L31 `pick` names src/Job.sol.Base.pick
+L31 `limit` names src/Job.sol.limit
+L31 `floor` names src/Job.sol.floor
+-- want Job.up --
+L33 `once` names src/Job.sol.Tools.once
+-- want Job.up.closure1 --
+L33 `super.pick` names src/Job.sol.Base.pick
+-- want Tools.own --
+L22 `tool` names src/Job.sol.Tools.tool
+L22 `tool.go` names src/Job.sol.Small.go
+L23 `pick` names src/Job.sol.Tools.pick
+L23 `limit` names src/Job.sol.Tools.limit
+L23 `floor` names src/Job.sol.Tools.floor
+-- want Low.low --
+L41 `Mid.pick` names src/Job.sol.Mid.pick

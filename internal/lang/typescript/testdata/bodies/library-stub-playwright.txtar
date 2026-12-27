@@ -1,0 +1,36 @@
+rows: 1
+why: a Playwright test's calls are typed by the package's declarations (the lockfile records @playwright/test
+     1.58.2; its test is playwright's `export const test: TestType<PlaywrightTestArgs & PlaywrightTestOptions,
+     PlaywrightWorkerArgs & PlaywrightWorkerOptions>`, playwright/types/test.d.ts): test.describe is TestType's member
+     describe, test.beforeEach its method beforeEach, whose callback's first parameter is TestArgs & WorkerArgs, so
+     the destructured page is playwright-core's Page: page.goto and page.route are Page's methods, and the route
+     handler's route (page.route's handler: (route: Route, request: Request)) has Route's method fulfill.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- package.json --
+{"name": "app", "devDependencies": {"@playwright/test": "^1.57.0"}}
+-- package-lock.json --
+{"lockfileVersion": 3, "packages": {"": {"name": "app"}, "node_modules/@playwright/test": {"version": "1.58.2"}, "node_modules/playwright": {"version": "1.58.2"}, "node_modules/playwright-core": {"version": "1.58.2"}}}
+-- a.ts --
+import { test } from '@playwright/test';
+test.describe('group', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/');
+    await page.route('**/api', async (route) => { await route.fulfill({ status: 200 }); });
+  });
+});
+-- want init:a.ts --
+L2 `test.describe` ops: FuncRef.Method
+L2 `test.describe` names npm:playwright/types/test.TestType.describe
+-- want init:a.ts.func1 --
+L3 `test.beforeEach` ops: FuncRef.Method
+L3 `test.beforeEach` names npm:playwright/types/test.TestType.beforeEach
+-- want init:a.ts.func1.func2 --
+L4 `page` type npm:playwright-core.Page
+L4 `page.goto` ops: FuncRef.Method
+L4 `page.goto` names npm:playwright-core.Page.goto
+L5 `page.route` ops: FuncRef.Method
+L5 `page.route` names npm:playwright-core.Page.route
+-- want init:a.ts.func1.func2.func3 --
+L5 `route.fulfill` ops: FuncRef.Method
+L5 `route.fulfill` names npm:playwright-core.Route.fulfill

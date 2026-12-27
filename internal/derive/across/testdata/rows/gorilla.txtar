@@ -1,0 +1,50 @@
+gorilla/mux wiring (spec 5 row 48): a route, a sub-router under a path prefix, middleware. A sub-router is the
+result of Subrouter on the route PathPrefix returns: two group items, each naming the object before it. Use is in
+front of every route of its router whatever the order (scope All). A method matcher on the route a registration
+returns is a Match item on that route object, one per method, and narrows the route: one method is the route's
+method; GET or POST (matched) is no one method, so the route is Open (DynamicName) and keeps Any.
+-- a.go --
+package m
+
+import (
+	"net/http"
+
+	"github.com/gorilla/mux"
+)
+
+func h(w http.ResponseWriter, r *http.Request) {}
+
+func mw(next http.Handler) http.Handler { return next }
+
+func routes() *mux.Router {
+	r := mux.NewRouter()
+	r.HandleFunc("/a", h)
+	r.Use(mw)
+	s := r.PathPrefix("/api").Subrouter()
+	s.HandleFunc("/b", h)
+	return r
+}
+
+func matched(r *mux.Router) {
+	r.HandleFunc("/m", h).Methods("GET", "POST")
+}
+-- want a.go routes --
+== routes
+only L14 `mux.NewRouter()` item: Router - on - handler - Exact makes result #0
+only L15 `r.HandleFunc("/a", h)` item: Route Any "/a" on result L14 `mux.NewRouter()` handler function h is h Exact ConcatTrimmed
+only L16 `r.Use(mw)` item: Use - on result L14 `mux.NewRouter()` handler function mw is mw Exact scope All
+only L17 `r.PathPrefix("/api")` item: Group - "/api" on result L14 `mux.NewRouter()` handler - Exact ConcatTrimmed makes result #0
+only L17 `r.PathPrefix("/api").Subrouter()` item: Group - on result L17 `r.PathPrefix("/api")` handler - Exact makes result #0
+only L18 `s.HandleFunc("/b", h)` item: Route Any "/b" on result L17 `r.PathPrefix("/api").Subrouter()` handler function h is h Exact ConcatTrimmed
+only L14 `mux.NewRouter()` order: after entry
+only L15 `r.HandleFunc("/a", h)` order: after L14 `mux.NewRouter()`
+only L16 `r.Use(mw)` order: after L15 `r.HandleFunc("/a", h)`
+only L17 `r.PathPrefix("/api")` order: after L16 `r.Use(mw)`
+only L17 `r.PathPrefix("/api").Subrouter()` order: after L17 `r.PathPrefix("/api")`
+only L18 `s.HandleFunc("/b", h)` order: after L17 `r.PathPrefix("/api").Subrouter()`
+only L15 `r.HandleFunc("/a", h)` invokes: L15 `h` later
+only L16 `r.Use(mw)` invokes: L16 `mw` later
+-- want a.go matched --
+== matched
+only L23 `r.HandleFunc("/m", h)` item: Route Any "/m" on param r handler function h is h Open DynamicName ConcatTrimmed
+only L23 `r.HandleFunc("/m", h).Methods("GET", "POST")` item: Match Get on result L23 `r.HandleFunc("/m", h)` handler - Exact, Match Post on result L23 `r.HandleFunc("/m", h)` handler - Exact

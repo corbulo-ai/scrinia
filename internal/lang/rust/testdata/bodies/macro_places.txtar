@@ -1,0 +1,39 @@
+why: a macro's arguments are read again where they are written, whatever stands around them: an invocation in the
+     first bytes of the file, arguments after and among letters of more than one byte, and invocations within the
+     arguments of others, in a guard too. The spans are the source's (Reference, "Macro invocation"; std's matches!,
+     vec!, dbg!, assert!, format!): dbg!'s 1u8 is the u8 its suffix says; the guard of matches! is tested on
+     the payload the pattern bound, against the length of vec![n; 2], a Vec made of n and held in
+     a temporary whose address len(&self) takes; assert!'s condition is the
+     inner matches!, of the length of format!'s String; the failing side formats its own message.
+-- Cargo.toml --
+[package]
+name = "places"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+fn a(){dbg!(1u8);}
+
+pub fn b(v: Option<usize>, n: usize) -> bool {
+    /* ünï – 日本 */ matches!(v, Some(größe) if größe > vec![n; 2].len())
+}
+
+pub fn c(n: usize) {
+    let é = "日本"; assert!(matches!(format!("ß{}", n + 1).len(), 1 | 2), "é {} {}", n * 3, é);
+}
+-- want a --
+L1 `1u8` type uint8
+L1 `dbg!(1u8)` names std.io::stdio::_eprint
+-- want b --
+L4 `Some(größe)` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L4 `größe`#1 ops: FieldRead Define.Copy
+L4 `größe > vec![n; 2].len()` ops: Operator.Gt branch
+L4 `vec![n; 2]` ops: ConstructCollection.MakeSlice OpaqueValue ElemWrite.Index Define.Reference AddrLocal
+L4 `vec![n; 2]` type alloc.vec::Vec[uint]
+L4 `matches!(v, Some(größe) if größe > vec![n; 2].len())` type bool
+-- want c --
+L8 `n + 1` ops: Operator.Add
+L8 `format!("ß{}", n + 1)` names alloc.fmt::format
+L8 `format!("ß{}", n + 1)` type alloc.string::String
+L8 `matches!(format!("ß{}", n + 1).len(), 1 | 2)` type bool
+L8 `n * 3` ops: Operator.Mul
+L8 `"é {} {}"` names alloc.fmt::format

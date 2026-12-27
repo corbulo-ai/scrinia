@@ -1,0 +1,80 @@
+rows: 21 23 41 42 43 331 332 333 330 48
+why: an abstract class is a class value like any other (its abstract members have no code); a class expression
+     is its class value where it is evaluated, named by its binding, and gets the constructor its fields need;
+     a generator declaration is hoisted (created at scope entry), a generator expression is its closure. In a
+     JavaScript class a field runs natively with define semantics, a static one where the class is defined.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler", "allowJs": true}}
+-- a.ts --
+export abstract class Q { abstract m(): void; static k() { return 1; } get v() { return 1; } set v(x) {} }
+export const X = class { y = 2; };
+export function* gen() { }
+export const g2 = function* () { };
+-- b.js --
+export class J { static s = 1; f = 2; }
+-- want init:a.ts --
+L1 `abstract class Q { abstract m(): void; static k() { return 1; } get v() { return 1; } set v(x) {} }` ops: FuncRef.Function
+L1 `abstract class Q { abstract m(): void; static k() { return 1; } get v() { return 1; } set v(x) {} }` prov Syntax Exact
+L1 `abstract class Q { abstract m(): void; static k() { return 1; } get v() { return 1; } set v(x) {} }` type type[a.ts.Q]
+L1 `abstract class Q { abstract m(): void; static k() { return 1; } get v() { return 1; } set v(x) {} }` names a.ts.Q
+L1 `Q` ops: GlobalWrite.Reference
+L1 `Q` prov Syntax Exact
+L1 `Q` names a.ts.Q
+L2 `class { y = 2; }` ops: FuncRef.Function
+L2 `class { y = 2; }` prov Syntax Exact
+L2 `class { y = 2; }` type type[a.ts.X]
+L2 `class { y = 2; }` names a.ts.X#1
+L2 `X` ops: GlobalWrite.Reference
+L2 `X` prov Syntax Exact
+L2 `X` names a.ts.X
+L4 `function* () { }` ops: Closure
+L4 `function* () { }` prov Syntax Exact
+L4 `function* () { }` type func() ?
+L4 `function* () { }` names a.ts.g2#1
+L4 `g2` ops: GlobalWrite.Reference
+L4 `g2` prov Syntax Exact
+L4 `g2` names a.ts.g2
+L1 `export abstract class Q { abstract m(): void; static k() { return 1; } get v() { return 1; } set v(x) {} } …` ops: return
+-- want X.constructor --
+local this a.ts.X receiver
+L2 `class { y = 2; }` ops: Param.Receiver
+L2 `class { y = 2; }` prov Syntax Exact
+L2 `class { y = 2; }` type a.ts.X
+L2 `y = 2` ops: Use FieldWrite.Reference
+L2 `y = 2` prov Syntax Exact
+L2 `y = 2` type a.ts.X
+L2 `y = 2` names a.ts.X.y
+L2 `2` ops: Literal
+L2 `2` prov Syntax Exact
+L2 `2` type float64
+L2 `{ y = 2; }` ops: return
+-- want init:b.js --
+local this type[b.js.J] var
+L1 `class J { static s = 1; f = 2; }` ops: FuncRef.Function Define.Reference
+L1 `class J { static s = 1; f = 2; }` prov Syntax Exact
+L1 `class J { static s = 1; f = 2; }` type type[b.js.J]
+L1 `class J { static s = 1; f = 2; }` names b.js.J
+L1 `static s = 1` ops: Use FieldWrite.Reference
+L1 `static s = 1` prov Syntax Exact
+L1 `static s = 1` type type[b.js.J]
+L1 `static s = 1` names b.js.J.s
+L1 `1` ops: Literal
+L1 `1` prov Syntax Exact
+L1 `1` type float64
+L1 `J` ops: GlobalWrite.Reference
+L1 `J` prov Syntax Exact
+L1 `J` names b.js.J
+L1 `export class J { static s = 1; f = 2; } …` ops: return
+-- want J.constructor --
+local this b.js.J receiver
+L1 `class J { static s = 1; f = 2; }` ops: Param.Receiver
+L1 `class J { static s = 1; f = 2; }` prov Syntax Exact
+L1 `class J { static s = 1; f = 2; }` type b.js.J
+L1 `f = 2` ops: Use FieldWrite.Reference
+L1 `f = 2` prov Syntax Exact
+L1 `f = 2` type b.js.J
+L1 `f = 2` names b.js.J.f
+L1 `2` ops: Literal
+L1 `2` prov Syntax Exact
+L1 `2` type float64
+L1 `{ static s = 1; f = 2; }` ops: return

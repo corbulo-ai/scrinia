@@ -1,0 +1,25 @@
+rows: E01
+ledger: A-144
+why: the predeclared error type is a fact of the language package; a package's own type named error is not it.
+-- p.go --
+package p
+
+func f(err error) error {
+	_ = err
+	return err
+}
+-- q/q.go --
+package q
+
+type error struct{ msg string }
+
+func g(e error) error {
+	_ = e
+	return e
+}
+-- want f --
+L4 `err` type-flag Error
+no L4 `err` type-flag NoNil
+-- want g --
+no L6 `e` type-flag Error
+L6 `e` type-flag NoNil

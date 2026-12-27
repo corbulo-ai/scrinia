@@ -1,0 +1,95 @@
+why: a droppable local bound by a refutable pattern (Reference, "let statements": the else block runs when the
+     pattern does not match, and must diverge; "Patterns", or-patterns: every alternative binds the same names;
+     "Destructors"). The binding owns its value only where the whole pattern matched. let-else: the else block
+     binds nothing of the pattern, so it is outside g's finaliser region and its return drops nothing of g
+     (let_else(None) prints 0 and no drop); a droppable local of the else block itself (spare) has its own region
+     and is dropped by the else block's return (drop 7), g is not. An or-pattern: the second alternative is tried
+     where the first did not match, outside g's region; g has one region, opened where the alternatives join, and
+     one drop at the arm's end (drop 2), in a closure's match too (drop 3). Every body is valid: control enters a
+     finaliser region only at its head. Checked by running this program with rustc 1.99.1 --edition 2021: it prints
+     drop 1 1 0 drop 7 7 drop 2 2 0 drop 3 3.
+-- Cargo.toml --
+[package]
+name = "refute"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+pub struct Guard {
+    pub id: u32,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        println!("drop {}", self.id);
+    }
+}
+
+pub enum Kind {
+    Named(Guard),
+    Aliased(Guard),
+    Plain,
+}
+
+pub fn let_else(v: Option<Guard>) -> u32 {
+    let Some(g) = v else {
+        return 0;
+    };
+    g.id
+}
+
+pub fn else_guard(v: Option<Guard>) -> u32 {
+    let Some(g) = v else {
+        let spare = Guard { id: 7 };
+        return spare.id;
+    };
+    g.id
+}
+
+pub fn or_arm(k: Kind) -> u32 {
+    match k {
+        Kind::Named(g) | Kind::Aliased(g) => g.id,
+        Kind::Plain => 0,
+    }
+}
+
+pub fn or_closure(kinds: Vec<Kind>) -> u32 {
+    kinds
+        .into_iter()
+        .map(|k| match k {
+            Kind::Named(g) | Kind::Aliased(g) => g.id,
+            Kind::Plain => 0,
+        })
+        .sum()
+}
+
+fn main() {
+    println!("{}", let_else(Some(Guard { id: 1 })));
+    println!("{}", let_else(None));
+    println!("{}", else_guard(None));
+    println!("{}", or_arm(Kind::Aliased(Guard { id: 2 })));
+    println!("{}", or_arm(Kind::Plain));
+    println!("{}", or_closure(vec![Kind::Named(Guard { id: 3 }), Kind::Plain]));
+}
+-- want let_else --
+local g refute.Guard var AddressTaken
+L18 `g` region Try finally implicit
+L19 `return 0` ops: return
+no L19 `return 0` names refute/bin/refute.<Guard as core::ops::drop::Drop>.drop
+L21 `g.id` ops: FieldRead
+L17 `{ …` ops: AddrLocal FuncRef.Method Call.Plain jump.next return
+L17 `{ …` names refute/bin/refute.<Guard as core::ops::drop::Drop>.drop
+-- want else_guard --
+L25 `g` region Try finally implicit
+L26 `spare` region Try finally implicit
+L27 `return spare.id` ops: AddrLocal FuncRef.Method Call.Plain return
+L27 `return spare.id` names refute/bin/refute.<Guard as core::ops::drop::Drop>.drop
+L24 `{ …` ops: AddrLocal FuncRef.Method Call.Plain jump.next return
+-- want or_arm --
+L34 `g`#1 region Try finally implicit
+no L34 `g`#2 region Try finally implicit
+L34 `g.id` ops: FieldRead jump.next
+L34 `Kind::Named(g) | Kind::Aliased(g) => g.id,` ops: AddrLocal FuncRef.Method Call.Plain jump.next
+L34 `Kind::Named(g) | Kind::Aliased(g) => g.id,` names refute/bin/refute.<Guard as core::ops::drop::Drop>.drop
+-- want or_closure.closure1 --
+L43 `g`#1 region Try finally implicit
+L43 `Kind::Named(g) | Kind::Aliased(g) => g.id,` ops: AddrLocal FuncRef.Method Call.Plain jump.next

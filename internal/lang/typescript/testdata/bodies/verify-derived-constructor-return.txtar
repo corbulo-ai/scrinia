@@ -1,0 +1,18 @@
+rows: 196 199
+why: ECMA-262 [[Construct]] (§10.2.2) and SuperCall (§13.3.7.1, BindThisValue): a derived class constructor's this is
+     the object super() returns, and the base constructor returns inst once inst is set (a singleton), so new B()
+     is the fresh object or inst: not exactly the ConstructObject. A derived class without a constructor runs its
+     base's (A2, new A2() as new C()). Control: E extends D, whose constructor returns nothing, so new E() is exactly
+     the fresh object.
+-- a.ts --
+let inst: C | undefined;
+class C { constructor() { if (inst) return inst; inst = this; } }
+class B extends C { constructor() { super(); } }
+class D { constructor() { } }
+class E extends D { constructor() { super(); } }
+export function mkB() { return new B(); }
+export function mkE() { return new E(); }
+-- want mkB --
+L6 `new B()` prov Syntax Open NotBuilt
+-- want mkE --
+L7 `new E()` prov Syntax Exact

@@ -1,0 +1,76 @@
+Crate stubs (R22): a registry dependency's paths resolve through the embedded stub of the version Cargo.lock locks
+(declarations read from the crate's source by the same walk, no bodies). Each line, from the crates' sources:
+- serde 1.0.228's root re-exports serde_derive's derive macro (`pub use serde_derive::{Deserialize, Serialize}`)
+  and, inside its crate_root!() invocation, serde_core's trait (`pub use serde_core::{…, Serialize, …}`), which
+  serde_core declares in ser (its own crate_root!()). The stubs are generated with expansion (R14), so the import
+  names the trait — the type namespace's binding, picked before the macro's — Exact: serde_core ser::Serialize.
+- control: serde_json 1.0.149 re-exports value::Value (`pub use crate::value::{…, Value}`; value/mod.rs
+  `pub enum Value`) and de::from_str: Resolved, Exact, the declaring module's path.
+- tokio 1.49.0 re-exports task::spawn inside `cfg_rt! { pub use task::spawn; }` and declares it in task/spawn.rs
+  inside cfg_rt! too: expanded (R14), the import names the function task::spawn::spawn, Exact — not task's private
+  module spawn, which the root cannot name (Reference "Visibility and privacy").
+- control: tokio's io re-exports std's ErrorKind (`pub use std::io::{Error, ErrorKind, Result, SeekFrom}`), which
+  std 1.99 re-exports from alloc::io, which re-exports core::io::error::ErrorKind: Exact, the declaring crate core.
+- anyhow is locked at 1.0.99, which the stubs do not hold: the nearest of the 1.x line (1.0.100) is read, Open
+  StubVersion.
+-- want --
+unit svc/lib lib src/lib.rs edition=2021
+unit svc/lib#test lib-test src/lib.rs edition=2021
+file svc/lib src/lib.rs crate owned
+file svc/lib#test src/lib.rs crate member
+dep svc/lib#test svc/lib
+decl src/lib.rs:1 import-plain Serialize -> serde_core ser::Serialize exact
+decl src/lib.rs:2 import-plain Value -> serde_json value::Value exact
+decl src/lib.rs:3 import-plain spawn -> tokio task::spawn::spawn exact
+decl src/lib.rs:4 import-plain ErrorKind -> core io::error::ErrorKind exact
+decl src/lib.rs:5 import-plain Context -> anyhow Context open:StubVersion
+decl src/lib.rs:6 import-plain from_str -> serde_json de::from_str exact
+-- Cargo.toml --
+[package]
+name = "svc"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+-- Cargo.lock --
+version = 3
+
+[[package]]
+name = "anyhow"
+version = "1.0.99"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde"
+version = "1.0.228"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde_derive"
+version = "1.0.228"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde_json"
+version = "1.0.149"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "svc"
+version = "0.1.0"
+
+[[package]]
+name = "tokio"
+version = "1.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+-- src/lib.rs --
+use serde::Serialize;
+use serde_json::Value;
+use tokio::spawn;
+use tokio::io::ErrorKind;
+use anyhow::Context;
+use serde_json::from_str;

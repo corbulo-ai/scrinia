@@ -1,0 +1,81 @@
+why: an item declared once per configuration (Reference, "Conditional compilation": `#[cfg(unix)] struct Stat`,
+     `#[cfg(windows)] struct Stat`) is two declarations with distinct conditions; what they own is under the same
+     condition: a field, an enum variant and its fields, a trait's method and associated type exist only when
+     their item does. The index keeps every configuration, so each member carries its item's condition (and its
+     own, ANDed), and the two `size` fields, `Kind.File.len` fields, `Raw::fd` methods and `Raw::Fd` types have
+     distinct conditions, hence distinct stable keys. They used to carry only their own cfg attributes (none here)
+     and shared one key (regex-automata's pool.rs `create`, linux-raw-sys's elf.rs `p_type`, float-cmp's Ulps).
+     Checked against rustc 1.99.1 --edition 2021 semantics.
+-- Cargo.toml --
+[package]
+name = "variants"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[cfg(unix)]
+pub struct Stat {
+    pub size: u64,
+}
+
+#[cfg(windows)]
+pub struct Stat {
+    pub size: u32,
+}
+
+#[cfg(unix)]
+pub enum Kind {
+    File { len: u64 },
+}
+
+#[cfg(windows)]
+pub enum Kind {
+    File { len: u32 },
+}
+
+#[cfg(unix)]
+pub trait Raw {
+    type Fd;
+    fn fd(&self) -> u32;
+}
+
+#[cfg(windows)]
+pub trait Raw {
+    type Fd;
+    fn fd(&self) -> u32;
+}
+-- want decls src/lib.rs --
+file src/lib.rs package variants class Source cond -
+d0 TypeDecl.Struct Stat cond unix [Exported Outside] (Syntax, Exact)
+d1 Field.Named size recv Stat : uint64 parent d0 order 0 cond unix [Exported Outside] (Syntax, Exact)
+d2 TypeDecl.Struct Stat cond windows [Exported Outside] (Syntax, Exact)
+d3 Field.Named size recv Stat : uint32 parent d2 order 0 cond windows [Exported Outside] (Syntax, Exact)
+d4 TypeDecl.Enum Kind cond unix [Exported Outside] (Syntax, Exact)
+d5 Variant File recv Kind parent d4 value 0 cond unix [Exported Outside] (Syntax, Exact)
+d6 Field.Named len recv Kind.File : uint64 parent d5 order 0 cond unix [Exported Outside] (Syntax, Exact)
+d7 TypeDecl.Enum Kind cond windows [Exported Outside] (Syntax, Exact)
+d8 Variant File recv Kind parent d7 value 0 cond windows [Exported Outside] (Syntax, Exact)
+d9 Field.Named len recv Kind.File : uint32 parent d8 order 0 cond windows [Exported Outside] (Syntax, Exact)
+d10 TypeDecl.Interface Raw cond unix [Exported Outside Nominal] (Syntax, Exact)
+d11 TypeDecl.Defined Raw::Fd recv Raw parent d10 cond unix [Exported Outside] (Syntax, Exact)
+d12 Callable.InterfaceMethod fd recv Raw : func() uint32 parent d10 cond unix [Exported Outside] (Syntax, Exact)
+d13 Param.Receiver self : readonly *Self parent d12 order 0 [ReadOnly] (Syntax, Exact)
+d14 Result.Unnamed _ : uint32 parent d12 order 0 (Syntax, Exact)
+d15 TypeDecl.Interface Raw cond windows [Exported Outside Nominal] (Syntax, Exact)
+d16 TypeDecl.Defined Raw::Fd recv Raw parent d15 cond windows [Exported Outside] (Syntax, Exact)
+d17 Callable.InterfaceMethod fd recv Raw : func() uint32 parent d15 cond windows [Exported Outside] (Syntax, Exact)
+d18 Param.Receiver self : readonly *Self parent d17 order 0 [ReadOnly] (Syntax, Exact)
+d19 Result.Unnamed _ : uint32 parent d17 order 0 (Syntax, Exact)
+visibility d0 Public
+visibility d1 Public
+visibility d2 Public
+visibility d3 Public
+visibility d4 Public
+visibility d6 Public
+visibility d7 Public
+visibility d9 Public
+visibility d10 Public
+visibility d11 Public
+visibility d12 Public
+visibility d15 Public
+visibility d16 Public
+visibility d17 Public

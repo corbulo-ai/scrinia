@@ -1,0 +1,15 @@
+{
+  "name": "could-arrive", "ask": "follow", "direction": "forward",
+  "rules": [
+    {"via": "value set the rule reads", "family": "fallback-reads", "adj": "out", "from": {"kinds": ["fallback"]}, "to": {"kinds": ["value-set"]}},
+    {"via": "method of the name", "family": "set-value", "adj": "out", "from": {"kinds": ["value-set"], "setOf": ["NamedMethods"]}, "to": {"kinds": ["callable"]}, "stop": true},
+    {"via": "value whose trajectory escapes", "family": "set-value", "adj": "out", "from": {"kinds": ["value-set"], "setOf": ["ValuesTaken"]}, "to": {"kinds": ["callable"], "escapes": ["yes"]}, "stop": true}
+  ],
+  "ends": [
+    {"name": "function", "when": {"kinds": ["callable"]}}
+  ],
+  "breaks": [
+    {"kind": "open_dispatch", "reason": "OutsideCode", "detail": "the values listed are the repository's: code outside the repository makes values too, and which value arrives at the call is not known",
+      "when": {"kinds": ["fallback"]}, "farKey": "self", "far": "none_stored"}
+  ]
+}

@@ -1,0 +1,23 @@
+Transfer row C8. A spawned call binds its arguments to the callee's inputs: the worker's events on its inputs are events on the caller's channel and wait group.
+-- a.go --
+package m
+
+import "sync"
+
+func worker(ch chan int, wg *sync.WaitGroup) {
+	defer wg.Done()
+	ch <- 1
+}
+
+func f() int {
+	ch := make(chan int, 1)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go worker(ch, &wg)
+	wg.Wait()
+	return <-ch
+}
+-- want a.go worker --
+== worker
+-- want a.go f --
+== f

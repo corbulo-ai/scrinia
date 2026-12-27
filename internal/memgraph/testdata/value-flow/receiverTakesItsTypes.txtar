@@ -1,0 +1,35 @@
+The value-flow run on receiverTakesItsTypes (valueflow_recv_test.go TestValueFlow_receiverTakesItsTypes).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+import "fmt"
+
+type A struct{ n int }
+
+type B A
+
+type C struct{}
+
+type Namer interface{ Name() string }
+
+func (b *B) Name() string { return "b" }
+
+func (b *B) String() string { return name(b) }
+
+func (c *C) String() string { return "c" }
+
+func name(n Namer) string { return n.Name() }
+
+func view(a *A) fmt.Stringer { return (*B)(a) }
+
+func show(s fmt.Stringer) string { return s.String() }
+
+func main() {
+	_ = show(&B{})
+	_ = show(&C{})
+	_ = show(view(&A{}))
+}

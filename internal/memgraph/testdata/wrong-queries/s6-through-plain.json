@@ -1,0 +1,2 @@
+{"wrong": "a rule through a hub is a push or a pop", "name": "wrong-s6-through", "ask": "follow", "direction": "forward", "matchSites": true,
+  "rules": [{"via": "argument → parameter", "family": "operand", "adj": "out", "through": {"family": "arg", "adj": "out", "as": "arg"}}]}

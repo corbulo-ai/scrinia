@@ -1,0 +1,78 @@
+rows: 49 40
+why: under experimentalDecorators a decorator is evaluated where its class is defined and applied as tsc's
+     __decorate does (checked against tsc --experimentalDecorators): after the class (and its static elements),
+     each decorated member, the instance members first and then the static ones: its decorators evaluated in
+     order, then applied last first with (target, key, descriptor) — the prototype for an instance member, the
+     class for a static one; the descriptor a method's value (its other attributes not modeled: Open),
+     undefined for a field — each result replacing the descriptor unless falsy (r = d(…) || r); the final
+     descriptor redefines the member (not modeled). Then the class's decorators and its constructor's parameter
+     decorators are evaluated in order and applied last first: a parameter's with (class, undefined, index), a
+     class decorator with the class, its result replacing the class unless falsy; the binding holds the result.
+     A factory decorator @F(1) is the call F(1), then its result applied.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler", "experimentalDecorators": true}}
+-- d.ts --
+export function D(...a: any[]): any {}
+export function F(n: number): any {}
+export function P(...a: any[]): any {}
+-- a.ts --
+import { D, F, P } from './d';
+@D @F(1)
+export class A {
+  @D x = 1;
+  @F(2) static s() {}
+  constructor(@P a: number) {}
+}
+-- want init:a.ts --
+L3 `class A { …` ops: FuncRef.Function FieldRead Literal Literal Call.Plain Convert.Coerce Merge.ShortCircuit OpaqueStmt Literal ConstructObject.Pointer FuncRef.Function FieldWrite.Reference Call.Plain Convert.Coerce Merge.ShortCircuit OpaqueStmt Literal Literal Call.Plain Call.Plain Convert.Coerce Merge.ShortCircuit Call.Plain Convert.Coerce Merge.ShortCircuit branch jump.next branch jump.next branch jump.next branch jump.next
+L3 `class A { …` prov Syntax Exact
+L3 `class A { …` type type[a.ts.A]
+L3 `class A { …` names a.ts.A
+L3 `class A { …` type ?
+L3 `class A { …` names prototype
+L3 `class A { …` type string
+L3 `class A { …` type undefined
+L3 `class A { …` prov Syntax Open UnsupportedConstruct
+L3 `class A { …` type func() ?
+L3 `class A { …` names a.ts.A.s
+L3 `class A { …` names value
+L3 `class A { …` may-panic NilDeref
+L3 `class A { …` type float64
+L4 `D` ops: FuncRef.Function
+L4 `D` prov Resolved Exact
+L4 `D` type func(...any) any
+L4 `D` names d.ts.D
+L5 `F` ops: FuncRef.Function
+L5 `F` prov Resolved Exact
+L5 `F` type func(float64) any
+L5 `F` names d.ts.F
+L5 `2` ops: Literal
+L5 `2` prov Syntax Exact
+L5 `2` type float64
+L5 `F(2)` ops: Call.Plain
+L5 `F(2)` prov Resolved Exact
+L5 `F(2)` type any
+L2 `D` ops: FuncRef.Function
+L2 `D` prov Resolved Exact
+L2 `D` type func(...any) any
+L2 `D` names d.ts.D
+L2 `F` ops: FuncRef.Function
+L2 `F` prov Resolved Exact
+L2 `F` type func(float64) any
+L2 `F` names d.ts.F
+L2 `1` ops: Literal
+L2 `1` prov Syntax Exact
+L2 `1` type float64
+L2 `F(1)` ops: Call.Plain
+L2 `F(1)` prov Resolved Exact
+L2 `F(1)` type any
+L6 `P` ops: FuncRef.Function
+L6 `P` prov Resolved Exact
+L6 `P` type func(...any) any
+L6 `P` names d.ts.P
+L3 `A` ops: GlobalWrite.Reference
+L3 `A` prov Syntax Exact
+L3 `A` names a.ts.A
+L1 `import { D, F, P } from './d'; …` ops: return
+L3 `class A { …` opaque Region UnsupportedConstruct row 49
+L3 `class A { …` opaque Region UnsupportedConstruct row 49

@@ -1,0 +1,23 @@
+why: an event invoked without emit is a program solc refuses since 0.5 ("Event invocations have to be prefixed by
+     emit", solc 0.6.12). makerdao dss src/test/clip.t.sol:1678 calls `log_named_uint("…", diffGas)` against the
+     ds-test its tests were written for; the event the base declares here (as the ds-test stub does) made the whole
+     file fail Translate ("a call of the event log_named_uint"). The call is the type checker's error: an opaque
+     call whose callee is unresolved (TypeCheckError), its arguments evaluated; the rest of the file translates.
+-- src/Clip.t.sol --
+pragma solidity ^0.6.12;
+
+contract DSTest {
+    event log_named_uint(bytes32 key, uint val);
+}
+
+contract ClipperTest is DSTest {
+    function test_gas(uint preGas) public {
+        uint diffGas = preGas - gasleft();
+        log_named_uint("bark with kick gas", diffGas);
+        emit log_named_uint("emitted", diffGas);
+    }
+}
+-- want ClipperTest.test_gas --
+L10 `log_named_uint("bark with kick gas", diffGas)` ops: OpaqueCall.Plain
+L10 `log_named_uint("bark with kick gas", diffGas)` unresolved Callee log_named_uint TypeCheckError
+L10 `diffGas` ops: Use

@@ -1,0 +1,36 @@
+rows: S13 S04
+ledger: A-068 A-042
+why: a label names a block, reserved at its first mention (a forward goto reserves it before the label appears);
+     goto jumps to it; a labeled statement reached by falling through jumps into its label block.
+-- p.go --
+package p
+
+func f(n int) int {
+	i := 0
+loop:
+	if i < n {
+		i++
+		goto loop
+	}
+	goto done
+done:
+	return i
+}
+-- want f --
+local n int param
+local i int var
+L3 `func f(n int) int` ops: Param.Positional
+L4 `0` ops: Literal
+L4 `i` ops: Define.Copy
+L6 `i` ops: Use
+L6 `n` ops: Use
+L6 `i < n` ops: Operator.Lt branch
+L7 `i` ops: Use Assign.Copy
+L7 `i++` ops: Literal Operator.Add
+L12 `i` ops: Use
+L5 `loop: …` ops: jump.next
+L5 `loop: …` region Labeled label loop
+L8 `goto loop` ops: jump.goto
+L10 `goto done` ops: jump.goto
+L12 `return i` ops: return
+L11 `done: …` region Labeled label done

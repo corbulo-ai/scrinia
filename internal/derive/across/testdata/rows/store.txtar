@@ -1,0 +1,16 @@
+Transfer row M8. A store defines the dereferenced cell; through a callee's must-write it is strong at the call.
+-- a.go --
+package m
+
+func set(p *int, v int) { *p = v }
+
+func f(v int) int {
+	x := 0
+	set(&x, v)
+	return x
+}
+-- want a.go set --
+== set
+-- want a.go f --
+== f
+L8 `x` reads call L7 `set(&x, v)`

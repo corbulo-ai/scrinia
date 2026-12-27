@@ -1,0 +1,50 @@
+Configuration binds (spec 5 row 49): the bind is a library hop from an external source (the environment, the command
+line) to the bound value, and a ConfigBind item with the key constant (an environment variable, a flag name; a key
+that is no constant is Open), or, for a struct bind, the tag key and the named type bound. The bound value is the
+struct or cell an argument points to (handler) or the call's result (binds result).
+-- a.go --
+package m
+
+import (
+	"flag"
+	"os"
+
+	"github.com/caarlos0/env/v11"
+)
+
+type Config struct {
+	Port string `env:"PORT"`
+}
+
+func parse() (Config, error) {
+	var cfg Config
+	err := env.Parse(&cfg)
+	return cfg, err
+}
+
+func parseAs() (Config, error) { return env.ParseAs[Config]() }
+
+func home() string { return os.Getenv("HOME") }
+
+func addr() *string { return flag.String("addr", ":8080", "listen address") }
+
+func dynamic(key string) string { return os.Getenv(key) }
+-- want a.go parse --
+== parse
+only L16 `env.Parse(&cfg)` item: ConfigBind - on - handler storage cfg Exact tag "env" type Config
+only L16 `env.Parse(&cfg)` hop: outside Env → memory L16 `&cfg` Copy
+-- want a.go parseAs --
+== parseAs
+only L20 `env.ParseAs[Config]()` item: ConfigBind - on - handler - Exact tag "env" type Config binds result #0
+only L20 `env.ParseAs[Config]()` hop: outside Env → result 0 Copy fresh
+-- want a.go home --
+== home
+only L22 `os.Getenv("HOME")` item: ConfigBind - "HOME" on - handler - Exact binds result #0
+only L22 `os.Getenv("HOME")` hop: outside Env → result 0 Copy
+-- want a.go addr --
+== addr
+only L24 `flag.String("addr", ":8080", "listen address")` item: ConfigBind - "addr" on - handler - Exact binds result #0
+only L24 `flag.String("addr", ":8080", "listen address")` hop: L24 `":8080"` → below result 0 Copy, built → result 0 Transformed fresh, outside Args → below result 0 Copy
+-- want a.go dynamic --
+== dynamic
+only L26 `os.Getenv(key)` item: ConfigBind - ? on - handler - Open DynamicName binds result #0

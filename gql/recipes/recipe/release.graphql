@@ -1,0 +1,9 @@
+# Is what was taken given back on every way: a file, a connection, a lock?
+# words: leak resource close release unlock defer cleanup acquire file connection rows
+# read: Refuted: some way ends without the release. `path` is that way.
+# trap: `same` says which object: Result for what the call returned, Subject for the lock it acts on. Without it any release counts.
+# trap: a way on which taking it failed has nothing to give back: read the path before calling it a leak.
+{ taken: ops(effect: [Acquire], op: [Call]) { total complete
+    then(effect: [Release], claim: EveryPath, same: Result, assume: [OutsideReturns]) { key count rows(first: 60) { place name } } }
+  locks: ops(effect: [LockAcquire], without: [LockRelease], op: [Call]) { total complete
+    then(effect: [LockRelease], claim: EveryPath, same: Subject, assume: [OutsideReturns]) { key count rows(first: 60) { place name } } } }

@@ -1,0 +1,72 @@
+rows: E12 E17 E01
+ledger: A-103 A-106 A-114 A-115 A-116
+why: a method with a pointer receiver called on an addressable value takes its address; one with a value
+     receiver called through a pointer dereferences it (Go spec, Calls; both implicit). A method value binds
+     its receiver when evaluated; a method expression is a function taking the receiver first. Calls through an
+     interface or a function value may call nil.
+-- p.go --
+package p
+
+type T struct{ n int }
+
+func (t *T) Inc()    { t.n++ }
+func (t T) Get() int { return t.n }
+
+type G interface{ Get() int }
+
+func f(v T, p *T, g G) int {
+	v.Inc()
+	p.Get()
+	h := p.Inc
+	e := T.Get
+	_ = e(v)
+	h()
+	return g.Get()
+}
+-- want T.Inc --
+local t *p.T receiver
+L5 `func (t *T) Inc()` ops: Param.Receiver
+L5 `t` ops: Use
+L5 `t.n` ops: FieldRead FieldWrite.Copy
+L5 `t.n` may-panic NilDeref
+L5 `t.n++` ops: Literal Operator.Add
+L5 `{ t.n++ }` ops: return
+-- want T.Get --
+local t p.T receiver
+L6 `func (t T) Get() int` ops: Param.Receiver
+L6 `t` ops: Use
+L6 `t.n` ops: FieldRead
+L6 `return t.n` ops: return
+-- want f --
+local v p.T param AddressTaken
+local p *p.T param
+local g p.G param
+local h func() var
+local e func(p.T) int var
+L10 `func f(v T, p *T, g G) int` ops: Param.Positional Param.Positional Param.Positional
+L11 `v` ops: AddrLocal
+L11 `v` flag Implicit
+L11 `v.Inc` ops: FuncRef.Method
+L11 `v.Inc()` ops: Call.Plain
+L12 `p` ops: Use Load
+L12 `p` flag Implicit
+L12 `p` may-panic NilDeref
+L12 `p.Get` ops: FuncRef.Method
+L12 `p.Get()` ops: Call.Plain
+L13 `p` ops: Use
+L13 `p.Inc` ops: FuncRef.MethodValue
+L13 `h` ops: Define.Reference
+L14 `T.Get` ops: FuncRef.MethodExpr
+L14 `e` ops: Define.Reference
+L15 `e` ops: Use
+L15 `v` ops: Use
+L15 `e(v)` ops: Call.Plain
+L15 `e(v)` may-panic NilDeref
+L16 `h` ops: Use
+L16 `h()` ops: Call.Plain
+L16 `h()` may-panic NilDeref
+L17 `g` ops: Use
+L17 `g.Get` ops: FuncRef.Method
+L17 `g.Get()` ops: Call.Plain
+L17 `g.Get()` may-panic NilDeref
+L17 `return g.Get()` ops: return

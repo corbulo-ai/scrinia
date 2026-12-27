@@ -1,0 +1,108 @@
+What an object's cells hold when it enters the function (spec 2 row 15): zero for a new object, a struct literal that leaves a field out (someSet; one that sets every field is written: allSet) and for a slice made with a length other than the literal 0 or a literal that does not state every index 0…n−1; written for a literal that does, a map literal, an append, a slice made with length 0; a copy of the operand for an aggregate boxed into an interface (the body proves T a struct by selecting its field); its parents' cells for an interior object; given for a parameter, a call's result and a read from state. An interior object's parents and its key (a state-read object's too) are stored with it, and an op that is itself an object has its own origin row (self).
+-- a.go --
+package m
+
+type T struct{ a, b int }
+
+type S struct{ in T }
+
+func zeroLit() *T { return &T{} }
+
+func zeroNew() *T { return new(T) }
+
+func written(a, b int) []int { return []int{a, b} }
+
+func gap() []int { return []int{2: 1} }
+
+func array(a, b int) ([2]int, [3]int) { return [2]int{a, b}, [3]int{a, b} }
+
+func mapLit(a int) map[string]int { return map[string]int{"x": a} }
+
+func makeEmpty() []T { return make([]T, 0) }
+
+func makeN(n int) []T { return make([]T, n) }
+
+func boxed(t T) any { t.a = 1; return any(t) }
+
+func param(t *T) int { return t.a }
+
+func mk() *T { return nil }
+
+func result() int { return mk().a }
+
+func state(p **T) int { return (*p).a }
+
+func use(p, q, r *T, zs []int) {}
+
+func selves(s *S, xs []T, i int, ys []int, v int) {
+	p := &s.in
+	q := &xs[i]
+	var x T
+	r := &x
+	zs := append(ys, v)
+	use(p, q, r, zs)
+}
+
+func allSet(a, b int) *T { return &T{a: a, b: b} }
+
+func someSet(a int) *T { return &T{a: a} }
+-- want a.go zeroLit --
+== zeroLit
+object alloc L7 `T{}` init zero
+-- want a.go zeroNew --
+== zeroNew
+object alloc L9 `new(T)` init zero
+-- want a.go written --
+== written
+object alloc L11 `[]int{a, b}` init written
+-- want a.go gap --
+== gap
+object alloc L13 `[]int{2: 1}` init zero
+-- want a.go array --
+== array
+object alloc L15 `[2]int{a, b}` init written
+object alloc L15 `[3]int{a, b}` init zero
+-- want a.go mapLit --
+== mapLit
+object alloc L17 `map[string]int{"x": a}` init written
+-- want a.go makeEmpty --
+== makeEmpty
+object alloc L19 `make([]T, 0)` init written
+-- want a.go makeN --
+== makeN
+object alloc L21 `make([]T, n)` init zero
+-- want a.go boxed --
+== boxed
+object alloc L23 `any(t)` init operand
+object storage t init written
+-- want a.go param --
+== param
+object param t init given
+-- want a.go result --
+== result
+object result L29 `mk()` init given
+-- want a.go state --
+== state
+object read L31 `*p` init given
+object read L31 `*p` key Deref
+object param p init given
+-- want a.go selves --
+== selves
+L36 `s.in` self interior L36 `s.in`
+object interior L36 `s.in` init parent
+object interior L36 `s.in` parent param s
+object interior L36 `s.in` key Field S.in
+L37 `xs[i]` self interior L37 `xs[i]`
+object interior L37 `xs[i]` init parent
+object interior L37 `xs[i]` parent param xs
+object interior L37 `xs[i]` key Elem
+L39 `x` self storage x
+object storage x init written
+only L40 `append(ys, v)` self: param ys, alloc L40 `append(ys, v)`
+object alloc L40 `append(ys, v)` init written
+-- want a.go allSet --
+== allSet
+object alloc L44 `T{a: a, b: b}` init written
+-- want a.go someSet --
+== someSet
+object alloc L46 `T{a: a}` init zero

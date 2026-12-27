@@ -1,0 +1,19 @@
+A constraint naming twenty custom tags is satisfied by the configuration with all twenty set (there is no bound on
+the atoms of a constraint), and (a || b) && !a by the configuration with b alone.
+-- want --
+config 0 linux/amd64
+config 1 linux/amd64,a1,a10,a11,a12,a13,a14,a15,a16,a17,a18,a19,a2,a20,a3,a4,a5,a6,a7,a8,a9
+config 2 linux/amd64,b
+file p/base.go 0
+file p/many.go 1
+file p/or.go 2
+-- p/base.go --
+package p
+-- p/many.go --
+//go:build a1 && a2 && a3 && a4 && a5 && a6 && a7 && a8 && a9 && a10 && a11 && a12 && a13 && a14 && a15 && a16 && a17 && a18 && a19 && a20
+
+package p
+-- p/or.go --
+//go:build (a || b) && !a
+
+package p

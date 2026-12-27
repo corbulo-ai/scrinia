@@ -1,0 +1,34 @@
+rows: 59
+why: an enum member is a member of its enum: its declaration's printed owner (Recv) and its symbol name the enum
+     (namespace-qualified inside a namespace), so two enums that both declare A declare two members, and the type
+     E.A names E's.
+-- a.ts --
+export enum E { A }
+export enum F { A = 1 }
+export namespace N { export enum G { A = 2 } }
+export let x: F.A;
+export let y: N.G.A;
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Enum E [Exported] (Syntax, Exact)
+d2 Variant A recv E parent d1 value 0 [Exported] (Syntax, Exact)
+d3 TypeDecl.Enum F [Exported] (Syntax, Exact)
+d4 Variant A recv F parent d3 value 1 [Exported] (Syntax, Exact)
+d5 Namespace N [Exported] (Syntax, Exact)
+d6 TypeDecl.Enum G recv N parent d5 [Exported] (Syntax, Exact)
+d7 Variant A recv N.G parent d6 value 2 [Exported] (Syntax, Exact)
+d8 Variable.Global x : a.ts.F.A [Exported] (Syntax, Exact)
+d9 Variable.Global y : a.ts.N.G.A [Exported] (Syntax, Exact)
+attr Export d1 E ""
+attr Export d3 F ""
+attr Export d5 N ""
+attr Export d8 x ""
+attr Export d9 y ""
+visibility d1 Public
+visibility d3 Public
+visibility d5 Public
+visibility d6 Public
+visibility d8 Public
+visibility d9 Public
+callable d0 role Init

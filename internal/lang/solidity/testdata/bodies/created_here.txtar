@@ -1,0 +1,102 @@
+why: a contract created here (Solidity documentation, "Creating Contracts via new", "External Function Calls";
+     compiled with solc 0.8.28). A call on a contract value runs the code at its address: outside code, Open
+     OutsideCode — unless the value is provably the creation of this body: the receiver is `new C(…)` itself, or a
+     local declared with `new C(…)` as its initialiser and never assigned in the body (a contract value is an address
+     held by value: nothing else can change the local). Then the instance's contract is exactly C and the call runs
+     the function C's linearisation selects (C's own override, or the base's): Exact, f being virtual or not (no
+     contract derives from the instance). Each iteration of a loop creates its own instance and calls it: Exact. A
+     getter of the instance (c.count()) is the variable's own: named with its ordinal and SymOverload, so link never
+     also matches the variable's field of the same name: Resolved Exact.
+     Controls: a local assigned again (reassigned), a parameter (param), a state variable (stored: other code may
+     change it), a local assigned only on one branch (branch: it may still be zero): Open OutsideCode.
+-- src/Made.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+contract Base {
+    function f() external virtual returns (uint256) {
+        return 1;
+    }
+
+    function g(uint256 x) external pure returns (uint256) {
+        return x;
+    }
+}
+
+contract Child is Base {
+    uint256 public count;
+
+    function f() external virtual override returns (uint256) {
+        return 2;
+    }
+}
+
+contract Factory {
+    Child internal kept;
+
+    function local() external returns (uint256) {
+        Child c = new Child();
+        return c.f() + c.g(3);
+    }
+
+    function direct() external returns (uint256) {
+        return new Child().f();
+    }
+
+    function getter() external returns (uint256) {
+        Child c = new Child();
+        return c.count();
+    }
+
+    function reassigned(Child other) external returns (uint256) {
+        Child c = new Child();
+        c = other;
+        return c.f();
+    }
+
+    function param(Child c) external returns (uint256) {
+        return c.f();
+    }
+
+    function stored() external returns (uint256) {
+        kept = new Child();
+        return kept.f();
+    }
+
+    function branch(bool b) external returns (uint256) {
+        Child c;
+        if (b) {
+            c = new Child();
+        }
+        return c.f();
+    }
+
+    function looped(uint256 n) external returns (uint256 s) {
+        for (uint256 i = 0; i < n; i++) {
+            Child c = new Child();
+            s += c.f();
+        }
+    }
+}
+-- want Factory.local --
+L27 `c.f` names src/Made.sol.Child.f
+L27 `c.f()` prov Resolved Exact
+L27 `c.g` names src/Made.sol.Base.g
+L27 `c.g(3)` prov Resolved Exact
+-- want Factory.direct --
+L31 `new Child().f` names src/Made.sol.Child.f
+L31 `new Child().f()` prov Resolved Exact
+-- want Factory.getter --
+L36 `c.count` names src/Made.sol.Child.count#1
+L36 `c.count()` prov Resolved Exact
+-- want Factory.reassigned --
+L42 `c.f()` prov Syntax Open OutsideCode
+-- want Factory.param --
+L46 `c.f()` prov Syntax Open OutsideCode
+-- want Factory.stored --
+L51 `kept.f()` prov Syntax Open OutsideCode
+-- want Factory.branch --
+L59 `c.f()` prov Syntax Open OutsideCode
+-- want Factory.looped --
+L65 `c.f` names src/Made.sol.Child.f
+L65 `c.f()` prov Resolved Exact

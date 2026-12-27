@@ -1,0 +1,60 @@
+Presence conditions from cfg attributes (Reference, "Conditional compilation"): `#[cfg(test)] mod tests;` exists only
+when the crate is compiled for its unit tests, so tests.rs carries the condition test and belongs to the library's
+cfg(test) build, which owns it (as a test-only file of a Go package belongs to its test variant); the library owns
+the rest. A cfg on a module item is its declaration's condition and every file of the module inherits it (so the
+use in tests.rs holds only under test, as an inline cfg(test) module's items do); an inner
+#![cfg] in a module file adds to its file's condition (all of them hold). cfg_attr(predicate, cfg(...)) applies the
+cfg only when the predicate holds: present when the predicate does not hold or the cfg does. A cfg on a use item is
+the import's condition. all/any/not are the condition's and/or/not.
+-- want --
+unit cond/lib lib src/lib.rs edition=2021
+unit cond/lib#test lib-test src/lib.rs edition=2021
+file cond/lib src/lib.rs crate owned
+file cond/lib src/tests.rs crate::tests member if test
+file cond/lib src/extra.rs crate::extra owned if all(feature="extra", any(feature="a", feature="b"))
+file cond/lib src/sys.rs crate::sys owned if any(not(windows), feature="sys")
+file cond/lib#test src/lib.rs crate member
+file cond/lib#test src/tests.rs crate::tests owned if test
+file cond/lib#test src/extra.rs crate::extra member if all(feature="extra", any(feature="a", feature="b"))
+file cond/lib#test src/sys.rs crate::sys member if any(not(windows), feature="sys")
+dep cond/lib#test cond/lib
+filecond src/tests.rs test
+filecond src/extra.rs all(feature="extra", any(feature="a", feature="b"))
+filecond src/sys.rs any(not(windows), feature="sys")
+decl src/lib.rs:4 namespace tests if test exact
+decl src/lib.rs:7 namespace extra if feature="extra" exact
+decl src/lib.rs:10 import-alias ufs -> std os::unix::fs if all(unix, not(target_os="macos")) exact
+decl src/lib.rs:13 namespace sys if any(not(windows), feature="sys") exact
+decl src/tests.rs:1 import-dot * in tests -> cond/lib if test exact
+-- Cargo.toml --
+[package]
+name = "cond"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+extra = []
+a = []
+b = []
+sys = []
+-- src/lib.rs --
+pub fn f() {}
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(feature = "extra")]
+pub mod extra;
+
+#[cfg(all(unix, not(target_os = "macos")))]
+use std::os::unix::fs as ufs;
+
+#[cfg_attr(windows, cfg(feature = "sys"))]
+mod sys;
+-- src/tests.rs --
+use super::*;
+-- src/extra.rs --
+#![cfg(any(feature = "a", feature = "b"))]
+pub fn e() {}
+-- src/sys.rs --
+pub fn s() {}

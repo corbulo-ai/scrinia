@@ -1,0 +1,59 @@
+why: visibility (Reference, "Visibility and Privacy"; R9): pub is Exported; pub(crate), pub(super) and private are
+     not. Outside = nameable from outside the crate: pub along a pub path from the library root (open::a,
+     open::inner::e), or re-exported by a pub use reachable from the root (closed::f, closed::S under the name
+     Renamed); a pub(crate) use re-exports nothing outside (closed::g stays inside) and is a plain import. An item's
+     name is its module path in the crate. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "vis"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub mod open {
+    pub fn a() {}
+    pub(crate) fn b() {}
+    pub(super) fn c() {}
+    fn d() {}
+    pub mod inner {
+        pub fn e() {}
+    }
+}
+mod closed {
+    pub fn f() {}
+    pub fn g() {}
+    pub struct S;
+}
+pub use closed::f;
+pub(crate) use closed::g;
+pub use closed::S as Renamed;
+-- want decls src/lib.rs --
+file src/lib.rs package vis class Source cond -
+d0 Namespace open [Exported Outside] (Syntax, Exact)
+d1 Callable.Function open::a : func() [Exported HasBody Outside] (Syntax, Exact)
+d2 Callable.Function open::b : func() [HasBody] (Syntax, Exact)
+d3 Callable.Function open::c : func() [HasBody] (Syntax, Exact)
+d4 Callable.Function open::d : func() [HasBody] (Syntax, Exact)
+d5 Namespace inner recv open [Exported Outside] (Syntax, Exact)
+d6 Callable.Function open::inner::e : func() [Exported HasBody Outside] (Syntax, Exact)
+d7 Namespace closed (Syntax, Exact)
+d8 Callable.Function closed::f : func() [Exported HasBody Outside] (Syntax, Exact)
+d9 Callable.Function closed::g : func() [Exported HasBody] (Syntax, Exact)
+d10 TypeDecl.Struct closed::S [Exported Outside] (Syntax, Exact)
+d11 Import.ReExport f -> lib.closed::f [Exported Outside] (Resolved, Exact)
+d12 Import.Plain g -> lib.closed::g (Resolved, Exact)
+d13 Import.ReExport Renamed -> lib.closed::S [Exported Outside] (Resolved, Exact)
+visibility d1 Public
+visibility d2 Package
+visibility d3 Package
+visibility d4 Private
+visibility d6 Public
+visibility d8 Public
+visibility d9 Public
+visibility d10 Public
+callable d1
+callable d2
+callable d3
+callable d4
+callable d6
+callable d8
+callable d9

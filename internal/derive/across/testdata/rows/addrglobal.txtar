@@ -1,0 +1,20 @@
+Transfer row A3. The address of a package variable points to its storage; a write through it is strong.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+var g T
+
+func f(v int) int {
+	p := &g
+	p.n = v
+	return g.n
+}
+-- want a.go f --
+== f
+L9 `p` origins global g
+L10 `g` place global g
+object global g single given exposed
+L10 `g.n` reads L9 `p.n` definite
+L10 `g.n` exact

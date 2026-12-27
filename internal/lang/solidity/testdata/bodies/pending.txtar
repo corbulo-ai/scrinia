@@ -1,0 +1,99 @@
+why: constructs of later orders are kept, never dropped: each is an
+     opaque op with the reason NotBuilt naming its construct row (the order translating it), its inputs evaluated —
+     a call's receiver, options and arguments, an event's arguments (order 3b translates require, revert and
+     selfdestruct: exceptional exits raising Error(m), a custom error's record or no data; selfdestruct a builtin
+     call that never returns; order 3c: the modifier placeholder _ calls the modifier's continuation; order 3d:
+     emit, calls with options, abi.encode, keccak256, new C(), try/catch, this.f() and super.f() are calls of their
+     callees, typed; order 3e: msg.*, address(x).balance and gasleft() are calls of their builtin declarations,
+     type(T).max a constant). address(this) and payable(to) are conversions
+     (translated); S11 translates inline assembly in place (an Assembly region).
+-- src/Guarded.sol --
+pragma solidity ^0.8.24;
+
+interface IPay {
+    function pay(address to, uint256 amount) external returns (bool);
+}
+
+contract Other {}
+
+abstract contract Guarded {
+    address internal owner;
+    error NotOwner(address who);
+    event Paid(address indexed to, uint256 amount);
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "owner");
+        _;
+    }
+
+    function ping() external {}
+
+    function pay(IPay target, address to, uint256 amount) internal virtual {
+        emit Paid(to, amount);
+        if (amount == 0) {
+            revert NotOwner(to);
+        }
+        bool ok = target.pay{gas: gasleft()}(to, amount);
+        bytes memory data = abi.encode(to, amount);
+        bytes32 h = keccak256(data);
+        uint256 cap = type(uint128).max;
+        uint256 bal = address(this).balance + msg.value;
+        Other o = new Other();
+        try target.pay(to, amount) returns (bool r) {
+            ok = r;
+        } catch {
+            ok = false;
+        }
+        assembly {
+            sstore(0, 1)
+        }
+        this.ping();
+        selfdestruct(payable(to));
+    }
+}
+
+contract Child is Guarded {
+    function pay(IPay target, address to, uint256 amount) internal override {
+        super.pay(target, to, amount);
+    }
+}
+-- want Guarded.onlyOwner --
+L15 `require(msg.sender == owner, "owner")` ops: Convert.Value panic
+L15 `msg.sender == owner` ops: Operator.Eq branch
+L15 `msg.sender` names solidity:builtin.msg.sender
+L15 `owner` ops: Use FieldRead
+L16 `_` ops: Use Call.Plain
+L17 `}` ops: return
+-- want Guarded.pay --
+L22 `emit Paid(to, amount);` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy Literal Convert.Value Call.Plain
+L22 `to` ops: Use
+L24 `revert NotOwner(to);` ops: ConstructObject.Value FieldWrite.Copy panic
+L26 `target` ops: Use
+L26 `gasleft()` ops: Call.Plain
+L26 `gasleft` names solidity:builtin.gasleft
+L26 `target.pay{gas: gasleft()}(to, amount)` ops: Call.Plain
+L26 `target.pay{gas: gasleft()}(to, amount)` arg 2 GasLimit
+L26 `target.pay{gas: gasleft()}(to, amount)` prov Syntax Open OutsideCode
+L27 `abi.encode(to, amount)` ops: Call.Plain
+L28 `keccak256(data)` ops: Call.Plain
+L28 `keccak256(data)` type [32]byte
+L29 `type(uint128).max` ops: Literal Convert.Value
+L30 `address(this)` ops: Convert.TypeOnly
+L30 `address(this).balance` ops: FuncRef.Function Call.Plain
+L30 `address(this).balance` names solidity:builtin.address.balance
+L30 `msg.value` names solidity:builtin.msg.value
+L31 `new Other` ops: ConstructObject.New
+L32 `try target.pay(to, amount) returns (bool r) { …` ops: Catch jump.next
+L32 `try target.pay(to, amount) returns (bool r) { …` region Try handler
+L37 `assembly { …` region Assembly
+L40 `this` ops: Use
+L40 `this.ping()` ops: Call.Plain
+L41 `payable(to)` ops: Convert.TypeOnly
+L41 `selfdestruct` ops: FuncRef.Function
+L41 `selfdestruct(payable(to))` ops: Call.Plain noreturn
+-- want Child.pay --
+L47 `super.pay(target, to, amount)` ops: Call.Plain
+L47 `super.pay` ops: Use FuncRef.Super
+L47 `super.pay` names src/Guarded.sol.Guarded.pay
+L47 `super.pay(target, to, amount)` prov Resolved Exact
+no L47 `super.pay(target, to, amount)` opaque Call NotBuilt row 330

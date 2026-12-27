@@ -1,0 +1,2 @@
+go:import:example.com/lib#Copy|1|0,0||||1|0|
+go:import:example.com/lib#Missing|1|||||1|0|

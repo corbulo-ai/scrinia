@@ -1,0 +1,1 @@
+{"name": "w2-member-constant", "ask": "find", "start": {"kinds": ["value"], "when": {"memberKind": ["Constant"], "ops": ["FieldWrite"]}}}

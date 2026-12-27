@@ -1,0 +1,90 @@
+why: storage in assembly (Solidity documentation, "Inline Assembly: Access to External Variables, Functions and
+     Libraries", "Layout of State Variables in Storage"; compiled with solc 0.8.28, layout from solc --storage-layout:
+     total 0/0, low 1/0, high 1/16, bal 2/0; transient lock 0/0). sload/sstore at x.slot of a variable filling its
+     slot (32 bytes: alone in its slot in every contract's layout) read and write that variable's cell: FieldRead /
+     FieldWrite of this, Exact; tload/tstore do the same in the transient space. At a constant slot, the variable the
+     contract's layout holds there (sload(0): total), Open OutsideCode: a contract deriving from this one may lay
+     storage out differently. An EIP-1967 slot (the implementation slot's word, here by a constant) is that slot's own cell
+     of the instance (S14: the word is the same in every contract; FieldWrite of this naming
+     solidity:builtin.eip1967.implementation, Exact). Any other slot (a packed one: low, high; a computed one: a mapping entry's keccak256; a transient variable's slot read in persistent storage)
+     is the instance's storage member named by the word: ElemRead/ElemWrite.Member of this, Open DynamicName. x.slot
+     as a value is the slot in this contract's layout (Open OutsideCode). mstore and keccak256 of memory are builtin
+     calls; revert(0, 0) raises the (empty) bytes at memory 0..0.
+-- src/Store.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+contract Store {
+    uint256 internal total;
+    uint128 internal low;
+    uint128 internal high;
+    mapping(address => uint256) internal bal;
+    uint256 transient lock;
+
+    bytes32 internal constant IMPL = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
+
+    function bySlot(uint256 v) external returns (uint256 t, uint256 p) {
+        assembly {
+            sstore(total.slot, v)
+            t := sload(total.slot)
+            p := sload(low.slot)
+            sstore(high.slot, v)
+        }
+    }
+
+    function byConstant(address impl) external returns (uint256 t) {
+        assembly {
+            t := sload(0)
+            sstore(IMPL, impl)
+        }
+    }
+
+    function computed(address who) external view returns (uint256 b) {
+        assembly {
+            mstore(0, who)
+            mstore(32, bal.slot)
+            b := sload(keccak256(0, 64))
+        }
+    }
+
+    function guarded() external {
+        assembly {
+            if tload(lock.slot) { revert(0, 0) }
+            tstore(lock.slot, 1)
+            let x := sload(lock.slot)
+        }
+    }
+}
+-- want Store.bySlot --
+L15 `sstore(total.slot, v)` ops: Use FieldWrite.Copy
+L15 `sstore(total.slot, v)` names src/Store.sol.Store.total
+L16 `sload(total.slot)` ops: Use FieldRead
+L16 `sload(total.slot)` names src/Store.sol.Store.total
+L17 `sload(low.slot)` ops: Use ElemRead.Member
+L17 `sload(low.slot)` prov Syntax Open DynamicName
+L17 `low.slot` ops: Literal
+L17 `low.slot` prov Syntax Open OutsideCode
+L18 `sstore(high.slot, v)` ops: Use ElemWrite.Member
+L18 `sstore(high.slot, v)` prov Syntax Open DynamicName
+-- want Store.byConstant --
+L24 `sload(0)` ops: Use FieldRead
+L24 `sload(0)` names src/Store.sol.Store.total
+L24 `sload(0)` prov Syntax Open OutsideCode
+L25 `sstore(IMPL, impl)` ops: Use FieldWrite.Copy
+L25 `sstore(IMPL, impl)` names solidity:builtin.eip1967.implementation
+L25 `sstore(IMPL, impl)` prov Resolved Exact
+-- want Store.computed --
+L31 `mstore` names solidity:builtin.yul.mstore
+L31 `mstore(0, who)` ops: Call.Plain
+L33 `keccak256` names solidity:builtin.yul.keccak256
+L33 `sload(keccak256(0, 64))` ops: Use ElemRead.Member
+L33 `sload(keccak256(0, 64))` prov Syntax Open DynamicName
+-- want Store.guarded --
+L39 `tload(lock.slot)` ops: Use FieldRead Literal Operator.Ne branch
+L39 `tload(lock.slot)` names src/Store.sol.Store.lock
+L39 `revert(0, 0)` ops: OpaqueValue panic
+L39 `revert(0, 0)` opaque Value UnsafeAccess row 336
+L40 `tstore(lock.slot, 1)` ops: Use FieldWrite.Copy
+L40 `tstore(lock.slot, 1)` names src/Store.sol.Store.lock
+L41 `sload(lock.slot)` ops: Use ElemRead.Member
+L41 `sload(lock.slot)` prov Syntax Open DynamicName

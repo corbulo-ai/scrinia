@@ -1,0 +1,35 @@
+rows: 59 60 61
+why: an enum declared in a function's body, or in a block of a module's own code, is a declaration of that
+     callable (the module initialiser for a block) with its members as variants, as a class declared there is; a
+     const enum declared there has no run-time object (TypeOnly), and neither has a declare'd one (declare is no
+     modifier of a statement in a body, TS1184: nothing there can hold the object).
+-- a.ts --
+export function f(k: number): number {
+  enum M { X = k, Y = 2 }
+  const enum K { Z = 1 }
+  declare enum D { Q }
+  return M.Y + K.Z;
+}
+{
+  enum B { P = 3 }
+  B.P;
+}
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function f : func(float64) float64 [Exported HasBody] (Syntax, Exact)
+d2 Param.Positional k : float64 parent d1 order 0 (Syntax, Exact)
+d3 Result.Unnamed _ : float64 parent d1 order 0 (Syntax, Exact)
+d4 TypeDecl.Enum M parent d1 (Syntax, Exact)
+d5 Variant X recv M parent d4 [Exported] (Syntax, Exact)
+d6 Variant Y recv M parent d4 value 2 [Exported] (Syntax, Exact)
+d7 TypeDecl.Enum K parent d1 [TypeOnly] (Syntax, Exact)
+d8 Variant Z recv K parent d7 value 1 [Exported] (Syntax, Exact)
+d9 TypeDecl.Enum D parent d1 [TypeOnly] (Syntax, Exact)
+d10 Variant Q recv D parent d9 value 0 [Exported] (Syntax, Exact)
+d11 TypeDecl.Enum B parent d0 (Syntax, Exact)
+d12 Variant P recv B parent d11 value 3 [Exported] (Syntax, Exact)
+attr Export d1 f ""
+visibility d1 Public
+callable d0 role Init
+callable d1

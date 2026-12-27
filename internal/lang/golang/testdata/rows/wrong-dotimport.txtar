@@ -1,0 +1,17 @@
+rows: D03 E17
+ledger: A-009
+why: a dot-imported function is the imported package's function, resolved exactly (the old index left it
+     unresolved).
+-- p.go --
+package p
+
+import . "strings"
+
+func f(s string) string { return ToUpper(s) }
+-- want f --
+local s string param
+L5 `func f(s string) string` ops: Param.Positional
+L5 `ToUpper` ops: FuncRef.Function
+L5 `s` ops: Use
+L5 `ToUpper(s)` ops: Call.Plain
+L5 `return ToUpper(s)` ops: return

@@ -1,0 +1,78 @@
+why: conversions (the old index's case conversion-receivers as input, extended; Solidity documentation,
+     "Conversions between Elementary Types", "Contract Types", "User-defined Value Types", "Enums"). payable(x) is x
+     as address payable; address(c) of a contract and C(a) of an address change the type only (the value is the same
+     address), as do T.wrap and T.unwrap of a user-defined value type ("zero cost"); uint160(x), address(uint160),
+     uint8(x), bytes32(x) and an enum from an integer convert the value (width, kind). Mode.On is the enum's member
+     of ordinal 1 (a constant of the enum). BOND is a constant: read from its declaration (GlobalRead). send and
+     transfer are members of an address and call a low-level call: code at an address (outside code), each an opaque call
+     with the reason OutsideCode on the low-level row, the receiver and arguments evaluated, the amount bound as the
+     value transferred (order 3d). address(this) converts the instance this.
+-- src/Withdraw.sol --
+pragma solidity ^0.8.24;
+
+type Price is uint128;
+
+interface IToken {
+    function balanceOf(address who) external view returns (uint256);
+}
+
+contract Withdraw {
+    enum Mode { Off, On }
+    uint256 constant BOND = 1 ether;
+    IToken internal token;
+    Mode internal mode;
+
+    function exit(address account, uint256 packed) external {
+        payable(account).send(BOND);
+        address(uint160(packed)).call("");
+        payable(address(uint160(packed))).transfer(BOND);
+    }
+
+    function kinds(uint256 x, address a) external returns (uint8, bytes32, address, Price) {
+        token = IToken(a);
+        address back = address(token);
+        mode = Mode.On;
+        Mode m = Mode(x);
+        Price p = Price.wrap(uint128(x));
+        uint128 raw = Price.unwrap(p);
+        address self = address(this);
+        return (uint8(x), bytes32(x), back, p);
+    }
+}
+-- want Withdraw.exit --
+L16 `payable(account)` ops: Convert.TypeOnly
+L16 `payable(account)` type address payable
+L16 `payable(account).send(BOND)` ops: OpaqueCall.Plain
+L16 `payable(account).send(BOND)` opaque Call OutsideCode row 323
+L16 `payable(account).send(BOND)` arg 0 TransferValue
+L16 `BOND` ops: GlobalRead
+L16 `BOND` names src/Withdraw.sol.Withdraw.BOND
+L17 `uint160(packed)` ops: Convert.Value
+L17 `uint160(packed)` type uint160
+L17 `address(uint160(packed))` ops: Convert.Value
+L17 `address(uint160(packed))` type address
+L17 `address(uint160(packed)).call("")` ops: OpaqueCall.Plain
+L17 `address(uint160(packed)).call("")` opaque Call OutsideCode row 323
+L18 `payable(address(uint160(packed)))` ops: Convert.TypeOnly
+L18 `payable(address(uint160(packed))).transfer(BOND)` opaque Call OutsideCode row 323
+-- want Withdraw.kinds --
+L22 `IToken(a)` ops: Convert.TypeOnly
+L22 `IToken(a)` type Withdraw.sol.IToken
+L22 `token` ops: Use FieldWrite.Copy
+L23 `address(token)` ops: Convert.TypeOnly
+L23 `address(token)` type address
+L24 `Mode.On` ops: Literal
+L24 `Mode.On` names src/Withdraw.sol.Withdraw.Mode.On
+L24 `mode` ops: Use FieldWrite.Copy
+L25 `Mode(x)` ops: Convert.Value
+L26 `uint128(x)` ops: Convert.Value
+L26 `Price.wrap(uint128(x))` ops: Convert.TypeOnly
+L26 `Price.wrap(uint128(x))` type Withdraw.sol.Price
+L27 `Price.unwrap(p)` ops: Convert.TypeOnly
+L27 `Price.unwrap(p)` type uint128
+L28 `this` ops: Use
+L28 `address(this)` ops: Convert.TypeOnly
+L29 `uint8(x)` ops: Convert.Value
+L29 `bytes32(x)` ops: Convert.Value
+L29 `bytes32(x)` type [32]byte
+L29 `return (uint8(x), bytes32(x), back, p);` ops: return

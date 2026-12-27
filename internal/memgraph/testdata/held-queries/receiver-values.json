@@ -1,0 +1,1 @@
+{"name": "receiver-values", "ask": "find", "start": {"kinds": ["value"], "when": {"receiver": ["yes"]}}}

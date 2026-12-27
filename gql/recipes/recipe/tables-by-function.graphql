@@ -1,0 +1,7 @@
+# Which tables does each function of a type or a directory change? Do two implementations change the same?
+# words: database table driver implementation compare differ sibling parity interface mysql postgres sqlite store method
+# read: compare the lists of the same method name. A difference beside a `storeOpen` is not known, not a difference.
+# next: one alias for each implementation, with its own `in`.
+{ one: functions(in: "store/", named: "Orders.*") { total complete rows(first: 1000) { name place
+    collections(mode: [Insert, Update, Delete]) { complete rows { name } }
+    storeOperations { complete rows(first: 200) { place storeOpen storeImplied } } } } }

@@ -1,0 +1,29 @@
+A call through a dispatch node whose receiver's origins are only this function's creation sites is narrowed to the types they create: f's receiver is &A{} or &B{}; g's is its parameter, so nothing is narrowed.
+-- a.go --
+package m
+
+type I interface{ M() }
+
+type A struct{}
+
+func (*A) M() {}
+
+type B struct{}
+
+func (*B) M() {}
+
+func f(c bool) {
+	var i I = &A{}
+	if c {
+		i = &B{}
+	}
+	i.M()
+}
+
+func g(i I) { i.M() }
+-- want a.go f --
+== f
+only L18 `i.M()` narrowed: A, B
+-- want a.go g --
+== g
+no L21 `i.M()` narrowed A

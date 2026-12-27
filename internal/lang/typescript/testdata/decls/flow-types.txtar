@@ -1,0 +1,17 @@
+rows: 115 116
+why: the typescript grammar accepts two Flow type forms (?T and *); they are no TypeScript, which tsc rejects
+     (TS17020 and TS8020-like errors), and no Flow file is indexed as Flow: each is TypeUnresolved with an
+     unresolved record UnsupportedConstruct.
+-- a.ts --
+type F = ?string;
+type G = *;
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Alias F : ? [TypeOnly] (Syntax, Exact)
+d2 TypeDecl.Alias G : ? [TypeOnly] (Syntax, Exact)
+unresolved Type ?string UnsupportedConstruct
+unresolved Type * UnsupportedConstruct
+visibility d1 Private
+visibility d2 Private
+callable d0 role Init

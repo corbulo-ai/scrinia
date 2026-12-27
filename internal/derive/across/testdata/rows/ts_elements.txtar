@@ -1,0 +1,50 @@
+TypeScript element memory (driver's decision, M13d part 2b-2): one element variable per array or tuple object,
+whatever the element type. An array literal writes its elements there and every element read of the object reads
+there, whatever type the reading expression gives the array (an untyped literal, a declared element type, a tuple, a
+supertype such as unknown[]): JavaScript arrays are one store of values, and TypeScript's assignability lets one
+array be read through another element type. A tuple's per-index precision is not claimed: pair[0] may be a or b.
+Control (empty): an array no op writes has no element value; its read reads the entry of a fresh array.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}}
+-- a.ts --
+export interface Item { name: string }
+export function untyped(a: Item, b: Item): Item {
+  const pair = [a, b];
+  return pair[0];
+}
+export function declared(a: Item, b: Item): Item {
+  const pair: Item[] = [a, b];
+  return pair[1];
+}
+export function tuple(a: Item, b: Item): Item {
+  const pair: [Item, Item] = [a, b];
+  return pair[0];
+}
+export function widened(a: Item, b: Item): unknown {
+  const pair: Item[] = [a, b];
+  const all: unknown[] = pair;
+  return all[0];
+}
+export function empty(): Item | undefined {
+  const none: Item[] = [];
+  return none[0];
+}
+-- want a.ts untyped --
+== untyped
+only L4 `pair[0]` returns: param a, param b
+no L4 `pair[0]` reads entry
+-- want a.ts declared --
+== declared
+only L8 `pair[1]` returns: param a, param b
+no L8 `pair[1]` reads entry
+-- want a.ts tuple --
+== tuple
+only L12 `pair[0]` returns: param a, param b
+no L12 `pair[0]` reads entry
+-- want a.ts widened --
+== widened
+only L17 `all[0]` returns: param a, param b
+no L17 `all[0]` reads entry
+-- want a.ts empty --
+== empty
+L21 `none[0]` reads entry

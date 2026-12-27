@@ -1,0 +1,36 @@
+rows: S18 E06
+ledger: A-077 A-094
+why: since Go 1.22 each iteration of a three-clause loop has its own copy of the loop variable (Go spec, For
+     statements with for clause): a closure in the body captures the iteration's copy, which is copied back
+     before the post statement.
+-- p.go --
+package p
+
+func f() []func() int {
+	var fs []func() int
+	for i := 0; i < 3; i++ {
+		fs = append(fs, func() int { return i })
+	}
+	return fs
+}
+-- want f --
+local fs []func() int var
+local i int var
+local i int var Captured
+L4 `fs` ops: Zero Define.Reference
+L5 `0` ops: Literal
+L5 `i`#1 ops: Define.Copy
+L5 `i`#2 ops: Use
+L5 `3` ops: Literal
+L5 `i < 3` ops: Operator.Lt branch
+L5 `for i := 0; i < 3; i++ { …` ops: Use Define.Copy Use Assign.Copy jump.next jump.back
+L5 `for i := 0; i < 3; i++ { …` region ForLoop
+L6 `fs`#2 ops: Use
+L6 `func() int { return i }` ops: Closure
+L6 `append(fs, func() int { return i })` ops: Append
+L6 `fs`#1 ops: Assign.Reference
+L5 `i`#3 ops: Use Assign.Copy
+L5 `i++` ops: Literal Operator.Add
+L8 `fs` ops: Use
+L5 `{ …` ops: jump.next
+L8 `return fs` ops: return

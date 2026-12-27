@@ -1,0 +1,61 @@
+rows: E28 E17
+ledger: A-035
+why: a call of a variadic callee that does not spread a slice makes a fresh slice of the parameter's type holding
+     the remaining arguments, converted to its element type, and passes that slice; with no remaining argument it
+     passes nil (Go spec, Passing arguments to ... parameters). The packed slice is one implicit collection op at
+     the call whose element operands are those arguments, whatever the callee is: a declared function, a method,
+     a function value. The call then passes exactly one value per parameter.
+-- p.go --
+package p
+
+func sum(xs ...int) int
+
+func label(s string, args ...any) string
+
+func pair() (int, int)
+
+func calls(n int) int {
+	a := sum(n, 2)
+	b := sum()
+	_ = label("x", n)
+	return a + b + sum(pair())
+}
+
+func apply(f func(...int) int, n int) int { return f(n, 3) }
+-- want calls --
+local n int param
+local a int var
+local b int var
+L9 `func calls(n int) int` ops: Param.Positional
+L10 `sum` ops: FuncRef.Function
+L10 `n` ops: Use
+L10 `2` ops: Literal
+L10 `sum(n, 2)` ops: ConstructCollection.Variadic Call.Plain
+L10 `sum(n, 2)` flag Implicit
+L10 `a` ops: Define.Copy
+L11 `sum` ops: FuncRef.Function
+L11 `sum()` ops: Literal Call.Plain
+L11 `sum()` flag Implicit
+L11 `b` ops: Define.Copy
+L12 `label` ops: FuncRef.Function
+L12 `"x"` ops: Literal
+L12 `n` ops: Use Convert.ToInterface
+L12 `label("x", n)` ops: ConstructCollection.Variadic Call.Plain
+L13 `a` ops: Use
+L13 `b` ops: Use
+L13 `a + b` ops: Operator.Add
+L13 `sum` ops: FuncRef.Function
+L13 `pair` ops: FuncRef.Function
+L13 `pair()` ops: Call.Plain Extract Extract
+L13 `sum(pair())` ops: ConstructCollection.Variadic Call.Plain
+L13 `a + b + sum(pair())` ops: Operator.Add
+L13 `return a + b + sum(pair())` ops: return
+-- want apply --
+local f func(...int) int param
+local n int param
+L16 `func apply(f func(...int) int, n int) int` ops: Param.Positional Param.Positional
+L16 `f` ops: Use
+L16 `n` ops: Use
+L16 `3` ops: Literal
+L16 `f(n, 3)` ops: ConstructCollection.Variadic Call.Plain
+L16 `return f(n, 3)` ops: return

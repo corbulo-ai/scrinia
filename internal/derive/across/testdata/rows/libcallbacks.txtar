@@ -1,0 +1,104 @@
+What a library invokes, and what it passes (spec 5 row 38). A function value the rule says the library invokes has
+an invokes row, a row per parameter the rule states (made by the library, a value or an element of an input, a value
+from outside the program) and per result; what the rule says of a passed value (an index below the operand's length)
+is a fact at that parameter; a registered handler is invoked later. A method the library calls
+on an operand has a calls-method-of row (link's row names the method), with what the method is passed and where its
+result goes (sort.Sort calls Len, Less and Swap of its data, src/sort/sort.go:50-57); an operand that is no function
+value and whose method the rule does not name has no row and leaves the call a gap (errors.Unwrap's err: it calls
+Unwrap of the anonymous interface `interface{ Unwrap() error }`, src/errors/wrap.go:17-25, a method no rule can
+name): which method the library calls is not stated. fmt and json also call
+methods of values below an operand (fields, elements), which no row names: such a call stays a gap where the operand
+may hold them (fmt_methods.txtar).
+H11e: filepath.Walk passes walkFn the Lstat info and error of a path at or below root (path/filepath/path.go:343-378,
+422-433): both are derived from root, not built by the library.
+-- a.go --
+package m
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"sort"
+	"sync"
+)
+
+type T struct{ N int }
+
+func (t *T) UnmarshalJSON(b []byte) error { t.N = len(b); return nil }
+
+func (t *T) String() string { return "t" }
+
+func order(xs []int) {
+	sort.Slice(xs, func(i, j int) bool { return xs[i] < xs[j] })
+}
+
+func walk(root string, visit filepath.WalkFunc) error { return filepath.Walk(root, visit) }
+
+func same(a, b []string, eq func(x, y string) bool) bool { return slices.EqualFunc(a, b, eq) }
+
+func once(o *sync.Once, f func()) { o.Do(f) }
+
+func sorted(data sort.Interface) { sort.Sort(data) }
+
+func text(t *T) string { return fmt.Sprint(t) }
+
+func decode(data []byte, t *T) error { return json.Unmarshal(data, t) }
+
+func register(h func(http.ResponseWriter, *http.Request)) { http.HandleFunc("/x", h) }
+
+func format(v fmt.Stringer, n int) string { return fmt.Sprintf("%v %d", v, n) }
+
+func unwrap(err error) error { return errors.Unwrap(err) }
+-- want a.go order --
+== order
+only L21 `sort.Slice(xs, func(i, j int) bool { return xs[i] < xs[j] })` invokes: L21 `func(i, j int) bool { return xs[i] < xs[j] }`
+only L21 `sort.Slice(xs, func(i, j int) bool { return xs[i] < xs[j] })` passes: L21 `func(i, j int) bool { return xs[i] < xs[j] }` #0 built Copy, L21 `func(i, j int) bool { return xs[i] < xs[j] }` #1 built Copy
+only L21 `sort.Slice(xs, func(i, j int) bool { return xs[i] < xs[j] })` fact: passed L21 `func(i, j int) bool { return xs[i] < xs[j] }` #0 >= 0, passed L21 `func(i, j int) bool { return xs[i] < xs[j] }` #0 < len(L21 `xs`), passed L21 `func(i, j int) bool { return xs[i] < xs[j] }` #1 >= 0, passed L21 `func(i, j int) bool { return xs[i] < xs[j] }` #1 < len(L21 `xs`)
+only L21 `sort.Slice(xs, func(i, j int) bool { return xs[i] < xs[j] })` gap:
+-- want a.go walk --
+== walk
+only L24 `filepath.Walk(root, visit)` invokes: L24 `visit`
+only L24 `filepath.Walk(root, visit)` passes: L24 `visit` #0 L24 `root` Derived, L24 `visit` #1 L24 `root` Derived, L24 `visit` #2 L24 `root` Derived
+only L24 `filepath.Walk(root, visit)` gap:
+-- want a.go same --
+== same
+only L26 `slices.EqualFunc(a, b, eq)` invokes: L26 `eq`
+only L26 `slices.EqualFunc(a, b, eq)` passes: L26 `eq` #0 element L26 `a` Copy, L26 `eq` #1 element L26 `b` Copy
+only L26 `slices.EqualFunc(a, b, eq)` reads: entry
+-- want a.go once --
+== once
+only L28 `o.Do(f)` invokes: L28 `f`
+only L28 `o.Do(f)` passes:
+-- want a.go sorted --
+== sorted
+only L30 `sort.Sort(data)` invokes:
+only L30 `sort.Sort(data)` calls-method-of: L30 `data`
+only L30 `sort.Sort(data)` gap:
+-- want a.go text --
+== text
+only L32 `fmt.Sprint(t)` calls-method-of: L32 `t`
+only L32 `fmt.Sprint(t)` returns-of: L32 `t` #0 → result 0 Derived
+defect [values below the operand keep the call open even where the operand's own method stops the library there] only L32 `fmt.Sprint(t)` gap:
+-- want a.go decode --
+== decode
+only L34 `json.Unmarshal(data, t)` calls-method-of: L34 `t`
+only L34 `json.Unmarshal(data, t)` passes: L34 `t` #0 L34 `data` Derived
+only L34 `json.Unmarshal(data, t)` returns-of: L34 `t` #0 → result 0 Copy
+defect [values below the operand keep the call open even where the operand's own method stops the library there] only L34 `json.Unmarshal(data, t)` gap:
+-- want a.go register --
+== register
+only L36 `http.HandleFunc("/x", h)` invokes: L36 `h` later
+only L36 `http.HandleFunc("/x", h)` passes: L36 `h` #0 built Copy later, L36 `h` #1 outside Request Copy later
+only L36 `http.HandleFunc("/x", h)` gap:
+-- want a.go format --
+== format
+only L38 `fmt.Sprintf("%v %d", v, n)` invokes:
+only L38 `fmt.Sprintf("%v %d", v, n)` calls-method-of: L38 `v`
+only L38 `fmt.Sprintf("%v %d", v, n)` gap: OpenDispatch Sprintf
+-- want a.go unwrap --
+== unwrap
+only L40 `errors.Unwrap(err)` calls-method-of:
+L40 `errors.Unwrap(err)` gap OpenDispatch Unwrap

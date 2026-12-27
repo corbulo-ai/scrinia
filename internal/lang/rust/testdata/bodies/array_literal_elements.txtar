@@ -1,0 +1,54 @@
+why: the elements of an array of unsuffixed literals have the type the array's uses give (Reference, "Integer literal
+     expressions": a type inferred from the context): the value assigned to an element, or the slice a borrow of the
+     array or of a range of it is passed for.
+     Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "elems"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub trait Width {
+    fn width(self) -> u32;
+}
+
+impl Width for u8 {
+    fn width(self) -> u32 {
+        8
+    }
+}
+
+impl Width for u16 {
+    fn width(self) -> u32 {
+        16
+    }
+}
+
+pub fn assigned(b: u8) -> u32 {
+    let mut buf = [0; 8];
+    buf[0] = b;
+    buf[1].width()
+}
+
+fn fill(into: &mut [u16]) {
+    into[0] = 1;
+}
+
+pub fn passed() -> u32 {
+    let mut buf = [0; 4];
+    fill(&mut buf);
+    buf[0].width()
+}
+
+pub fn range() -> u32 {
+    let mut buf = [0, 1, 2, 3];
+    fill(&mut buf[1..3]);
+    buf[0].width()
+}
+-- want assigned --
+local buf [8]uint8 var AddressTaken
+L20 `width` names elems/lib.<u8 as Width>.width
+-- want passed --
+L30 `width` names elems/lib.<u16 as Width>.width
+-- want range --
+L36 `width` names elems/lib.<u16 as Width>.width

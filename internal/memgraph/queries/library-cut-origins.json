@@ -1,0 +1,9 @@
+{
+  "name": "library-cut-origins", "extends": "origins",
+  "set": [
+    {"where": {"via": "library result"}, "stop": true},
+    {"where": {"via": "what a library call writes through the package variable's address"}, "stop": true},
+    {"where": {"via": "a part of what a library call returned"}, "stop": true}
+  ],
+  "barrier": {"has": [{"family": "lib-flow", "adj": "in"}]}
+}

@@ -1,0 +1,34 @@
+rows: 305 323
+why: two independent packages in one checkout (no workspace root): web/ and server/, each with its own
+     package.json, tsconfig.json and node_modules. Neither tsconfig sets "types", so tsc includes every package
+     under node_modules/@types of the configuration's directory and its ancestors (automatic type inclusion). Only
+     server depends on @types/node, so only server/node_modules/@types/node exists: server sees Node's globals
+     (Buffer), web does not, and web's Buffer is unresolved MissingDependency (tsc 5.9: TS2580 "Cannot find name
+     'Buffer'"). A dependency of another package is not visible to web's configuration.
+-- web/package.json --
+{"name": "web", "dependencies": {"react": "^19.2.0"}}
+-- web/tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "lib": ["es2015"]}}
+-- web/a.ts --
+export let b: Buffer;
+-- server/package.json --
+{"name": "server", "devDependencies": {"@types/node": "^25.0.0"}}
+-- server/tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "lib": ["es2015"]}}
+-- server/a.ts --
+export let b: Buffer;
+-- want decls web/a.ts --
+file web/a.ts package web/a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global b : ??globalThis.Buffer [Exported] (Syntax, Exact)
+attr Export d1 b ""
+unresolved Type Buffer MissingDependency
+visibility d1 Public
+callable d0 role Init
+-- want decls server/a.ts --
+file server/a.ts package server/a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global b : globalThis.Buffer [Exported] (Syntax, Exact)
+attr Export d1 b ""
+visibility d1 Public
+callable d0 role Init

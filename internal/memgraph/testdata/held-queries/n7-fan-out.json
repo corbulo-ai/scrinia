@@ -1,0 +1,1 @@
+{"name": "n7-fan-out", "ask": "find", "start": {"kinds": ["callable"], "when": {"fanOut": {"ge": 1}}}}

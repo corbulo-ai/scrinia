@@ -1,0 +1,93 @@
+why: std declarations from the std shapes (R11: the pinned toolchain's core, alloc and std, walked by this front
+     end). A std path or prelude name resolves to its DECLARATION (the declaring crate and path, whichever facade
+     path is written: Vec is alloc's vec::Vec, Option core's option::Option, HashMap std's
+     collections::hash::map::HashMap). Methods of std types resolve like the crate's (Vec::new, push, len;
+     Option::map; HashMap::insert, its result typed by the impl's V), Exact; String + &str is alloc's impl
+     Add<&str> for String; std::fs::read_to_string is std's; `?` on io::Result (std's alias of Result<T,
+     io::Error>) converts the error by the program's From<io::Error> impl (an implicit call). Their behaviour is
+     the catalogue's (R12). Control: a name std does not declare (std::collections::Nope, in code rustc skips)
+     stays unresolved (TypeCheckError). Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "shapes"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::collections::HashMap;
+use std::io;
+
+#[derive(Debug)]
+pub enum AppError {
+    Io(io::Error),
+    Bad,
+}
+
+impl From<io::Error> for AppError {
+    fn from(e: io::Error) -> Self {
+        AppError::Io(e)
+    }
+}
+
+pub fn prelude_vec() -> usize {
+    let mut v = Vec::new();
+    v.push(1u32);
+    v.len()
+}
+
+pub fn option_map(o: Option<u32>) -> Option<u64> {
+    o.map(|x| x as u64)
+}
+
+pub fn map_insert(m: &mut HashMap<String, u32>, k: String) -> Option<u32> {
+    m.insert(k, 1)
+}
+
+pub fn concat(a: String, b: &str) -> String {
+    a + b
+}
+
+pub fn read(path: &str) -> Result<String, AppError> {
+    let s = std::fs::read_to_string(path)?;
+    Ok(s)
+}
+
+#[cfg(any())]
+pub fn control() -> usize {
+    std::collections::Nope::new()
+}
+-- want prelude_vec --
+L17 `Vec::new` names alloc.vec::Vec.new
+no L17 `Vec::new` prov Syntax Open MissingDependency
+no L17 `Vec::new` prov Syntax Open NotBuilt
+no L17 `Vec::new` prov Syntax Open MissingType
+L18 `push` names alloc.vec::Vec.push
+no L18 `v.push(1u32)` prov Syntax Open MissingDependency
+no L18 `v.push(1u32)` prov Syntax Open NotBuilt
+no L18 `v.push(1u32)` prov Syntax Open MissingType
+L19 `len` names alloc.vec::Vec.len
+L19 `v.len()` type uint
+-- want option_map --
+L23 `map` names core.option::Option.map
+no L23 `o.map(|x| x as u64)` prov Syntax Open MissingDependency
+no L23 `o.map(|x| x as u64)` prov Syntax Open NotBuilt
+no L23 `o.map(|x| x as u64)` prov Syntax Open MissingType
+-- want map_insert --
+L27 `insert` names std.collections::hash::map::HashMap.insert
+L27 `m.insert(k, 1)` type core.option::Option[uint32]
+no L27 `m.insert(k, 1)` prov Syntax Open MissingDependency
+no L27 `m.insert(k, 1)` prov Syntax Open NotBuilt
+no L27 `m.insert(k, 1)` prov Syntax Open MissingType
+-- want concat --
+L31 `a + b` names alloc.<string::String as core::ops::arith::Add<&str>>.add
+no L31 `a + b` prov Syntax Open MissingDependency
+no L31 `a + b` prov Syntax Open NotBuilt
+no L31 `a + b` prov Syntax Open MissingType
+-- want read --
+L35 `std::fs::read_to_string` names std.fs::read_to_string
+no L35 `std::fs::read_to_string(path)` prov Syntax Open MissingDependency
+no L35 `std::fs::read_to_string(path)` prov Syntax Open NotBuilt
+no L35 `std::fs::read_to_string(path)` prov Syntax Open MissingType
+L35 `std::fs::read_to_string(path)?` names shapes/lib.<AppError as core::convert::From<core::io::error::Error>>.from
+L35 `std::fs::read_to_string(path)?` flag Implicit
+-- want control --
+L41 `std::collections::Nope::new` unresolved Callee std::collections::Nope::new TypeCheckError

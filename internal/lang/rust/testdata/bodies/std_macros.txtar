@@ -1,0 +1,160 @@
+why: std macros (R10; the old index's cases format-inline-args and macro-argument-anchors as inputs). Their
+     arguments are expressions translated where they are written. format! is a call of std's fmt::format with the
+     arguments, a String; an inline {name} (and a width$ name) in the format string is a use of that name,
+     anchored at it inside the literal; {{ }} are text; a named argument (value = count + 1) is its expression.
+     println!/eprintln! call std's io::_print/_eprint; write!(f, …) calls the destination's write_fmt (f is
+     std's Formatter: Open MissingDependency). matches! is the pattern's test, a bool; its guard runs on the
+     match. assert! branches on its condition, the failing side builds the message and panics; debug_assert*!
+     does the same only in a debug build: an Open BuildModeDependent branch decides whether it runs.
+     unreachable!/todo!/panic! end their block with a panic (unreachable!() and todo!() carry rustc's fixed
+     messages). vec![a, b] is a slice literal of a Vec, vec![x; n] a made one of length n holding x (x written
+     once at an index the model cannot name: every slot). dbg!(e) prints e (std's io::_eprint) and is e's value
+     itself. line!() and concat! of literals are literals. addr_of_mut!(*p) is the address of the
+     place *p: p itself. thread_local! declares its statics as std's LocalKey<T> (read through with); their
+     initialisers run on a thread's first access (not an initialiser of the file). std's callees are Open MissingDependency until the std artifact. Checked with rustc
+     1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "macros"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::fmt;
+
+pub struct Key {
+    pub bytes: Vec<u8>,
+}
+
+impl fmt::Display for Key {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let fingerprint = self.bytes.len();
+        write!(f, "Key({fingerprint})")
+    }
+}
+
+pub fn describe(count: usize, label: &str) -> String {
+    let width = 8;
+    let shown = format!("{label:>width$} {{literal}} {count:?}");
+    println!("{shown}");
+    let named = format!("{value}", value = count + 1);
+    named
+}
+
+pub enum Operator {
+    And,
+    Or,
+    Eq,
+}
+
+pub fn is_logical(op: &Operator) -> bool {
+    if matches!(op, Operator::And | Operator::Or) {
+        return true;
+    }
+    false
+}
+
+pub fn doubled(value: i32) -> i32 {
+    let result = value * 2;
+    assert!(result > value, "got: {result}");
+    debug_assert_eq!(result % 2, 0);
+    result
+}
+
+pub fn build(n: usize) -> Vec<u32> {
+    let mut v = vec![1, 2, 3];
+    let zeros = vec![0u32; n];
+    v.extend(zeros);
+    let _ = dbg!(n + 1);
+    v
+}
+
+pub fn fail(code: u8) -> u8 {
+    if code == 0 {
+        unreachable!()
+    }
+    if code > 9 {
+        panic!("bad code {}", code)
+    }
+    todo!()
+}
+
+pub fn consts() -> (u32, &'static str) {
+    (line!(), concat!("a", "b"))
+}
+
+pub fn raw(p: &mut u32) -> *mut u32 {
+    std::ptr::addr_of_mut!(*p)
+}
+
+pub fn guarded(v: Option<u8>) -> u8 {
+    matches!(v, Some(x) if x > 3) as u8
+}
+
+thread_local! {
+    pub static DEPTH: std::cell::Cell<u32> = std::cell::Cell::new(0);
+}
+
+pub fn depth() -> u32 {
+    DEPTH.with(|d| d.get())
+}
+-- want <Key as core::fmt::Display>.fmt --
+L10 `fingerprint` ops: Use
+L10 `write!(f, "Key({fingerprint})")` names core.fmt::Formatter.write_fmt
+no L10 `write!(f, "Key({fingerprint})")` prov Syntax Open MissingDependency
+L10 `f` ops: Use
+-- want describe --
+L16 `label` ops: Use
+L16 `width` ops: Use
+L16 `count` ops: Use
+L16 `format!("{label:>width$} {{literal}} {count:?}")` names alloc.fmt::format
+L16 `format!("{label:>width$} {{literal}} {count:?}")` type alloc.string::String
+no L16 `format!("{label:>width$} {{literal}} {count:?}")` prov Syntax Open MissingDependency
+L17 `shown` ops: Use
+L17 `println!("{shown}")` names std.io::stdio::_print
+L18 `count + 1` ops: Operator.Add
+L18 `format!("{value}", value = count + 1)` names alloc.fmt::format
+-- want is_logical --
+L29 `op` ops: Use
+L29 `Operator::And` ops: TypeAssert.Test TypeAssert.CaseBind branch jump.next
+L29 `matches!(op, Operator::And | Operator::Or)` type bool
+-- want doubled --
+L37 `result > value` ops: Operator.Gt branch
+L37 `result`#2 ops: Use
+L37 `"got: {result}"` names alloc.fmt::format
+L37 `assert!(result > value, "got: {result}")` ops: FuncRef.Function Call.Plain panic
+L37 `assert!(result > value, "got: {result}")` names std.assert!
+L38 `debug_assert_eq!(result % 2, 0)` prov Syntax Open BuildModeDependent
+L38 `result % 2` ops: Operator.Rem
+-- want build --
+L43 `vec![1, 2, 3]` ops: ConstructCollection.SliceLiteral
+L44 `vec![0u32; n]` ops: ConstructCollection.MakeSlice OpaqueValue ElemWrite.Index
+L44 `vec![0u32; n]` type alloc.vec::Vec[uint32]
+L44 `n` ops: Use
+L46 `n + 1` ops: Operator.Add
+L46 `n + 1` type uint
+L46 `dbg!(n + 1)` names std.io::stdio::_eprint
+-- want fail --
+L52 `unreachable!()` ops: Literal panic
+L55 `code` ops: Use
+L55 `"bad code {}"` names alloc.fmt::format
+L55 `panic!("bad code {}", code)` ops: panic
+L57 `todo!()` ops: Literal panic
+-- want consts --
+L61 `line!()` ops: Literal Literal ElemWrite.Index
+L61 `line!()` type uint32
+L61 `concat!("a", "b")` ops: Literal Literal ElemWrite.Index
+-- want raw --
+L65 `p` ops: Use
+L65 `p` type *uint32
+-- want guarded --
+L69 `v` ops: Use
+L69 `Some(x)` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L69 `x`#1 ops: FieldRead Define.Copy
+L69 `x > 3` ops: Operator.Gt branch
+L69 `matches!(v, Some(x) if x > 3)` type bool
+-- want depth --
+L77 `DEPTH` ops: AddrGlobal
+L77 `DEPTH` names macros/lib.DEPTH
+L77 `DEPTH` type readonly *std.thread::local::LocalKey[core.cell::Cell[uint32]]
+L77 `with` names std.thread::local::LocalKey.with
+no L77 `DEPTH.with(|d| d.get())` prov Syntax Open MissingDependency

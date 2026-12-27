@@ -1,0 +1,8 @@
+# Who writes this field, under which condition and holding which lock?
+# words: field state write read race unguarded shared mutation invariant status machine
+# read: an address that is taken, or reflection, leaves `writers` not complete: the gap says so.
+# trap: a lock whose object is not known is not in `heldLocks`: empty is not "no lock".
+{ fields(named: "server.files") { total complete rows { name place kind readOnly
+    writers { total complete gaps { reason place read } rows(first: 100) { place owner { name } heldLocks { takenAt { place } read sameInstance }
+      guards { complete rows { place when distance source } } } }
+    readers { total complete rows(first: 100) { place owner { name } heldLocks { takenAt { place } read sameInstance } } } } } }

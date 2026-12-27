@@ -1,0 +1,32 @@
+gin wiring (spec 5 row 48): a route, a group with its own handlers, middleware, a registration naming its method by
+an argument. Use is in front of the registrations made after it (scope Later); a group's handlers are in front of the
+registrations on the group (scope Made). Paths join as one cleaned path. An engine embeds its root group: GET and
+Group called on the engine are on that group, an object held inside the engine (its parent), while Engine.Use is on
+the engine itself.
+-- a.go --
+package m
+
+import "github.com/gin-gonic/gin"
+
+func h(c *gin.Context) {}
+
+func mw(c *gin.Context) {}
+
+func routes() *gin.Engine {
+	r := gin.New()
+	r.Use(mw)
+	r.GET("/a", h)
+	api := r.Group("/api", mw)
+	api.Handle("POST", "/b", h)
+	return r
+}
+-- want a.go routes --
+== routes
+only L10 `gin.New()` item: Router - on - handler - Exact makes result #0
+only L11 `r.Use(mw)` item: Use - on result L10 `gin.New()` handler function mw is mw Exact scope Later makes result #0
+only L12 `r.GET("/a", h)` item: Route Get "/a" on interior L12 `r.GET` handler function h is h Exact Clean
+only L13 `r.Group("/api", mw)` item: Group - "/api" on interior L12 `r.GET` handler - Exact Clean makes result #0, Use - on interior L12 `r.GET` handler function mw is mw Exact scope Made
+only L14 `api.Handle("POST", "/b", h)` item: Route Post "/b" on result L13 `r.Group("/api", mw)` handler function h is h Exact Clean
+only L12 `r.GET("/a", h)` order: after L11 `r.Use(mw)`
+only L12 `r.GET("/a", h)` invokes: L12 `h` later
+object interior L12 `r.GET` parent result L10 `gin.New()`

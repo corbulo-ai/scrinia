@@ -1,0 +1,10 @@
+{
+  "name": "collection-fields", "ask": "follow", "direction": "forward",
+  "lanes": ["value", "to"],
+  "rules": [
+    {"via": "field of", "family": "collection-field", "adj": "out", "from": {"kinds": ["collection"]}, "to": {"kinds": ["store-field"]}, "inLanes": ["value"], "lane": "to", "stop": true}
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["store-field"]}, "inLanes": ["to"]}
+  ]
+}

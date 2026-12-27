@@ -1,0 +1,1 @@
+{"name": "q094-resolve-name", "ask": "reach", "direction": "forward", "start": {"kinds": ["callable"], "when": {"decl": ["example.com/m.Grade"]}}}

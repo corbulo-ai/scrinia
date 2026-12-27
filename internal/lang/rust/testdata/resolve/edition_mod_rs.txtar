@@ -1,0 +1,122 @@
+The same module layout in an edition 2015 and an edition 2018 package. Module files (Reference, Modules, "Module
+Source Filenames"): `mod x;` is x.rs or x/mod.rs beside the mod-rs file declaring it, or under a directory named for
+a non-mod-rs file's module; non-mod-rs files may declare out-of-line modules since rustc 1.30 in every edition (the
+Reference's note), so both packages reach a/inner.rs from a.rs and b/leaf.rs from b/mod.rs. Where the editions
+differ is paths (edition guide, "Path and module system changes"): in 2015 a `use` path is relative to the crate
+root, so `use serde::Value` names an item of the crate's own root, which does not exist: unresolved, as rustc
+refuses it (an external crate needs `extern crate` in 2015 use paths), while
+in 2018 a first segment that is no module of the scope names the dependency: serde, read from its stub (R22),
+has no Value at its root outside its crate_root!() invocation, which the index does not expand (R14): unresolved,
+Open UnexpandedMacro (serde declares no Value, but only the expansion proves it). Both packages also have both
+c.rs and c/mod.rs: `mod c;` is ambiguous (rustc error E0761), recorded as a module failure; neither file is reached.
+`mod gone;` names no file (E0583). `use a::inner;` names a's private module inner from the crate root, where it
+is not visible (Reference "Visibility and privacy": a private item is visible in its module and below; rustc E0603):
+unresolved, TypeCheckError. Each package's manifest is in its own directory (two independent packages).
+-- want --
+unit old/lib lib old/src/lib.rs edition=2015
+unit old/lib#test lib-test old/src/lib.rs edition=2015
+unit new/lib lib new/src/lib.rs edition=2018
+unit new/lib#test lib-test new/src/lib.rs edition=2018
+file old/lib old/src/lib.rs crate owned
+file old/lib old/src/a.rs crate::a owned
+file old/lib old/src/a/inner.rs crate::a::inner owned
+file old/lib old/src/b/mod.rs crate::b owned
+file old/lib old/src/b/leaf.rs crate::b::leaf owned
+file old/lib#test old/src/lib.rs crate member
+file old/lib#test old/src/a.rs crate::a member
+file old/lib#test old/src/a/inner.rs crate::a::inner member
+file old/lib#test old/src/b/mod.rs crate::b member
+file old/lib#test old/src/b/leaf.rs crate::b::leaf member
+file new/lib new/src/lib.rs crate owned
+file new/lib new/src/a.rs crate::a owned
+file new/lib new/src/a/inner.rs crate::a::inner owned
+file new/lib new/src/b/mod.rs crate::b owned
+file new/lib new/src/b/leaf.rs crate::b::leaf owned
+file new/lib#test new/src/lib.rs crate member
+file new/lib#test new/src/a.rs crate::a member
+file new/lib#test new/src/a/inner.rs crate::a::inner member
+file new/lib#test new/src/b/mod.rs crate::b member
+file new/lib#test new/src/b/leaf.rs crate::b::leaf member
+dep old/lib#test old/lib
+dep new/lib#test new/lib
+modfail old/lib old/src/lib.rs:3 c ambiguous-file
+modfail old/lib old/src/lib.rs:4 gone missing-file
+modfail new/lib new/src/lib.rs:3 c ambiguous-file
+modfail new/lib new/src/lib.rs:4 gone missing-file
+modfail old/lib#test old/src/lib.rs:3 c ambiguous-file
+modfail old/lib#test old/src/lib.rs:4 gone missing-file
+modfail new/lib#test new/src/lib.rs:3 c ambiguous-file
+modfail new/lib#test new/src/lib.rs:4 gone missing-file
+decl old/src/lib.rs:1 namespace a exact
+decl old/src/lib.rs:2 namespace b exact
+decl old/src/lib.rs:3 namespace c exact
+decl old/src/lib.rs:4 namespace gone exact
+decl old/src/lib.rs:5 import-plain Value -> old/lib serde::Value open:TypeCheckError
+decl old/src/lib.rs:6 import-plain inner -> old/lib a::inner open:TypeCheckError
+decl old/src/a.rs:1 namespace inner in a exact
+decl old/src/b/mod.rs:1 namespace leaf in b exact
+decl new/src/lib.rs:1 namespace a exact
+decl new/src/lib.rs:2 namespace b exact
+decl new/src/lib.rs:3 namespace c exact
+decl new/src/lib.rs:4 namespace gone exact
+decl new/src/lib.rs:5 import-plain Value -> new/lib serde::Value open:UnexpandedMacro
+decl new/src/lib.rs:6 import-plain inner -> new/lib a::inner open:TypeCheckError
+decl new/src/a.rs:1 namespace inner in a exact
+decl new/src/b/mod.rs:1 namespace leaf in b exact
+unreached old/src/c.rs no-module
+unreached old/src/c/mod.rs no-module
+unreached new/src/c.rs no-module
+unreached new/src/c/mod.rs no-module
+-- old/Cargo.toml --
+[package]
+name = "old"
+version = "0.1.0"
+
+[dependencies]
+serde = "1"
+-- old/src/lib.rs --
+mod a;
+mod b;
+mod c;
+mod gone;
+use serde::Value;
+use a::inner;
+-- old/src/a.rs --
+mod inner;
+-- old/src/a/inner.rs --
+pub fn f() {}
+-- old/src/b/mod.rs --
+mod leaf;
+-- old/src/b/leaf.rs --
+pub fn g() {}
+-- old/src/c.rs --
+pub fn c1() {}
+-- old/src/c/mod.rs --
+pub fn c2() {}
+-- new/Cargo.toml --
+[package]
+name = "new"
+version = "0.1.0"
+edition = "2018"
+
+[dependencies]
+serde = "1"
+-- new/src/lib.rs --
+mod a;
+mod b;
+mod c;
+mod gone;
+use serde::Value;
+use a::inner;
+-- new/src/a.rs --
+mod inner;
+-- new/src/a/inner.rs --
+pub fn f() {}
+-- new/src/b/mod.rs --
+mod leaf;
+-- new/src/b/leaf.rs --
+pub fn g() {}
+-- new/src/c.rs --
+pub fn c1() {}
+-- new/src/c/mod.rs --
+pub fn c2() {}

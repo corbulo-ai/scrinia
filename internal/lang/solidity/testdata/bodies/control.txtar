@@ -1,0 +1,77 @@
+why: control flow (Solidity documentation, "Control Structures"). if branches on its condition; for runs
+     its initialisation once, tests before each iteration (a ForLoop region from its test), continue goes to the
+     update, break leaves the loop; while tests first; do-while runs its body then tests; for (;;) without a break is
+     an infinite loop control never leaves. i++ and j-- read the variable, add or subtract one, write it back. The
+     ternary branches and the value is merged at the join; && and || are control: the right operand runs only in the
+     block the left one reaches. A literal takes the type wanted of it (Solidity documentation,
+     "Rational and Integer Literals": it is converted to the other operand's or the variable's type). The named
+     result acc is returned at the end of the body.
+-- src/Flow.sol --
+pragma solidity ^0.8.24;
+
+contract Flow {
+    uint256 public total;
+
+    function loops(uint256 n) external returns (uint256 acc) {
+        for (uint256 i = 0; i < n; i++) {
+            if (i == 3) {
+                continue;
+            }
+            if (i > 10) {
+                break;
+            }
+            acc += i;
+        }
+        uint256 j = n;
+        while (j > 0) {
+            j--;
+        }
+        do {
+            j++;
+        } while (j < 5);
+        total = acc > 100 ? 100 : acc;
+    }
+
+    function guard(bool a, bool b) external pure returns (bool) {
+        return a || (b && !a);
+    }
+
+    function forever() external pure {
+        for (;;) {
+        }
+    }
+}
+-- want Flow.loops --
+L7 `uint256 i` ops: Define.Copy
+L7 `0` type uint256
+L7 `i`#1 ops: Use
+L7 `i < n` ops: Operator.Lt branch
+L7 `i`#2 ops: Use Assign.Copy
+L7 `i++` ops: Literal Operator.Add
+L7 `for (uint256 i = 0; i < n; i++) { …` region ForLoop
+L8 `i == 3` ops: Operator.Eq branch
+L8 `3` type uint256
+L9 `continue;` ops: jump.continue
+L12 `break;` ops: jump.break
+L14 `acc` ops: Use Assign.Copy
+L14 `acc += i` ops: Operator.Add
+L17 `j > 0` ops: Operator.Gt branch
+L17 `while (j > 0) { …` region ForLoop
+L18 `j--` ops: Literal Operator.Sub
+L20 `do { …` region ForLoop
+L22 `j < 5` ops: Operator.Lt branch
+L23 `acc > 100` ops: Operator.Gt branch
+L23 `acc > 100 ? 100 : acc` ops: Merge.ShortCircuit jump.next jump.next
+L23 `acc > 100 ? 100 : acc` type uint256
+L23 `100`#2 type uint256
+L23 `total` ops: Use FieldWrite.Copy
+L24 `}` ops: Use return
+-- want Flow.guard --
+L27 `a || (b && !a)` ops: Merge.ShortCircuit branch jump.next
+L27 `a || (b && !a)` type bool
+L27 `b && !a` ops: Merge.ShortCircuit branch jump.next
+L27 `!a` ops: Operator.Not
+L27 `return a || (b && !a);` ops: return
+-- want Flow.forever --
+L31 `for (;;) { …` region InfiniteLoop
+L31 `for (;;) { …` ops: jump.next jump.next jump.back

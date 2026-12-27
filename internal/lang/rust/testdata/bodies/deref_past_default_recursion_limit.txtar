@@ -1,0 +1,936 @@
+Why: a method call's receiver is looked up along its auto-deref chain (Reference, "Method call expressions"), as
+     many steps as the crate's recursion limit allows (Reference, "Limits": #![recursion_limit], 128 by default; past
+     it rustc refuses the call, E0055). This crate raises the limit to 256, so the receiver &W130, 130 Deref impls
+     above W0, derefs 130 times to W0 and the call is W0::m.
+-- Cargo.toml --
+[package]
+name = "derefdeep"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#![recursion_limit = "256"]
+
+use std::ops::Deref;
+
+pub struct W0;
+
+impl W0 {
+    pub fn m(&self) {}
+}
+
+pub struct W1(pub W0);
+impl Deref for W1 {
+    type Target = W0;
+    fn deref(&self) -> &W0 {
+        &self.0
+    }
+}
+pub struct W2(pub W1);
+impl Deref for W2 {
+    type Target = W1;
+    fn deref(&self) -> &W1 {
+        &self.0
+    }
+}
+pub struct W3(pub W2);
+impl Deref for W3 {
+    type Target = W2;
+    fn deref(&self) -> &W2 {
+        &self.0
+    }
+}
+pub struct W4(pub W3);
+impl Deref for W4 {
+    type Target = W3;
+    fn deref(&self) -> &W3 {
+        &self.0
+    }
+}
+pub struct W5(pub W4);
+impl Deref for W5 {
+    type Target = W4;
+    fn deref(&self) -> &W4 {
+        &self.0
+    }
+}
+pub struct W6(pub W5);
+impl Deref for W6 {
+    type Target = W5;
+    fn deref(&self) -> &W5 {
+        &self.0
+    }
+}
+pub struct W7(pub W6);
+impl Deref for W7 {
+    type Target = W6;
+    fn deref(&self) -> &W6 {
+        &self.0
+    }
+}
+pub struct W8(pub W7);
+impl Deref for W8 {
+    type Target = W7;
+    fn deref(&self) -> &W7 {
+        &self.0
+    }
+}
+pub struct W9(pub W8);
+impl Deref for W9 {
+    type Target = W8;
+    fn deref(&self) -> &W8 {
+        &self.0
+    }
+}
+pub struct W10(pub W9);
+impl Deref for W10 {
+    type Target = W9;
+    fn deref(&self) -> &W9 {
+        &self.0
+    }
+}
+pub struct W11(pub W10);
+impl Deref for W11 {
+    type Target = W10;
+    fn deref(&self) -> &W10 {
+        &self.0
+    }
+}
+pub struct W12(pub W11);
+impl Deref for W12 {
+    type Target = W11;
+    fn deref(&self) -> &W11 {
+        &self.0
+    }
+}
+pub struct W13(pub W12);
+impl Deref for W13 {
+    type Target = W12;
+    fn deref(&self) -> &W12 {
+        &self.0
+    }
+}
+pub struct W14(pub W13);
+impl Deref for W14 {
+    type Target = W13;
+    fn deref(&self) -> &W13 {
+        &self.0
+    }
+}
+pub struct W15(pub W14);
+impl Deref for W15 {
+    type Target = W14;
+    fn deref(&self) -> &W14 {
+        &self.0
+    }
+}
+pub struct W16(pub W15);
+impl Deref for W16 {
+    type Target = W15;
+    fn deref(&self) -> &W15 {
+        &self.0
+    }
+}
+pub struct W17(pub W16);
+impl Deref for W17 {
+    type Target = W16;
+    fn deref(&self) -> &W16 {
+        &self.0
+    }
+}
+pub struct W18(pub W17);
+impl Deref for W18 {
+    type Target = W17;
+    fn deref(&self) -> &W17 {
+        &self.0
+    }
+}
+pub struct W19(pub W18);
+impl Deref for W19 {
+    type Target = W18;
+    fn deref(&self) -> &W18 {
+        &self.0
+    }
+}
+pub struct W20(pub W19);
+impl Deref for W20 {
+    type Target = W19;
+    fn deref(&self) -> &W19 {
+        &self.0
+    }
+}
+pub struct W21(pub W20);
+impl Deref for W21 {
+    type Target = W20;
+    fn deref(&self) -> &W20 {
+        &self.0
+    }
+}
+pub struct W22(pub W21);
+impl Deref for W22 {
+    type Target = W21;
+    fn deref(&self) -> &W21 {
+        &self.0
+    }
+}
+pub struct W23(pub W22);
+impl Deref for W23 {
+    type Target = W22;
+    fn deref(&self) -> &W22 {
+        &self.0
+    }
+}
+pub struct W24(pub W23);
+impl Deref for W24 {
+    type Target = W23;
+    fn deref(&self) -> &W23 {
+        &self.0
+    }
+}
+pub struct W25(pub W24);
+impl Deref for W25 {
+    type Target = W24;
+    fn deref(&self) -> &W24 {
+        &self.0
+    }
+}
+pub struct W26(pub W25);
+impl Deref for W26 {
+    type Target = W25;
+    fn deref(&self) -> &W25 {
+        &self.0
+    }
+}
+pub struct W27(pub W26);
+impl Deref for W27 {
+    type Target = W26;
+    fn deref(&self) -> &W26 {
+        &self.0
+    }
+}
+pub struct W28(pub W27);
+impl Deref for W28 {
+    type Target = W27;
+    fn deref(&self) -> &W27 {
+        &self.0
+    }
+}
+pub struct W29(pub W28);
+impl Deref for W29 {
+    type Target = W28;
+    fn deref(&self) -> &W28 {
+        &self.0
+    }
+}
+pub struct W30(pub W29);
+impl Deref for W30 {
+    type Target = W29;
+    fn deref(&self) -> &W29 {
+        &self.0
+    }
+}
+pub struct W31(pub W30);
+impl Deref for W31 {
+    type Target = W30;
+    fn deref(&self) -> &W30 {
+        &self.0
+    }
+}
+pub struct W32(pub W31);
+impl Deref for W32 {
+    type Target = W31;
+    fn deref(&self) -> &W31 {
+        &self.0
+    }
+}
+pub struct W33(pub W32);
+impl Deref for W33 {
+    type Target = W32;
+    fn deref(&self) -> &W32 {
+        &self.0
+    }
+}
+pub struct W34(pub W33);
+impl Deref for W34 {
+    type Target = W33;
+    fn deref(&self) -> &W33 {
+        &self.0
+    }
+}
+pub struct W35(pub W34);
+impl Deref for W35 {
+    type Target = W34;
+    fn deref(&self) -> &W34 {
+        &self.0
+    }
+}
+pub struct W36(pub W35);
+impl Deref for W36 {
+    type Target = W35;
+    fn deref(&self) -> &W35 {
+        &self.0
+    }
+}
+pub struct W37(pub W36);
+impl Deref for W37 {
+    type Target = W36;
+    fn deref(&self) -> &W36 {
+        &self.0
+    }
+}
+pub struct W38(pub W37);
+impl Deref for W38 {
+    type Target = W37;
+    fn deref(&self) -> &W37 {
+        &self.0
+    }
+}
+pub struct W39(pub W38);
+impl Deref for W39 {
+    type Target = W38;
+    fn deref(&self) -> &W38 {
+        &self.0
+    }
+}
+pub struct W40(pub W39);
+impl Deref for W40 {
+    type Target = W39;
+    fn deref(&self) -> &W39 {
+        &self.0
+    }
+}
+pub struct W41(pub W40);
+impl Deref for W41 {
+    type Target = W40;
+    fn deref(&self) -> &W40 {
+        &self.0
+    }
+}
+pub struct W42(pub W41);
+impl Deref for W42 {
+    type Target = W41;
+    fn deref(&self) -> &W41 {
+        &self.0
+    }
+}
+pub struct W43(pub W42);
+impl Deref for W43 {
+    type Target = W42;
+    fn deref(&self) -> &W42 {
+        &self.0
+    }
+}
+pub struct W44(pub W43);
+impl Deref for W44 {
+    type Target = W43;
+    fn deref(&self) -> &W43 {
+        &self.0
+    }
+}
+pub struct W45(pub W44);
+impl Deref for W45 {
+    type Target = W44;
+    fn deref(&self) -> &W44 {
+        &self.0
+    }
+}
+pub struct W46(pub W45);
+impl Deref for W46 {
+    type Target = W45;
+    fn deref(&self) -> &W45 {
+        &self.0
+    }
+}
+pub struct W47(pub W46);
+impl Deref for W47 {
+    type Target = W46;
+    fn deref(&self) -> &W46 {
+        &self.0
+    }
+}
+pub struct W48(pub W47);
+impl Deref for W48 {
+    type Target = W47;
+    fn deref(&self) -> &W47 {
+        &self.0
+    }
+}
+pub struct W49(pub W48);
+impl Deref for W49 {
+    type Target = W48;
+    fn deref(&self) -> &W48 {
+        &self.0
+    }
+}
+pub struct W50(pub W49);
+impl Deref for W50 {
+    type Target = W49;
+    fn deref(&self) -> &W49 {
+        &self.0
+    }
+}
+pub struct W51(pub W50);
+impl Deref for W51 {
+    type Target = W50;
+    fn deref(&self) -> &W50 {
+        &self.0
+    }
+}
+pub struct W52(pub W51);
+impl Deref for W52 {
+    type Target = W51;
+    fn deref(&self) -> &W51 {
+        &self.0
+    }
+}
+pub struct W53(pub W52);
+impl Deref for W53 {
+    type Target = W52;
+    fn deref(&self) -> &W52 {
+        &self.0
+    }
+}
+pub struct W54(pub W53);
+impl Deref for W54 {
+    type Target = W53;
+    fn deref(&self) -> &W53 {
+        &self.0
+    }
+}
+pub struct W55(pub W54);
+impl Deref for W55 {
+    type Target = W54;
+    fn deref(&self) -> &W54 {
+        &self.0
+    }
+}
+pub struct W56(pub W55);
+impl Deref for W56 {
+    type Target = W55;
+    fn deref(&self) -> &W55 {
+        &self.0
+    }
+}
+pub struct W57(pub W56);
+impl Deref for W57 {
+    type Target = W56;
+    fn deref(&self) -> &W56 {
+        &self.0
+    }
+}
+pub struct W58(pub W57);
+impl Deref for W58 {
+    type Target = W57;
+    fn deref(&self) -> &W57 {
+        &self.0
+    }
+}
+pub struct W59(pub W58);
+impl Deref for W59 {
+    type Target = W58;
+    fn deref(&self) -> &W58 {
+        &self.0
+    }
+}
+pub struct W60(pub W59);
+impl Deref for W60 {
+    type Target = W59;
+    fn deref(&self) -> &W59 {
+        &self.0
+    }
+}
+pub struct W61(pub W60);
+impl Deref for W61 {
+    type Target = W60;
+    fn deref(&self) -> &W60 {
+        &self.0
+    }
+}
+pub struct W62(pub W61);
+impl Deref for W62 {
+    type Target = W61;
+    fn deref(&self) -> &W61 {
+        &self.0
+    }
+}
+pub struct W63(pub W62);
+impl Deref for W63 {
+    type Target = W62;
+    fn deref(&self) -> &W62 {
+        &self.0
+    }
+}
+pub struct W64(pub W63);
+impl Deref for W64 {
+    type Target = W63;
+    fn deref(&self) -> &W63 {
+        &self.0
+    }
+}
+pub struct W65(pub W64);
+impl Deref for W65 {
+    type Target = W64;
+    fn deref(&self) -> &W64 {
+        &self.0
+    }
+}
+pub struct W66(pub W65);
+impl Deref for W66 {
+    type Target = W65;
+    fn deref(&self) -> &W65 {
+        &self.0
+    }
+}
+pub struct W67(pub W66);
+impl Deref for W67 {
+    type Target = W66;
+    fn deref(&self) -> &W66 {
+        &self.0
+    }
+}
+pub struct W68(pub W67);
+impl Deref for W68 {
+    type Target = W67;
+    fn deref(&self) -> &W67 {
+        &self.0
+    }
+}
+pub struct W69(pub W68);
+impl Deref for W69 {
+    type Target = W68;
+    fn deref(&self) -> &W68 {
+        &self.0
+    }
+}
+pub struct W70(pub W69);
+impl Deref for W70 {
+    type Target = W69;
+    fn deref(&self) -> &W69 {
+        &self.0
+    }
+}
+pub struct W71(pub W70);
+impl Deref for W71 {
+    type Target = W70;
+    fn deref(&self) -> &W70 {
+        &self.0
+    }
+}
+pub struct W72(pub W71);
+impl Deref for W72 {
+    type Target = W71;
+    fn deref(&self) -> &W71 {
+        &self.0
+    }
+}
+pub struct W73(pub W72);
+impl Deref for W73 {
+    type Target = W72;
+    fn deref(&self) -> &W72 {
+        &self.0
+    }
+}
+pub struct W74(pub W73);
+impl Deref for W74 {
+    type Target = W73;
+    fn deref(&self) -> &W73 {
+        &self.0
+    }
+}
+pub struct W75(pub W74);
+impl Deref for W75 {
+    type Target = W74;
+    fn deref(&self) -> &W74 {
+        &self.0
+    }
+}
+pub struct W76(pub W75);
+impl Deref for W76 {
+    type Target = W75;
+    fn deref(&self) -> &W75 {
+        &self.0
+    }
+}
+pub struct W77(pub W76);
+impl Deref for W77 {
+    type Target = W76;
+    fn deref(&self) -> &W76 {
+        &self.0
+    }
+}
+pub struct W78(pub W77);
+impl Deref for W78 {
+    type Target = W77;
+    fn deref(&self) -> &W77 {
+        &self.0
+    }
+}
+pub struct W79(pub W78);
+impl Deref for W79 {
+    type Target = W78;
+    fn deref(&self) -> &W78 {
+        &self.0
+    }
+}
+pub struct W80(pub W79);
+impl Deref for W80 {
+    type Target = W79;
+    fn deref(&self) -> &W79 {
+        &self.0
+    }
+}
+pub struct W81(pub W80);
+impl Deref for W81 {
+    type Target = W80;
+    fn deref(&self) -> &W80 {
+        &self.0
+    }
+}
+pub struct W82(pub W81);
+impl Deref for W82 {
+    type Target = W81;
+    fn deref(&self) -> &W81 {
+        &self.0
+    }
+}
+pub struct W83(pub W82);
+impl Deref for W83 {
+    type Target = W82;
+    fn deref(&self) -> &W82 {
+        &self.0
+    }
+}
+pub struct W84(pub W83);
+impl Deref for W84 {
+    type Target = W83;
+    fn deref(&self) -> &W83 {
+        &self.0
+    }
+}
+pub struct W85(pub W84);
+impl Deref for W85 {
+    type Target = W84;
+    fn deref(&self) -> &W84 {
+        &self.0
+    }
+}
+pub struct W86(pub W85);
+impl Deref for W86 {
+    type Target = W85;
+    fn deref(&self) -> &W85 {
+        &self.0
+    }
+}
+pub struct W87(pub W86);
+impl Deref for W87 {
+    type Target = W86;
+    fn deref(&self) -> &W86 {
+        &self.0
+    }
+}
+pub struct W88(pub W87);
+impl Deref for W88 {
+    type Target = W87;
+    fn deref(&self) -> &W87 {
+        &self.0
+    }
+}
+pub struct W89(pub W88);
+impl Deref for W89 {
+    type Target = W88;
+    fn deref(&self) -> &W88 {
+        &self.0
+    }
+}
+pub struct W90(pub W89);
+impl Deref for W90 {
+    type Target = W89;
+    fn deref(&self) -> &W89 {
+        &self.0
+    }
+}
+pub struct W91(pub W90);
+impl Deref for W91 {
+    type Target = W90;
+    fn deref(&self) -> &W90 {
+        &self.0
+    }
+}
+pub struct W92(pub W91);
+impl Deref for W92 {
+    type Target = W91;
+    fn deref(&self) -> &W91 {
+        &self.0
+    }
+}
+pub struct W93(pub W92);
+impl Deref for W93 {
+    type Target = W92;
+    fn deref(&self) -> &W92 {
+        &self.0
+    }
+}
+pub struct W94(pub W93);
+impl Deref for W94 {
+    type Target = W93;
+    fn deref(&self) -> &W93 {
+        &self.0
+    }
+}
+pub struct W95(pub W94);
+impl Deref for W95 {
+    type Target = W94;
+    fn deref(&self) -> &W94 {
+        &self.0
+    }
+}
+pub struct W96(pub W95);
+impl Deref for W96 {
+    type Target = W95;
+    fn deref(&self) -> &W95 {
+        &self.0
+    }
+}
+pub struct W97(pub W96);
+impl Deref for W97 {
+    type Target = W96;
+    fn deref(&self) -> &W96 {
+        &self.0
+    }
+}
+pub struct W98(pub W97);
+impl Deref for W98 {
+    type Target = W97;
+    fn deref(&self) -> &W97 {
+        &self.0
+    }
+}
+pub struct W99(pub W98);
+impl Deref for W99 {
+    type Target = W98;
+    fn deref(&self) -> &W98 {
+        &self.0
+    }
+}
+pub struct W100(pub W99);
+impl Deref for W100 {
+    type Target = W99;
+    fn deref(&self) -> &W99 {
+        &self.0
+    }
+}
+pub struct W101(pub W100);
+impl Deref for W101 {
+    type Target = W100;
+    fn deref(&self) -> &W100 {
+        &self.0
+    }
+}
+pub struct W102(pub W101);
+impl Deref for W102 {
+    type Target = W101;
+    fn deref(&self) -> &W101 {
+        &self.0
+    }
+}
+pub struct W103(pub W102);
+impl Deref for W103 {
+    type Target = W102;
+    fn deref(&self) -> &W102 {
+        &self.0
+    }
+}
+pub struct W104(pub W103);
+impl Deref for W104 {
+    type Target = W103;
+    fn deref(&self) -> &W103 {
+        &self.0
+    }
+}
+pub struct W105(pub W104);
+impl Deref for W105 {
+    type Target = W104;
+    fn deref(&self) -> &W104 {
+        &self.0
+    }
+}
+pub struct W106(pub W105);
+impl Deref for W106 {
+    type Target = W105;
+    fn deref(&self) -> &W105 {
+        &self.0
+    }
+}
+pub struct W107(pub W106);
+impl Deref for W107 {
+    type Target = W106;
+    fn deref(&self) -> &W106 {
+        &self.0
+    }
+}
+pub struct W108(pub W107);
+impl Deref for W108 {
+    type Target = W107;
+    fn deref(&self) -> &W107 {
+        &self.0
+    }
+}
+pub struct W109(pub W108);
+impl Deref for W109 {
+    type Target = W108;
+    fn deref(&self) -> &W108 {
+        &self.0
+    }
+}
+pub struct W110(pub W109);
+impl Deref for W110 {
+    type Target = W109;
+    fn deref(&self) -> &W109 {
+        &self.0
+    }
+}
+pub struct W111(pub W110);
+impl Deref for W111 {
+    type Target = W110;
+    fn deref(&self) -> &W110 {
+        &self.0
+    }
+}
+pub struct W112(pub W111);
+impl Deref for W112 {
+    type Target = W111;
+    fn deref(&self) -> &W111 {
+        &self.0
+    }
+}
+pub struct W113(pub W112);
+impl Deref for W113 {
+    type Target = W112;
+    fn deref(&self) -> &W112 {
+        &self.0
+    }
+}
+pub struct W114(pub W113);
+impl Deref for W114 {
+    type Target = W113;
+    fn deref(&self) -> &W113 {
+        &self.0
+    }
+}
+pub struct W115(pub W114);
+impl Deref for W115 {
+    type Target = W114;
+    fn deref(&self) -> &W114 {
+        &self.0
+    }
+}
+pub struct W116(pub W115);
+impl Deref for W116 {
+    type Target = W115;
+    fn deref(&self) -> &W115 {
+        &self.0
+    }
+}
+pub struct W117(pub W116);
+impl Deref for W117 {
+    type Target = W116;
+    fn deref(&self) -> &W116 {
+        &self.0
+    }
+}
+pub struct W118(pub W117);
+impl Deref for W118 {
+    type Target = W117;
+    fn deref(&self) -> &W117 {
+        &self.0
+    }
+}
+pub struct W119(pub W118);
+impl Deref for W119 {
+    type Target = W118;
+    fn deref(&self) -> &W118 {
+        &self.0
+    }
+}
+pub struct W120(pub W119);
+impl Deref for W120 {
+    type Target = W119;
+    fn deref(&self) -> &W119 {
+        &self.0
+    }
+}
+pub struct W121(pub W120);
+impl Deref for W121 {
+    type Target = W120;
+    fn deref(&self) -> &W120 {
+        &self.0
+    }
+}
+pub struct W122(pub W121);
+impl Deref for W122 {
+    type Target = W121;
+    fn deref(&self) -> &W121 {
+        &self.0
+    }
+}
+pub struct W123(pub W122);
+impl Deref for W123 {
+    type Target = W122;
+    fn deref(&self) -> &W122 {
+        &self.0
+    }
+}
+pub struct W124(pub W123);
+impl Deref for W124 {
+    type Target = W123;
+    fn deref(&self) -> &W123 {
+        &self.0
+    }
+}
+pub struct W125(pub W124);
+impl Deref for W125 {
+    type Target = W124;
+    fn deref(&self) -> &W124 {
+        &self.0
+    }
+}
+pub struct W126(pub W125);
+impl Deref for W126 {
+    type Target = W125;
+    fn deref(&self) -> &W125 {
+        &self.0
+    }
+}
+pub struct W127(pub W126);
+impl Deref for W127 {
+    type Target = W126;
+    fn deref(&self) -> &W126 {
+        &self.0
+    }
+}
+pub struct W128(pub W127);
+impl Deref for W128 {
+    type Target = W127;
+    fn deref(&self) -> &W127 {
+        &self.0
+    }
+}
+pub struct W129(pub W128);
+impl Deref for W129 {
+    type Target = W128;
+    fn deref(&self) -> &W128 {
+        &self.0
+    }
+}
+pub struct W130(pub W129);
+impl Deref for W130 {
+    type Target = W129;
+    fn deref(&self) -> &W129 {
+        &self.0
+    }
+}
+
+pub fn call(w: &W130) {
+    w.m()
+}
+-- want call --
+L923 `m` names derefdeep/lib.W0.m

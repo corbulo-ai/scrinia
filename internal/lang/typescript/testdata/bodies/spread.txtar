@@ -1,0 +1,120 @@
+rows: 198 199 200 206 207 209
+why: a spread argument binds the elements of its operand to the following positional parameters wherever it
+     stands (ECMA-262 ArgumentListEvaluation): the argument is kept in place and marked as spreading (a CallArgs
+     Spread row), so g(1, ...xs, 2) has three arguments, the second spreading. new g(...it) spreads into the
+     constructor, it.go(0, ...xs) into a call through the member's value. In an array literal (ArrayAccumulation) the elements before the first spread are written at
+     their indices; a spread of an array appends its elements (CopyElems, resting on the declared array type:
+     Open, UncheckedType), a spread of a value of no established type runs the iterator protocol, appending each
+     element at the array's length; elements after a spread go at the length then reached, a hole adding one. An
+     object spread copies every own member of its operand (CopyMembers All; null and undefined copy nothing).
+-- a.ts --
+export function f(g, xs: number[], it) {
+  g(1, ...xs, 2);
+  new g(...it);
+  it.go(0, ...xs);
+  const arr = [0, ...xs, ...it, , 3];
+  return { ...it, b: 1 };
+}
+-- want f --
+local g ? param
+local xs []float64 param
+local it ? param
+local arr []? var
+L1 `g` ops: Param.Positional
+L1 `g` prov Syntax Exact
+L1 `g` type ?
+L1 `xs: number[]` ops: Param.Positional
+L1 `xs: number[]` prov Syntax Exact
+L1 `xs: number[]` type []float64
+L1 `it` ops: Param.Positional
+L1 `it` prov Syntax Exact
+L1 `it` type ?
+L2 `g` ops: Use
+L2 `g` prov Syntax Exact
+L2 `g` type ?
+L2 `1` ops: Literal
+L2 `1` prov Syntax Exact
+L2 `1` type float64
+L2 `xs` ops: Use
+L2 `xs` prov Syntax Exact
+L2 `xs` type []float64
+L2 `2` ops: Literal
+L2 `2` prov Syntax Exact
+L2 `2` type float64
+L2 `g(1, ...xs, 2)` ops: Call.Plain
+L2 `g(1, ...xs, 2)` may-panic NilDeref
+L2 `g(1, ...xs, 2)` prov Syntax Exact
+L2 `g(1, ...xs, 2)` type ?
+L3 `g` ops: Use
+L3 `g` prov Syntax Exact
+L3 `g` type ?
+L3 `it` ops: Use
+L3 `it` prov Syntax Exact
+L3 `it` type ?
+L3 `new g(...it)` ops: ConstructObject.New Call.Plain
+L3 `new g(...it)` prov Syntax Exact
+L3 `new g(...it)` type ?
+L3 `new g(...it)` may-panic NilDeref
+L3 `new g(...it)` prov Syntax Open MissingType
+L3 `new g(...it)` type ()
+L4 `it` ops: Use
+L4 `it` prov Syntax Exact
+L4 `it` type ?
+L4 `0` ops: Literal
+L4 `0` prov Syntax Exact
+L4 `0` type float64
+L4 `xs` ops: Use
+L4 `xs` prov Syntax Exact
+L4 `xs` type []float64
+L4 `it.go` ops: FieldRead
+L4 `it.go` prov Syntax Exact
+L4 `it.go` type ?
+L4 `it.go(0, ...xs)` ops: Call.Plain
+L5 `[0, ...xs, ...it, , 3]` ops: ConstructCollection.SliceLiteral
+L5 `[0, ...xs, ...it, , 3]` prov Syntax Exact
+L5 `[0, ...xs, ...it, , 3]` type []?
+L5 `0` ops: Literal Literal ElemWrite.Index
+L5 `0` prov Syntax Exact
+L5 `0` type float64
+L5 `xs` ops: Use
+L5 `xs` prov Syntax Exact
+L5 `xs` type []float64
+L5 `...xs` ops: CopyElems
+L5 `...xs` prov Typed Open UncheckedType
+L5 `...xs` type float64
+L5 `it` ops: Use
+L5 `it` prov Syntax Exact
+L5 `it` type ?
+L5 `...it` ops: IterNext.Protocol IterElem FieldRead ElemWrite.Index jump.next branch jump.back
+L5 `...it` flag Overloadable
+L5 `...it` may-panic NilDeref
+L5 `...it` prov Syntax Exact
+L5 `...it` type bool
+L5 `...it` type ?
+L5 `...it` type float64
+L5 `...it` names globalThis.Array.length
+L5 `3` ops: Literal FieldRead Literal Operator.Add ElemWrite.Index
+L5 `3` prov Syntax Exact
+L5 `3` type float64
+L5 `3` names globalThis.Array.length
+L5 `arr` ops: Define.Reference
+L5 `arr` prov Syntax Exact
+L6 `{ ...it, b: 1 }` ops: ConstructObject.Pointer
+L6 `{ ...it, b: 1 }` prov Syntax Exact
+L6 `{ ...it, b: 1 }` type ?
+L6 `it` ops: Use
+L6 `it` prov Syntax Exact
+L6 `it` type ?
+L6 `...it` ops: CopyMembers.All
+L6 `...it` prov Syntax Exact
+L6 `1` ops: Literal
+L6 `1` prov Syntax Exact
+L6 `1` type float64
+L6 `b: 1` ops: FieldWrite.Reference
+L6 `b: 1` prov Syntax Exact
+L6 `b: 1` names b
+L6 `return { ...it, b: 1 };` ops: return
+L5 `...it` region RangeLoop
+L2 `g(1, ...xs, 2)` arg 1 Spread
+L3 `new g(...it)` arg 0 Spread
+L4 `it.go(0, ...xs)` arg 1 Spread

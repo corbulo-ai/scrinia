@@ -1,0 +1,91 @@
+Import remapping (solc documentation, "Import Remapping"; Foundry book, "Remapping dependencies"): a remapping
+`context:prefix=target` replaces the prefix of an import path with the target when the importing file's source unit
+name starts with the context (no context: every file). Of the remappings that match, solc takes the one with the
+longest context, then the longest prefix (checked offline with solc 0.8.28 on these files: context beats a longer
+prefix). Foundry reads remappings from foundry.toml (`remappings`) and remappings.txt at the project root, targets
+relative to the root. src/Vault.sol: "@oz/access/Ownable.sol" takes `@oz/` (lib/openzeppelin-contracts/contracts/),
+"@oz/token/ERC20.sol" the longer `@oz/token/` (lib/oz-token-fork/), "solmate/…" the foundry.toml remapping. In
+src/legacy/Old.sol the context remapping `src/legacy/:@oz/` applies to both @oz imports, even where a context-free
+prefix is longer. An import no remapping covers is looked up under the project root, then in each library
+directory (foundry.toml libs): "solady/src/utils/LibString.sol" is lib/solady/src/utils/LibString.sol.
+auto_detect_remappings = false: no remapping is derived from lib/. `{A as B}` binds B to the declaration A of the
+imported file (import-member); `^0.7.6` admits only versions below 0.8.0 (wrapping arithmetic).
+-- want --
+unit src/Vault.sol project=. foundry
+unit src/legacy/Old.sol project=. foundry
+unit lib/openzeppelin-contracts/contracts/access/Ownable.sol project=. foundry
+unit lib/oz-token-fork/ERC20.sol project=. foundry
+unit lib/oz-v4/contracts/access/Ownable.sol project=. foundry
+unit lib/oz-v4/contracts/token/ERC20.sol project=. foundry
+unit lib/solmate/src/utils/SafeTransferLib.sol project=. foundry
+unit lib/solady/src/utils/LibString.sol project=. foundry
+file src/Vault.sol src/Vault.sol
+file src/legacy/Old.sol src/legacy/Old.sol
+file lib/openzeppelin-contracts/contracts/access/Ownable.sol lib/openzeppelin-contracts/contracts/access/Ownable.sol
+file lib/oz-token-fork/ERC20.sol lib/oz-token-fork/ERC20.sol
+file lib/oz-v4/contracts/access/Ownable.sol lib/oz-v4/contracts/access/Ownable.sol
+file lib/oz-v4/contracts/token/ERC20.sol lib/oz-v4/contracts/token/ERC20.sol
+file lib/solmate/src/utils/SafeTransferLib.sol lib/solmate/src/utils/SafeTransferLib.sol
+file lib/solady/src/utils/LibString.sol lib/solady/src/utils/LibString.sol
+dep src/Vault.sol lib/openzeppelin-contracts/contracts/access/Ownable.sol
+dep src/Vault.sol lib/oz-token-fork/ERC20.sol
+dep src/Vault.sol lib/solmate/src/utils/SafeTransferLib.sol
+dep src/Vault.sol lib/solady/src/utils/LibString.sol
+dep src/legacy/Old.sol lib/oz-v4/contracts/access/Ownable.sol
+dep src/legacy/Old.sol lib/oz-v4/contracts/token/ERC20.sol
+import src/Vault.sol:2 @oz/access/Ownable.sol -> lib/openzeppelin-contracts/contracts/access/Ownable.sol remapping
+import src/Vault.sol:3 @oz/token/ERC20.sol -> lib/oz-token-fork/ERC20.sol remapping
+import src/Vault.sol:4 solmate/utils/SafeTransferLib.sol -> lib/solmate/src/utils/SafeTransferLib.sol remapping
+import src/Vault.sol:5 solady/src/utils/LibString.sol -> lib/solady/src/utils/LibString.sol lib
+import src/legacy/Old.sol:2 @oz/access/Ownable.sol -> lib/oz-v4/contracts/access/Ownable.sol remapping
+import src/legacy/Old.sol:3 @oz/token/ERC20.sol -> lib/oz-v4/contracts/token/ERC20.sol remapping
+decl src/Vault.sol:2 import-member Ownable -> lib/openzeppelin-contracts/contracts/access/Ownable.sol Ownable (Type) exported exact
+decl src/Vault.sol:3 import-member Token -> lib/oz-token-fork/ERC20.sol ERC20 (Type) exported exact
+decl src/Vault.sol:4 import-dot * -> lib/solmate/src/utils/SafeTransferLib.sol exported exact
+decl src/Vault.sol:5 import-dot * -> lib/solady/src/utils/LibString.sol exported exact
+decl src/legacy/Old.sol:2 import-dot * -> lib/oz-v4/contracts/access/Ownable.sol exported exact
+decl src/legacy/Old.sol:3 import-dot * -> lib/oz-v4/contracts/token/ERC20.sol exported exact
+pragma src/Vault.sol:1 solidity ^0.8.20
+pragma src/legacy/Old.sol:1 solidity ^0.7.6
+arith src/Vault.sol checked
+arith src/legacy/Old.sol wrapping
+arith lib/openzeppelin-contracts/contracts/access/Ownable.sol unstated
+arith lib/oz-token-fork/ERC20.sol unstated
+arith lib/oz-v4/contracts/access/Ownable.sol unstated
+arith lib/oz-v4/contracts/token/ERC20.sol unstated
+arith lib/solmate/src/utils/SafeTransferLib.sol unstated
+arith lib/solady/src/utils/LibString.sol unstated
+-- foundry.toml --
+[profile.default]
+src = "src"
+libs = ["lib"]
+remappings = ["solmate/=lib/solmate/src/"]
+auto_detect_remappings = false
+-- remappings.txt --
+@oz/=lib/openzeppelin-contracts/contracts/
+@oz/token/=lib/oz-token-fork/
+src/legacy/:@oz/=lib/oz-v4/contracts/
+-- src/Vault.sol --
+pragma solidity ^0.8.20;
+import {Ownable} from "@oz/access/Ownable.sol";
+import {ERC20 as Token} from "@oz/token/ERC20.sol";
+import "solmate/utils/SafeTransferLib.sol";
+import "solady/src/utils/LibString.sol";
+contract Vault is Ownable, Token {}
+-- src/legacy/Old.sol --
+pragma solidity ^0.7.6;
+import "@oz/access/Ownable.sol";
+import "@oz/token/ERC20.sol";
+contract Old is Ownable, ERC20 {}
+-- lib/openzeppelin-contracts/contracts/access/Ownable.sol --
+abstract contract Ownable {}
+-- lib/oz-token-fork/ERC20.sol --
+contract ERC20 {}
+-- lib/oz-v4/contracts/access/Ownable.sol --
+contract Ownable {}
+-- lib/oz-v4/contracts/token/ERC20.sol --
+contract ERC20 {}
+-- lib/solmate/src/utils/SafeTransferLib.sol --
+library SafeTransferLib {}
+-- lib/solady/src/utils/LibString.sol --
+library LibString {}

@@ -1,0 +1,43 @@
+A Rust local is dropped where its scope ends: <T as Drop>::drop(&mut x), an implicit call with x's address
+(model.OpStorageEnd). drop's &mut self cannot outlive the call and x's storage is dead after it, so the call hands
+on what x holds (the Rc's allocation, exposed as a value written into an exposed object is), never x's storage:
+a and b stay private, each with its own variables, and a's load in deref(&a) reads a's let alone. The control hands
+&mut a and &mut b to a function of the crate before the scope ends: their storage is exposed there, they share one
+variable, and a's load reads b's let too (its interior's parent is both Rc::new results).
+-- Cargo.toml --
+[package]
+name = "dropend"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::cell::Cell;
+use std::rc::Rc;
+
+pub fn rc_control() -> i32 {
+    let a: Rc<Cell<i32>> = Rc::new(Cell::new(2));
+    let b: Rc<Cell<i32>> = Rc::new(Cell::new(3));
+    b.set(8);
+    a.get()
+}
+
+pub fn keep(_: &mut Rc<Cell<i32>>) {}
+
+pub fn handed() -> i32 {
+    let mut a: Rc<Cell<i32>> = Rc::new(Cell::new(2));
+    let mut b: Rc<Cell<i32>> = Rc::new(Cell::new(3));
+    keep(&mut a);
+    keep(&mut b);
+    b.set(8);
+    a.get()
+}
+-- want src/lib.rs rc_control --
+== rc_control
+object storage a single private
+only L8 `a` reads: L5 `a`, L5 `a` definite
+object interior L8 `a` parent result L5 `Rc::new(Cell::new(2))`
+no object interior L8 `a` parent result L6 `Rc::new(Cell::new(3))`
+-- want src/lib.rs handed --
+== handed
+object storage a single exposed
+L19 `a` reads L15 `b`
+object interior L19 `a` parent result L15 `Rc::new(Cell::new(3))`

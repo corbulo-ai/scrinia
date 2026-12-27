@@ -1,0 +1,1 @@
+{"name": "c4-exit", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"has": [{"family": "control", "adj": "in", "edge": {"kinds": ["CExit"]}, "to": {"kinds": ["block"]}}]}}}

@@ -1,0 +1,112 @@
+rows: S11 E18 E06
+ledger: A-061 A-062 A-117
+why: a builtin called by a go or defer statement does its work when the deferred call runs (at the exit) or in the
+     new goroutine, with operands evaluated at the statement (Go spec, Defer statements, Go statements). It is the
+     deferred (spawned) call of a closure the compiler makes: one parameter per operand, the builtin's ordinary op
+     in its body. That closure is a callable of its own, role Synthetic, its site the statement; it is numbered
+     after the function literals of its top-level callable, so their numbers do not change. panic takes an any, so
+     its operand is converted at the statement. recover called by the defer statement itself stops no panic and
+     yields nothing anyone reads: no op.
+-- p.go --
+package p
+
+func f(ch chan int, m map[string]int, k string, dst []byte) {
+	defer close(ch)
+	defer delete(m, k)
+	defer clear(m)
+	defer copy(dst, "ab")
+	go close(ch)
+	defer recover()
+	g := func() { defer close(ch) }
+	g()
+	defer panic(k)
+}
+-- want f --
+L4 `ch` ops: Use
+L4 `defer close(ch)` ops: Closure
+L4 `defer close(ch)` names p.f#2
+L4 `close(ch)` ops: Call.Defer
+L5 `m` ops: Use
+L5 `k` ops: Use
+L5 `defer delete(m, k)` ops: Closure
+L5 `delete(m, k)` ops: Call.Defer
+L6 `m` ops: Use
+L6 `defer clear(m)` ops: Closure
+L6 `clear(m)` ops: Call.Defer
+L7 `dst` ops: Use
+L7 `"ab"` ops: Literal
+L7 `defer copy(dst, "ab")` ops: Closure
+L7 `copy(dst, "ab")` ops: Call.Defer
+L8 `ch` ops: Use
+L8 `go close(ch)` ops: Closure
+L8 `go close(ch)` names p.f#6
+L8 `close(ch)` ops: Call.Spawn
+L10 `func() { defer close(ch) }` ops: Closure
+L10 `func() { defer close(ch) }` names p.f#1
+L12 `k` ops: Use Convert.ToInterface
+L12 `k` flag Implicit
+L12 `defer panic(k)` ops: Closure
+L12 `defer panic(k)` names p.f#8
+L12 `panic(k)` ops: Call.Defer
+-- want f.func1 --
+local ch chan int capture
+L10 `ch` ops: Use
+L10 `defer close(ch)` ops: Closure
+L10 `defer close(ch)` names p.f#7
+L10 `close(ch)` ops: Call.Defer
+-- want f.func2 --
+local ~ chan int param
+L4 `defer close(ch)` ops: Param.Positional return
+L4 `close(ch)` ops: Use ChanClose
+L4 `close(ch)` may-panic CloseInvalid
+-- want f.func3 --
+local ~ map[string]int param
+local ~ string param
+L5 `defer delete(m, k)` ops: Param.Positional Param.Positional return
+L5 `delete(m, k)` ops: Use Use Invalidate.MapDelete
+-- want f.func4 --
+local ~ map[string]int param
+L6 `defer clear(m)` ops: Param.Positional return
+L6 `clear(m)` ops: Use Invalidate.Clear
+-- want f.func5 --
+local ~ []byte param
+local ~ string param
+L7 `defer copy(dst, "ab")` ops: Param.Positional Param.Positional return
+L7 `copy(dst, "ab")` ops: Use Use CopyElems
+-- want f.func6 --
+local ~ chan int param
+L8 `go close(ch)` ops: Param.Positional return
+L8 `close(ch)` ops: Use ChanClose
+-- want f.func7 --
+local ~ chan int param
+L10 `defer close(ch)` ops: Param.Positional return
+L10 `close(ch)` ops: Use ChanClose
+-- want f.func8 --
+local ~ any param
+L12 `defer panic(k)` ops: Param.Positional
+L12 `panic(k)` ops: Use panic
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 Callable.Function f : func(chan int, map[string]int, string, []byte) [HasBody]
+d1 Param.Positional ch : chan int parent d0 order 0
+d2 Param.Positional m : map[string]int parent d0 order 1
+d3 Param.Positional k : string parent d0 order 2
+d4 Param.Positional dst : []byte parent d0 order 3
+d5 Callable.Closure _ : func() parent d0 [HasBody]
+d6 Callable.Closure _ : func(chan int) parent d0 [HasBody]
+d7 Callable.Closure _ : func(map[string]int, string) parent d0 [HasBody]
+d8 Callable.Closure _ : func(map[string]int) parent d0 [HasBody]
+d9 Callable.Closure _ : func([]byte, string) parent d0 [HasBody]
+d10 Callable.Closure _ : func(chan int) parent d0 [HasBody]
+d11 Callable.Closure _ : func(chan int) parent d5 [HasBody]
+d12 Callable.Closure _ : func(any) parent d0 [HasBody]
+visibility d0 Package
+callable d0
+callable d5
+callable d6 role Synthetic
+callable d7 role Synthetic
+callable d8 role Synthetic
+callable d9 role Synthetic
+callable d10 role Synthetic
+callable d11 role Synthetic
+callable d12 role Synthetic

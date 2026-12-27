@@ -1,0 +1,40 @@
+why: a type alias with a defaulted parameter (anyhow's `pub type Result<T, E = Error> = core::result::Result<T, E>`)
+     written with fewer arguments takes the rest from the defaults (Reference, "Type aliases" and "Generic
+     parameters"): `open()?` on a Res<Conn> is a Conn, so `c.run(…)` names Conn::run. Control: the alias written
+     with every argument (Res2) and the plain Result name it too.
+-- Cargo.toml --
+[package]
+name = "alias"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Conn;
+impl Conn {
+    pub fn run(&self, q: &str) -> usize { q.len() }
+}
+pub struct Err;
+pub type Res<T, E = Err> = core::result::Result<T, E>;
+pub type Res2<T> = core::result::Result<T, Err>;
+
+fn open() -> Res<Conn> { Ok(Conn) }
+fn open2() -> Res2<Conn> { Ok(Conn) }
+fn open3() -> Result<Conn, Err> { Ok(Conn) }
+
+pub fn a() -> Res<usize> {
+    let c = open()?;
+    Ok(c.run("a"))
+}
+pub fn b() -> Res<usize> {
+    let c = open2()?;
+    Ok(c.run("b"))
+}
+pub fn d() -> Res<usize> {
+    let c = open3()?;
+    Ok(c.run("d"))
+}
+-- want a --
+L15 `run` names alias/lib.Conn.run
+-- want b --
+L19 `run` names alias/lib.Conn.run
+-- want d --
+L23 `run` names alias/lib.Conn.run

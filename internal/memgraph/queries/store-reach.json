@@ -1,0 +1,16 @@
+{
+  "name": "store-reach", "ask": "follow", "direction": "forward",
+  "lanes": ["value", "dispatch", "collection"],
+  "rules": [
+    {"via": "owns", "family": "owns", "adj": "out", "from": {"kinds": ["callable"]}, "inLanes": ["value"]},
+    {"via": "calls", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxNone": ["Creation"]}, "to": {"kinds": ["callable"], "repo": "yes"}, "inLanes": ["value"]},
+    {"via": "dispatch node", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxNone": ["Creation"]}, "to": {"kinds": ["callable"], "repo": "no"}, "inLanes": ["value"], "lane": "dispatch"},
+    {"via": "dispatch candidate", "family": "call", "adj": "out", "from": {"kinds": ["callable"], "repo": "no"}, "to": {"kinds": ["callable"], "repo": "yes"}, "inLanes": ["dispatch"], "lane": "value"}
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["collection"]}, "inLanes": ["collection"]}
+  ],
+  "breaks": [
+    {"kind": "open_dispatch", "reason": "OpenDispatch", "detail": "an indirect call: which callable runs is not stored", "when": {"kinds": ["value"], "all": ["Indirect"], "sub": {"query": "callee-query", "closed": "no"}}, "farKey": "self", "far": "none_stored"}
+  ]
+}

@@ -1,0 +1,5 @@
+# Which calls drop their result, an error among them?
+# words: error ignored dropped unchecked result return handling swallow
+# read: keep the rows with `resultUsed: false`: nothing takes the value. `_ = f()` drops it too.
+# trap: a function without a result has false as well: look at what it returns before reporting it.
+{ ops(op: [Call], effect: [Store, File, Network]) { total complete rows(first: 1000) { place resultUsed mode callee { name } owner { name } } } }

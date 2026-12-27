@@ -1,0 +1,1 @@
+{"name": "t14-subtypes-shape", "ask": "reach", "direction": "forward", "start": {"kinds": ["decl"], "when": {"subtypes": ["ByShape"]}}}

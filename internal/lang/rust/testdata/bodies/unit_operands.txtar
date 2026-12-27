@@ -1,0 +1,49 @@
+why: a unit operand (`()`, a loop, a match whose arms yield ()) is no op in the walk; as an operator's operand or a
+     format argument it is the empty tuple, constructed where it is written (as any tuple expression is), so the
+     comparison has both operands (Reference "Tuple expressions": `()` is the unit value; PartialEq and PartialOrd
+     hold for ()). Before, the Operator's first operand and the format call's argument named no op. numbers is the
+     control: primitive operands, no construction.
+-- Cargo.toml --
+[package]
+name = "unitops"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn same() -> bool {
+    () == ()
+}
+
+pub fn after_loop(n: u32) -> bool {
+    (while n > 3 {}) < ()
+}
+
+pub fn arms(n: u32) -> bool {
+    match n { _ => () } != ()
+}
+
+pub fn shown() {
+    println!("{:?}", ());
+}
+
+pub fn numbers(a: u32, b: u32) -> bool {
+    a == b
+}
+-- want same --
+L2 `() == ()` ops: Operator.Eq
+L2 `() == ()` type bool
+L2 `()`#1 ops: ConstructCollection.ArrayLiteral
+L2 `()`#2 ops: ConstructCollection.ArrayLiteral
+L2 `() == ()` derived-from L2 `()`#1
+L2 `() == ()` derived-from L2 `()`#2
+-- want after_loop --
+L6 `(while n > 3 {}) < ()` ops: Operator.Lt
+L6 `(while n > 3 {})` ops: ConstructCollection.ArrayLiteral
+L6 `()` ops: ConstructCollection.ArrayLiteral
+-- want arms --
+L10 `match n { _ => () } != ()` ops: Operator.Ne
+L10 `match n { _ => () }` ops: ConstructCollection.ArrayLiteral
+-- want shown --
+L14 `()` ops: ConstructCollection.ArrayLiteral
+-- want numbers --
+L18 `a == b` ops: Operator.Eq
+no L18 `a` ops: ConstructCollection.ArrayLiteral

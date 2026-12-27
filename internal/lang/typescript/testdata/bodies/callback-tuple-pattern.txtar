@@ -1,0 +1,25 @@
+rows: 160 201
+why: a callback's array-pattern parameter reads its elements by index with the type the call passes (contextual
+     typing hands the callback the array's element type across bodies). In f the table's rows differ, so its
+     element type is an array of an element not established: p's element read is typed unresolved (?), never
+     left with no type (an op result with no type fails model.Validate and the whole group). The shape of the
+     tree-sitter grammars' binary_expression rules (table.map(([precedence, operator]) => …)). Control: g's rows
+     are number pairs, and p is a number.
+-- a.js --
+const choice = (...xs) => xs;
+export function f(a) {
+  const table = [
+    [1, choice(a)],
+    [2, '&&'],
+  ];
+  return table.map(([p, op]) => op);
+}
+export function g() {
+  const table = [[1, 2], [3, 4]];
+  return table.map(([p, q]) => q);
+}
+-- want f.func1 --
+L7 `p` ops: Literal ElemRead.Index Define.Reference
+L7 `p` type ?
+-- want g.func1 --
+L11 `p` type float64

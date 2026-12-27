@@ -1,0 +1,26 @@
+rows: E18
+ledger: A-047
+why: a call the callee's signature does not take (too few arguments of a variadic function, too many of a fixed
+     one: an example left behind a changed API, Dragonfly2's GetClientByAddr) does not type-check: it is an opaque
+     call naming the callee, open TypeCheckError, instead of failing the function. A call that fits is a call.
+-- p.go --
+package p
+
+func get(ctx int, addr string, opts ...int) int { return ctx }
+
+func two(a, b int) int { return a + b }
+
+func f() int {
+	x := get("only")
+	y := two(1, 2, 3)
+	return x + y + get(1, "a") + two(1, 2)
+}
+-- want f --
+L8 `get("only")` ops: OpaqueCall.Plain
+L8 `get("only")` prov Syntax Open
+L8 `get("only")` opaque Call TypeCheckError row 60
+L9 `two(1, 2, 3)` ops: OpaqueCall.Plain
+L9 `two(1, 2, 3)` prov Syntax Open
+L9 `two(1, 2, 3)` opaque Call TypeCheckError row 60
+L10 `get(1, "a")` ops: Literal Call.Plain
+L10 `two(1, 2)` ops: Call.Plain

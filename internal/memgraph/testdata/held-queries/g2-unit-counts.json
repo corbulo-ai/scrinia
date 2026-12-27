@@ -1,0 +1,1 @@
+{"name": "g2-unit-counts", "ask": "find", "start": {"kinds": ["unit"], "when": {"testCases": {"eq": 2}, "testFiles": {"eq": 1}, "testFilesWithoutCase": {"eq": 0}}}}

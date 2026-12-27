@@ -1,0 +1,11 @@
+# What slow work runs while a lock is held: files, network, database, programs, sleeps?
+# words: lock mutex contention slow blocking io wait held latency concurrency performance
+# read: `during`, from each place that takes a lock: under Holds, `ends` are the slow calls before the same lock is given back, in callees too.
+# read: `entered`, the slow calls: where `heldAtEntry` is not empty, every caller of their function holds that lock.
+# trap: where another object is read again between lock and unlock (`s.Server.mu`), the unlock may not be known for the same lock's: read whether one stands before the end.
+# trap: a library call that takes a lock and gives it back has both effects: without `without` it is taken for one that keeps it.
+{ during: ops(effect: [LockAcquire], without: [LockRelease], op: [Call]) { total complete
+    then(effect: [File, Network, Store, ProcExec, Sleep], claim: SomePath, before: {effect: [LockRelease], same: Subject}, assume: [OutsideReturns]) {
+      key count rows(first: 100) { place name ends gaps { reason place read } } } }
+  entered: ops(effect: [File, Network, Store, ProcExec, Sleep], op: [Call]) { total complete rows(first: 5000) { place
+    owner { name heldAtEntry { takenAt { place } } } } } }

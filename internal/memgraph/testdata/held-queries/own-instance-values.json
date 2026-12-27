@@ -1,0 +1,1 @@
+{"name": "own-instance-values", "ask": "find", "start": {"kinds": ["value"], "when": {"ownInstance": ["yes"]}}}

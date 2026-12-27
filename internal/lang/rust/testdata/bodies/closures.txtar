@@ -1,0 +1,80 @@
+why: closures (Reference, "Closure expressions", "Capture modes"): a closure is a callable of its own (named
+     <parent>.closure<k>, k its place among the parent's closures), created by a Closure op naming it with the
+     parent's slots it captures; inside it, a captured variable is a Capture slot defined by CaptureIn: by reference
+     for a closure without move, by value for move (whole variables: Rust 2021's disjoint field captures are stored
+     as the variable's). The parent's slots are marked Captured, and CapturedWritten when the closure writes them.
+     An async block is a closure too (its future). Annotated lets type their slots. Control: apply's own parameter
+     f is no capture. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "closures"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn apply<F: Fn(i32) -> i32>(f: F, v: i32) -> i32 {
+    f(v)
+}
+
+pub fn run() -> i32 {
+    let base: i32 = 10;
+    let mut count: i32 = 0;
+    let add = |x: i32| x + base;
+    let owned = move || base * 2;
+    let mut bump = || {
+        count += 1;
+    };
+    bump();
+    let r = apply(add, 5) + owned();
+    let fut = async move { base + 1 };
+    let _ = fut;
+    r + count
+}
+-- want run --
+local base int32 var Captured
+local count int32 var Captured CapturedWritten
+local add func(int32) int32 var
+local owned func() int32 var
+local bump func() var
+local fut ? var
+local r int32 var
+L6 `10` type int32
+L8 `|x: i32| x + base` ops: Closure
+L8 `|x: i32| x + base` names closures/lib.run#1
+L9 `move || base * 2` ops: Closure
+L9 `move || base * 2` names closures/lib.run#2
+L10 `|| { …` ops: Closure
+L13 `bump` ops: Use
+L13 `bump()` ops: Call.Plain
+L14 `apply` names closures/lib.apply
+L14 `apply(add, 5)` ops: Call.Plain
+L14 `apply(add, 5)` type int32
+L14 `5` type int32
+L14 `owned()` ops: Call.Plain
+L15 `async move { base + 1 }` ops: Closure
+L15 `async move { base + 1 }` names closures/lib.run#4
+L17 `r + count` type int32
+-- want run.closure1 --
+local x int32 param
+local base int32 capture
+L8 `|x: i32| x + base` ops: CaptureIn.ByReference
+L8 `x: i32` ops: Param.Positional
+L8 `x + base` ops: Operator.Add return
+L8 `x + base` type int32
+-- want run.closure2 --
+local base int32 capture
+L9 `move || base * 2` ops: CaptureIn.ByValue
+L9 `base * 2` type int32
+-- want run.closure3 --
+local count int32 capture
+L10 `|| { …` ops: CaptureIn.ByReference
+L11 `count` ops: Use Assign.Copy
+L11 `count += 1` ops: Operator.Add
+-- want run.closure4 --
+local base int32 capture
+L15 `async move { base + 1 }` ops: CaptureIn.ByValue
+L15 `base + 1` type int32
+-- want apply --
+local f F param
+no L2 `f` ops: CaptureIn.ByReference
+L2 `f` ops: Use
+L2 `f(v)` ops: Call.Plain

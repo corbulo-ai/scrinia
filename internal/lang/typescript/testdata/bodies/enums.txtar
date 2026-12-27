@@ -1,0 +1,88 @@
+rows: 59 60 61
+why: an enum is an object built where it is declared, as tsc emits it ((function (E) { E[E["A"] = 0] = "A";
+     … })(E || (E = {})), checked against tsc --target es2022): the object the binding holds, else a fresh one
+     written to it — the second declaration of E extends the first's object; each member written in order with
+     its constant (B = A * 2 is 0, folded as tsc does), or its initialiser's value when it is not constant (C =
+     f(); D = C + 1 reads E.C); a member whose value is no string also maps its value back to its name. A const
+     enum has no run-time object: K.Z is its constant. E.C reads the member of E's object.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+declare function f(): number;
+export enum E { A, B = A * 2, C = f(), D = C + 1, S = "s" }
+export enum E { X = 10 }
+const enum K { Z = 1 }
+export const k = K.Z;
+export const e = E.C;
+-- want init:a.ts --
+L2 `enum E { A, B = A * 2, C = f(), D = C + 1, S = "s" }` ops: GlobalRead Convert.Coerce ConstructObject.Pointer GlobalWrite.Reference Merge.ShortCircuit branch jump.next
+L2 `enum E { A, B = A * 2, C = f(), D = C + 1, S = "s" }` prov Syntax Exact
+L2 `enum E { A, B = A * 2, C = f(), D = C + 1, S = "s" }` type ?
+L2 `enum E { A, B = A * 2, C = f(), D = C + 1, S = "s" }` names a.ts.E
+L2 `A` ops: Literal FieldWrite.Reference Literal ElemWrite.Member
+L2 `A` prov Syntax Exact
+L2 `A` type float64
+L2 `A` names a.ts.E.A
+L2 `A` type string
+L2 `B = A * 2` ops: Literal FieldWrite.Reference Literal ElemWrite.Member
+L2 `B = A * 2` prov Syntax Exact
+L2 `B = A * 2` type float64
+L2 `B = A * 2` names a.ts.E.B
+L2 `B = A * 2` type string
+L2 `f` ops: FuncRef.Function
+L2 `f` prov Syntax Exact
+L2 `f` type func() float64
+L2 `f` names a.ts.f
+L2 `f()` ops: Call.Plain
+L2 `f()` prov Syntax Exact
+L2 `f()` type float64
+L2 `C = f()` ops: FieldWrite.Reference Literal ElemWrite.Member
+L2 `C = f()` prov Syntax Exact
+L2 `C = f()` names a.ts.E.C
+L2 `C = f()` type string
+L2 `C` ops: GlobalRead FieldRead
+L2 `C` prov Syntax Exact
+L2 `C` type ?
+L2 `C` names a.ts.E
+L2 `C` names a.ts.E.C
+L2 `1` ops: Literal
+L2 `1` prov Syntax Exact
+L2 `1` type float64
+L2 `C + 1` ops: Operator.Add
+L2 `C + 1` prov Typed Open UncheckedType
+L2 `C + 1` type ?
+L2 `D = C + 1` ops: FieldWrite.Reference Literal ElemWrite.Member
+L2 `D = C + 1` prov Syntax Exact
+L2 `D = C + 1` names a.ts.E.D
+L2 `D = C + 1` type string
+L2 `S = "s"` ops: Literal FieldWrite.Reference
+L2 `S = "s"` prov Syntax Exact
+L2 `S = "s"` type string
+L2 `S = "s"` names a.ts.E.S
+L3 `enum E { X = 10 }` ops: GlobalRead Convert.Coerce ConstructObject.Pointer GlobalWrite.Reference Merge.ShortCircuit branch jump.next
+L3 `enum E { X = 10 }` prov Syntax Exact
+L3 `enum E { X = 10 }` type ?
+L3 `enum E { X = 10 }` names a.ts.E
+L3 `X = 10` ops: Literal FieldWrite.Reference Literal ElemWrite.Member
+L3 `X = 10` prov Syntax Exact
+L3 `X = 10` type float64
+L3 `X = 10` names a.ts.E.X
+L3 `X = 10` type string
+L5 `K.Z` ops: Literal
+L5 `K.Z` prov Syntax Exact
+L5 `K.Z` type float64
+L5 `k` ops: GlobalWrite.Reference
+L5 `k` prov Syntax Exact
+L5 `k` names a.ts.k
+L6 `E` ops: GlobalRead
+L6 `E` prov Syntax Exact
+L6 `E` type ?
+L6 `E` names a.ts.E
+L6 `E.C` ops: FieldRead
+L6 `E.C` prov Syntax Exact
+L6 `E.C` type ?
+L6 `E.C` names a.ts.E.C
+L6 `e` ops: GlobalWrite.Reference
+L6 `e` prov Syntax Exact
+L6 `e` names a.ts.e
+L1 `declare function f(): number; …` ops: return

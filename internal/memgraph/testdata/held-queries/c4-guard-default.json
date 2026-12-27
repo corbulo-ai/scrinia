@@ -1,0 +1,1 @@
+{"name": "c4-guard-default", "ask": "reach", "direction": "forward", "start": {"kinds": ["block"], "when": {"has": [{"family": "guard-of", "adj": "out", "edge": {"kinds": ["CDefault"]}}]}}}

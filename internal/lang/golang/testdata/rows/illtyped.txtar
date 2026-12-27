@@ -1,0 +1,29 @@
+rows: S08 S02 E01
+ledger: A-047 A-014 A-083
+why: in a package that does not type-check, a store to a name it does not declare is an opaque store naming it,
+     a redeclared local still runs its initialiser (nothing is defined), and a read of an undeclared name is an
+     opaque value naming it: every site stays, with its reason, instead of failing the function.
+-- p.go --
+package p
+
+func f() {
+	undeclared = 1
+	var a = 2
+	var a = 3
+	_ = missing
+}
+-- want f --
+local a int var
+L4 `1` ops: Literal
+L4 `undeclared` ops: OpaqueStmt
+L4 `undeclared` prov Syntax Open
+L4 `undeclared` opaque Value TypeCheckError row 41
+L4 `undeclared` unresolved Package undeclared TypeCheckError
+L5 `2` ops: Literal
+L5 `a` ops: Define.Copy
+L6 `3` ops: Literal
+L7 `missing` ops: OpaqueValue
+L7 `missing` prov Syntax Open
+L7 `missing` opaque Value TypeCheckError row 41
+L7 `missing` unresolved Package missing TypeCheckError
+L3 `{ …` ops: return

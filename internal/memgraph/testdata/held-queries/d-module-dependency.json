@@ -1,0 +1,1 @@
+{"name": "d-module-dependency", "ask": "find", "start": {"kinds": ["module"], "when": {"moduleKind": ["Dependency"], "ecosystem": ["go"]}}}

@@ -1,0 +1,20 @@
+The value-flow run on escapeToMissingModule (valueflow_escape_test.go): a function value handed to a call into a
+module not in the checkout escapes.
+-- go.mod --
+module example.com/r
+
+go 1.25
+
+require example.com/ext v1.0.0
+-- r.go --
+package main
+
+import "example.com/ext"
+
+func leaf(x int) int { return x }
+
+func mid(x int) int { return leaf(x) }
+
+func cb(p any) int { return mid(1) }
+
+func main() { ext.Run(cb) }

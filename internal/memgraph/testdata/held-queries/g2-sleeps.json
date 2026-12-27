@@ -1,0 +1,1 @@
+{"name": "g2-sleeps", "ask": "find", "start": {"kinds": ["callable"], "when": {"sleeps": {"eq": 1}, "doubles": {"eq": 0}}}}

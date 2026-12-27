@@ -1,0 +1,16 @@
+The memory rows in node order (Hops.ByNode, Prev.ByNode, spec 2 C5): the reads one write reaches are one run, so a write followed by two reads of its cell lists both reads under the write.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f(t *T) int {
+	t.n = 1
+	a := t.n
+	b := t.n
+	return a + b
+}
+-- want a.go f --
+== f
+L6 `t.n` reaches L7 `t.n`
+L6 `t.n` reaches L8 `t.n`

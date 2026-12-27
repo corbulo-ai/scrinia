@@ -1,0 +1,23 @@
+rows: 5 6
+why: node:path's declarations assign export = path, the namespace path declares (declare module "node:path" {
+     namespace path { … } export = path; }): the namespace's members are the module's exports, so the Standard
+     surface of node:path is closed. join is one of them (Exact); notThere is not, which is what tsc reports as an
+     error (TypeCheckError). node:constants assigns export = constants, a constant whose type's members the
+     surface does not enumerate (no namespace of that name declares them), so its surface stays open and O_RDONLY cannot be Exact: what cannot be
+     established is Open. The control, readFile of node:fs, is listed by node:fs's closed surface and
+     stays Exact.
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "types": ["node"]}}
+-- a.ts --
+import { join, notThere } from 'node:path';
+import { readFile } from 'node:fs';
+import { O_RDONLY } from 'node:constants';
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member join -> node:path.join (Resolved, Exact)
+d2 Import.Member notThere -> ?node:path.notThere (Resolved, Open, TypeCheckError)
+d3 Import.Member readFile -> node:fs.readFile (Resolved, Exact)
+d4 Import.Member O_RDONLY -> ?node:constants.O_RDONLY (Resolved, Open, DynamicCode)
+unresolved Member notThere TypeCheckError
+callable d0 role Init

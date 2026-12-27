@@ -1,0 +1,2 @@
+{"wrong": "S2: queries/wrong-s2.json rule \"guarded by\": family guard-of read out leaves block, the node left is value", "name": "wrong-s2", "ask": "origins", "direction": "backward", "matchSites": true,
+  "rules": [{"via": "guarded by", "family": "guard-of", "adj": "out", "from": {"kinds": ["value"]}}]}

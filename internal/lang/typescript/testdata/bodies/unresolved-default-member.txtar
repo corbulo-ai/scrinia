@@ -1,0 +1,21 @@
+rows: 198
+why: a member call of a default import of a module nothing provides (no source, no declaration) names its callee as
+     the code spells it: the member of the module's default export, (npm:passport, default, authenticate), Open
+     MissingDependency, called with the default export as its receiver. Whether that export's members are the
+     module's exports is not established, so it is not the named export authenticate (which a named import names).
+     A member call of a local value keeps no such name.
+-- a.ts --
+import passport from 'passport';
+import { authenticate } from 'passport';
+export function f(o) {
+  passport.authenticate('jwt');
+  authenticate('local');
+  o.authenticate('x');
+}
+-- want f --
+L4 `passport.authenticate` ops: FuncRef.Method
+L4 `passport.authenticate` prov Resolved Open MissingDependency
+L4 `passport.authenticate` names npm:passport.default.authenticate
+L4 `passport.authenticate('jwt')` ops: Call.Plain
+L5 `authenticate` names npm:passport.authenticate
+L6 `o.authenticate` ops: FieldRead

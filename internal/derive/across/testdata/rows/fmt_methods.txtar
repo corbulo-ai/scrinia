@@ -1,0 +1,68 @@
+The methods fmt calls on what it formats (O-20a part C): Sprint, Sprintf and Errorf call an operand's Format, Error,
+String or GoString method, whichever its type has (src/fmt/print.go handleMethods), so each such operand has a
+calls-method-of row per method (link's rows name the method the type declares). When the operand has none of them,
+fmt formats the values below it — the exported fields of a struct, elements, map entries — and calls theirs
+(printValue: handleMethods at depth > 0 for a value that can be an interface); no row names those, so the call stays
+a gap (OpenDispatch) whenever the operand may hold such values: wrapped's w holds a *T, whose String runs. An int has
+no method and nothing below: no row, no gap (control); an operand of unknown dynamic type (any) stays a gap. The
+same holds of json.Unmarshal (src/encoding/json/decode.go indirect: a value below v whose pointer is an Unmarshaler
+is handed its own JSON): decodeJ's J has none, its exported field In's *K has, so K.UnmarshalJSON runs and the call
+stays a gap.
+-- a.go --
+package m
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+type T struct{}
+
+func (t *T) String() string { return "t" }
+
+type E struct{}
+
+func (e *E) Error() string { return "e" }
+
+type W struct{ In *T }
+
+func errs(e *E) string { return fmt.Sprint(e) }
+
+func wrapped(w *W) string { return fmt.Sprint(w) }
+
+func str(t *T) string { return fmt.Sprintf("%v", t) }
+
+func num(n int) string { return fmt.Sprintf("%d", n) }
+
+func anyv(x any) string { return fmt.Sprintf("%v", x) }
+
+type K struct{ s string }
+
+func (k *K) UnmarshalJSON(b []byte) error { k.s = string(b); return nil }
+
+type J struct{ In K }
+
+func decodeJ(data []byte, j *J) error { return json.Unmarshal(data, j) }
+-- want a.go errs --
+== errs
+L18 `fmt.Sprint(e)` calls-method-of L18 `e`
+L18 `fmt.Sprint(e)` returns-of L18 `e` #0 → result 0 Derived
+defect [values below the operand keep the call open even where the operand's own method stops fmt there] only L18 `fmt.Sprint(e)` gap:
+-- want a.go wrapped --
+== wrapped
+only L20 `fmt.Sprint(w)` gap: OpenDispatch Sprint
+-- want a.go str --
+== str
+L22 `fmt.Sprintf("%v", t)` calls-method-of L22 `t`
+L22 `fmt.Sprintf("%v", t)` returns-of L22 `t` #0 → result 0 Derived
+defect [values below the operand keep the call open even where the operand's own method stops fmt there] only L22 `fmt.Sprintf("%v", t)` gap:
+-- want a.go anyv --
+== anyv
+only L26 `fmt.Sprintf("%v", x)` gap: OpenDispatch Sprintf
+-- want a.go decodeJ --
+== decodeJ
+only L34 `json.Unmarshal(data, j)` gap: OpenDispatch Unmarshal
+-- want a.go num --
+== num
+only L24 `fmt.Sprintf("%d", n)` calls-method-of:
+only L24 `fmt.Sprintf("%d", n)` gap:

@@ -1,0 +1,46 @@
+The value-flow run on fieldsPerObjectCopy (valueflow_objfields_test.go): a copy of a struct value is the object it
+copies (one identity), so a write to the copy is a write to the object; a promoted field is read through the
+embedding object.
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type Deps struct {
+	Get func() int
+}
+
+type Outer struct {
+	Deps
+	Name string
+}
+
+func fa() int { return 1 }
+func fb() int { return 2 }
+func fc() int { return 3 }
+func fd() int { return 4 }
+func fe() int { return 5 }
+
+func viaCopy(d Deps) int {
+	e := d
+	return e.Get()
+}
+
+func writesCopy(d Deps) int {
+	e := d
+	e.Get = fb
+	return d.Get()
+}
+
+func other(d Deps) int { return d.Get() }
+
+func promoted(o Outer) int { return o.Get() }
+
+func main() {
+	viaCopy(Deps{Get: fa})
+	writesCopy(Deps{Get: fc})
+	other(Deps{Get: fd})
+	promoted(Outer{Deps: Deps{Get: fe}})
+}

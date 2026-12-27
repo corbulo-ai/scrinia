@@ -1,0 +1,23 @@
+Transfer row R. A deferred recover with named results: the result may be nil and its freshness is Open. The value
+recover returns is given at the op (one rule with a caught value): what the deferring function's
+panic raised, which the reader follows across (the recover family), never an open runtime value.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f() (r *T) {
+	defer func() { recover() }()
+	r = &T{}
+	panic(1)
+}
+
+func g() (out any) {
+	defer func() { out = recover() }()
+	panic(&T{})
+}
+-- want a.go f --
+== f
+-- want a.go g --
+== g.func1
+only L12 `recover()` origins: result L12 `recover()`

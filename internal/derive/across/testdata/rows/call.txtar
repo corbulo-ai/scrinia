@@ -1,0 +1,21 @@
+Transfer row C1. A call to a repository callee applies its summary: its must-write is a strong definition at the call, and its reads are uses there.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func get(t *T) int { return t.n }
+
+func put(t *T, v int) { t.n = v }
+
+func f(v int) int {
+	t := &T{}
+	put(t, v)
+	return get(t)
+}
+-- want a.go put --
+== put
+-- want a.go get --
+== get
+-- want a.go f --
+== f

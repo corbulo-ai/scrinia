@@ -1,0 +1,29 @@
+A synchronisation point is a memory node for the cells of exposed objects: an input is exposed from the entry, so a read after a receive reads the receive too and is closed (f); an object no op gives to other code is not reached by it, so the read after the receive is Exact (g).
+-- a.go --
+package m
+
+type S struct{ s string }
+
+func f(r *S, done chan struct{}) string {
+	r.s = "x"
+	<-done
+	return r.s
+}
+
+func g(done chan struct{}) string {
+	x := &S{}
+	x.s = "x"
+	<-done
+	return x.s
+}
+-- want a.go f --
+== f
+L8 `r.s` reads L6 `r.s` definite
+L8 `r.s` reads call L7 `<-done`
+L8 `r.s` closed
+-- want a.go g --
+== g
+L15 `x.s` reads L13 `x.s` definite
+L15 `x.s` exact
+no L15 `x.s` reads call L14 `<-done`
+object alloc L12 `S{}` single private

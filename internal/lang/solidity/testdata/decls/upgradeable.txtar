@@ -1,0 +1,226 @@
+why: upgradeable storage (the old path corpus's upgradeable-storage case as input: Initializable.sol and the two
+     versions of Treasury.sol). Each version imports Initializable.sol whole; its three contracts inherit Initializable,
+     whose initialized (1 byte, slot 0) and __gap (uint256[49]: 49 slots from slot 1, 1568 bytes) come first, so the
+     own variables start at slot 50. v2 adds fees to Treasury (slot 51, its __gap moves to 52 and keeps 49 slots) and
+     closed to Ledger (slot 51, its __gap shrinks to 48 slots at 52): the layouts of v1 and v2 differ from slot 51 on
+     only where the gap was given up. A private variable is not Exported. Each __gap (uint256[N]) is a StorageGap
+     attribute with its slot count, so a reader compares the gaps of two versions; nothing is compared here. Checked with solc 0.8.28 --storage-layout.
+-- src/contracts/Initializable.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract Initializable {
+    bool internal initialized;
+    uint256[49] private __gap;
+
+    modifier initializer() {
+        require(!initialized, "initialized");
+        initialized = true;
+        _;
+    }
+}
+
+contract OwnableBase is Initializable {
+    address internal owner;
+}
+
+contract PausableBase is Initializable {
+    uint256[50] private __gap;
+}
+
+contract EventsBase {
+    event Moved(address from, uint256 amount);
+}
+
+contract Vault is OwnableBase, PausableBase, EventsBase {
+    uint256 internal total;
+    uint256[49] private __gap;
+
+    function initialize(address o) external initializer {
+        owner = o;
+    }
+}
+
+contract PlainBase {
+    uint256 internal count;
+}
+
+contract PlainChild is PlainBase {
+    uint256 internal extra;
+}
+-- src/contracts/v1/Treasury.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import "../Initializable.sol";
+
+contract Treasury is Initializable {
+    uint256 internal reserves;
+    uint256[49] private __gap;
+}
+
+contract Ledger is Initializable {
+    uint256 internal entries;
+    uint256[49] private __gap;
+}
+
+contract Registry is Initializable {
+    uint256 internal names;
+    uint256[49] private __gap;
+}
+-- src/contracts/v2/Treasury.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import "../Initializable.sol";
+
+contract Treasury is Initializable {
+    uint256 internal reserves;
+    uint256 internal fees;
+    uint256[49] private __gap;
+}
+
+contract Ledger is Initializable {
+    uint256 internal entries;
+    uint256 internal closed;
+    uint256[48] private __gap;
+}
+
+contract Registry is Initializable {
+    uint256 internal names;
+    uint256[49] private __gap;
+}
+-- want decls src/contracts/v1/Treasury.sol --
+file src/contracts/v1/Treasury.sol package  class Source cond -
+d0 Import.Dot * -> src/contracts/Initializable.sol [Exported] (Resolved, Exact)
+d1 TypeDecl.Class Treasury [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d2 Base.Extends _ : Initializable.sol.Initializable parent d1 order 0 (Syntax, Exact)
+d3 Field.Named reserves recv Treasury : uint256 parent d1 order 0 [Exported] (Syntax, Exact)
+d4 Field.Named __gap recv Treasury : [49]uint256 parent d1 order 1 (Syntax, Exact)
+d5 Callable.Method <init> recv Treasury : func() parent d1 [HasBody Synthetic] (Syntax, Exact)
+d6 Param.Receiver this : Treasury.sol.Treasury parent d5 order 0 (Syntax, Exact)
+d7 Callable.Constructor constructor recv Treasury : func() parent d1 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d8 Param.Receiver this : Treasury.sol.Treasury parent d7 order 0 (Syntax, Exact)
+d9 TypeDecl.Class Ledger [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d10 Base.Extends _ : Initializable.sol.Initializable parent d9 order 0 (Syntax, Exact)
+d11 Field.Named entries recv Ledger : uint256 parent d9 order 0 [Exported] (Syntax, Exact)
+d12 Field.Named __gap recv Ledger : [49]uint256 parent d9 order 1 (Syntax, Exact)
+d13 Callable.Method <init> recv Ledger : func() parent d9 [HasBody Synthetic] (Syntax, Exact)
+d14 Param.Receiver this : Treasury.sol.Ledger parent d13 order 0 (Syntax, Exact)
+d15 Callable.Constructor constructor recv Ledger : func() parent d9 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d16 Param.Receiver this : Treasury.sol.Ledger parent d15 order 0 (Syntax, Exact)
+d17 TypeDecl.Class Registry [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d18 Base.Extends _ : Initializable.sol.Initializable parent d17 order 0 (Syntax, Exact)
+d19 Field.Named names recv Registry : uint256 parent d17 order 0 [Exported] (Syntax, Exact)
+d20 Field.Named __gap recv Registry : [49]uint256 parent d17 order 1 (Syntax, Exact)
+d21 Callable.Method <init> recv Registry : func() parent d17 [HasBody Synthetic] (Syntax, Exact)
+d22 Param.Receiver this : Treasury.sol.Registry parent d21 order 0 (Syntax, Exact)
+d23 Callable.Constructor constructor recv Registry : func() parent d17 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d24 Param.Receiver this : Treasury.sol.Registry parent d23 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.24"
+attr StorageGap d4 uint256 "49"
+attr StorageGap d12 uint256 "49"
+attr StorageGap d20 uint256 "49"
+visibility d3 Internal
+visibility d4 Private
+visibility d5 Private
+visibility d11 Internal
+visibility d12 Private
+visibility d13 Private
+visibility d19 Internal
+visibility d20 Private
+visibility d21 Private
+effect d5 Mutating
+effect d7 Mutating
+effect d13 Mutating
+effect d15 Mutating
+effect d21 Mutating
+effect d23 Mutating
+slot d1 Initializable.sol.Initializable.initialized Storage 0 offset 0
+slot d1 Initializable.sol.Initializable.__gap Storage 1 offset 0
+slot d1 Treasury.sol.Treasury.reserves Storage 50 offset 0
+slot d1 Treasury.sol.Treasury.__gap Storage 51 offset 0
+slot d9 Initializable.sol.Initializable.initialized Storage 0 offset 0
+slot d9 Initializable.sol.Initializable.__gap Storage 1 offset 0
+slot d9 Treasury.sol.Ledger.entries Storage 50 offset 0
+slot d9 Treasury.sol.Ledger.__gap Storage 51 offset 0
+slot d17 Initializable.sol.Initializable.initialized Storage 0 offset 0
+slot d17 Initializable.sol.Initializable.__gap Storage 1 offset 0
+slot d17 Treasury.sol.Registry.names Storage 50 offset 0
+slot d17 Treasury.sol.Registry.__gap Storage 51 offset 0
+callable d5
+callable d7
+callable d13
+callable d15
+callable d21
+callable d23
+-- want decls src/contracts/v2/Treasury.sol --
+file src/contracts/v2/Treasury.sol package  class Source cond -
+d0 Import.Dot * -> src/contracts/Initializable.sol [Exported] (Resolved, Exact)
+d1 TypeDecl.Class Treasury [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d2 Base.Extends _ : Initializable.sol.Initializable parent d1 order 0 (Syntax, Exact)
+d3 Field.Named reserves recv Treasury : uint256 parent d1 order 0 [Exported] (Syntax, Exact)
+d4 Field.Named fees recv Treasury : uint256 parent d1 order 1 [Exported] (Syntax, Exact)
+d5 Field.Named __gap recv Treasury : [49]uint256 parent d1 order 2 (Syntax, Exact)
+d6 Callable.Method <init> recv Treasury : func() parent d1 [HasBody Synthetic] (Syntax, Exact)
+d7 Param.Receiver this : Treasury.sol.Treasury parent d6 order 0 (Syntax, Exact)
+d8 Callable.Constructor constructor recv Treasury : func() parent d1 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d9 Param.Receiver this : Treasury.sol.Treasury parent d8 order 0 (Syntax, Exact)
+d10 TypeDecl.Class Ledger [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d11 Base.Extends _ : Initializable.sol.Initializable parent d10 order 0 (Syntax, Exact)
+d12 Field.Named entries recv Ledger : uint256 parent d10 order 0 [Exported] (Syntax, Exact)
+d13 Field.Named closed recv Ledger : uint256 parent d10 order 1 [Exported] (Syntax, Exact)
+d14 Field.Named __gap recv Ledger : [48]uint256 parent d10 order 2 (Syntax, Exact)
+d15 Callable.Method <init> recv Ledger : func() parent d10 [HasBody Synthetic] (Syntax, Exact)
+d16 Param.Receiver this : Treasury.sol.Ledger parent d15 order 0 (Syntax, Exact)
+d17 Callable.Constructor constructor recv Ledger : func() parent d10 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d18 Param.Receiver this : Treasury.sol.Ledger parent d17 order 0 (Syntax, Exact)
+d19 TypeDecl.Class Registry [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d20 Base.Extends _ : Initializable.sol.Initializable parent d19 order 0 (Syntax, Exact)
+d21 Field.Named names recv Registry : uint256 parent d19 order 0 [Exported] (Syntax, Exact)
+d22 Field.Named __gap recv Registry : [49]uint256 parent d19 order 1 (Syntax, Exact)
+d23 Callable.Method <init> recv Registry : func() parent d19 [HasBody Synthetic] (Syntax, Exact)
+d24 Param.Receiver this : Treasury.sol.Registry parent d23 order 0 (Syntax, Exact)
+d25 Callable.Constructor constructor recv Registry : func() parent d19 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d26 Param.Receiver this : Treasury.sol.Registry parent d25 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.24"
+attr StorageGap d5 uint256 "49"
+attr StorageGap d14 uint256 "48"
+attr StorageGap d22 uint256 "49"
+visibility d3 Internal
+visibility d4 Internal
+visibility d5 Private
+visibility d6 Private
+visibility d12 Internal
+visibility d13 Internal
+visibility d14 Private
+visibility d15 Private
+visibility d21 Internal
+visibility d22 Private
+visibility d23 Private
+effect d6 Mutating
+effect d8 Mutating
+effect d15 Mutating
+effect d17 Mutating
+effect d23 Mutating
+effect d25 Mutating
+slot d1 Initializable.sol.Initializable.initialized Storage 0 offset 0
+slot d1 Initializable.sol.Initializable.__gap Storage 1 offset 0
+slot d1 Treasury.sol.Treasury.reserves Storage 50 offset 0
+slot d1 Treasury.sol.Treasury.fees Storage 51 offset 0
+slot d1 Treasury.sol.Treasury.__gap Storage 52 offset 0
+slot d10 Initializable.sol.Initializable.initialized Storage 0 offset 0
+slot d10 Initializable.sol.Initializable.__gap Storage 1 offset 0
+slot d10 Treasury.sol.Ledger.entries Storage 50 offset 0
+slot d10 Treasury.sol.Ledger.closed Storage 51 offset 0
+slot d10 Treasury.sol.Ledger.__gap Storage 52 offset 0
+slot d19 Initializable.sol.Initializable.initialized Storage 0 offset 0
+slot d19 Initializable.sol.Initializable.__gap Storage 1 offset 0
+slot d19 Treasury.sol.Registry.names Storage 50 offset 0
+slot d19 Treasury.sol.Registry.__gap Storage 51 offset 0
+callable d6
+callable d8
+callable d15
+callable d17
+callable d23
+callable d25

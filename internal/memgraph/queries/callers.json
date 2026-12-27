@@ -1,0 +1,145 @@
+{
+  "name": "callers",
+  "ask": "follow",
+  "direction": "backward",
+  "rules": [
+    {
+      "via": "called at",
+      "family": "link",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ]
+      },
+      "edge": {
+        "kinds": "@call-edge-kinds",
+        "auxNone": [
+          "Creation"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "registered at (the library calls it after the call returns)",
+      "family": "registration",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "invoked by name at (a request path, a topic, a task or activity name the function is registered under)",
+      "family": "network",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "taken as a value at",
+      "family": "link",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ]
+      },
+      "edge": {
+        "kinds": "@call-edge-kinds",
+        "auxAll": [
+          "Creation"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "called through the value at",
+      "family": "creation-call",
+      "adj": "out",
+      "from": {
+        "kinds": [
+          "value"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "use": "run-by-dispatch"
+    }
+  ],
+  "ends": [
+    {
+      "name": "target",
+      "when": {
+        "kinds": [
+          "value"
+        ],
+        "hasNot": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Creation"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "breaks": [
+    {
+      "kind": "open_caller_set",
+      "fromNode": true,
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "repo": "yes",
+        "ownerOpen": "yes"
+      },
+      "farKey": "self",
+      "candidates": "@known-callers"
+    },
+    {
+      "kind": "absent",
+      "fromAbsent": true,
+      "when": {
+        "all": [
+          "Absent"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    }
+  ]
+}

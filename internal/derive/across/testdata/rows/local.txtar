@@ -1,0 +1,14 @@
+Transfer row P3. Points-to is copied along derive's def→use through pointer locals.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f(p *T) int {
+	q := p
+	r := q
+	return r.n
+}
+-- want a.go f --
+== f
+L8 `r` origins param p

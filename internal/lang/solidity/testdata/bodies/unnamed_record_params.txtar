@@ -1,0 +1,27 @@
+why: errors and events with unnamed parameters (OpenZeppelin d98b8f4: Base64's `error InvalidBase64Char(bytes1)`,
+     ERC721ReceiverMock's `error CustomError(bytes4)`; proof solidity-s16). Each parameter is a field of the record
+     in order; an unnamed one is named by its position ("0", "1"), as Rust's tuple fields are, so two unnamed
+     parameters are two fields, never one cell. Before the fix their fields had no name: derive across failed on the
+     record's field writes. Compiled with solc 0.8.28.
+-- src/U.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract U {
+    error Bad(bytes1, uint256);
+    event Seen(address indexed, uint256);
+
+    function fail(bytes1 c) external pure {
+        revert Bad(c, 1);
+    }
+
+    function note(uint256 v) external {
+        emit Seen(msg.sender, v);
+    }
+}
+-- want U.fail --
+L9 `revert Bad(c, 1);` names src/U.sol.U.Bad.0
+L9 `revert Bad(c, 1);` names src/U.sol.U.Bad.1
+-- want U.note --
+L13 `emit Seen(msg.sender, v);` names src/U.sol.U.Seen.0
+L13 `emit Seen(msg.sender, v);` names src/U.sol.U.Seen.1

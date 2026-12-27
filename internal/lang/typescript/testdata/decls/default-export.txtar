@@ -1,0 +1,84 @@
+rows: 307 22 24 42
+why: export default of a declaration exports that declaration as default (an anonymous one is named default); of
+     an identifier bound to a binding nothing writes after its declaration, the binding itself (the value cannot
+     differ: old case 9-11, the name comes from the identifier); of any other expression, or of a binding that is
+     written later (d.ts: n = 2 runs before the export snapshot is read by importers, but the default binding
+     holds the value at its own evaluation), a new read-only binding default the module init writes. An import of
+     default binds the declaring identity.
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+export default function () {}
+-- b.ts --
+const impl = () => 1;
+export default impl;
+-- c.ts --
+export default { k: 1 };
+-- d.ts --
+let n = 1;
+n = 2;
+export default n;
+-- e.ts --
+export default class {}
+-- use.ts --
+import a from './a';
+import b from './b';
+import c from './c';
+import d from './d';
+import E from './e';
+-- want surface b.ts --
+default exact b.ts.impl
+-- want surface d.ts --
+default exact d.ts.default
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function default : func() ? [Exported HasBody] (Syntax, Exact)
+d2 Result.Unnamed _ parent d1 order 0 (Syntax, Exact)
+attr Export d1 default ""
+visibility d1 Public
+callable d0 role Init
+callable d1
+-- want decls b.ts --
+file b.ts package b.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global impl [Exported ReadOnly] (Syntax, Exact)
+d2 Callable.Closure impl : func() ? parent d0 [Exported HasBody] (Syntax, Exact)
+attr Export d1 default ""
+attr Export d2 default ""
+visibility d1 Public
+visibility d2 Public
+callable d0 role Init
+callable d2
+-- want decls c.ts --
+file c.ts package c.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global default [Exported ReadOnly] (Syntax, Exact)
+attr Export d1 default ""
+visibility d1 Public
+callable d0 role Init
+-- want decls d.ts --
+file d.ts package d.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global n value 1 (Syntax, Exact)
+d2 Variable.Global default [Exported ReadOnly] (Syntax, Exact)
+attr Export d2 default ""
+visibility d1 Private
+visibility d2 Public
+callable d0 role Init
+-- want decls e.ts --
+file e.ts package e.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Class default [Exported] (Syntax, Exact)
+attr Export d1 default ""
+visibility d1 Public
+callable d0 role Init
+-- want decls use.ts --
+file use.ts package use.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member a -> a.ts.default (Resolved, Exact)
+d2 Import.Member b -> b.ts.impl (Resolved, Exact)
+d3 Import.Member c -> c.ts.default (Resolved, Exact)
+d4 Import.Member d -> d.ts.default (Resolved, Exact)
+d5 Import.Member E -> e.ts.default (Resolved, Exact)
+callable d0 role Init

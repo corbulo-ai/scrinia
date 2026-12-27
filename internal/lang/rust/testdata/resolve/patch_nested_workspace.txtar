@@ -1,0 +1,59 @@
+Two repositories side by side under one generated root (several repositories indexed as one checkout). The
+repository engine/ has its own workspace root (engine/Cargo.toml: [workspace] members = ["scoring"], with
+[workspace.package] edition 2021 and [workspace.dependencies] core = "0.3"); the outer root lists engine/scoring and
+lib/core as members and patches crates-io's core with lib/core (version 0.3.2). Cargo refuses nested workspaces; the
+index's documented reading: scoring inherits from its nearest root (engine: edition 2021, core = "0.3"), and the
+outer root's [patch] applies to it because the outer root lists it. Answers from the source: scoring's library
+depends on lib/core's library (0.3.2 satisfies ^0.3), and `use core::score` names lib/core's score.
+-- want --
+unit core/lib lib lib/core/src/lib.rs edition=2021
+unit core/lib#test lib-test lib/core/src/lib.rs edition=2021
+unit scoring/lib lib engine/scoring/src/lib.rs edition=2021
+unit scoring/lib#test lib-test engine/scoring/src/lib.rs edition=2021
+file core/lib lib/core/src/lib.rs crate owned
+file core/lib#test lib/core/src/lib.rs crate member
+file scoring/lib engine/scoring/src/lib.rs crate owned
+file scoring/lib#test engine/scoring/src/lib.rs crate member
+dep core/lib#test core/lib
+dep scoring/lib core/lib
+dep scoring/lib#test scoring/lib
+dep scoring/lib#test core/lib
+decl engine/scoring/src/lib.rs:1 import-plain score -> core/lib score exact
+-- Cargo.toml --
+[workspace]
+members = ["engine/scoring", "lib/core"]
+
+[patch.crates-io]
+core = { path = "lib/core" }
+-- engine/Cargo.toml --
+[workspace]
+members = ["scoring"]
+
+[workspace.package]
+edition = "2021"
+
+[workspace.dependencies]
+core = "0.3"
+-- engine/scoring/Cargo.toml --
+[package]
+name = "scoring"
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+core.workspace = true
+-- engine/scoring/src/lib.rs --
+use core::score;
+
+pub fn rank() -> u32 {
+    score(1)
+}
+-- lib/core/Cargo.toml --
+[package]
+name = "core"
+version = "0.3.2"
+edition = "2021"
+-- lib/core/src/lib.rs --
+pub fn score(n: u32) -> u32 {
+    n + 1
+}

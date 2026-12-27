@@ -1,0 +1,1 @@
+{"name": "c4-guard-true", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"ops": ["Call"], "has": [{"family": "in-block", "adj": "out", "to": {"has": [{"family": "guard-of", "adj": "out", "edge": {"kinds": ["CTrue"]}, "to": {"exits": ["Branch"]}}]}}]}}}

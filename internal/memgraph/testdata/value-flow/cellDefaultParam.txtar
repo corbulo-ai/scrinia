@@ -1,0 +1,25 @@
+The value-flow run on cellDefaultParam (valueflow_cells_test.go TestValueFlow_cellDefaultParam).
+-- package.json --
+{"name": "m", "version": "1.0.0"}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true}}
+-- src/main.ts --
+type Emitter = { on(name: string, l: (e: number) => void): void };
+
+export function waitFor(em: Emitter, cond: (e: number) => boolean = () => true): Promise<number> {
+  return new Promise((resolve) => {
+    em.on("x", (e) => {
+      if (cond(e)) {
+        resolve(e);
+      }
+    });
+  });
+}
+
+function isOne(e: number): boolean {
+  return e === 1;
+}
+
+export function use(em: Emitter): Promise<number> {
+  return waitFor(em, isOne);
+}

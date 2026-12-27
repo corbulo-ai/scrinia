@@ -1,0 +1,44 @@
+why: a binary operator's operands take the type of the operand the other converts to implicitly (Solidity
+     documentation, "Operators" and "Implicit Conversions"; checked with solc 0.8.24). OpenZeppelin SafeCast.sol
+     toInt248: `downcasted != value` compares an int248 with an int256 in int256, so downcasted is widened and
+     value is read as it is; it was narrowed to int248, the same conversion as `int248(value)` on the line before,
+     which made the overflow test a comparison of a value with itself. A uint8 meets an int16 in int16 (uint to a
+     wider int); uint256 against int256 converts neither way (solc refuses it): nothing is converted.
+-- src/SafeCast.sol --
+pragma solidity ^0.8.20;
+
+library SafeCast {
+    function toInt248(int256 value) internal pure returns (int248 downcasted) {
+        downcasted = int248(value);
+        if (downcasted != value) {
+            revert();
+        }
+    }
+
+    function mixed(uint8 a, int16 b) internal pure returns (bool) {
+        return a < b;
+    }
+
+    function toUint160(uint256 y) internal pure returns (uint160 z) {
+        require((z = uint160(y)) == y);
+    }
+}
+-- want SafeCast.toInt248 --
+L5 `int248(value)` ops: Convert.Value
+L5 `int248(value)` type int248
+L6 `downcasted` ops: Use Convert.Value
+L6 `downcasted` type int256
+L6 `value` ops: Use
+L6 `value` type int256
+no L6 `value` type int248
+-- want SafeCast.mixed --
+L12 `a` ops: Use Convert.Value
+L12 `a` type int16
+L12 `b` ops: Use
+-- want SafeCast.toUint160 --
+L16 `uint160(y)` ops: Convert.Value
+L16 `(z = uint160(y))` ops: Convert.Value
+L16 `(z = uint160(y))` type uint256
+L16 `z` ops: Assign.Copy
+L16 `y`#2 ops: Use
+no L16 `y`#2 type uint160

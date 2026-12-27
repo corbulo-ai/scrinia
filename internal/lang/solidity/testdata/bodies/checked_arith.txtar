@@ -1,0 +1,92 @@
+why: checked arithmetic and implicit panics (Solidity documentation, "Checked or Unchecked Arithmetic", "Panic via
+     assert and Error via require"; checked with solc 0.8.24 --ir and 0.7.6, see the proof). From 0.8.0, +, -, *, **,
+     unary - and ++/-- (and their compound forms) revert on overflow (Panic 0x11, may-panic Overflow), and so does a
+     signed / (type(int).min / -1); / and % revert on a zero divisor (Panic 0x12, DivideByZero) inside unchecked too;
+     shifts and bitwise operators never; an unchecked block wraps (no Overflow mark), only for the operations
+     written inside it. An index of an array or bytes value out of range reverts (0x32, IndexRange; a mapping has
+     every key), pop of an empty array (0x31, PopEmpty), a conversion of an integer to an enum with no such member
+     (0x21, EnumRange), new T[](n) too large (0x41, MakeSize), a call of a zero-initialised function variable (0x51,
+     NilDeref); a storage bytes or string has its length encoding read by each access (0x22, CorruptEncoding).
+     Control: the same arithmetic in a file whose pragma admits only compilers below 0.8.0 wraps (no Overflow mark;
+     DivideByZero stays: division by zero always reverts).
+-- src/Checked.sol --
+pragma solidity ^0.8.24;
+
+contract Checked {
+    enum Mode { Off, On }
+    uint256[] internal xs;
+    bytes internal blob;
+    function(uint256) internal pure returns (uint256) internal fn;
+
+    function arith(uint256 a, uint256 b, int256 c, int256 d) external returns (uint256 r, int256 s) {
+        r = a + b;
+        r = a - b;
+        r = a * b;
+        r = a / b;
+        r = a % b;
+        r = a ** b;
+        r = a << b;
+        r = a & b;
+        s = c / d;
+        s = -c;
+        r += a;
+        r /= b;
+        r++;
+        unchecked {
+            r = a * b;
+            r = a / b;
+            --r;
+        }
+        r = a - 1;
+    }
+
+    function access(uint256 i, uint256 k) external returns (uint256 v, Mode m) {
+        v = xs[i];
+        xs.pop();
+        m = Mode(k);
+        uint256[] memory ys = new uint256[](k);
+        v += ys.length + blob.length;
+        v = fn(v);
+    }
+}
+-- src/Wrapping.sol --
+pragma solidity >=0.7.0 <0.8.0;
+
+contract Wrapping {
+    function arith(uint256 a, uint256 b) external pure returns (uint256 r) {
+        r = a + b;
+        r = a / b;
+    }
+}
+-- want Checked.arith --
+L10 `a + b` may-panic Overflow
+L11 `a - b` may-panic Overflow
+L12 `a * b` may-panic Overflow
+L13 `a / b` may-panic DivideByZero
+no L13 `a / b` may-panic Overflow
+L14 `a % b` may-panic DivideByZero
+no L14 `a % b` may-panic Overflow
+L15 `a ** b` may-panic Overflow
+no L16 `a << b` may-panic Overflow
+no L17 `a & b` may-panic Overflow
+L18 `c / d` may-panic DivideByZero
+L18 `c / d` may-panic Overflow
+L19 `-c` may-panic Overflow
+L20 `r += a` may-panic Overflow
+L21 `r /= b` may-panic DivideByZero
+L22 `r++` may-panic Overflow
+no L24 `a * b` may-panic Overflow
+L25 `a / b` may-panic DivideByZero
+no L26 `--r` may-panic Overflow
+L28 `a - 1` may-panic Overflow
+-- want Checked.access --
+L32 `xs[i]` may-panic IndexRange
+L33 `xs.pop()` may-panic PopEmpty
+L34 `Mode(k)` may-panic EnumRange
+L35 `new uint256[](k)` may-panic MakeSize
+L36 `blob.length` may-panic CorruptEncoding
+no L36 `ys.length` may-panic CorruptEncoding
+L37 `fn(v)` may-panic NilDeref
+-- want Wrapping.arith --
+no L5 `a + b` may-panic Overflow
+L6 `a / b` may-panic DivideByZero

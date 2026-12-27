@@ -1,0 +1,2 @@
+{"wrong": "S11: queries/wrong-s11.json break no_rule: the far side states candidates or far none_stored, exactly one", "name": "wrong-s11", "ask": "origins", "direction": "backward", "matchSites": true,
+  "breaks": [{"kind": "no_rule", "fromNode": true, "when": {"all": ["Gap"]}, "farKey": "self"}]}

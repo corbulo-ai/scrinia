@@ -1,0 +1,55 @@
+rows: 48
+why: a JavaScript class declares no field for a property it creates by assignment; tsc infers one for a JavaScript
+     file from every `this.x = …` in the constructor or an instance method, and so does the index: cur (constructor),
+     later (only in a method), viaArrow (inside an arrow, whose this is the method's). x is a declared field and run
+     a method: their assignments declare nothing more. The function expression's this and the object method's this
+     are other values (notMine, inObj declare nothing), and a static method's this is the class (notStatic). The
+     inferred fields are public, in source order after the declared members.
+-- p.js --
+class P {
+  x = 1;
+  constructor() { this.cur = null; this.x = 2; }
+  run() {
+    this.later = 1;
+    this.run = null;
+    [1].forEach(() => { this.viaArrow = 2; });
+    const f = function () { this.notMine = 3; };
+    const o = { m() { this.inObj = 4; } };
+  }
+  static s() { this.notStatic = 5; }
+}
+module.exports = P;
+-- want decls p.js --
+file p.js package p.js class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Class P [Exported] (Syntax, Exact)
+d2 Field.Named x recv P parent d1 order 0 [Exported] (Syntax, Exact)
+d3 Callable.Constructor constructor recv P : func() parent d1 [Exported HasBody] (Syntax, Exact)
+d4 Param.Receiver this : p.js.P parent d3 order 0 (Syntax, Exact)
+d5 Callable.Method run recv P : func() ? parent d1 [Exported HasBody Virtual] (Syntax, Exact)
+d6 Param.Receiver this : p.js.P parent d5 order 0 (Syntax, Exact)
+d7 Result.Unnamed _ parent d5 order 0 (Syntax, Exact)
+d8 Callable.Closure _ : func() ? parent d5 [HasBody] (Syntax, Exact)
+d9 Callable.Closure f : func() ? parent d5 [HasBody] (Syntax, Exact)
+d10 Callable.Closure m recv o : func() ? parent d5 [HasBody] (Syntax, Exact)
+d11 Callable.Method s recv P : func() ? parent d1 [Exported HasBody Static] (Syntax, Exact)
+d12 Param.Receiver this : type[p.js.P] parent d11 order 0 (Syntax, Exact)
+d13 Result.Unnamed _ parent d11 order 0 (Syntax, Exact)
+d14 Field.Named cur recv P parent d1 order 1 [Exported] (Syntax, Exact)
+d15 Field.Named later recv P parent d1 order 2 [Exported] (Syntax, Exact)
+d16 Field.Named viaArrow recv P parent d1 order 3 [Exported] (Syntax, Exact)
+visibility d1 Public
+visibility d2 Public
+visibility d3 Public
+visibility d5 Public
+visibility d11 Public
+visibility d14 Public
+visibility d15 Public
+visibility d16 Public
+callable d0 role Init
+callable d3
+callable d5
+callable d8
+callable d9
+callable d10
+callable d11

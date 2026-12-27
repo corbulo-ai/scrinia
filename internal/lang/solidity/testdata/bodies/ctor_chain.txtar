@@ -1,0 +1,58 @@
+why: the creation chain over a diamond (Solidity documentation, "Constructors", "Arguments for Base Constructors",
+     "Multiple Inheritance and Linearization"; solc 0.8.28 --ir, proof solidity-order-3c: lin(D) = D, C, B, A). A
+     contract's constructor evaluates the arguments it gives its bases — D gives C f2() on its constructor and B f1()
+     in its `is` list: C's first, then B's (the bases' order in D's linearisation; TestBaseArgumentOrder); the `is`
+     list's are evaluated by D's method <bases> (its sites count from the file's start: the list is written before
+     the constructor), which the constructor calls where solc evaluates them, and returns them — then runs
+     the constructor that follows it in the instance's linearisation on this (FuncRefSuper of constructor: which one
+     follows is the instance's: dispatch), carrying the arguments, each for the base it is written for, then
+     its initialisers (<init>), then its own code. C gives A f3() (`is A(f3())`); B gives none but runs the next; A has
+     no base: <init> then its code.
+-- src/Ctors.sol --
+pragma solidity ^0.8.28;
+
+contract A {
+    uint256 public a = 1;
+    constructor(uint256 x) { a = x; }
+}
+
+abstract contract B is A {
+    uint256 public b = 2;
+    constructor(uint256 y) { b = y; }
+}
+
+abstract contract C is A(f3()) {
+    uint256 public c = 3;
+    constructor(uint256 z) { c = z; }
+}
+
+function f1() pure returns (uint256) { return 1; }
+function f2() pure returns (uint256) { return 2; }
+function f3() pure returns (uint256) { return 3; }
+function f4() pure returns (uint256) { return 4; }
+
+contract D is B(f1()), C {
+    uint256 public d = 4;
+    constructor() C(f2()) { d = f4(); }
+}
+-- want D.constructor --
+L25 `constructor() C(f2()) { d = f4(); }` ops: Param.Receiver Use FuncRef.Method Call.Plain Use FuncRef.Super Call.Plain Use FuncRef.Method Call.Plain
+L25 `constructor() C(f2()) { d = f4(); }` arg 0 BaseConstructor
+L25 `constructor() C(f2()) { d = f4(); }` arg 1 BaseConstructor
+L25 `f2()` ops: Call.Plain
+L25 `f2()` type uint256
+L25 `d` ops: Use FieldWrite.Copy
+-- want D.<bases> --
+L23 `contract D is B(f1()), C { …` ops: Param.Receiver return
+L23 `f1()` ops: Call.Plain
+L23 `f1()` type uint256
+-- want C.constructor --
+L15 `constructor(uint256 z) { c = z; }` ops: Param.Receiver Use FuncRef.Method Call.Plain Use FuncRef.Super Call.Plain Use FuncRef.Method Call.Plain
+-- want C.<bases> --
+L13 `f3()` ops: Call.Plain
+-- want B.constructor --
+L10 `constructor(uint256 y) { b = y; }` ops: Param.Receiver Use FuncRef.Super Call.Plain Use FuncRef.Method Call.Plain
+-- want A.constructor --
+L5 `constructor(uint256 x) { a = x; }` ops: Param.Receiver Use FuncRef.Method Call.Plain
+-- want D.<init> --
+L24 `uint256 public d = 4;` ops: Use FieldWrite.Copy

@@ -1,0 +1,19 @@
+why: the control of stub_requirement_line.txtar: with no Cargo.lock, axum = "0.8" reads the 0.8 line's stub
+     (0.8.9, Open StubVersion), whose Router has without_v07_checks.
+-- Cargo.toml --
+[package]
+name = "ax"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.8"
+-- src/lib.rs --
+use axum::Router;
+
+pub fn app() -> Router {
+    Router::new().without_v07_checks()
+}
+-- want app --
+L4 `without_v07_checks` names axum.routing::Router.without_v07_checks
+L4 `without_v07_checks` prov Typed Open StubVersion

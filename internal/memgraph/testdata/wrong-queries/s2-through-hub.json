@@ -1,0 +1,2 @@
+{"wrong": "the hub family ret read out leaves", "name": "wrong-s2-through", "ask": "follow", "direction": "forward", "matchSites": true,
+  "rules": [{"via": "argument → parameter", "family": "arg", "adj": "out", "label": "push", "through": {"family": "ret", "adj": "out", "as": "ret"}}]}

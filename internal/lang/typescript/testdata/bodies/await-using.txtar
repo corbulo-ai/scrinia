@@ -1,0 +1,49 @@
+rows: 71
+why: await using x = e (a using_declaration with the await token) defines
+     x and protects the rest of the block by a finaliser that awaits x[Symbol.asyncDispose]() unless x is null or
+     undefined; in an async function the whole body is also the async region (its handler rejects the promise).
+-- tsconfig.json --
+{"compilerOptions": {"target": "esnext"}}
+-- a.ts --
+export async function f(r: AsyncDisposable) {
+  await using x = r;
+  return 1;
+}
+-- want f --
+local r globalThis.AsyncDisposable param
+local x ? var
+L1 `r: AsyncDisposable` ops: Param.Positional
+L1 `r: AsyncDisposable` prov Syntax Exact
+L1 `r: AsyncDisposable` type globalThis.AsyncDisposable
+L2 `r` ops: Use
+L2 `r` prov Syntax Exact
+L2 `r` type globalThis.AsyncDisposable
+L2 `x` ops: Define.Reference
+L2 `x` prov Syntax Exact
+L3 `1` ops: Literal
+L3 `1` prov Syntax Exact
+L3 `1` type float64
+L2 `await using x = r;` ops: Use Literal Operator.LooseEq FieldRead Call.Plain Await Catch Use Literal Operator.LooseEq FieldRead Call.Plain Await jump.next branch branch jump.next jump.next panic
+L2 `await using x = r;` prov Syntax Exact
+L2 `await using x = r;` type ?
+L2 `await using x = r;` type nil
+L2 `await using x = r;` type bool
+L2 `await using x = r;` flag Implicit
+L2 `await using x = r;` prov Typed Open UncheckedType
+L2 `await using x = r;` names globalThis.AsyncDisposable.[Symbol.asyncDispose]
+L2 `await using x = r;` may-panic NilDeref
+L2 `await using x = r;` flag Overloadable
+L2 `await using x = r;` prov Syntax Open MissingType
+L3 `return 1;` ops: FuncRef.Method Call.Plain jump.next return
+L3 `return 1;` prov Resolved Exact
+L3 `return 1;` type ?
+L3 `return 1;` names globalThis.PromiseConstructor.resolve
+L3 `return 1;` type globalThis.Promise[float64]
+L1 `async function f(r: AsyncDisposable) { …` ops: Catch FuncRef.Method Call.Plain return
+L1 `async function f(r: AsyncDisposable) { …` prov Syntax Exact
+L1 `async function f(r: AsyncDisposable) { …` type ?
+L1 `async function f(r: AsyncDisposable) { …` prov Resolved Exact
+L1 `async function f(r: AsyncDisposable) { …` names globalThis.PromiseConstructor.reject
+L1 `async function f(r: AsyncDisposable) { …` type globalThis.Promise[?]
+L1 `async function f(r: AsyncDisposable) { …` region Try handler implicit
+L2 `await using x = r;` region Try finally

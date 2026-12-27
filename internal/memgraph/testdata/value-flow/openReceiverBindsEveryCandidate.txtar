@@ -1,0 +1,23 @@
+The value-flow run on openReceiverBindsEveryCandidate (valueflow_test.go TestValueFlow_openReceiverBindsEveryCandidate).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type Scanner interface{ ScanRow(f func()) }
+
+type ms struct{}
+
+func (*ms) ScanRow(f func()) { f() }
+
+func hello() {}
+
+func scan(dest ...any) {
+	if s, ok := dest[0].(Scanner); ok {
+		s.ScanRow(hello)
+	}
+}
+
+func main() { scan(&ms{}) }

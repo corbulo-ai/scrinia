@@ -1,0 +1,37 @@
+rows: 318
+why: require.resolve('m') of the environment's require is Node's resolution of a specifier to the path of the module
+     it names, resolved as a require of m is: its value is a module reference, a read of that module's namespace
+     value typed string (Exact when the module is one of the run; a specifier nothing provides is Open,
+     MissingDependency), which names the module to a loader it is handed (Temporal's workflowsPath). A require the
+     module binds itself is no environment's: its resolve is a method call. A call of a const binding an object
+     pattern binds to a member of a library's declared type calls that member, as x.member() does (Typed, Open
+     UncheckedType), with no receiver; a binding of a repository type's member is a function value.
+-- package.json --
+{"name": "app", "devDependencies": {"@types/node": "25.3.3"}}
+-- flows.ts --
+export function flow() {}
+-- a.ts --
+const { log } = console;
+interface Local { run(): void; }
+declare const local: Local;
+const { run } = local;
+export function main(req: { resolve(s: string): string }) {
+  require.resolve("./flows");
+  require.resolve("missing-pkg");
+  req.resolve("./flows");
+  log("x");
+  run();
+}
+-- want main --
+L6 `require.resolve("./flows")` ops: GlobalRead
+L6 `require.resolve("./flows")` prov Resolved Exact
+L6 `require.resolve("./flows")` type string
+L6 `require.resolve("./flows")` names flows.ts
+L7 `require.resolve("missing-pkg")` ops: GlobalRead
+L7 `require.resolve("missing-pkg")` prov Resolved Open MissingDependency
+L7 `require.resolve("missing-pkg")` names npm:missing-pkg
+L8 `req.resolve("./flows")` ops: Call.Plain
+L9 `log` ops: FuncRef.Method
+L9 `log` prov Typed Open UncheckedType
+L9 `log` names globalThis.Console.log
+L10 `run` ops: GlobalRead

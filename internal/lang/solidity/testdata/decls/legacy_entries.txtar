@@ -1,0 +1,119 @@
+why: pre-0.5 entries (the old path corpus's legacy-entries case as input; Solidity 0.4 documentation): a function
+     named like its contract is the constructor (solc 0.5 on refuses that name, so wherever the file compiles it is
+     the constructor: Callable.Constructor), `function () payable` is the fallback (Callable.Fallback), a function
+     without a visibility is public. Public:
+     owner, total (getters), the constructor, the fallback, setOwner, send; external credit; internal helper (not in
+     the ABI, still Exported: a derived contract may call it); private secret (not Exported). Checked with solc
+     0.4.26 --abi (constructor(address), payable fallback, setOwner, send, credit, owner, total). Layout owner slot 0,
+     total slot 1 by the packing rules (0.4.26 has no --storage-layout; the rules have not changed since).
+-- src/contracts/Wallet.sol --
+pragma solidity ^0.4.18;
+
+contract Wallet {
+    address public owner;
+    uint public total;
+
+    function Wallet(address initial) public {
+        owner = initial;
+    }
+
+    function () payable {
+        total += msg.value;
+    }
+
+    function setOwner(address next) {
+        owner = next;
+    }
+
+    function send(address to, uint amount) public {
+        to.transfer(amount);
+    }
+
+    function credit(uint amount) external {
+        total = total + amount;
+    }
+
+    function helper(uint x) internal returns (uint) {
+        return x + 1;
+    }
+
+    function secret(uint x) private returns (uint) {
+        return x * 2;
+    }
+}
+-- want decls src/contracts/Wallet.sol --
+file src/contracts/Wallet.sol package  class Source cond -
+d0 TypeDecl.Class Wallet [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 Field.Named owner recv Wallet : address parent d0 order 0 [Exported] (Syntax, Exact)
+d2 Callable.ImplicitGetter owner recv Wallet : func() address parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d3 Param.Receiver this : Wallet.sol.Wallet parent d2 order 0 (Syntax, Exact)
+d4 Result.Unnamed _ : address parent d2 order 0 (Syntax, Exact)
+d5 Field.Named total recv Wallet : uint256 parent d0 order 1 [Exported] (Syntax, Exact)
+d6 Callable.ImplicitGetter total recv Wallet : func() uint256 parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d7 Param.Receiver this : Wallet.sol.Wallet parent d6 order 0 (Syntax, Exact)
+d8 Result.Unnamed _ : uint256 parent d6 order 0 (Syntax, Exact)
+d9 Callable.Constructor constructor recv Wallet : func(address) parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d10 Param.Receiver this : Wallet.sol.Wallet parent d9 order 0 (Syntax, Exact)
+d11 Param.Positional initial : address parent d9 order 0 (Syntax, Exact)
+d12 Callable.Fallback fallback recv Wallet : func() parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d13 Param.Receiver this : Wallet.sol.Wallet parent d12 order 0 (Syntax, Exact)
+d14 Callable.Method setOwner recv Wallet : func(address) parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d15 Param.Receiver this : Wallet.sol.Wallet parent d14 order 0 (Syntax, Exact)
+d16 Param.Positional next : address parent d14 order 0 (Syntax, Exact)
+d17 Callable.Method send recv Wallet : func(address, uint256) parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d18 Param.Receiver this : Wallet.sol.Wallet parent d17 order 0 (Syntax, Exact)
+d19 Param.Positional to : address parent d17 order 0 (Syntax, Exact)
+d20 Param.Positional amount : uint256 parent d17 order 1 (Syntax, Exact)
+d21 Callable.Method credit recv Wallet : func(uint256) parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d22 Param.Receiver this : Wallet.sol.Wallet parent d21 order 0 (Syntax, Exact)
+d23 Param.Positional amount : uint256 parent d21 order 0 (Syntax, Exact)
+d24 Callable.Method helper recv Wallet : func(uint256) uint256 parent d0 [Exported HasBody] (Syntax, Exact)
+d25 Param.Receiver this : Wallet.sol.Wallet parent d24 order 0 (Syntax, Exact)
+d26 Param.Positional x : uint256 parent d24 order 0 (Syntax, Exact)
+d27 Result.Unnamed _ : uint256 parent d24 order 0 (Syntax, Exact)
+d28 Callable.Method secret recv Wallet : func(uint256) uint256 parent d0 [HasBody] (Syntax, Exact)
+d29 Param.Receiver this : Wallet.sol.Wallet parent d28 order 0 (Syntax, Exact)
+d30 Param.Positional x : uint256 parent d28 order 0 (Syntax, Exact)
+d31 Result.Unnamed _ : uint256 parent d28 order 0 (Syntax, Exact)
+d32 Callable.Method <init> recv Wallet : func() parent d0 [HasBody Synthetic] (Syntax, Exact)
+d33 Param.Receiver this : Wallet.sol.Wallet parent d32 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.4.18"
+attr Selector d2 owner() "8da5cb5b"
+attr Selector d6 total() "2ddbd13a"
+attr Selector d14 setOwner(address) "13af4035"
+attr Selector d17 send(address,uint256) "d0679d34"
+attr Selector d21 credit(uint256) "78da744b"
+visibility d1 Public
+visibility d2 External
+visibility d5 Public
+visibility d6 External
+visibility d9 Public
+visibility d12 Public
+visibility d14 Public
+visibility d17 Public
+visibility d21 External
+visibility d24 Internal
+visibility d28 Private
+visibility d32 Private
+effect d2 View
+effect d6 View
+effect d9 Mutating
+effect d12 Payable
+effect d14 Mutating
+effect d17 Mutating
+effect d21 Mutating
+effect d24 Mutating
+effect d28 Mutating
+effect d32 Mutating
+slot d0 Wallet.sol.Wallet.owner Storage 0 offset 0
+slot d0 Wallet.sol.Wallet.total Storage 1 offset 0
+callable d2
+callable d6
+callable d9
+callable d12
+callable d14
+callable d17
+callable d21
+callable d24
+callable d28
+callable d32

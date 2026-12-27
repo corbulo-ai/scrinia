@@ -1,0 +1,42 @@
+rows: D07
+ledger: A-011 A-012 A-017 A-018 A-029
+why: package-level variables are initialised in the file's init scope in source order of their specs (a
+     variable without an initialiser takes its zero value, a tuple initialiser is extracted slot by slot, a
+     blank variable's initialiser still runs); the order the program runs them in is the type checker's
+     initialisation order, then the init functions in file order (the unit fragment).
+-- p.go --
+package p
+
+func f() int { return 1 }
+
+func two() (int, int) { return 1, 2 }
+
+var A = B + 1
+var B = f()
+var C int
+var D, E = two()
+var _ = f()
+
+func init() { C = 3 }
+-- want init:p.go --
+L7 `B` ops: GlobalRead
+L7 `1` ops: Literal
+L7 `B + 1` ops: Operator.Add
+L7 `A` ops: GlobalWrite.Copy
+L8 `f` ops: FuncRef.Function
+L8 `f()` ops: Call.Plain
+L8 `B` ops: GlobalWrite.Copy
+L9 `C` ops: Zero GlobalWrite.Copy
+L10 `two` ops: FuncRef.Function
+L10 `two()` ops: Call.Plain Extract Extract
+L10 `D` ops: GlobalWrite.Copy
+L10 `E` ops: GlobalWrite.Copy
+L11 `f` ops: FuncRef.Function
+L11 `f()` ops: Call.Plain
+L1 `package p …` ops: return
+-- want unit --
+variable p.B
+variable p.A
+variable p.D
+variable p.E
+function p.go.init#1

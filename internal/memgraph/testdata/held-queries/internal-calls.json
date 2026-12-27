@@ -1,0 +1,1 @@
+{"name": "internal-calls", "ask": "find", "start": {"kinds": ["value"], "when": {"internalCall": ["yes"], "ops": ["Call", "OpaqueCall"]}}}

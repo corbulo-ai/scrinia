@@ -1,0 +1,17 @@
+{
+  "name": "writers", "ask": "follow", "direction": "forward",
+  "lanes": ["value", "type"],
+  "rules": [
+    {"inLanes": ["value"], "via": "written at", "family": "link", "adj": "in", "from": {"kinds": ["decl"]}, "edge": {"kinds": ["VFieldWrite", "VGlobalWrite", "VGlobalInit"], "auxNone": ["EveryMember"]}, "to": {"kinds": ["value"]}},
+    {"inLanes": ["value"], "via": "member of", "family": "member-of", "adj": "out", "from": {"kinds": ["decl"]}, "to": {"kinds": ["decl"]}, "lane": "type"},
+    {"inLanes": ["type"], "via": "held in place by", "family": "link", "adj": "in", "from": {"kinds": ["decl"]}, "edge": {"kinds": ["TOwnerEscape"], "auxAll": ["Contained"], "auxNone": ["ThroughPointer"]}, "to": {"kinds": ["decl"]}, "lane": "type"},
+    {"inLanes": ["type"], "via": "written whole at", "family": "link", "adj": "in", "from": {"kinds": ["decl"]}, "edge": {"kinds": ["VFieldWrite"], "auxAll": ["EveryMember"]}, "to": {"kinds": ["value"]}}
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["value"]}}
+  ],
+  "breaks": [
+    {"inLanes": ["value"], "kind": "accessor_set", "fromAttr": "writers", "detail": "its writer set is open: code no stored row states may write it", "when": {"kinds": ["decl"], "not": {"writers": ["Closed"]}}, "farKey": "self", "far": "none_stored"},
+    {"inLanes": ["value"], "kind": "accessor_set", "reason": "OutsideCode", "detail": "a declaration outside the repository: code outside reads and writes it", "when": {"kinds": ["decl"], "all": ["Outside"]}, "farKey": "self", "far": "none_stored"}
+  ]
+}

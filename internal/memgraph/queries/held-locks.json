@@ -1,0 +1,14 @@
+{
+  "name": "held-locks",
+  "ask": "follow",
+  "direction": "forward",
+  "lanes": ["value", "taken", "object"],
+  "rules": [
+    {"via": "holds the lock taken at", "family": "held", "adj": "out", "from": {"kinds": ["value"]}, "lane": "taken"},
+    {"via": "holds at its entry the lock taken at", "family": "held-entry", "adj": "out", "from": {"kinds": ["callable"]}, "lane": "taken"},
+    {"via": "the lock's object", "family": "event", "adj": "out", "inLanes": ["taken"], "stop": true, "lane": "object"}
+  ],
+  "ends": [
+    {"name": "event", "when": {"kinds": ["value"]}, "inLanes": ["taken"]}
+  ]
+}

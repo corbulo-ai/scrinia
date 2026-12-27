@@ -1,0 +1,1 @@
+{ ops(effect: [Network, File, Sleep, ProcExec, Store]) { total complete rows(first: 100) { place heldLocks { objects { name } } } } }

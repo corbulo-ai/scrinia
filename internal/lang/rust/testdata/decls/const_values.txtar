@@ -1,0 +1,25 @@
+why: a const item's declared value is its literal's value (Reference, "Literal expressions"): a decimal literal
+     with a float suffix is a float, an integer beyond 64 signed bits keeps its exact value (it stated none), the
+     negation of i64::MIN's magnitude is i64::MIN, and a byte literal is its byte.
+-- Cargo.toml --
+[package]
+name = "consts"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub const QUARTER: f64 = 4f64;
+pub const MAX: u64 = 18446744073709551615u64;
+pub const MIN: i64 = -9223372036854775808;
+pub const LF: u8 = b'\n';
+-- want decls src/lib.rs --
+file src/lib.rs package consts class Source cond -
+d0 Variable.Constant QUARTER : float64 value 4 [Exported Outside ReadOnly] (Syntax, Exact)
+d1 Variable.Constant MAX : uint64 value 18446744073709551615 [Exported Outside ReadOnly] (Syntax, Exact)
+d2 Variable.Constant MIN : int64 value -9223372036854775808 [Exported Outside ReadOnly] (Syntax, Exact)
+d3 Variable.Constant LF : uint8 value 10 [Exported Outside ReadOnly] (Syntax, Exact)
+d4 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+visibility d0 Public
+visibility d1 Public
+visibility d2 Public
+visibility d3 Public
+callable d4 role Init

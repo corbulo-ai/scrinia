@@ -1,0 +1,2 @@
+{"wrong": "trajectories \"paths\" is not end, start-end, cohort, verdict or nearest:<end>", "name": "wrong-s1-trajectories", "ask": "follow", "direction": "forward",
+  "trajectories": "paths", "rules": [{"via": "control flow", "family": "cflow", "adj": "out"}]}

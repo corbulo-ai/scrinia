@@ -1,0 +1,63 @@
+why: a path to an associated function may write its type's arguments (Reference, "Paths in expressions":
+     `Vec::<u64>::new`): the function is the type's and its result has them, so a method on the result is found and
+     an element's type is known. An argument left to inference (`_`) states nothing.
+     Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "pathargs"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Item(u64);
+
+impl Item {
+    pub fn get(&self) -> u64 {
+        self.0
+    }
+}
+
+pub struct Shelf<T> {
+    top: T,
+}
+
+impl<T> Shelf<T> {
+    pub fn of(top: T) -> Self {
+        Shelf { top }
+    }
+
+    pub fn empty() -> Vec<Shelf<T>> {
+        Vec::new()
+    }
+}
+
+pub fn count(x: u64) -> usize {
+    let mut v = Vec::<u64>::new();
+    v.push(x);
+    v.len()
+}
+
+pub fn first() -> u64 {
+    let v = Vec::<Item>::new();
+    v[0].get()
+}
+
+pub fn own() -> u64 {
+    let v = Shelf::<Item>::empty();
+    v[0].top.get()
+}
+
+pub fn left(i: Item) -> u64 {
+    let s = Shelf::<_>::of(i);
+    s.top.get()
+}
+-- want count --
+L24 `Vec::<u64>::new` names alloc.vec::Vec.new
+L25 `push` names alloc.vec::Vec.push
+L26 `len` names alloc.vec::Vec.len
+-- want first --
+L31 `get` names pathargs/lib.Item.get
+-- want own --
+L35 `Shelf::<Item>::empty` names pathargs/lib.Shelf.empty
+L36 `get` names pathargs/lib.Item.get
+-- want left --
+L41 `get` names pathargs/lib.Item.get

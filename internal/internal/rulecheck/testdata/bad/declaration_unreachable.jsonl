@@ -1,0 +1,1 @@
+{"pkg": "example.com/lib", "recv": "hidden", "name": "Leak", "module": "example.com/lib", "versions": {"min": "v1.0.0", "max": "v1.0.0"}, "summary": {"params": 0, "results": 0, "complete": true}, "sources": ["example.com/lib@v1.0.0 b.go:52: Value returns the count"]}

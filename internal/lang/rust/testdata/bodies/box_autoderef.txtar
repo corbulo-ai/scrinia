@@ -1,0 +1,33 @@
+Why: a method call's receiver is looked up along its auto-deref chain (Reference, "Method call expressions"): for
+     each candidate type T of the chain (the receiver's type, then what each dereference yields: *Box<U> is U, a
+     reference's pointee), the methods of T by value, then &T, then &mut T, are tried before the next dereference;
+     an inherent method of T before a trait method of T, and a trait method only of a trait T implements. Box<T>
+     implements ExactSizeIterator only where T: ExactSizeIterator (alloc/src/boxed/iter.rs: impl<I:
+     ExactSizeIterator + ?Sized, A: Allocator> ExactSizeIterator for Box<I, A>); String is no iterator, so no len of
+     Box<String> itself applies, and s.len() derefs through Box to String::len (&self), the inherent method. A Box
+     of an iterator does have its own len (Box<I> where I: ExactSizeIterator: the trait method on Box, found before
+     any deref). Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "boxautoderef"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn boxed_len(s: Box<String>) -> usize {
+    s.len()
+}
+
+pub fn boxed_ref_len(s: &Box<String>) -> usize {
+    s.len()
+}
+
+pub fn boxed_iter_len(it: Box<std::vec::IntoIter<u8>>) -> usize {
+    it.len()
+}
+-- want boxed_len --
+L2 `len` names alloc.string::String.len
+no L2 `len` names alloc.<boxed::Box as core::iter::traits::exact_size::ExactSizeIterator>.len
+-- want boxed_ref_len --
+L6 `len` names alloc.string::String.len
+-- want boxed_iter_len --
+L10 `len` names alloc.<boxed::Box as core::iter::traits::exact_size::ExactSizeIterator>.len

@@ -1,0 +1,7 @@
+{
+  "name": "summary-origins", "extends": "origins",
+  "set": [
+    {"where": {"via": "parameter ← argument"}, "context": "entered"},
+    {"where": {"via": "the caller's state at the call"}, "context": "entered"}
+  ]
+}

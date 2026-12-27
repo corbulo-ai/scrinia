@@ -1,0 +1,103 @@
+why: the environment at entries (the old index's case entry-surface as input, the environment side; Solidity
+     documentation, "Receive Ether Function", "Fallback Function", "Block and Transaction Properties"). receive and
+     fallback credit the caller with the value sent: msg.sender and msg.value are values from outside (the builtin
+     declarations' calls) passed to credit; deposit credits the caller with an argument; the owner modifier passes
+     msg.sender to isOwner. Which functions are entries is the entry stage's (S10), not this body's.
+-- src/contracts/Vault.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+import {Owned} from "./Owned.sol";
+import {IVault} from "./IVault.sol";
+import {MathLib} from "./MathLib.sol";
+
+contract Vault is Owned, IVault {
+    mapping(address => uint256) public balances;
+
+    modifier onlyOwner() {
+        require(isOwner(msg.sender), "owner");
+        _;
+    }
+
+    constructor(address initial) {
+        owner = initial;
+    }
+
+    receive() external payable {
+        credit(msg.sender, msg.value);
+    }
+
+    fallback() external payable {
+        credit(msg.sender, msg.value);
+    }
+
+    function deposit(uint256 amount) external {
+        credit(msg.sender, amount);
+    }
+
+    function withdraw(uint256 amount, address to) public onlyOwner {
+        balances[to] = balances[to] - amount;
+    }
+
+    function renounce() external override onlyOwner {
+        owner = msg.sender;
+    }
+
+    function credit(address who, uint256 amount) internal {
+        balances[who] = MathLib.add(balances[who], scale(amount));
+    }
+
+    function scale(uint256 amount) private pure returns (uint256) {
+        return amount * 2;
+    }
+}
+-- src/contracts/Owned.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+abstract contract Owned {
+    address public owner;
+
+    function transferOwnership(address next) public virtual {
+        owner = next;
+    }
+
+    function renounce() external virtual {
+        owner = address(0);
+    }
+
+    function isOwner(address who) internal view returns (bool) {
+        return who == owner;
+    }
+}
+-- src/contracts/IVault.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+interface IVault {
+    function deposit(uint256 amount) external;
+}
+-- src/contracts/MathLib.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+library MathLib {
+    function add(uint256 a, uint256 b) public pure returns (uint256) {
+        return a + b;
+    }
+}
+-- want Vault.onlyOwner --
+L12 `msg.sender` names solidity:builtin.msg.sender
+L12 `isOwner(msg.sender)` ops: Call.Plain branch
+-- want Vault.receive --
+L21 `credit(msg.sender, msg.value)` ops: Call.Plain
+L21 `msg.sender` names solidity:builtin.msg.sender
+L21 `msg.value` names solidity:builtin.msg.value
+L21 `msg.value` type uint256
+-- want Vault.fallback --
+L25 `msg.sender` names solidity:builtin.msg.sender
+L25 `msg.value` names solidity:builtin.msg.value
+-- want Vault.deposit --
+L29 `msg.sender` names solidity:builtin.msg.sender
+-- want Vault.renounce.closure1 --
+L37 `msg.sender` names solidity:builtin.msg.sender

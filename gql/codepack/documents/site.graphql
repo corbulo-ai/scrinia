@@ -1,0 +1,67 @@
+# A line as a code package: every operation on it with the conditions tested on the way to it (a
+# caller's with the calls it decides);
+# each call with what it runs (its callees' bodies, their calls' callees and theirs: three calls deep, so a callee
+# that delegates the effect shows the code doing it), how it dispatches, what each argument binds and where each of
+# its first four arguments comes from (with the path), where its result goes, the locks held, events and store
+# touches at it, the field it reads or writes with that field's writers and readers, whether an entry reaches it and
+# whether its panic is recovered; the value operations' origins; its function's signature, doc, shape, calls, callers,
+# types, tests and similarity classes; the bodies of its other calls' repository callees (and of the calls of the
+# closures it declares: a goroutine's or a callback's calls are its own); and the file's package variables and
+# constants (those the line reads are the definitions its values come from), for a line outside every function; the
+# other writes of a field the line uses, with their guards; the callers' arguments with where each comes from (who
+# passes these values in). codepack.NamedDocument adds functions named beside it.
+# not asked: arguments past the fourth (a0..a3, and c0..c3 at the owner's callers, ask positions 0-3)
+# not asked: happens-before and then verdicts (they need a target the site does not name: the release package asks them)
+# not asked: the members of the owner's similarity classes (their count is stated; the peers package shows them)
+{ site: at(place: "__PLACE__") { total complete gaps { kind reason place }
+    rows(first: 64) { place op effect mayPanic mode literal
+      guards { total complete gaps { kind reason place } rows(first: 32) { place kind when distance calls { when call { place } } } }
+      heldLocks { takenAt { place } sameInstance read }
+      events { kind object { name place } }
+      field { name place
+        writers { total complete rows(first: 16) { place owner { name place endLine kind anonymous }
+          guards { total complete rows(first: 8) { place kind when distance } } } }
+        readers { total complete rows(first: 16) { place owner { name place endLine kind anonymous } } } }
+      owner { name place endLine kind anonymous } } }
+  calls: at(place: "__PLACE__", op: [Call, OpaqueCall]) { total
+    rows(first: 16) { place op resultUsed
+      callee { name place endLine doc
+        ops(op: [Call]) { total rows(first: 32) { place effect mayPanic calleeComplete
+          callee { name place endLine
+            ops(op: [Call]) { total rows(first: 32) { place calleeComplete callee { name place endLine } } } } } }
+        types { total rows(first: 8) { name place kind fields { total rows(first: 32) { name place } } } }
+        callers { total complete gaps { kind reason place } rows(first: 4) { place owner { name place endLine kind anonymous }
+          guards { total complete rows(first: 8) { place kind when distance } } } } }
+      calleeComplete calleeGaps { kind reason place } dispatch dispatchTypes { total rows(first: 8) { name place kind } }
+      arguments { position binds { name } }
+      library { hops facts gaps }
+      storeTouches { mode collection { name } }
+      a0: origins(argument: 0, path: true) { ...origin }
+      a1: origins(argument: 1, path: true) { ...origin }
+      a2: origins(argument: 2, path: true) { ...origin }
+      a3: origins(argument: 3, path: true) { ...origin }
+      reach(path: true) { total complete gaps { kind reason place }
+        rows(first: 16) { place op owner { name place endLine kind anonymous } path { total rows(first: 32) { place via op { owner { name place endLine kind anonymous } } } } } }
+      assess { reachable { result witness gaps { kind reason place } } recovered { result witness gaps { kind reason place } } } } }
+  values: at(place: "__PLACE__", op: [Operator, Convert, FieldRead, ElemRead, Slice, TypeAssert, Use, GlobalRead]) { total
+    rows(first: 16) { place op origins(path: true) { ...origin } } }
+  owner: function(name: "__PLACE__") { candidates { name place endLine } nearest
+    function { name place endLine kind anonymous doc complexity nesting
+      parameters { total rows(first: 16) { name type kind default } }
+      results { total rows(first: 8) { name type } }
+      ops(op: [Call]) { total rows(first: 64) { place callee { name place endLine doc
+        ops(op: [Call]) { total rows(first: 16) { place callee { name place endLine doc } } } } } }
+      callers { total complete gaps { kind reason place } rows(first: 16) { place owner { name place endLine kind anonymous }
+        arguments { position binds { name } }
+        c0: origins(argument: 0, path: true) { ...origin } c1: origins(argument: 1, path: true) { ...origin }
+        c2: origins(argument: 2, path: true) { ...origin } c3: origins(argument: 3, path: true) { ...origin } } }
+      testedBy { total complete gaps { kind reason place } rows(first: 8) { name place endLine asserts } }
+      types { total rows(first: 8) { name place kind fields { total rows(first: 32) { name place } } } }
+      similar { total rows(first: 4) { basis key count complete } } } }
+  declared: fields(in: "__FILE__", kind: [Variable, Constant]) { total complete
+    rows(first: 2147483647) { name place kind value
+      readers { total rows(first: 2147483647) { place } }
+      writers { total rows(first: 16) { place owner { name place endLine kind anonymous } } } } } }
+fragment origin on OriginList { total complete gaps { kind reason place }
+  rows(first: 16) { kind inputs entry config { key unknown } at { place op owner { name place endLine kind anonymous } }
+    path { total rows(first: 32) { place via op { owner { name place endLine kind anonymous } } } } } }

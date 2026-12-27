@@ -1,0 +1,1 @@
+{"name": "n7-cyclomatic-gt10", "ask": "find", "start": {"kinds": ["callable"], "when": {"cyclomatic": {"gt": 10}}}}

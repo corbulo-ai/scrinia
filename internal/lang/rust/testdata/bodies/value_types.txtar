@@ -1,0 +1,50 @@
+Why: a Rust struct, enum or union value is the value itself, not a pointer to it (Reference, "Types": a struct
+     expression creates the value in place; a let binding holds it in the local's own storage; &x and &mut x
+     borrow that storage; a move or a copy copies the bytes). A reference, a raw pointer, a Box, an Rc and an Arc
+     point at what they hold, and a trait object (dyn Tr) is unsized (only behind a pointer). A struct type is
+     TypeNoNil, as in Go; the pointers and a trait object are not.
+-- Cargo.toml --
+[package]
+name = "valuetypes"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+pub struct S {
+    pub x: i32,
+}
+
+pub enum E {
+    A(i32),
+    B,
+}
+
+pub trait Tr {}
+
+pub fn f(s: S, e: E, m: Mutex<i32>, r: &S, b: Box<S>, c: Rc<S>, a: Arc<S>, d: &dyn Tr, o: Option<S>) {
+    let _ = s;
+    let _ = e;
+    let _ = m;
+    let _ = r;
+    let _ = b;
+    let _ = c;
+    let _ = a;
+    let _ = d;
+    let _ = o;
+    let l = S { x: 1 };
+    let _ = l;
+}
+-- want f --
+L16 `s` type-flag NoNil
+L17 `e` type-flag NoNil
+L18 `m` type-flag NoNil
+no L19 `r` type-flag NoNil
+no L20 `b` type-flag NoNil
+no L21 `c` type-flag NoNil
+no L22 `a` type-flag NoNil
+no L23 `d` type-flag NoNil
+L24 `o` type-flag NoNil
+L25 `S { x: 1 }` type-flag NoNil
+L26 `l` type-flag NoNil

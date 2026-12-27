@@ -1,0 +1,76 @@
+why: locals and tuples (the old index's case tuple-call-results as input; answers from the source and the Solidity
+     documentation, "Destructuring Assignments and Returning Multiple Values"). A call with several results yields a
+     tuple; a declaration or assignment of a tuple takes its components by position (Extract of slot k), an omitted
+     component is skipped. target.call / target.staticcall are low-level calls (code at an address: opaque OutsideCode
+     on their row) whose result type is (bool, bytes memory) (Solidity documentation, "Members of Addresses"); require(c, m)
+     branches on c, false raising Error(m). split is the only function of its name, not virtual: resolved Exact; its results are the tuple
+     (uint256, uint256). data.length is the array's length (Operator.Len). && is control: the right operand runs in
+     its own block and the value is merged. `return (a, b)` returns each component; a tuple of values
+     assigned to a tuple of places is evaluated first (the swap). `bool sent;` starts at zero (Solidity
+     documentation, "Scoping and Declarations": a variable declared without a value has its type's zero value).
+-- src/Gateway.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract Gateway {
+    function forward(address target, bytes calldata payload) external returns (bool) {
+        (bool success, bytes memory data) = target.call(payload);
+        require(success, "call failed");
+        bool sent;
+        (sent, ) = target.call(payload);
+        (, bytes memory tail) = target.staticcall(payload);
+        (uint256 low, uint256 high) = split(data.length);
+        return sent && tail.length > low + high;
+    }
+
+    function split(uint256 n) internal pure returns (uint256, uint256) {
+        return (n / 2, n - n / 2);
+    }
+
+    function swap(uint256 a, uint256 b) external pure returns (uint256, uint256) {
+        (a, b) = (b, a);
+        return (a, b);
+    }
+}
+-- want Gateway.forward --
+local success bool var
+local data memory []byte var
+local sent bool var
+local tail memory []byte var
+local low uint256 var
+local high uint256 var
+L6 `target.call(payload)` ops: OpaqueCall.Plain Extract Extract
+L6 `target.call(payload)` opaque Call OutsideCode row 323
+L6 `bool success` ops: Define.Copy
+L6 `bytes memory data` ops: Define.Reference
+L7 `require(success, "call failed")` ops: Convert.Value panic
+L7 `success` ops: Use branch
+L7 `"call failed"` ops: Literal
+L8 `bool sent` ops: Zero Define.Copy
+L9 `target.call(payload)` ops: OpaqueCall.Plain Extract
+L9 `sent` ops: Assign.Copy
+L10 `target.staticcall(payload)` ops: OpaqueCall.Plain Extract
+L10 `bytes memory tail` ops: Define.Reference
+L11 `data.length` ops: Operator.Len
+L11 `split` ops: Use FuncRef.Method
+L11 `split` names src/Gateway.sol.Gateway.split
+L11 `split(data.length)` ops: Call.Plain Extract Extract
+L11 `split(data.length)` prov Resolved Exact
+L11 `uint256 low` ops: Define.Copy
+L11 `uint256 high` ops: Define.Copy
+L12 `sent && tail.length > low + high` ops: Merge.ShortCircuit branch jump.next
+L12 `tail.length > low + high` ops: Operator.Gt
+L12 `low + high` ops: Operator.Add
+L12 `return sent && tail.length > low + high;` ops: return
+-- want Gateway.split --
+L16 `n / 2`#1 ops: Operator.Quo
+L16 `n / 2`#2 ops: Operator.Quo
+L16 `n / 2`#1 type uint256
+L16 `n - n / 2` ops: Operator.Sub
+L16 `return (n / 2, n - n / 2);` ops: return
+-- want Gateway.swap --
+L20 `a`#1 ops: Assign.Copy
+L20 `b`#1 ops: Assign.Copy
+L20 `b`#2 ops: Use
+L20 `a`#2 ops: Use
+L21 `return (a, b);` ops: return

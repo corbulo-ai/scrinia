@@ -1,0 +1,4332 @@
+"""
+Read this schema and the overview before writing a query.
+The code graph of one repository at one commit: facts, not judgements.
+
+How to ask:
+- One document may ask several questions; alias a field asked twice. Name the fields:
+    { functions(named: "upload") { total complete rows { name place } } }
+- Give each variable a default.
+- null: not known, or none.
+
+Lists:
+- `complete: false`: rows may be missing; `gaps` says where, why and what to read. Empty and not complete never
+  means none.
+- `gaps` is not paged and can be tens of thousands for a call by name: ask `complete` first, and `gaps` only on a
+  narrow question (`in`). To go on from a gap, ask its `candidates`, what may come next.
+- A page has 20 of the `total` rows, or `first`. `after`: how many were shown ("20").
+- `testCodeLeftOut`: steps into test code, not followed.
+- `groups` counts by a key; `cohorts` and `then` ask of each row.
+- `answer`: its id (a1, a2 in document order, nested ones too), for `within` later in the document.
+
+Arguments:
+- All given must hold; of a list, one.
+- A name matches by part of it; `match` says how (NameMatch). In function(name:) also a line ("cli/cli_unix.go:13").
+- A place: "file:line" from the repository root; `in`: a path prefix; `argument` counts from 0.
+- Test code, generated files and library copies need `tests: true`, except in `fields` and `types`. A gap counts
+  them for a name given.
+"""
+schema { query: Query }
+
+# ----- how each field is answered (for maintainers; agents can ignore) -----
+"A find over held nodes of a kind, with the field's arguments as predicates."
+directive @find(kind: String!) on FIELD_DEFINITION
+"A predicate on the held attribute named; on kinds that do not carry it, read at the owning function."
+directive @pred(attr: String!) on ARGUMENT_DEFINITION
+"A follow over one stored edge family."
+directive @follow(family: String!, direction: String = "forward") on FIELD_DEFINITION
+"A stored written query of the reader's tree (memgraph/queries/<name>.json)."
+directive @stored(query: String!) on FIELD_DEFINITION
+"An answer operation over two answers (minus, intersect, union)."
+directive @answerOp(op: String!) on ARGUMENT_DEFINITION
+
+type Query {
+  """
+  Counts at a glance.
+
+  Example:
+    { overview { functions languages { key count } entries { kind count } effects { effect count } } }
+  """
+  overview: Overview!
+  """
+  Groups of functions, arguments, conditions, switch subjects or returned values that look alike. Example:
+    { similarities(basis: [DirSignature]) { complete rows { functions { rows { name place } } } } }
+  """
+  similarities(
+    basis: [SimilarityBasis!]
+  ): SimilarClassList! @find(kind: "class")
+  """
+  Locks, channels, wait groups, semaphores and transactions, with the operations on each. Example:
+    { syncObjects(kind: [LockAcquire]) { complete rows { name events { rows { place } } } } }
+  """
+  syncObjects(
+    "Only objects that an event of these kinds acts on."
+    kind: [EventKind!],
+    in: String
+  ): SyncObjectList! @follow(family: "event", direction: "backward")
+  """
+  Tables, views and key spaces that SQL migrations declare or store calls use.
+
+  Example:
+    { collections(named: ["runs"]) { complete rows { name fields { rows { name type } } accesses { rows { place } } } } }
+  """
+  collections(
+    named: [String!],
+    "true: only those known from store calls alone. false: only those a schema declares."
+    undeclared: Boolean
+  ): CollectionList! @find(kind: "collection")
+  """
+  Fields of persisted data (columns), with the calls that write and read them.
+
+  Example:
+    { storeFields(named: ["runs.status"]) { complete rows { type default allowed writers { rows { place } } } } }
+  """
+  storeFields(
+    "Each with its collection (\"runs.status\")."
+    named: [String!]
+  ): StoreFieldList! @find(kind: "store-field")
+  """
+  Store calls of which it is not known what they touch.
+
+  Example:
+    { storeCallsUnread { total complete rows { place storeOpen owner { name } } } }
+  """
+  storeCallsUnread: OpList! @find(kind: "value")
+
+  """
+  The repository's functions and methods; all arguments given must hold. Test code, generated files and library
+  copies are left out.
+
+  Example:
+    { functions(calls: ["os.RemoveAll"]) { complete rows { name place } } }
+  """
+  functions(
+    "\"FileServer.upload\", or a pattern (\"*Handler\")."
+    named: String @pred(attr: "name.callable")
+    "Path prefix from the repository root (\"internal/store/\"); \".\" is the root."
+    in: String @pred(attr: "path")
+    "Calls any of these (\"os.RemoveAll\"), also through a dispatch."
+    calls: [String!] @pred(attr: "call")
+    "Calls none of these."
+    notCalls: [String!] @answerOp(op: "minus")
+    "Reads any of these fields (\"FileServer.ReadOnly\")."
+    reads: [String!] @pred(attr: "field")
+    "Reads none of these fields."
+    notReads: [String!] @answerOp(op: "minus")
+    "Is passed as a value to a call of any of these (\"mux.HandleFunc\")."
+    passedTo: [String!] @pred(attr: "link Creation")
+    "Can run when this interface or base method is called (\"io.Reader.Read\")."
+    implements: String @answerOp(op: "intersect")
+    "For every name given. Without it: Contains, but EndsWith for `notCalls` and `notReads`."
+    match: NameMatch
+    entry: EntryKind @pred(attr: "entryKind")
+    kind: FunctionKind @pred(attr: "callableKind")
+    "One of \"C/C++\", \"Go\", \"Java\", \"Python\", \"Ruby\", \"Rust\", \"Solidity\", \"TypeScript/JavaScript\"."
+    language: String @pred(attr: "language")
+    """
+    The exact `Function.unit`: an import path in Go ("example.com/m/store"), a file in Solidity
+    ("contracts/Vault.sol").
+    """
+    unit: String @pred(attr: "package")
+    "The test runner calls it as one of these. Needs `tests: true`."
+    role: [CallableRole!] @pred(attr: "callableRole")
+    "true: a test reaches it, directly or through others."
+    tested: Boolean @pred(attr: "tested")
+    "true: an entry reaches it, a test included. false: unreached code."
+    reached: Boolean @pred(attr: "entryReached")
+    "true: tests reach it and no other entry. false: another entry does, or nothing."
+    testOnly: Boolean @pred(attr: "testOnly")
+    "false: leaves out what the language adds itself, such as a default constructor."
+    synthetic: Boolean @pred(attr: "synthetic")
+    visibility: [Visibility!] @pred(attr: "visibility")
+    "Declared effect on persistent state. Solidity only."
+    stateEffect: [StateEffect!] @pred(attr: "stateEffect")
+    "true: test code, generated files and library copies too."
+    tests: Boolean = false
+    "Only functions of an earlier answer, by its id (\"a3\"); for a list of operations, the functions they are in."
+    within: ID
+  ): FunctionList! @find(kind: "callable")
+
+  """
+  The operations inside functions: calls, reads, writes, comparisons and the other kinds of OpKind. Example:
+    { ops(effect: [File]) { complete rows { place callee { name } owner { name } } } }
+  """
+  ops(
+    op: [OpKind!] @pred(attr: "ops")
+    mayPanic: [Panic!] @pred(attr: "mayPanic")
+    effect: [Effect!] @pred(attr: "labels")
+    """
+    Has none of these. A library call has the effects of the library's code: one with LockAcquire and LockRelease gives
+    its lock back before it returns, so the calls that leave a lock held are effect: [LockAcquire], without: [LockRelease].
+    """
+    without: [Effect!] @answerOp(op: "minus")
+    "Creates, updates or deletes there. Takes Store and File only."
+    writes: [Effect!] @pred(attr: "writes")
+    "Only reads there. Takes Store and File only."
+    reads: [Effect!] @pred(attr: "reads")
+    """
+    Has one of these as callee, library functions too ("os.RemoveAll"). Also lists where one is made a value: for
+    calls alone add op: [Call, OpaqueCall].
+    """
+    callee: [String!] @pred(attr: "callee")
+    callRole: [CallRole!] @pred(attr: "callee")
+    "Reads or writes one of these (\"Config.Limit\"). For one side add op: [FieldRead] or [FieldWrite]."
+    field: [String!] @answerOp(op: "union")
+    """
+    Add, Sub, Mul, Quo, Rem, And, Or, Xor, AndNot, Shl, Shr, UShr, Exp, Eq, Ne, Lt, Le, Gt, Ge, LooseEq, LooseNe,
+    Is, In, Not, Neg, Plus, BitNot, Len, Cap, Min, Max, Complex, Real, Imag, SizeOf, AlignOf, OffsetOf, TypeOf; or a
+    conversion (`Op.sub` lists them).
+    """
+    operator: [String!] @pred(attr: "opSub")
+    """
+    Bool, Int, Uint, Float, Complex, String, BigInt, Symbol, Object, Any, Never, Void, Undefined, Unknown,
+    UnsafePointer, UntypedInt, UntypedFloat, UntypedRune, UntypedString, UntypedBool, UntypedNil. A declared type
+    counts as the one it is built on.
+    """
+    basic: [String!] @pred(attr: "opBasic")
+    "The bits of its number type (\"32\"), or \"platform\" where the type states none (Go's `int`)."
+    width: [String!] @pred(attr: "opWidth")
+    mode: [CallMode!] @pred(attr: "callMode")
+    noReturn: [NoReturnKind!] @pred(attr: "noReturn")
+    "Holds exactly this value."
+    literal: String @pred(attr: "lit")
+    in: String @pred(attr: "path")
+    "The name of the function it is in."
+    owner: String @pred(attr: "name.callable")
+    "Without it: Contains."
+    match: NameMatch
+    "As in functions(language:)."
+    language: String @pred(attr: "language")
+    tests: Boolean = false
+    "Within an earlier answer, by its id (\"a3\"); for functions, the operations inside them."
+    within: ID
+    """
+    No guard of this kind covers it, in callers either. Bounds lists only what may fail on an index, slice or size;
+    Nil only what may meet nil. Slow over hundreds of rows: narrow with `in` first.
+    """
+    unguardedBy: GuardKind
+    wait: [WaitIs!]
+  ): OpList! @find(kind: "value")
+
+  """
+  The operations on one line of any file, test code included.
+
+  Example:
+    { at(place: "httpserver/handler.go:617", op: [Call]) { complete rows { op callee { name } } } }
+  """
+  at(
+    "\"file:line\"."
+    place: String!,
+    op: [OpKind!]
+  ): OpList! @find(kind: "value")
+
+  """
+  One function. Several matches: `candidates`; none: `nearest`. By a part of the name: functions(named:), in pages.
+  Example:
+    { function(name: "FileServer.upload") { function { place } candidates { name place } nearest } }
+  """
+  function(
+    "Its name (\"FileServer.upload\"), or a line inside it (\"cli/cli_unix.go:13\")."
+    name: String!
+    "Without it: EndsWith."
+    match: NameMatch
+  ): FunctionResult!
+
+  """
+  The HTTP routes the program registers.
+
+  Example:
+    { routes(prefix: "/api") { complete rows { method path handler { name place } } } }
+  """
+  routes(
+    prefix: String,
+    "Exactly this one: a route for every method is under Any, not under Get."
+    method: HttpMethod,
+    in: String
+  ): RouteList! @stored(query: "routes")
+
+  """
+  Fields of types, and variables and constants declared outside functions. Example:
+    { fields(named: "FileServer.ReadOnly") { complete rows { place writers { rows { place } } } } }
+  """
+  fields(
+    "\"FileServer.ReadOnly\"."
+    named: String,
+    "The type."
+    of: String,
+    "Without it: Contains."
+    match: NameMatch,
+    in: String,
+    kind: [StorageKind!],
+    "Only variables and constants declared with this literal value."
+    value: String
+  ): FieldList! @find(kind: "decl")
+
+  """
+  The types the repository declares. Example:
+    { types(named: "FileServer") { complete rows { kind place fields { rows { name } } } } }
+  """
+  types(
+    named: String,
+    "Without it: Contains."
+    match: NameMatch,
+    in: String,
+    kind: [TypeKind!]
+  ): TypeList! @find(kind: "decl")
+
+  """
+  Every use of a constant, variable, field, function or literal. For a type: `Type.usedByFields`,
+  `Type.usedByFunctions`.
+
+  Example:
+    { uses(name: "maxRetries") { total complete rows { place owner { name } } } }
+  """
+  uses(
+    "This or `literal` is required."
+    name: String,
+    "Without it: Contains."
+    match: NameMatch,
+    "As the code writes it (\"8080\"). Ignored where `name` is given."
+    literal: String,
+    "true: test code too; of a function or literal also generated files and library copies."
+    tests: Boolean = false
+  ): OpList! @stored(query: "uses")
+
+  """
+  The tests of the code's branches. A compound one is a row, and so is each part. Example:
+    { conditions(field: "Server.limit") { complete rows { place operator literal } } }
+  """
+  conditions(
+    in: String
+    "The name of the function it is in."
+    owner: String
+    "Without it: Contains."
+    match: NameMatch
+    kind: ConditionKind
+    "Compares with this literal."
+    literal: String
+    "Eq, Ne, Lt, Le, Gt, Ge, or JavaScript's `==` and `!=`: LooseEq, LooseNe."
+    operator: [String!]
+    "Tests or compares a read of this field (\"Server.limit\")."
+    field: String
+    """
+    Where the tested value comes from: Param, Local, CallResult, CallError, Field, Elem, Global, Len, Cap, Constant,
+    Value, Opaque.
+    """
+    origin: [String!]
+    covers: [AbsentCover!] @pred(attr: "predCovers")
+    "As in functions(language:)."
+    language: String
+    tests: Boolean = false
+  ): ConditionList! @find(kind: "pred")
+
+  """
+  Packages as built, the repository's and its libraries'. Built for production and for tests, one package is two
+  units.
+
+  Example:
+    { units(origin: Repository) { complete rows { name package testCases } } }
+  """
+  units(
+    package: String,
+    "As in functions(language:)."
+    language: String,
+    "Without it: both."
+    origin: CodeOrigin @pred(attr: "codeOrigin")
+  ): UnitList! @find(kind: "unit")
+
+  """
+  Groups of units, or of files in one unit, that depend on one another; the largest first.
+
+  Example:
+    { cycles(basis: Imports) { complete rows(first: 3) { count } } }
+  """
+  cycles(
+    tests: Boolean = false,
+    basis: CycleBasis = Calls
+  ): UnitCycleList! @aggregate(table: "edges")
+
+  """
+  Loops, switches, selects, try blocks and other control regions. A row has no line: ask its `owner`.
+
+  Example:
+    { regions(hasDefault: false) { complete rows { region owner { name place } } } }
+  """
+  regions(
+    kind: [RegionKind!],
+    "With or without a default arm. Without `kind`, lists only switches and selects."
+    hasDefault: Boolean,
+    in: String,
+    "The name of the function it is in."
+    owner: String,
+    "Without it: Contains."
+    match: NameMatch,
+    tests: Boolean = false
+  ): BlockList! @find(kind: "block")
+
+  """
+  Every loop, whatever statement writes it, with its blocks, test and counter.
+
+  Example:
+    { loops(counter: false) { complete rows { region header { owner { name place } } } } }
+  """
+  loops(
+    in: String,
+    "The name of the function it is in."
+    owner: String,
+    "Without it: Contains."
+    match: NameMatch,
+    "true: only loops with a recognised counter. false: only those without."
+    counter: Boolean,
+    tests: Boolean = false
+  ): LoopList! @follow(family: "owns")
+
+  """
+  Files of the repository and of its libraries, code or not.
+
+  Example:
+    { files(in: "httpserver/", class: Source) { total complete rows { path lines roles } } }
+  """
+  files(
+    in: String,
+    class: CodeClass,
+    scope: FileScope,
+    role: FileRole @pred(attr: "fileRole")
+    unit: String @pred(attr: "package")
+    "Without it: both."
+    origin: CodeOrigin @pred(attr: "codeOrigin")
+  ): FileList! @find(kind: "file")
+
+  """
+  Known vulnerabilities of the libraries used, by the function whose calls reach one, or the package none reaches.
+  Empty also where indexing had no vulnerability report. Example:
+    { advisories(reachable: Holds) { complete rows { function { name } advisories { ids fixed } } } }
+  """
+  advisories(
+    "Holds: an entry or a route reaches the place. Unresolved is not \"unreachable\"."
+    reachable: VerdictResult
+  ): AffectedList! @stored(query: "advisories")
+
+  """
+  What the configuration files run, and how: containers, services, build stages, CI jobs and steps, objects of a
+  cluster. Not stated is not absent. Example:
+    { programs { complete rows { name place properties(of: [Command]) { property value } } } }
+  """
+  programs(
+    in: String,
+    "Its name, the last part of it, or the name of the object it is part of."
+    named: String
+  ): ProgramList!
+  """
+  The ways into the code, one row per registration or declaration: routes, jobs, consumers, commands, main, tests.
+  Exported functions are not here: functions(entry: Exported). Example:
+    { entries(kind: [Scheduled]) { complete rows { path place handler { name } } } }
+  """
+  entries(
+    kind: [EntryKind!],
+    basis: [EntryBasis!],
+    in: String,
+    "true: the entries of test code too."
+    tests: Boolean = false
+  ): EntryList!
+
+  """
+  Commands of package scripts and make targets that run something of the repository, or may: one row for each place,
+  whoever runs it. Here each stands by itself: what a program gives such a command is on `programs`. Example:
+    { commands { complete rows { text place starts { rows { function { name } } } } } }
+
+  Those that programs run:
+    { commands(started: true) { complete rows { text startedBy { complete rows { program { name } through } } } } }
+  """
+  commands(
+    in: String,
+    "true: only those known to start a function of the repository. false: only the others."
+    starting: Boolean,
+    """
+    true: only those a program of the repository runs, or may run. false: only those none was found to run; a person,
+    a pipeline or a tool may.
+    """
+    started: Boolean
+  ): CommandList!
+  """
+  Calls of tools that open a blockchain or talk to one (anvil, hardhat, forge, cast, ganache, geth --dev, a Cosmos
+  program). Another tool gives neither row nor gap: commands(starting: false) names it. Example:
+    { chainCalls(does: Sends) { complete gaps { read } rows { of place address } } }
+  """
+  chainCalls(
+    in: String,
+    "Calls of which it is not known are not listed: a gap counts them. So for `where` and `accounts`."
+    does: ChainDoes,
+    where: ChainWhere,
+    accounts: ChainAccounts
+  ): ChainCallList!
+  """
+  Images built and containers started with docker and compose by scripts, make targets, package scripts and workflow
+  steps. How a container's program is run: `programs`.
+
+  Example:
+    { containerCalls(does: Starts, named: "api") { complete rows { of place program image runs } } }
+  """
+  containerCalls(
+    in: String,
+    "Calls that are not read are not listed: a gap counts them."
+    does: ContainerDoes,
+    """
+    The exact name of the container, service, build stage or image. Calls of which it is not known: a gap counts
+    them.
+    """
+    named: String
+  ): ContainerCallList!
+  """
+  Settings that commands change in files before a program reads them (sed, jq, dasel, a program's `config set`), in
+  the order they run.
+
+  Example:
+    { settingChanges(key: "timeout_commit") { complete rows { place by file key was value } } }
+  """
+  settingChanges(
+    in: String,
+    "The last parts of its path (\"srv/app.json\"). Rows whose file is not known are listed too."
+    file: String,
+    "The whole path of the setting or its last parts. Rows whose key is not wholly known are listed too."
+    key: String
+  ): SettingChangeList!
+  """
+  Programs started after commands changed a file they read, with the changed settings; others are not here. Example:
+    { runsWith(file: "config.toml") { complete rows { place settings { key value } } } }
+  """
+  runsWith(
+    in: String,
+    "Its name, with or without the subcommand."
+    program: String,
+    "The last parts of its path (\"config.toml\"). Rows whose file is not known are listed too."
+    file: String,
+    "As in settingChanges(key:)."
+    key: String
+  ): RunSettingsList!
+  """
+  Contracts that deployment records say were put on a blockchain. `complete` is always false: what is there now is
+  in no file. Example:
+    { deployments(chain: "1") { complete rows { contract address places } } }
+  """
+  deployments(
+    "The chain's id (\"1\", \"solana:devnet\")."
+    chain: String,
+    "The exact recorded name, or the address."
+    contract: String,
+    "Without it: Succeeded and Stated; `leftOut` counts the others."
+    outcome: [DeploymentOutcome!]
+  ): DeploymentList!
+  """
+  The address each Solana program is expected at, by cluster. `complete` is always false: what runs at an address
+  now is in no file.
+
+  Example:
+    { programAddresses(cluster: "mainnet") { complete rows { program checks listed { address agrees when read } } } }
+  """
+  programAddresses(
+    "localnet, devnet, testnet, mainnet, or the scheme and host."
+    cluster: String,
+    "The exact name of its library."
+    program: String
+  ): ProgramAddressList!
+  """
+  How modules are compiled and tested, per profile of foundry.toml, hardhat.config or Cargo.toml. A command line or
+  the environment may say otherwise.
+
+  Example:
+    { builds(profile: "default") { complete rows { module settings { setting value isDefault place } } } }
+  """
+  builds(
+    "\"default\" (Foundry, Hardhat); \"dev\", \"release\", \"test\", \"bench\" (Cargo); or one a file adds."
+    profile: String,
+    in: String
+  ): BuildList!
+  """
+  The `scripts` of each package.json, as written. What they start: `commands`.
+
+  Example:
+    { packageScripts(named: "test") { complete rows { module text place } } }
+  """
+  packageScripts(
+    in: String,
+    named: String
+  ): PackageScriptList!
+  """
+  Settings of package managers and tools that change which scripts or tests run, or how, and of the networks they
+  name. The value is never told. A setting not looked for has neither row nor gap. Example:
+    { managerSettings(in: ".npmrc") { complete rows { name place } } }
+  """
+  managerSettings(
+    in: String
+  ): ManagerSettingList!
+  """
+  Every key that env files, YAML files, Dockerfiles, makefiles and other line-based files state. For package.json
+  and go.mod ask `dependencies`; for foundry.toml ask `builds`.
+
+  Example:
+    { fileSettings(in: "deploy/prod.env") { complete rows { key value withheld is place } } }
+  """
+  fileSettings(
+    "\".\" for all."
+    in: String!,
+    "Exactly as `FileSetting.key` has it."
+    key: String,
+    "true: only environment variables of a program that a line gives a text of its own."
+    literalVariables: Boolean = false
+  ): FileSettingList!
+  """
+  Packages the repository takes code from, by its manifests and lock files. Languages whose manifests are not read
+  have none here.
+
+  Example:
+    { dependencies(named: "express") { complete rows { module version requested place lockedAt } } }
+  """
+  dependencies(
+    in: String,
+    "The whole name, or the one the manifest uses."
+    named: String
+  ): DependencyList!
+
+  """
+  Constructor arguments of contracts recorded on two chains or more, side by side. `complete` is always false, as for
+  `deployments`.
+
+  Example:
+    { deploymentDifferences(contract: "Vault") { complete rows { arguments { name comparison values { chain values } } } } }
+  """
+  deploymentDifferences(
+    "The recorded name, by which contracts are paired."
+    contract: String
+  ): DeploymentDifferenceList!
+
+  """
+  What could not be indexed.
+
+  Example:
+    { failures { total rows { step unit message files } } }
+  """
+  failures: FailedUnits!
+}
+
+"A function of the repository, or one outside it that the code calls."
+type Function {
+  name: String!
+  "The locals a closure captures from the functions around it."
+  captures: [Capture!]!
+  "file:line of the declaration. Null outside the repository, or where only the name is known."
+  place: String
+  kind: FunctionKind
+  "Whether `entry` has Exported."
+  exported: Boolean!
+  "Empty: no known entry."
+  entry: [EntryKind!]!
+  "The entries that name it as handler. They give the special kind of a Registered one."
+  entries: EntryList!
+  fileClass: CodeClass
+  "Cyclomatic complexity."
+  complexity: Int
+  endLine: Int
+  lines: Int
+  nesting: Int
+  "Number of declared parameters, without the receiver."
+  params: Int
+  "Number of distinct repository functions it calls; dispatched calls are not counted."
+  fanOut: Int
+  language: String
+  unit: String
+  "Go only: the go directive of its module (\"1.23\")."
+  languageVersion: String
+  "Go only: the toolchain directive of its module (\"go1.23.4\")."
+  toolchain: String
+  "false: `languageVersion` and `toolchain` were not read, so null says nothing."
+  languageRecorded: Boolean!
+  "Hex hash, the same across commits; it does not depend on the position."
+  stableKey: String
+  "What the test runner calls it as; empty for others."
+  role: [CallableRole!]!
+  "Assertions in a test's body. Null, not 0, for others and for a test that is only a callback (JavaScript `it`)."
+  asserts: Int
+  "Test doubles in a test's body; null as `asserts`."
+  doubles: Int
+  "Calls that sleep in a test's body; null as `asserts`."
+  sleeps: Int
+  "Rust only: the programs whose features compile it in. Whether they call it is `reached`."
+  compiledIn(
+    inBuild: InBuild
+  ): CompiledInList!
+  "A test reaches it, directly or through others."
+  tested: Boolean
+  "An entry reaches it, a test included. `reachable` gives the path."
+  reached: Boolean
+  "Tests reach it and no other entry does. false also where nothing does."
+  testOnly: Boolean
+  "Code outside the repository can name it. Null for a library's function."
+  outside: Boolean
+  "Its call yields a promise or future. Null without a body."
+  async: Boolean
+  """
+  Written without a name: every closure in Go, Python and Rust; in JavaScript not `const f = () => x`. Null without
+  a body.
+  """
+  anonymous: Boolean
+  "The language adds it; nobody wrote it as a function."
+  synthetic: Boolean
+  visibility: Visibility
+  visibleIn: String
+  "Declared effect on persistent state. Solidity only."
+  stateEffect: StateEffect
+  "For a test: the production functions its calls reach."
+  covers: FunctionList! @stored(query: "calls")
+  "The tests whose calls reach it, directly or through others."
+  testedBy: FunctionList! @stored(query: "calls")
+  callees: FunctionList! @stored(query: "callees")
+  "The functions its calls reach, directly or through others, libraries' included."
+  transitiveCallees(
+    tests: Boolean = false
+  ): FunctionList! @stored(query: "calls")
+  "The call sites, not the functions. The call that registers it (`entry` Registered) is one too."
+  callers(tests: Boolean = false): OpList! @stored(query: "callers")
+  "The functions whose calls reach it. The way ends at an entry, except an Exported one."
+  transitiveCallers(tests: Boolean = false): FunctionList! @stored(query: "transitive-callers")
+  "The HTTP routes whose handler is it or reaches it."
+  routes: RouteList! @stored(query: "transitive-callers")
+  """
+  The containers, services, workflow steps, package scripts and make targets that start it. Only a function started
+  itself, such as a main, has rows: `transitiveCallers` leads to one.
+  """
+  startedBy: StarterList!
+  "Whether an entry reaches it, with the path."
+  reachable: Verdict! @stored(query: "reachable")
+  "Conditions tested on the way to its calls, in its callers too. One holds only for the calls in `Condition.calls`."
+  guards(kind: GuardKind = Any): ConditionList! @stored(query: "guards")
+  "The operations in its body, in test and generated code too."
+  ops(op: [OpKind!], mayPanic: [Panic!], effect: [Effect!], without: [Effect!], callee: [String!], match: NameMatch): OpList! @follow(family: "owns")
+  """
+  Solidity only: tests of the caller found on the ways through it, not who gets through. Null `tree`: none found, or
+  it never returns (`neverReturns`). `missing`: files not read. Null for a constructor.
+  """
+  callerTests: CallerTests @stored(query: "caller-tests")
+  "Whether a panic leaving it is recovered before it ends the program."
+  recovered: Verdict! @stored(query: "recovered")
+  """
+  Whether paths from its entry reach a matching operation:
+    then(callee: ["checkAdmin"], claim: EveryPath) { result witness }
+  """
+  then(callee: [String!], match: NameMatch, effect: [Effect!], op: [OpKind!], claim: PathClaim!, assume: [Assumption!]): Verdict! @follow(family: "cflow")
+  "Its loops, switches, selects, try blocks and other control regions."
+  regions(
+    kind: [RegionKind!],
+    "With or without a default arm. Without `kind`, lists only switches and selects."
+    hasDefault: Boolean
+  ): BlockList! @find(kind: "block")
+  "With their blocks, test and counter."
+  loops(
+    "true: only loops with a recognised counter. false: only those without."
+    counter: Boolean
+  ): LoopList! @follow(family: "owns")
+  "The blocks that leave it."
+  exits(kind: [ExitKind!]): BlockList! @find(kind: "block")
+  "The operations whose values it returns. `exits` has the returning blocks."
+  returned: OpList! @stored(query: "returned")
+  """
+  What it returns, raises, tests or writes that input from these sources reaches. Not followed: what a tested value
+  decides. Network answers are no source. Empty: none found.
+  """
+  reachedByInput(
+    source: [InputSource!]!
+  ): InputReachList! @stored(query: "reach-tested")
+  """
+  The ways control can take through it: blocks and the edges between them. The arguments reduce the blocks.
+
+  The decisions that lead to each write of a field:
+    flow(keep: {op: [FieldWrite]}) { edges { rows { from { id } to { id } kind crossed { side condition { operator literal } } } } }
+  """
+  flow(
+    """
+    Only blocks with a matching operation, the entry and the exit. Ways that differ only in a decision between them
+    become one.
+    """
+    keep: OpMatch
+    "true: also the blocks that leave the function."
+    ends: Boolean = false
+    """
+    true: also the blocks that branch, so an edge crosses one decision at most. Give `ends: true` too: without it
+    the edges can double with every test.
+    """
+    decisions: Boolean = false
+  ): Flow! @follow(family: "control")
+  """
+  Locks every caller holds at the call. Empty also where it may start otherwise: an entry, an unknown caller, a
+  spawn, a deferred call, a callback.
+  """
+  heldAtEntry: [HeldLock!]! @follow(family: "held-entry")
+  "Persisted collections touched by its store calls or those of repository functions it calls."
+  collections(
+    mode: [StoreMode!]
+    tests: Boolean = false
+  ): CollectionList! @follow(family: "store-touch")
+  "Its store calls and those of repository functions it calls. `Op.storeTouches`: what each touches."
+  storeOperations(
+    "true: `Op.path` gives the calls from this function."
+    path: Boolean = false
+  ): OpList! @stored(query: "store-reach")
+  "The source line of its declaration, not its body."
+  source: String
+  "Known vulnerabilities its calls lead to. Empty also where no vulnerability report was given at indexing."
+  advisories: [Advisory!]!
+  "Repository types its parameters, receiver and results are declared with."
+  types: TypeList! @follow(family: "type-use")
+  "As declared, receiver, `*args`, `**kwargs` and C's `...` included."
+  parameters: ParameterList! @follow(family: "parameter")
+  results: ParameterList! @follow(family: "result")
+  "Its doc comment, without comment markers."
+  doc: String
+  "Groups of look-alike functions it is in. Only functions and methods with a body, in Source files, are compared."
+  similar: SimilarClassList! @follow(family: "member")
+}
+
+"A parameter or a declared result. A result has no kind, position or default."
+type Parameter {
+  "Null for an unnamed one."
+  name: String
+  "From 0, the receiver not counted. Null for the receiver and for a result."
+  position: Int
+  "Required: a Positional one, or a KeywordOnly one without a default."
+  kind: ParameterKind
+  "As declared; null where the source states none."
+  type: String
+  "Null for a result."
+  hasDefault: Boolean
+  "Only a literal default: null also for any other, so ask `hasDefault`."
+  default: String
+}
+enum ParameterKind {
+  Positional Optional
+  "Packs the remaining arguments (Go's `...T`, C's `...`)."
+  Variadic
+  "A new collection of the remaining arguments (TypeScript's `...xs`, Python's `*args`)."
+  Rest
+  Receiver
+  "`hasDefault` says whether it may be left out."
+  KeywordOnly
+  "Python's `**kwargs`."
+  KeywordRest
+}
+
+type Argument {
+  "From 0, the receiver not counted."
+  position: Int!
+  form: ArgumentForm!
+  "Only for form Keyword."
+  keyword: String
+  "The operation whose value it passes. Null: the facts of the calling function are absent."
+  op: Op
+  "The callee's parameters it goes to, for each function the call may run. Empty: not known, or none."
+  binds: [Parameter!]!
+  "true: it goes to exactly the one in `binds`. false: to one of them, or to none known."
+  exact: Boolean!
+}
+enum ArgumentForm {
+  Positional
+  "Its elements are the arguments from here on: f(...xs), f(*xs), f(**kw)."
+  Spread
+  "Python's f(x=v)."
+  Keyword
+  "The amount sent with the call (Solidity's `value`); no parameter."
+  TransferValue
+  "Solidity's `gas`; no parameter."
+  GasLimit
+  "Solidity's `salt`; no parameter."
+  Salt
+  "For the constructor of a base type (Solidity's `constructor(address a) Base(a)`): `binds` has its parameter."
+  BaseConstructor
+}
+
+"A declared type. A base or subtype outside the repository has only its name."
+type Type {
+  name: String!
+  place: String
+  kind: TypeKind
+  "For an Alias: the type it names."
+  aliasOf: String
+  "For a Defined type: the type it is built on (Go's `type Level int32`: int32)."
+  underlying: String
+  source: String
+  "Null for C and C++ too."
+  visibility: Visibility
+  visibleIn: String
+  "Solidity only. An interface is a kind, not abstract."
+  abstract: Boolean
+  "On a row of `ancestors`: the steps from the type asked, 1 for a direct base."
+  distance: Int
+  "Its declared fields, embedded ones too, and an event's or error's parameters."
+  fields: FieldList! @follow(family: "type-field")
+  """
+  Solidity: where a contract keeps its state variables, its bases' too. Null: it keeps none, or its declaration is
+  not in the graph.
+  """
+  storage: StorageLayout
+  "The classes and interfaces it extends, a Rust supertrait too."
+  inherits: TypeList! @follow(family: "link")
+  "Go: the types it embeds."
+  embeds: TypeList! @follow(family: "link")
+  "The interfaces it declares and, in Go, those its methods satisfy."
+  implements: TypeList! @follow(family: "link")
+  "Every base through `inherits`, directly or through others."
+  ancestors: TypeList! @follow(family: "link")
+  "The types that inherit, embed or implement it directly."
+  subtypes: TypeList! @follow(family: "link")
+  "The fields declared with it, also through a pointer, collection or type argument."
+  usedByFields: FieldList! @follow(family: "type-use")
+  "The functions with a parameter, receiver or result of it."
+  usedByFunctions: FunctionList! @follow(family: "type-use")
+  """
+  Objects of it that package variables are given where they are declared:
+    types(named: "FileServer") { complete rows { presets { rows { variable { name } values { field { name } set value } } } } }
+  """
+  presets: PresetList! @find(kind: "value")
+}
+
+"`complete` is of the rows; each row's own `complete`, of its values."
+type PresetList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Preset!]! }
+
+type Preset {
+  variable: Field!
+  place: String!
+  "Whether it is declared in test code."
+  test: Boolean!
+  "The operation that gives the object: a ConstructObject for one written in place."
+  op: Op
+  "The type's fields as the object is written; later writes are on `Field.writers`."
+  values: [PresetValue!]!
+  "false: a call makes the object, so `values` is empty and says nothing of its fields."
+  complete: Boolean!
+  gaps: [Gap!]!
+}
+
+type PresetValue {
+  field: Field!
+  "false: not written, so it holds the type's default."
+  set: Boolean!
+  op: Op
+  "The literal, as written. Null: not set, an object (`values`), or not known (`unknown`)."
+  value: String
+  unknown: String
+  "The fields of an object written in place."
+  values: [PresetValue!]!
+}
+enum TypeKind {
+  Struct Interface
+  "Built on another type (Go's `type Level int32`)."
+  Defined
+  Alias Class Enum
+  "What a contract writes to the log of its transaction."
+  Event
+  "What a contract aborts with."
+  Error
+}
+
+"A place that known vulnerabilities matter for. Both `function` and `package` null: `Advisory.absent` says why."
+type Affected {
+  function: Function
+  "A library package no call leads to."
+  package: String
+  advisories: [Advisory!]!
+  "Whether an entry or a route leads to the place. Unresolved also where the call only may reach the advisory."
+  reachable: Verdict! @stored(query: "advisory-reachable")
+  "From the place back to the entry or route. Empty: not known, or none."
+  path: [String!]!
+}
+
+"A known vulnerability of a locked dependency version."
+type Advisory {
+  ids: [String!]!
+  aliases: [String!]!
+  module: String!
+  version: String!
+  "The highest CVSS base score."
+  severity: String
+  "GitHub's: LOW, MODERATE, HIGH, CRITICAL."
+  databaseSeverity: String
+  fixed: [String!]!
+  "Null: the whole module."
+  package: String
+  "Null: the whole package."
+  symbol: String
+  "Why it has no place in the graph."
+  absent: Reason
+  "On a function. \"reached\": its call leads to the affected code. \"open\": it may."
+  reach: String
+  "On a function: the affected function or package its call leads to."
+  via: String
+}
+
+"A block of a function's body. It has no line of its own: ask its `owner` or `ops`."
+type Block {
+  owner: Function
+  "The control structures it is the head of."
+  region: [RegionKind!]!
+  "For a switch or select: whether it has a default arm."
+  hasDefault: Boolean
+  "Whether some case falls through to the next."
+  fallthrough: Boolean!
+  "For a loop: the direction of its counter, Up or Down."
+  induction: String
+  "How control leaves it: Jump, Branch, Return, Panic, Select or NoReturn."
+  exit: String
+  """
+  For a return, where its values come from: Nil, Literal, Fresh (made here), Param, CallResult, Field, Global,
+  Merge, Opaque, Value, Undefined.
+  """
+  returnOrigin: [String!]!
+  "Its number in the function, 0 the entry; \"exit\" for the place every return reaches."
+  id: ID!
+  "In the order they run; a deferred call where it is registered."
+  ops: [Op!]! @follow(family: "in-block", direction: "backward")
+  succs: [FlowEdge!]! @follow(family: "control")
+  first: Int
+  last: Int
+  "The innermost region that catches its raises."
+  tryRegion: TryRegion @follow(family: "try")
+  "The loops it is in; a header is in its own. Null: not known."
+  loops: LoopList @follow(family: "loop")
+  "The nearest block that has always run before it."
+  dominator: Block @follow(family: "dom")
+  noDominator: NoDominator
+  "All blocks that have always run before it, the nearest first. Null: not known, never \"none\"."
+  dominators: BlockList @follow(family: "dom")
+  "The nearest block that always runs after it before the function is left."
+  postDominator: Block @follow(family: "postdom")
+  noPostDominator: NoPostDominator
+  "All blocks that always run after it, the nearest first. Null: not known, never \"none\"."
+  postDominators: BlockList @follow(family: "postdom")
+  """
+  The branches that decide whether it runs, each with the side on which it does. Empty: none decides. Null: not
+  known, never "none".
+  """
+  decidedBy: [CrossedCondition!] @follow(family: "control", direction: "backward")
+}
+enum NoDominator {
+  Entry Unreachable
+  "It is the place every return reaches, no block of the source."
+  ExitJoin
+  NotStored
+}
+enum NoPostDominator {
+  "It leaves the function, or its paths part and do not meet again."
+  Ends
+  "No path from it leaves the function."
+  NeverLeaves
+  Unreachable
+  "It is the place every return reaches, no block of the source."
+  ExitJoin
+  NotStored
+}
+type Loop {
+  "The block every round starts at."
+  header: Block!
+  "ForLoop, InfiniteLoop or RangeLoop; null for a loop made by a goto."
+  region: RegionKind
+  blocks: BlockList! @follow(family: "loop", direction: "backward")
+  "A variable every round changes by one constant. Null: none recognised; the loop may still count."
+  counter: LoopCounter
+  "The condition at its header; null for an infinite loop or one tested at its end."
+  test: Condition @follow(family: "pred")
+  "The collection, channel or iterator it takes its elements from."
+  over: Op
+  "The most rounds it makes. It may be left earlier."
+  rounds: Limit!
+  "true: `rounds.of` is the number of rounds, rounded up. false: the counter is only compared with it."
+  counted: Boolean!
+}
+type LoopCounter {
+  direction: CounterDirection!
+  value: Op! @follow(family: "induction")
+  local: String
+  "The value it has entering the loop."
+  start: Op @follow(family: "induction-start")
+  "The add or subtract of each round."
+  step: Op @follow(family: "induction-step")
+  "The value the header compares it with. Null also where that is a constant: `test.literal` has it."
+  bound: Op @follow(family: "induction-bound")
+  "The header's condition, where it compares the counter."
+  test: Condition @follow(family: "induction-test")
+}
+enum CounterDirection { Up Down }
+"How a call that never returns leaves."
+enum NoReturnKind {
+  ProcessExit GoroutineExit
+  "It always raises; a handler may catch it."
+  Panic
+  "It calls a function the program can replace; once replaced it may return."
+  Hook
+  Mixed
+}
+type Flow {
+  answer: ID!
+  "Whether an argument reduced it; its edges may then be contracted."
+  reduced: Boolean!
+  complete: Boolean!
+  gaps: [Gap!]!
+  entry: Block
+  blocks: BlockList!
+  edges: FlowEdgeList!
+}
+type FlowEdgeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [FlowEdge!]! }
+type FlowEdge {
+  from: Block!
+  "Null where it leaves the function, or leads to `call`."
+  to: Block
+  """
+  CNext next block; CTrue, CFalse sides of a test; CSelectArm, CDefault arms; CBack to a loop's header; CBreak,
+  CContinue, CGoto, CFallthrough; CCleanup runs a deferred call; CReturn; CPanic; CRecover; CExit never returns;
+  MayRaise to a handler.
+  """
+  kind: String!
+  "For CCleanup, CRecover and CExit: the call."
+  call: Op
+  "For CCleanup: its place among the deferred calls of the exit, from 0."
+  order: Int
+  "For CTrue, CFalse, CSelectArm and CDefault: what decides it."
+  condition: Condition
+  "For CRecover: the block control goes on in."
+  resumes: Block
+  "Whether it leaves the function by a raise or a call that never returns."
+  leaves: Boolean!
+  "Whether it stands for a whole way between two kept blocks."
+  contracted: Boolean!
+  "false: it may not be taken, such as a MayRaise or a deferred call not registered on every path."
+  exact: Boolean!
+  "On a contracted edge: the decisions it passes, in order."
+  crossed: [CrossedCondition!]!
+}
+"A decision: the block that branches and the side taken."
+type CrossedCondition {
+  block: Block!
+  "CTrue, CFalse, CSelectArm or CDefault."
+  side: String!
+  condition: Condition
+}
+"A try, a resource scope (with, using) or an async body."
+type TryRegion {
+  "Its `handler` or its `finally`, whichever it has."
+  catcher: Block!
+  handler: Block
+  finally: Block
+  "The first block inside."
+  head: Block
+  "The region a raise goes to next."
+  parent: TryRegion
+  "Whether the language adds it, as for an async body."
+  implicit: Boolean!
+}
+type Operand {
+  "Its place among the operands, not the argument position: argument n has slot n + 3."
+  slot: Int!
+  """
+  RoleFlow, the value is, or is computed from, it; RoleSize, a size; RoleBase, the object accessed; RoleKey, an
+  index, key or bound; RoleStored, the value written; RoleCallee, RoleReceiver, RoleArg, of a call; RoleBound, a
+  method value's receiver; RoleNoValue, no value.
+  """
+  role: String
+  op: Op!
+  """
+  For a call: how its objects stood before. None: made here and seen by no other code. Given: from a caller or
+  callee. Here: already let out by this function.
+  """
+  exposure: String
+}
+
+"The storage a read, write or address names."
+type Access {
+  "From `root` outward: fields joined by \".\", an element as \"[]\" (\"positions[].amount\")."
+  path: String!
+  root: Op!
+  "The key of each \"[]\" in `path`, in order."
+  keys: [Op!]!
+  """
+  The field `path` starts with: "positions" of positions[who].amount; for a local `root` that points into storage, a
+  field of what it points to. Null: `path` starts with an element. `Type.storage` has the slot of a contract's
+  variable, not of an entry.
+  """
+  variable: Field
+}
+"All given must hold: {op: [FieldWrite], field: [\"slots\"]} is the writes of slots."
+input OpMatch {
+  op: [OpKind!]  effect: [Effect!]  callee: [String!]  field: [String!]  mayPanic: [Panic!]
+  "Without it: Contains."
+  match: NameMatch
+}
+enum RegionKind {
+  "With a condition, a `while` too."
+  ForLoop
+  InfiniteLoop RangeLoop Switch
+  "On the type a value has when the program runs."
+  TypeSwitch
+  Select Labeled
+  "A try, a `with` or `using` scope, an async body."
+  Try
+  Assembly
+}
+enum ExitKind {
+  Return Panic NoReturn
+}
+type CalleeCount {
+  total: Int!
+  "Those whose `Function.exported` holds."
+  exported: Int!
+}
+
+type OverflowBuildList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [OverflowBuild!]! }
+"Whether an integer overflow is checked."
+enum OverflowCheck {
+  "It panics."
+  On
+  "It wraps."
+  Off
+  Unknown
+}
+"A build (a workspace's profile) that compiles the operation."
+type OverflowBuild {
+  "Its directory; \".\" for the root."
+  workspace: String!
+  "\"dev\", \"release\" or one the build files add."
+  profile: String!
+  "Compiled to run during the build (a build script, a procedural macro)."
+  host: Boolean!
+  checks: OverflowCheck!
+  "The line that decides it; null for the tool's default."
+  place: String
+  "No file states it."
+  isDefault: Boolean!
+  """
+  Why `checks` is Unknown. BuildModeDependent: the compiler may put its code into a package built otherwise.
+  Configuration: the build files do not read.
+  """
+  open: Reason
+}
+
+"One operation in a function's code."
+type Op {
+  "\"file:line\"."
+  place: String!
+  op: OpKind
+  owner: Function!
+  """
+  For a call: the functions it can run; `calleeComplete` says whether all. A library function by its full name
+  ("os.RemoveAll"). Functions sharing a name are told apart by parameter types ("Vm.sign(uint256,bytes32)") or a
+  number ("Fills.add#1"). Maybe hundreds for an interface: `calleeCount`.
+  """
+  callee: [Function!]!
+  "true also for an operation that is no call."
+  calleeComplete: Boolean!
+  calleeGaps: [Gap!]!
+  "0 for no call; null where `calleeComplete` is false."
+  calleeCount: CalleeCount
+  "How the callee of a call is found."
+  dispatch: DispatchKind
+  "For a call through an interface or base class: the types that declare the method."
+  dispatchTypes: TypeList! @follow(family: "link")
+  "Empty: none. Null: not known, never \"none\"; so for `writes`, `reads` and `mayPanic`."
+  effect: [Effect!]
+  "Store or File: created, updated or deleted there. An effect in neither `writes` nor `reads`: not known which."
+  writes: [Effect!]
+  "Store or File: only read there."
+  reads: [Effect!]
+  "The ways it can panic by itself."
+  mayPanic: [Panic!]
+  """
+  For mayPanic OverflowChecked: the builds of this checkout that compile it, and whether an overflow panics in each.
+  Null where no build decides it.
+  """
+  overflowIn(
+    profile: String
+  ): OverflowBuildList
+  mode: CallMode
+  "Its constant value, its own or a known one."
+  literal: String
+  "Means nothing outside this index of the repository."
+  id: ID!
+  "The values it uses. An expression is rebuilt from its last operation down through these."
+  operands: [Operand!]! @follow(family: "operand", direction: "backward")
+  "For two operands: whether they are one value (x ^ x). false for two reads with a write between, or two calls."
+  sameOperands: Boolean
+  "Operations of one function with the same id compute the same value."
+  valueIdentity: ID
+  "The storage that a read, write or address of a field or element names."
+  access: Access
+  "Whether its value is the function's receiver (this, self)."
+  ownInstance: Boolean
+  "For a call: whether it has no receiver, or runs on the function's own instance."
+  ownCall: Boolean
+  """
+  For a call in Solidity: how it runs its callee. Null for anything else, a creation and a builtin such as keccak256
+  too, and where it is not known (`runsAsOpen`).
+  """
+  runsAs: CallRun
+  """
+  Why `runsAs` is not known. Unpinned: no file tells whether the compiler is 0.5 or later, which decides for a view or
+  pure callee. BuildModeDependent: the builds differ in that. NotBuilt: a function value is called. MissingType,
+  MissingDependency: the callee's declaration is not held.
+  """
+  runsAsOpen: Reason
+  "The name of a declared type, else a basic type as in ops(basic:)."
+  type: String
+  "As in ops(width:): \"32\" or \"platform\". Null for a type declared outside the repository."
+  width: String
+  "The declared length of an array type."
+  arrayLength: Int
+  """
+  For an Operator: its name, as in ops(operator:). For a Convert: Value, ToInterface, Reinterpret, StringToBytes,
+  BytesToString, StringToRunes, RunesToString, IntToString, SliceToArray, SliceToArrayPointer, TypeOnly or Coerce.
+  """
+  sub: String
+  "The local it defines, assigns or reads, or the parameter it is."
+  local: String
+  "What it does to synchronise, with the object it acts on: locks, channels, waits, spawns, transactions."
+  events: [Event!]! @follow(family: "event")
+  "The repository functions it hands over to be run. `callbacksOpen` says why one may be missing."
+  callbacks: [Callback!]! @follow(family: "callback-entry")
+  """
+  Null: all are known. NoPointsTo: the callee stores the value. OutsideCode: it goes to unknown code. OpenDispatch:
+  through an unknown callee.
+  """
+  callbacksOpen: Reason
+  "For a call that never returns: how it leaves. Null: it returns, or not known (`noReturnOpen`)."
+  noReturn: NoReturnKind
+  "Why it is not known whether the call returns."
+  noReturnOpen: Reason
+  """
+  For a call by name (a path, topic, task, workflow, activity): the repository functions registered under it.
+  Another program may receive it too.
+  """
+  invokes: FunctionList! @stored(query: "invokes")
+  """
+  For a read or write of shared state: the locks held there on every path. Locks whose object is not known are not
+  listed: empty is not "no lock".
+  """
+  heldLocks: [HeldLock!]! @follow(family: "held")
+  "For a store call: the fields it uses, and how."
+  storeUses: [StoreUse!]! @follow(family: "store-use")
+  "For a store call: the collections it touches, and how."
+  storeTouches: [StoreTouch!]! @follow(family: "store-touch")
+  "For a store call: the calls that begin a transaction it may run in. Empty and complete: it runs outside any."
+  storeTransactions: OpList! @follow(family: "store-tx")
+  "Why it is not known what the store call touches."
+  storeOpen: [String!]!
+  """
+  What the store does besides, by a reference or trigger: "Delete runs by reference runs(project_id) →
+  projects(id)".
+  """
+  storeImplied: [String!]!
+  """
+  Whether some way of running leads from it to a matching operation, across goroutines too. A send before a receive
+  of its channel: happensBefore(op: [ChanRecv]).
+  """
+  happensBefore(callee: [String!], match: NameMatch, effect: [Effect!], op: [OpKind!]): Verdict! @follow(family: "event")
+  "Why the facts of this operation may be wrong, such as MissingType."
+  open: Reason
+  "For a channel send: whether the channel may be closed."
+  closer: Closer
+  """
+  Why `closer` is Unknown. OutsideCode: unknown code may have the channel. NoPointsTo: an unknown channel is closed.
+  NotBuilt: not worked out.
+  """
+  closerOpen: Reason
+  field: Field
+  "For a call into a library: what that code does, in lines of text, and whether that is all."
+  libraryFact: [String!]!
+  """
+  For a Solidity call of library code outside the graph: what that code writes, and asks before each write;
+  "argument 0" is the call's. What the calling function asks first is not in it. Null for other operations, or where
+  that code was not read.
+  """
+  libraryWrites: LibraryWrites
+  "What the call is to security. Only for known library callees: empty is not \"none\" where the callee is not known."
+  callRoles: [CallRoleFact!]!
+  "How many a semaphore, pool, channel or queue holds, where the operation states it. Null: not stated, or not known."
+  size: Limit
+  "How long the call waits at most, by the limits stated. Null: not known."
+  waitLimits: WaitLimits
+  """
+  Go: the timers that may flush the buffer this call writes into; until then the data is in the program's memory.
+  Null: not known to write into a bufio.Writer, such as a Write through an interface.
+  """
+  flushTimers: FlushTimers
+  """
+  Go: the syncs of the file it opens or writes through that some way comes to after it, in callees and callers too. A
+  row does not say the write is durable: `then` tells whether every way syncs. Null: it names no file. A rename:
+    { ops(callee: ["os.Rename"]) { complete rows { place syncs(argument: 1, directory: true) { complete rows { op { place } } } } } }
+  """
+  syncs(
+    "Asks of the file at the path given as this argument instead."
+    argument: Int,
+    "true: the syncs of the directory that the file is in."
+    directory: Boolean = false
+  ): FileSyncs
+  "The loops of its function it runs in, innermost first. Loops round a call of the function are on that call."
+  loops: [Loop!]!
+  """
+  For a test's assertion: what it claims, and of which operand. Null or empty is not "nothing is tested": a
+  comparison the test makes itself (`if got != want`, `assert a == b`) is in `guards`.
+  """
+  claims: [Claim!]
+  """
+  The assertions on this operation's value; for a call, on its result. Empty is not "nothing is tested": comparisons
+  the test makes itself are not listed.
+  """
+  claimedBy: OpList! @stored(query: "claimed-by")
+  """
+  Conditions on the way to it, in callers too. One in a caller (distance above 0) holds only for the calls in
+  `Condition.calls`. Bounds is refused where `mayPanic` has no IndexRange, SliceRange or MakeSize. Example, which
+  accesses are tested:
+    { ops(mayPanic: [IndexRange]) { complete rows { place guards(kind: Bounds) { total complete } } } }
+  """
+  guards(kind: GuardKind = Any): ConditionList! @stored(query: "guards")
+  """
+  Whether paths from it reach a matching operation before the function returns, inside called functions too:
+    then(effect: [LockRelease], claim: EveryPath) { result witness }
+  """
+  then(
+    callee: [String!]
+    match: NameMatch
+    effect: [Effect!]
+    op: [OpKind!]
+    claim: PathClaim!
+    "Counts only operations on the same object."
+    same: SameObject
+    "Ends a path at the first match of this: {callee: [\"Rows.Close\"], same: Result}."
+    before: Cut
+    "Without it, a call into unknown outside code leaves the claim Unresolved."
+    assume: [Assumption!]
+  ): Verdict! @follow(family: "cflow")
+  """
+  Where its value, or one argument of a call, comes from:
+    origins { complete rows { kind input at { place } } }
+  """
+  origins(
+    argument: Int
+    "Only inputs of these threats. What callers pass to an Exported function has none."
+    threat: [Threat!]
+    "true: fills `Origin.path`."
+    path: Boolean = false
+  ): OriginList! @stored(query: "origins")
+  "For a Closure: the locals it captures."
+  captures: [Capture!]!
+  """
+  Where its value goes. A library call given an object that holds the value is a row where the library's rule says
+  nothing of the value; one given only a slice of that object (key[1:]) is a gap. Example:
+    reach { complete rows { place op callee { name } } }
+  """
+  reach(
+    "true: fills `Op.path`."
+    path: Boolean = false
+  ): OpList! @stored(query: "reach")
+  "Whether anything takes its value. Ask this, not `reach`, for dropped results."
+  resultUsed: Boolean
+  "Only in reach(path: true): the way from the operation asked."
+  path: PathStepList
+  "For a call whose callee is not known: the repository functions it could be. Never complete."
+  couldArrive: FunctionList @stored(query: "could-arrive")
+  "For a call: its arguments, each with the parameters it goes to."
+  arguments: [Argument!] @follow(family: "binds")
+  "For a Param: its declaration."
+  parameter: Parameter @follow(family: "param-decl")
+  "What is known of the library function it calls."
+  library: LibraryCall
+  "Whether a panic it raises is recovered before it ends the program."
+  recovered: Verdict! @stored(query: "recovered")
+  "`reachable`, `guards`, `origins` and `recovered` in one answer."
+  assess(argument: Int, threat: [Threat!]): Assessment!
+  source: String
+}
+
+"A test of a branch, or a part of one."
+type Condition {
+  place: String!
+  "A test that several conditions begin with is one row."
+  id: ID!
+  "For a Compare: Eq, Ne, Lt, Le, Gt, Ge, LooseEq or LooseNe."
+  operator: String
+  "The values it tests. A constant it compares with is in `literal` instead."
+  operands: [Op!]! @follow(family: "pred-operand")
+  "The conditions a Not, And or Or joins."
+  children: [Condition!]! @follow(family: "pred")
+  "The block it decides; null for a part of a condition."
+  branch: Block @follow(family: "pred", direction: "backward")
+  kind: ConditionKind
+  "The values it tests. Empty for a Not, And or Or of `conditions`: ask its `children`."
+  tests: [Op!]!
+  literal: String
+  """
+  On a guard: the outcome on which the row asked about runs. Null where both sides lead on to a call: `calls` says
+  which.
+  """
+  when: Boolean
+  "On a guard: the calls between it and the row asked about; 0 in the same function."
+  distance: Int
+  "On a guard in a caller: the calls it decides, each with its side."
+  calls: [GuardedCall!]!
+  source: String
+  """
+  For a test of nil, null, None, undefined or truth: how much of "absent" the other outcome excludes. Null: not
+  known.
+  """
+  covers: AbsentCover
+  "The fields the whole branch reads. Null on a part of a condition: ask the whole."
+  checks: OpList @follow(family: "checks")
+}
+enum AbsentCover {
+  CoversAll
+  "The same, but only by a declared type nothing checks at run time."
+  CoversDeclared
+  CoversNone
+}
+"A call made only when the condition is `when`."
+type GuardedCall { call: Op!  when: Boolean! }
+
+type InputReach {
+  op: Op!
+  returned: Boolean!
+  "To a field, an element or a package variable."
+  written: Boolean!
+  raised: Boolean!
+  "A condition tests it; what that decides is not followed."
+  tested: Boolean!
+  "The reads of input that reach it by the function's own code and its calls."
+  from: [Op!]!
+  """
+  The reads that reach it only because a repository caller hands them to an entry. A framework may hand over other
+  values.
+  """
+  passedIn: [PassedInput!]!
+}
+type PassedInput {
+  read: Op!
+  "All of them, maybe hundreds."
+  callers: [Function!]!
+}
+
+"""
+How many at once, or how many rounds: the number stated. Many programs take 0 as "no limit" and skip the acquire:
+only `guards` of the acquire tells.
+"""
+type Limit {
+  "Several where several values reach it. As the callee takes it: a -1 may be Unlimited."
+  is: [LimitIs!]!
+  "Constants among `origins` that a test keeps from the number."
+  excluded: [ExcludedConstant!]!
+  "The value that is the number."
+  of: Op
+  "Where the number comes from. Where `is` is Unknown it may be computed from these."
+  origins: OriginList
+  "Other calls that set a size on the same object, before or after."
+  setAgain: OpList!
+}
+type ExcludedConstant {
+  constant: Op!
+  "The comparisons it does not meet."
+  tests: [Condition!]!
+}
+enum LimitIs {
+  "A constant above zero."
+  Number
+  "0: a channel of this size holds nothing."
+  Zero
+  Unlimited
+  "The library chooses."
+  Automatic
+  Unknown
+}
+"""
+Whether something ends a call's wait. Only calls that wait for something outside the program have one: a peer, a
+service, a database over the network, another program.
+"""
+enum WaitIs {
+  "The whole wait has a limit on every way to the call."
+  Limited
+  "Only a part has one, such as connecting or each silence. None was found on the rest."
+  PartLimited
+  "On some way to the call no limit was found."
+  Unlimited
+  Undecided
+}
+"""
+Each row ends the wait. Limits set on the Transport of a Go http.Client, on a dialer or on a connection are not
+read.
+"""
+type WaitLimits {
+  "On which ways to the call no limit was found on the whole wait. Null: not known."
+  unlimited: Ways
+  rows: [WaitLimit!]!
+  complete: Boolean!
+  gaps: [Gap!]!
+}
+"""
+No row: none found. A gap is each place that may sync the file: a path that may be the same, or unread code that is
+given the file, its path or its directory. One more counts the unread calls after the operation.
+"""
+type FileSyncs {
+  rows: [FileSync!]!
+  complete: Boolean!
+  gaps: [Gap!]!
+}
+"""
+Two paths are one where they are the same value, field or variable, or join the same first part and the same rest.
+Objects of one type are not told apart: the field may be another object's.
+"""
+type FileSync {
+  "The call that syncs this file or directory. One that syncs every file, such as syscall.Sync, is no row."
+  op: Op!
+  """
+  Where a caller gives the path to the operation asked about: the call that does. The row holds for that call alone.
+  """
+  calledAt: Op
+  "Where a caller gives the path to the function that syncs: the call that does."
+  syncCalledAt: Op
+}
+"""
+No row: none found. Read are a bufio.Writer kept in a field, and time.Ticker. A gap: a buffer in a variable, a timer of
+time.Tick, After, AfterFunc or NewTimer, or a round of which it is not known whether it flushes.
+"""
+type FlushTimers {
+  rows: [FlushTimer!]!
+  complete: Boolean!
+  gaps: [Gap!]!
+}
+"""
+A ticker, a round of which may come to a flush: what is written waits for about `limit` at most. A round may pass
+without the flush, and the buffer flushed may be another object's, kept in the same field: read `at`.
+"""
+type FlushTimer {
+  "The receive that starts the round."
+  at: Op!
+  "Its period. Unknown too where not exactly one call sets it."
+  limit: Limit!
+  "Null where the period is not one constant."
+  seconds: Float
+  "The calls that set the period: time.NewTicker and Reset."
+  setBy: OpList!
+}
+enum Ways {
+  Every Some
+  "On no way: each has a limit."
+  None
+}
+type WaitLimit {
+  part: WaitPart!
+  "Zero: over at once. Unlimited: the value sets no limit. Automatic: the library sets it."
+  limit: Limit!
+  "Null where the limit is not one constant."
+  seconds: Float
+  "The call itself, or the call that made the context."
+  setBy: Op!
+  "The loops that set it anew each round. For a loop of `Op.loops` not here, all rounds share it."
+  eachRoundOf: [Loop!]!
+}
+"The part of the wait a limit is on."
+enum WaitPart {
+  Whole
+  "Until it is connected."
+  Connect
+  "Each wait for the next piece of data."
+  Silence
+  "The program the call runs. The call may last longer: its output may be held, or a signal ignored."
+  Program
+  "What follows the end of the program (WaitDelay)."
+  AfterProgram
+}
+
+type Origin {
+  at: Op!
+  kind: OriginKind!
+  "The one source outside the program. Null: none known, or several (`inputs`)."
+  input: InputSource
+  "Every source it may enter from. Empty: none known."
+  inputs: [InputSource!]!
+  "For EntryInput: how the function is entered whose parameter it is."
+  entry: [EntryKind!]
+  "The configuration it is read from, for a Configuration and for input Env."
+  config: [ConfigRead!]
+  "Only in origins(path: true): the way from the operation asked."
+  path: PathStepList
+}
+
+"A local a closure captures."
+type Capture {
+  position: Int!
+  local: String
+  mode: CaptureMode
+  "The closure's operation that reads it."
+  inside: Op!
+  "The enclosing function's operations that give it a value."
+  definitions: OpList!
+}
+
+enum CaptureMode {
+  "Shared: a write on either side is seen by the other."
+  ByReference
+  "A copy taken when the closure was made."
+  ByValue
+}
+
+"One way from what was asked to the row or gap, not all ways."
+type PathStepList {
+  total: Int!
+  rows(first: Int = 20, after: String): [PathStep!]!
+}
+
+type PathStep {
+  "Null for a step with no line."
+  place: String
+  "Null for a step that is no operation."
+  op: Op
+  "The kind of place reached; an operation is a \"value\"."
+  node: String!
+  name: String!
+  "The rule that took the step (\"operand\")."
+  via: String!
+  "The relation it took."
+  family: String
+  "More of the relation, such as how a call was dispatched."
+  edgeKind: String
+  "\"exact\", or \"candidate\": one of several steps it may take."
+  evidence: String!
+  """
+  For a definition and its use: Exact, or why another value may be seen: PointerReceiver, AddressEscaped,
+  ClosureMayWrite, CapturedByReference, PartialWrite.
+  """
+  defUse: String
+}
+
+"""
+A configuration variable a value is read from, and every value it may take. None is picked:
+  { ops(effect: [EnvRead]) { complete rows { place origins { rows { config { key values { value place } } } } } } }
+"""
+type ConfigRead {
+  field: Field
+  "The environment variable. Null: not known (`unknown`), or a `flag`."
+  key: String
+  "The command-line flag. Its default is an origin of its own where the flag is defined here."
+  flag: String
+  "Why the variable or the field is not known; with `flag`, what else is not known of it."
+  unknown: String
+  "false: a default may be missing from `values`."
+  defaultRecorded: Boolean!
+  "The field's default, and what each configuration file states. The host may set it too."
+  values: [ConfigValue!]!
+  "false: a configuration file could not be read; `gaps` names it."
+  valuesComplete: Boolean!
+  gaps: [Gap!]!
+}
+
+type ProgramList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Program!]! }
+"Sorted by path. It cannot be asked `within`."
+type EntryList {
+  total: Int!  complete: Boolean!  gaps: [Gap!]!
+  "The rows left out because test code states them."
+  testCodeLeftOut: Int!
+  rows(first: Int = 20, after: String): [Entry!]!
+}
+type Entry {
+  "Never Exported or Registered: ask functions(entry:)."
+  kind: EntryKind!
+  "Of the registration; without one, of the function's declaration."
+  place: String!
+  "Null: not found (`open`), given by callers, or outside the repository."
+  handler: Function
+  method: HttpMethod
+  """
+  As the registration states it: a route's path, a schedule, a topic, a command. A route under a mounted router has
+  its whole path only in `routes`.
+  """
+  path: String
+  basis: EntryBasis!
+  concurrent: Boolean
+  "Whether it is one registration of one handler."
+  exact: Boolean!
+  open: Reason
+}
+enum EntryBasis {
+  "A known library's call registers it."
+  Catalogue
+  Typed
+  "It implements a framework's interface."
+  Convention
+  "A guess by its name, not a proven entry."
+  NameHeuristic
+}
+
+type ProgramAddressList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [ProgramAddress!]! }
+"A Solana program."
+type ProgramAddress {
+  "The name of its library, or the one a list gives."
+  program: String!
+  "The directory of the package. Null: not in the repository."
+  package: String
+  "What its code declares (declare_id!). Only the root of its library is read; empty: none there."
+  declared: [OwnAddress!]!
+  listed: [ListedAddress!]!
+  "Whether an integer overflow in its own code panics in a release build."
+  checks: OverflowCheck!
+  "The line that decides `checks`; null for the tool's default."
+  decidedBy: String
+  isDefault: Boolean!
+  "Null where no Anchor.toml is above it."
+  deployKey: DeployKey
+  gaps: [Gap!]!
+}
+"The key file whose address anchor deploy uses, whatever `declared` and `listed` say. The address is not known here."
+type DeployKey {
+  file: String!
+  inRepository: Boolean!
+  gap: Gap!
+}
+type OwnAddress {
+  "Null: could not be read (`read`)."
+  address: String
+  "The build condition it holds under; null for every build."
+  when: String
+  "Whether `when` holds without any feature named."
+  inDefaultBuild: InBuild!
+  place: String!
+  "What to read where `address` is null."
+  read: String
+}
+"The address Anchor.toml gives the program on one cluster."
+type ListedAddress {
+  cluster: String!
+  address: String!
+  place: String!
+  agrees: AddressAgreement!
+  "For SameWhen: the build condition."
+  when: String
+  "For SameWhen: Out: only a build that asks for it has this address."
+  inDefaultBuild: InBuild
+  read: String
+}
+enum AddressAgreement {
+  Same SameWhen Differs NotKnown
+}
+"Whether code under a condition is in a build."
+enum InBuild {
+  In Out
+  "More than the packages' features decides it."
+  Unknown
+}
+"Only programs that some file of the repository starts and whose build command is known."
+type CompiledInList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [CompiledIn!]! }
+type CompiledIn {
+  program: Function!
+  build: ProgramBuild!
+  inBuild: InBuild!
+  "The condition the function stands under."
+  when: String
+  read: String
+}
+
+type DeploymentList {
+  total: Int!  complete: Boolean!
+  "The contracts of other outcomes than those asked for."
+  leftOut: Int!
+  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Deployment!]!
+}
+
+"A contract as a record had it when it was written."
+type Deployment {
+  basis: DeploymentBasis!
+  "The chain's id. Null: not known."
+  chain: String
+  contract: String
+  address: String!
+  "What the record calls it there, such as the proxy or the implementation."
+  listed: String
+  outcome: DeploymentOutcome!
+  "Its constructor's, in order. Empty: none recorded, which is not \"it takes none\"."
+  arguments: [DeployedArgument!]!
+  sender: String
+  transaction: String
+  "The commit checked out when the script ran. Uncommitted changes are not in it."
+  commit: String
+  "When the record was last written (UTC); it may be later than the transaction."
+  savedAt: String
+  "The name of the script's file."
+  script: String
+  "The files it may be; several: not known which."
+  scripts: [String!]!
+  "Every copy of the record."
+  places: [String!]!
+  "The contract's source in this checkout, where one fits. `sourceOf` says whether it is the deployed code."
+  declaration: Type
+  "The contracts it may be, where several fit."
+  candidates: [Type!]!
+  sourceOf: DeploymentSource!
+  "What recorded transactions changed since, the oldest first. Later ones may not be recorded."
+  changes: [DeployedChange!]!
+  gaps: [Gap!]!
+}
+enum DeploymentBasis {
+  Recorded
+}
+"Whether this checkout is of the commit a contract was deployed from."
+enum DeploymentSource {
+  RecordedCommit OtherCommit UnknownCommit
+}
+"What became of the transaction that made a contract."
+enum DeploymentOutcome {
+  Succeeded
+  "Undone: there is no contract."
+  Reverted
+  "No receipt: it may never have been sent."
+  Unconfirmed
+  "The contract is listed, without a receipt."
+  Stated
+}
+type DeploymentDifferenceList {
+  total: Int!  complete: Boolean!
+  "Those Reverted or Unconfirmed."
+  leftOut: Int!
+  "Contracts recorded on one chain only: nothing to compare."
+  onOneChain: Int!
+  gaps: [Gap!]!  rows(first: Int = 20, after: String): [DeploymentDifference!]!
+}
+"The contracts of one name on two chains or more."
+type DeploymentDifference {
+  contract: String!
+  "The lowest id first."
+  chains: [ChainContracts!]!
+  "Its source in this checkout, where known."
+  declaration: Type
+  "Its constructor's, in order. Empty: none recorded."
+  arguments: [ArgumentDifference!]!
+  gaps: [Gap!]!
+}
+type ChainContracts {
+  chain: String!
+  "How many of this name the records state there."
+  contracts: Int!
+  addresses: [String!]!
+}
+type ArgumentDifference {
+  position: Int!
+  "Null: not known; so for `type`."
+  name: String
+  type: String
+  comparison: ArgumentComparison!
+  "One for each of `chains`, in that order."
+  values: [ChainValues!]!
+}
+enum ArgumentComparison {
+  Same
+  "One contract on each chain, with different values. Not always a mistake: a token's address differs by chain."
+  Differs
+  "The values differ, and a chain has several contracts of the name."
+  Several
+  "A value is not recorded, or the constructors differ."
+  NotKnown
+}
+type ChainValues {
+  chain: String!
+  "Each value once. Two that differ only in a withheld login or key read the same."
+  values: [String!]!
+  "The contracts there without a recorded value."
+  notKnown: Int!
+}
+type DeployedArgument {
+  "As recorded; \"withheld\" stands for a login or key in an address."
+  value: String!
+  "Null: not known; so for `type`."
+  name: String
+  type: String
+}
+"What an event in a record says of a contract."
+type DeployedChange {
+  change: DeployedChangeKind!
+  value: String
+  "For Grant and Revoke: 32 bytes."
+  role: String
+  transaction: String!
+  "When its record was last written (UTC)."
+  savedAt: String
+  places: [String!]!
+}
+enum DeployedChangeKind {
+  "`value` became its owner."
+  Owner
+  "`value` became its proxy's admin."
+  Admin
+  "`value` became the code its proxy runs."
+  Implementation
+  Grant Revoke
+}
+
+"A part of a deployment that something is run in."
+type Program {
+  "After the parts around it: \"api/web\" is container web of object api."
+  name: String!
+  part: ProgramPart!
+  place: String!
+  "false: a build stage that is not the last: it runs only where something names it."
+  final: Boolean!
+  "How it is run, the enclosing parts' first. One stated several times has several rows."
+  properties(of: [RunPropertyKind!]): [RunProperty!]!
+  "The variables the files set for it."
+  env: ProgramEnv!
+  "The functions its command starts. A container of a cluster is not followed."
+  starts: ProgramStarts!
+  "Workflow steps only: their commands that run something of the repository, or may."
+  commands: [Command!]!
+  "For a workflow step or job: code from outside the repository it runs."
+  uses: UseList!
+  "For a workflow step: what it sends out of the repository."
+  publishes: PublishList!
+  chains: [ChainCall!]!
+  containers: [ContainerCall!]!
+  settingChanges: [SettingChange!]!
+  runsWith: [RunSettings!]!
+}
+
+"""
+Empty is not "publishes nothing". Known are npm and cargo publish, docker push, build --push, manifest push and
+imagetools create, gh release create and upload, forge script and create with --broadcast, docker/build-push-action,
+docker/bake-action, depot's forms and softprops/action-gh-release.
+"""
+type PublishList {
+  gaps: [Gap!]!
+  rows: [Publish!]!
+}
+
+"When it runs is on the program: `properties` Event, Condition, After and Right."
+type Publish {
+  what: PublishedAs!
+  "The command, or the reference to the action."
+  place: String!
+  "Null for an action."
+  command: String
+  to: PublishPlace!
+  credentials: CredentialList!
+  "The job's environment. Whether someone must approve it is in no file."
+  environment: String
+}
+
+enum PublishedAs {
+  Package Image Release Transactions
+}
+
+"Where it goes: a registry, image names, a repository or a network."
+type PublishPlace {
+  "false: a variable, a file or a word that decides it is not known."
+  complete: Boolean!
+  gaps: [Gap!]!
+  "Several are separated by commas. Null: not known."
+  name: String
+  "Where it is stated; null for the tool's default."
+  place: String
+}
+
+"What a publish may identify itself with. Complete and empty: none was found."
+type CredentialList { complete: Boolean!  gaps: [Gap!]!  rows: [Credential!]! }
+
+type Credential {
+  kind: CredentialKind!
+  "\"secrets/NAME\" of a Secret, \"secrets/GITHUB_TOKEN\" of the Token, the right of an Identity. Null for a Text."
+  name: String
+  "Where it is handed over or set."
+  place: String!
+}
+
+enum CredentialKind {
+  "Of the repository, its organization or the environment."
+  Secret
+  "The run's own."
+  Token
+  "A token that says which run it is."
+  Identity
+  "Written in the file; the value is not told."
+  Text
+}
+
+"Code from outside the repository. The image a job runs in is a property (Image), not here."
+type UseList {
+  complete: Boolean!
+  gaps: [Gap!]!
+  rows: [Use!]!
+  "What the run's token may do in this job. Null: no file states it; a setting of the repository decides."
+  rights: [RunProperty!]
+}
+
+"A reference to an action, image or workflow."
+type Use {
+  reference: String!
+  by: UsedBy!
+  place: String!
+  secrets: HandedSecretList!
+}
+
+"What the reference names the code by."
+enum UsedBy {
+  "An expression decides it, or its file is not read."
+  Unknown
+  Commit Digest
+  "A tag, a branch, a shortened commit, or none: the code behind it can change."
+  Name
+}
+
+"Secrets handed over as inputs or variables of the step, its job or its workflow."
+type HandedSecretList { complete: Boolean!  gaps: [Gap!]!  rows: [HandedSecret!]! }
+
+type HandedSecret {
+  "\"secrets/NAME\", never the value. \"secrets/*\": all, or one an expression chooses."
+  name: String!
+  "What it is handed as: with.INPUT, env.VARIABLE or secrets.NAME."
+  key: String!
+  "Null where the step itself hands it on."
+  place: String
+  "The job that sets it; null for the whole file or the step."
+  scope: String
+}
+
+"The innermost part's value wins. Not here: what its image, earlier steps or the machine set."
+type ProgramEnv {
+  "false: it is also given every variable of a file or object."
+  complete: Boolean!
+  gaps: [Gap!]!  rows: [ProgramVariable!]!
+}
+
+type ProgramVariable {
+  name: String!
+  """
+  Null: taken from another variable or secret (`refersTo`), or passed from outside. "withheld" stands for a value,
+  or a part of one, that is not shown.
+  """
+  value: String
+  "true: `value` is the exact value."
+  literal: Boolean!
+  "A variable's name, \"object/key\", or \"secrets/NAME\"."
+  refersTo: [String!]!
+  place: String!
+  "The part that sets it, outermost first; null for the whole file."
+  scope: String
+}
+type StarterList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Starter!]! }
+"What starts the function or runs the command: one of `program` and `command` is null."
+type Starter {
+  program: Program
+  "A command no program was found to run."
+  command: Command
+  "The lines on the way from it to the function, or to the command, whose own is left out. The first way found."
+  through: [String!]!
+  "true: it starts a test runner that may call it."
+  asTest: Boolean!
+}
+
+"The functions a program or command starts. That earlier commands succeed is taken for granted."
+type ProgramStarts {
+  "The rows; `tests` are not counted."
+  total: Int!
+  "false: something was not followed; more, or something else, may run."
+  complete: Boolean!
+  gaps: [Gap!]!
+  rows: [ProgramStart!]!
+  "The tests it may have a runner call; not in `rows`."
+  tests: [TestRun!]!
+}
+
+type TestRun {
+  "All of them, maybe hundreds."
+  packages: [String!]!
+  "The pattern of test names (-run); null for all."
+  names: String
+  "The pattern left out (-skip)."
+  skips: String
+  "The pattern of benchmarks (-bench); null: none runs."
+  benchmarks: String
+  "The build tags it sets; \"$\": a variable decides one."
+  tags: [String!]!
+  "The lines on the way from the command."
+  through: [String!]!
+  total: Int!
+  rows(first: Int = 20, after: String): [Function!]!
+}
+
+type ProgramStart {
+  function: Function!
+  """
+  The lines from the command to where the program is run, then to where it is made. Each program it may be is a row,
+  and a gap says why. Where several builds give an image its name, each way begins at its build.
+  """
+  through: [String!]!
+  "The build that made the program; only cargo's are known."
+  build: ProgramBuild
+}
+type ProgramBuild {
+  place: String!
+  "Its directory; \".\" for the root."
+  workspace: String!
+  package: String!
+  profile: String!
+  "The features on in its package. Null: not known."
+  features: [String!]
+  "Those that may be on."
+  mayFeatures: [String!]!
+  "Whether an integer overflow in its package panics. For another package: `Op.overflowIn`."
+  checks: OverflowCheck!
+  "The line that decides `checks`; null for the tool's default."
+  decidedBy: String
+  isDefault: Boolean!
+  "false: an argument, variable or setting may make it another build."
+  complete: Boolean!
+  gaps: [Gap!]!
+}
+
+type CommandList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Command!]! }
+
+"A command of a workflow step, package script or make target."
+type Command {
+  "As written. \"withheld\" stands for a secret, \"withheld (published)\" for a key on the list of published keys."
+  text: String!
+  place: String!
+  """
+  The network named by a command that runs a contract script. Null: it names none (`networkGap`), or it runs no such
+  script: `chains` has the address of a cast send.
+  """
+  network: String
+  "What decides the network where the command names none."
+  networkGap: Gap
+  sends: CommandSends!
+  starts: ProgramStarts!
+  """
+  The programs that run it: a workflow step, a service, or an image stage whose build does. One may be missing, or a
+  row may not run it: a gap says so. A step's or job's condition is no gap: `Program.properties` has it.
+  """
+  startedBy: StarterList!
+  chains: [ChainCall!]!
+  containers: [ContainerCall!]!
+  settingChanges: [SettingChange!]!
+  runsWith: [RunSettings!]!
+}
+
+type ChainCallList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [ChainCall!]! }
+
+"""
+A call that opens a blockchain or talks to one. What is null and could be known is in `gaps`. Of cast only send and
+call are listed.
+"""
+type ChainCall {
+  "The command or program that makes it."
+  of: String!
+  ofPlace: String!
+  "Where the call itself stands, often in a script."
+  place: String!
+  does: ChainDoes!
+  "Scheme, host and port, a variable, or a configured name. Null where the tool runs the chain within itself."
+  address: String
+  chain: String
+  "Whose state it copies: an address, a variable or a name."
+  fork: String
+  "The block copied. Null with a `fork`: the last one then."
+  block: String
+  where: ChainWhere
+  "The call that opened the chain it talks to."
+  opened: String
+  "Whose keys the chain starts with, or the call signs with."
+  accounts: ChainAccounts
+  gaps: [ChainGap!]!
+}
+
+type ChainGap { fact: ChainFact!  reason: String!  place: String!  read: String! }
+
+enum ChainDoes {
+  "It talks to a chain; whether it sends is not known."
+  Unknown
+  Serves Sends
+  "It sends nothing (forge script without --broadcast, forge test, cast call)."
+  NoSend
+}
+
+enum ChainWhere {
+  "Opened by it or a call before it."
+  Opened
+  "On the machine the call runs on; who opened it is not known."
+  ThisMachine
+  "Within the tool, while the call runs."
+  InProcess
+  Outside
+}
+
+enum ChainAccounts {
+  "On the list of published keys, such as those local chains start with."
+  Published
+  "Written in the repository, and not published."
+  Repository
+  "In a key store, a device, a service or a workflow secret; asked for; or made new at the start."
+  NotInRepository
+}
+
+enum ChainFact {
+  Call Does Address Number Fork Block
+  "Where the chain is, and which call opened it."
+  Place
+  Accounts
+}
+
+type SettingChangeList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [SettingChange!]! }
+
+"One setting a command changes in a file, or a change that is not read."
+type SettingChange {
+  "The program or command that makes it."
+  of: String!
+  ofPlace: String!
+  place: String!
+  by: String
+  does: SettingDoes!
+  "Null: a variable decides it."
+  file: String
+  "The file it was copied from before the change."
+  from: String
+  "Members joined by \".\", list entries as [n]. Null: not read."
+  key: String
+  "How much of the setting's name `key` is."
+  part: SettingPart
+  "The value needed for the change to be made. Null: made whatever the file holds."
+  was: String
+  "The new value; a variable as $NAME. Null: see `is`."
+  value: String
+  is: SettingValue!
+  gaps: [SettingGap!]!
+}
+
+type RunSettingsList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [RunSettings!]! }
+
+"A program started after commands changed a file it reads."
+type RunSettings {
+  "The program or command that starts it."
+  of: String!
+  ofPlace: String!
+  place: String!
+  "With its subcommand."
+  program: String
+  file: String
+  "The changes that count, the last first. Several of one setting: not certain that the last was made."
+  settings: [SettingChange!]!
+  gaps: [SettingGap!]!
+}
+
+type SettingGap { fact: SettingFact!  reason: String!  place: String!  read: String! }
+
+enum SettingDoes {
+  Sets Removes
+  "It may change any setting of the file."
+  Unread
+}
+
+enum SettingPart {
+  "The path from the top of the file."
+  Whole
+  "Its last member, in each section that has it."
+  Name
+  "The end of its name, for every setting that ends so."
+  End
+}
+
+enum SettingValue {
+  Literal
+  "A variable or the old content decides it."
+  Open
+  "Stated, not shown."
+  Withheld
+  None
+}
+
+enum SettingFact {
+  Change File Key Value Read
+}
+
+type ContainerCallList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [ContainerCall!]! }
+
+"""
+A call that builds an image, starts a container or runs a command in one. What is null and could be known is in
+`gaps`.
+"""
+type ContainerCall {
+  "The command or program that makes it."
+  of: String!
+  ofPlace: String!
+  "Where the call itself stands, often in a script."
+  place: String!
+  does: ContainerDoes!
+  "The service or build stage, by its name in `programs`. Null: an image from outside."
+  program: String
+  "Where that service or stage is stated."
+  declared: String
+  image: String
+  "The container's, else its service's. Null: docker makes one up."
+  name: String
+  "Null for a build."
+  runs: ContainerRuns
+  "The container whose service needs this one; null for one the call starts for itself."
+  neededBy: String
+  "Of one use, a later one wins."
+  files: [ContainerFile!]!
+  "Variables the call gives, over those of the files; for a build, its arguments."
+  sets: [ContainerVariable!]!
+  gaps: [ContainerGap!]!
+}
+
+type ContainerFile { path: String!  use: ContainerFileUse! }
+
+type ContainerVariable {
+  name: String!
+  "Null: see `is`."
+  value: String
+  is: ContainerValue!
+}
+
+type ContainerGap { fact: ContainerFact!  reason: String!  place: String!  read: String! }
+
+enum ContainerDoes {
+  Unknown Builds Starts Enters
+}
+
+enum ContainerRuns {
+  Own
+  "The words of the call, given to the entrypoint."
+  Command
+  "The words of the call, in place of the entrypoint."
+  Entrypoint
+}
+
+enum ContainerFileUse {
+  Compose Build Variables
+  "Values put into the service files."
+  Inserted
+}
+
+enum ContainerValue {
+  Literal Open
+  "The caller's own is passed on."
+  None
+  "Stated, not shown."
+  Withheld
+}
+
+enum ContainerFact {
+  Call Does Program Image Name Runs Files Variables
+}
+
+enum CommandSends {
+  Unknown
+  "It sends nothing."
+  Not
+  "Nothing in the command holds one back."
+  All
+}
+
+enum ProgramPart {
+  "Of an object of a cluster."
+  Container
+  "Of a compose file, or of a host (systemd)."
+  Service
+  "Of a Dockerfile."
+  Stage
+  "A workflow's step or job."
+  Job
+  "Of a cluster, such as a Deployment."
+  Object
+  Document
+  "A line of a Procfile."
+  Process
+  "A step of an action in the repository. What it starts is in `starts` of the steps that use it."
+  Action
+}
+
+"One thing the files state of how a program is run."
+type RunProperty {
+  property: RunPropertyKind!
+  "As written; command[0] is the first word of a list. For After: the part waited for."
+  key: String!
+  "Null: a variable decides it (`refersTo`). \"withheld\" stands for a secret."
+  value: String
+  "true: `value` is the exact value."
+  literal: Boolean!
+  "true: not stated; `value` is the tool's default."
+  isDefault: Boolean!
+  "A variable's name, or \"secrets/NAME\"."
+  refersTo: [String!]!
+  place: String!
+  "The part that states it, outermost first; null for the whole file."
+  scope: String
+}
+
+enum RunPropertyKind {
+  "The kind the tool names (\"Deployment\")."
+  Kind
+  Image
+  "The directory its image is built from."
+  Build
+  BuildFile BuildStage Directory
+  "Who it runs as. Key DynamicUser: a user made at the start."
+  User
+  "The program started, before the words of Command."
+  Entrypoint
+  Command Copies CopiesMin CopiesMax Restart
+  "How often a failed run is tried again."
+  Attempts
+  "A cron expression, or a systemd timer's setting."
+  Schedule
+  "What happens to a run due while the last one still runs."
+  Overlap
+  "RollingUpdate: old and new run at once. Recreate: the old one ends first."
+  Replace
+  "In the tool's unit."
+  TimeLimit
+  "From being told to end until it is killed."
+  StopTime
+  StopSignal
+  "The check that it can take work."
+  Ready
+  "The check that it still works; failing restarts it."
+  Alive
+  "A part it starts after; the value is what is waited for."
+  After
+  Port
+  "The most it may take before it is killed."
+  Memory
+  "A path of the container taken from outside its image."
+  Mount
+  "The pause before it is started again."
+  RestartWait
+  StartsMax StartsWindow
+  "Another limit; the key names what of (LimitNOFILE: open files)."
+  Limit
+  """
+  What starts a workflow: the key names the event, the value one filter. Who may cause it is in no file. A pull
+  request from a fork gets no secrets, except with pull_request_target.
+  """
+  Event
+  "What has to hold, as written. `literal` is true only for false: never run."
+  Condition
+  Shell
+  "The action or workflow it runs. A version may be a name that can be moved."
+  Uses
+  "What it hands to that action; for a step of an action, an input it takes."
+  Input
+  "What its token may do, by scope (id-token: write). Not stated: the service's settings decide."
+  Right
+  "The environment it runs in. Who must approve is in no file."
+  Approval
+  "It runs once for each combination of these."
+  Varies
+  Name
+  "It starts only where this profile is asked for."
+  Profile
+  "Another file or part that more of it is taken from."
+  From
+}
+
+type BuildList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Build!]! }
+
+"One profile of a module's build file."
+type Build {
+  "The package's name, or the directory of a contract project or workspace; \".\" for the root."
+  module: String!
+  manifest: String!
+  "Cargo: dev, test, release, bench and those its files add; Foundry and Hardhat: \"default\" and others."
+  profile: String!
+  """
+  Those of the main set, stated or default, then those of each further set. Only cargo has OverflowChecks,
+  DebugAssertions and Panic.
+  """
+  settings(of: [BuildSettingKind!]): [BuildSetting!]!
+  "The source files it compiles; one that no compiled file imports is not listed."
+  files(
+    "The end of the path."
+    named: String
+  ): CompiledFileList!
+}
+
+type PackageScriptList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [PackageScript!]! }
+type PackageScript {
+  module: String
+  name: String!
+  "As written; a key or login in it is withheld."
+  text: String!
+  place: String!
+}
+type ManagerSettingList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [ManagerSetting!]! }
+type ManagerSetting {
+  "The value may be a credential and is never told."
+  name: String!
+  "Line 0: the line is not known, or it is the tool's default."
+  place: String!
+}
+
+type FileSettingList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [FileSetting!]! }
+"What one line states of a key."
+type FileSetting {
+  """
+  As its tool sees it: a variable's name, "secret/db/password" of a Kubernetes object, a path of data ("db.host").
+  Null: the line takes every key of another object.
+  """
+  key: String
+  is: FileSettingIs!
+  "Null: none stated, `withheld`, or a reference alone (`refersTo`)."
+  value: String
+  "true: `value` is the exact value."
+  literal: Boolean!
+  "true: a value is stated and not shown. Always so for one in a .env file."
+  withheld: Boolean!
+  "true: withheld only because its use is not known. It may be a plain setting."
+  useUnknown: Boolean!
+  "true: an example file (.env.example), which sets nothing."
+  example: Boolean
+  "The names the value refers to, or whose keys the line takes."
+  refersTo: [String!]!
+  place: String!
+  "The part it applies to, outermost first; null for the whole file."
+  scope: String
+}
+enum FileSettingIs {
+  Sets
+  "Handed on from outside, with no value here."
+  Passes
+  "Listed, with no value."
+  Names
+  "An assignment in an example file or a comment."
+  Documents
+  "Its name occurs in a file that is not read."
+  Mentions
+  "Every key of another object or file is taken."
+  ImportsAll
+  "A key of a file no known tool reads."
+  Data
+}
+
+type DependencyList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Dependency!]! }
+type Dependency {
+  "The repository's module that asks for it."
+  module: String
+  manifest: String!
+  "\"go\", \"npm\", \"pypi\", \"crates.io\" or \"foundry\"."
+  ecosystem: String!
+  "Of a replaced one: what takes its place."
+  name: String!
+  "The locked one, or the one the manifest fixes. Null: `versionGap` says why."
+  version: String
+  versionGap: Gap
+  "The manifest's name for it, where another."
+  writtenAs: String
+  "As the manifest writes it. Null: no version stated."
+  requested: String
+  form: DependencyForm!
+  "The branch, tag or commit of a git source."
+  revision: String
+  source: DependencySource!
+  "Only where not the usual one."
+  registry: String
+  "Where its code comes from when no registry."
+  location: String
+  integrity: String
+  "What it is needed for. Empty: not stated (Go)."
+  groups: [DependencyGroup!]!
+  "A group of the manifest's own."
+  groupName: String
+  relation: DependencyRelation!
+  "The line that asks for it; for a Transitive one the lock file's."
+  place: String
+  "The line that replaces it (go.mod's replace)."
+  replacedAt: String
+  lockedAt: String
+}
+enum DependencyForm {
+  Exact
+  "\"^4.18.2\"."
+  Range
+  "None, or \"latest\"."
+  Any
+  Ref Path URL Workspace Catalog
+}
+enum DependencySource {
+  "The usual one."
+  Registry
+  OtherRegistry Git URL Path
+  "Another package of the repository."
+  Workspace
+  "What the manifest puts in its place."
+  Replaced
+}
+enum DependencyRelation {
+  "The manifest asks for it."
+  Direct
+  "The manifest lists it for others."
+  Indirect
+  "Only the lock file lists it."
+  Transitive
+  "Asked for through the workspace's manifest."
+  Inherited
+}
+enum DependencyGroup { Production Dev Test Build Optional Peer }
+
+type BuildSetting {
+  setting: BuildSettingKind!
+  "Null: not known (`open`); for a Compiler also where each file's pragma chooses."
+  value: String
+  "true: no file states it."
+  isDefault: Boolean!
+  "The extra set that states it: a profile, a compiler version, an overridden file or package. Null for the main one."
+  further: String
+  "Null for the tool's default."
+  place: String
+  """
+  Why it is not known. Configuration: it does not read. HostDependent: the machine decides. NotBuilt: a key that is
+  not read changes it.
+  """
+  open: Reason
+}
+
+"What a command's own flags or environment set is not here."
+enum BuildSettingKind {
+  Compiler
+  "The EVM version."
+  Target
+  "\"ir\" or \"legacy\"."
+  Pipeline
+  Optimizer OptimizerRuns
+  "Whether a test or script may run programs of the machine (ffi)."
+  RunsCommands
+  """
+  Inputs per fuzz test. A comment in a test may override it (`/// forge-config:`), which is not read; so for the
+  Invariant ones.
+  """
+  FuzzRuns
+  "Call sequences per invariant."
+  InvariantRuns
+  "Calls per sequence."
+  InvariantDepth
+  "true: an integer overflow panics. false: it wraps."
+  OverflowChecks
+  "Whether debug_assert! is compiled in."
+  DebugAssertions
+  "\"unwind\", \"abort\" or \"immediate-abort\"; with the last two nothing can recover."
+  Panic
+}
+
+type CompiledFileList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [CompiledFile!]! }
+
+"A file as one profile compiles it; once per set of settings and compiler."
+type CompiledFile {
+  file: String!
+  "The extra set of settings; null for the main one."
+  further: String
+  "Null: not fixed."
+  compiler: String
+  "The EVM version; null: not stated."
+  target: String
+  """
+  Why not certain. Unpinned: several versions fit. Configuration: the files contradict each other.
+  MissingDependency: an import is not in the checkout. HostDependent: the machine decides.
+  """
+  open: Reason
+}
+
+"One value a configuration variable may take."
+type ConfigValue {
+  source: ConfigSource!
+  "Null: passed from outside, or `withheld`. \"withheld\" in an address stands for a login or key."
+  value: String
+  "true: `value` is the exact value."
+  literal: Boolean!
+  "true: a value is stated and not shown. Always so for one in a .env file."
+  withheld: Boolean!
+  "true: withheld only because its use is not known. It may be a plain setting."
+  useUnknown: Boolean!
+  place: String
+  "For a DataFile: the part it applies to, outermost first; null for the whole file."
+  scope: String
+}
+
+enum ConfigSource {
+  "The field's own, used when the variable is not set."
+  Default
+  DataFile
+}
+
+"A field of a type, a package variable or a constant."
+type Field {
+  "With its type: \"FileServer.ReadOnly\"."
+  name: String!
+  place: String
+  "Test code is not listed. Of a constant, which the compiler replaces with its value: ask `uses`."
+  readers: OpList! @stored(query: "readers")
+  "Test code is not listed."
+  writers: OpList! @stored(query: "writers")
+  "The repository types its declared type names, also through a pointer, collection or type argument."
+  types: TypeList! @follow(family: "type-use")
+  "Only of a type's field; null also for a Solidity struct's, event's or error's."
+  visibility: Visibility
+  visibleIn: String
+  kind: StorageKind
+  "The literal its declaration gives a constant or variable. Null: none, or not known."
+  value: String
+  "Literals with the same value that do not name it."
+  literals(tests: Boolean = false): OpList!
+  "true: it cannot be written after its initialisation."
+  readOnly: Boolean
+}
+
+type StorageLayout {
+  "Where the contract states its first slot (`layout at`): that slot."
+  base: String
+  "false: a base, a size or the first slot is not known, and there are no rows."
+  complete: Boolean!
+  gaps: [Gap!]!
+  total: Int!
+  "In layout order. A constant or an immutable has none: its value is in the code."
+  rows(first: Int = 20, after: String): [StoragePlace!]!
+}
+type StoragePlace {
+  "With the contract that declares it."
+  variable: String!
+  "In hex, 32 bytes. For a mapping or a dynamic array: the slot from which those of its entries are worked out."
+  slot: String!
+  "The byte of the slot it starts at, from the low end."
+  offset: Int!
+  "true: cleared when the transaction ends. Such slots are counted apart, from 0."
+  transient: Boolean!
+}
+
+enum StorageKind { Field Variable Constant }
+
+"Who may name a declaration. Null for Python, which declares none."
+enum Visibility {
+  Public
+  "Only through its owner's external interface (Solidity)."
+  External
+  "Its owner and derived types (`protected`, Solidity's `internal`)."
+  Internal
+  "Its owner or module only; in Rust, no `pub`."
+  Private
+  "Its package or crate: an unexported Go name, Rust's `pub(crate)`."
+  Package
+  "The module in `visibleIn`, and those inside it."
+  Module
+}
+
+"What a declaration says it does to persistent state; the compiler checks it."
+enum StateEffect {
+  Pure View
+  "It may write. So may a function that states nothing."
+  Mutating
+  "It may write, and accepts value sent with the call."
+  Payable
+}
+
+type Route {
+  method: HttpMethod
+  path: String
+  place: String!
+  "The function that serves it. Null: not found."
+  handler: Function
+  """
+  The repository's functions in front of it, in the order they run. A library's middleware is not listed.
+  `middlewareComplete` says whether all are here.
+  """
+  middleware: [Function!]!
+  middlewareComplete: Boolean!
+  "Why `middleware` may lack some, one per router."
+  middlewareOpen: [String!]!
+}
+
+enum CodeOrigin {
+  "Its own files, with library copies in its checkout."
+  Repository
+  "A dependency at its locked version. The bodies of its functions are not in the graph."
+  Library
+}
+
+type File {
+  path: String!
+  origin: CodeOrigin!
+  "Null: neither code nor a known format."
+  class: CodeClass
+  "Of code as in functions(language:); else its format. Null: neither."
+  language: String
+  "Null: not counted."
+  lines: Int
+  "Null: not counted."
+  nonBlank: Int
+  "Hex SHA-256 of its content. Null: not read."
+  digest: String
+  "In bytes."
+  size: Int
+  "What it was set apart as at indexing."
+  scope: FileScope
+  "The pattern that decided `scope`."
+  scopeEntry: String
+  """
+  Indexed, or why not: NoLanguage, NotLanguageContent, IgnoredByTool, Minified, Symlink, NotRegular, VCSMetadata,
+  Missing, Unreadable, ScopeThirdParty, ScopeBuildOutput, ScopeNotCode.
+  """
+  skip: String!
+  "The import path of its package."
+  unit: String
+  "A role that is not decided is not listed: files(role:) gives a gap for it."
+  roles: [FileRole!]!
+  "Packages by import path, the repository's modules by file, headers by path. Null: not known, never \"none\"."
+  imports: [String!]
+  "The functions declared in it, tests too."
+  functions: FunctionList!
+}
+
+"""
+What was found; not who gets through. Two cases in library functions are told wrong though `complete` is true: a
+test of a variable the function itself just wrote, and one variable read twice with a write between.
+"""
+type CallerTests {
+  "false: something was not read, or compared values are not told apart."
+  complete: Boolean!
+  "The tree in one line: \"AllOf(caller Equal owner, where open)\". Without a tree: \"no test found\" or \"never returns\"."
+  text: String!
+  "Null: no test found, or it never returns (`neverReturns`). What was not read is a NotRead in it."
+  tree: CallerTest
+  "true: every way ends in a revert. Null: not known."
+  neverReturns: Boolean
+  "Files of called functions that are not in the index, as imported."
+  missing: [String!]!
+  gaps: [Gap!]!
+}
+enum CallerTestKind {
+  "Each of `tests` stands on the way."
+  AllOf
+  "Several ways, with one of `tests` on each."
+  AnyOf
+  """
+  A test of the caller or signer. Also a subtraction from the caller's entry, or a call given the caller, that may
+  revert.
+  """
+  CallerTest
+  Condition
+  "A test may stand here: never read it as \"no test\"."
+  NotRead
+  "A way without a test, beside others that have one."
+  NoTest
+}
+"How the caller or signer is tested."
+enum CallerTestForm {
+  Equal
+  "Its entry is read: keepers[caller]."
+  Member
+  "Another contract decides."
+  Asked
+  "The caller must be the signer: an account, no contract. Which one is not tested."
+  AnyKey
+}
+enum TestedIdentity {
+  "msg.sender."
+  Caller
+  "tx.origin."
+  Signer
+}
+type CallerTest {
+  kind: CallerTestKind!
+  "What an AllOf or AnyOf joins, in order."
+  tests: [CallerTest!]!
+  form: CallerTestForm
+  whose: TestedIdentity
+  "The outcome that goes on. false: who is found is turned away (msg.sender != blocked)."
+  lets: Boolean
+  """
+  What the caller is looked for in: "owner", "roles[ADMIN].has[caller]". "argument NAME": what the caller itself
+  passes. For a Condition: the condition.
+  """
+  looksAt: String
+  fields: [Field!]!
+  "How the value found is compared, as in ops(operator:). Null: its truth is tested."
+  operator: String
+  "What it is compared with."
+  against: String
+  "false: several calls give different values, and which is not told."
+  toldApart: Boolean
+  condition: Condition
+  "The outcome of `condition` on which the call goes on. Null: it may be skipped."
+  when: Boolean
+  "Of the test; of the call, for a library's function."
+  place: String
+  why: String
+}
+
+type Verdict {
+  answer: ID!
+  result: VerdictResult!
+  "Where the paths that show it end."
+  witness(first: Int = 5): [String!]!
+  "How many ends there are: `witness(first:)` shows more than five."
+  witnessTotal: Int!
+  gaps: [Gap!]!
+  "Steps from production into test code, not followed."
+  testCodeLeftOut: Int!
+  "Calls taken to return normally: the verdict holds only if they do."
+  assumed: [AssumedCall!]!
+}
+
+type AssumedCall { kind: AssumedKind!  place: String  callee: [String!]! }
+
+enum AssumedKind {
+  "The question starts at it and it runs only outside code: always assumed."
+  Start
+  "`assume` asked for it."
+  OutsideReturns
+}
+
+type Assessment {
+  reachable: Verdict!
+  guards: ConditionList!
+  "Of the argument asked; null where none was."
+  origins: OriginList
+  recovered: Verdict!
+}
+
+"What is known of the library function called."
+type LibraryCall {
+  "What goes from which argument to what: \"result 0 ← argument 0 (Copy, Value)\"."
+  hops: [String!]!
+  """
+  What it guarantees: "Len of result 0 Le Len of argument 1". For pebble and goleveldb, also which option of a write,
+  or of the opening, has a write on the disk when the call returns. Whether a write asks for it:
+    { ops(callee: ["pebble.DB.Set"]) { complete rows { place library { facts } origins(argument: 2) { complete rows { at { place } } } } } }
+  """
+  facts: [String!]!
+  "Not empty: `hops` are what may be."
+  gaps: [String!]!
+}
+
+type FunctionResult {
+  function: Function
+  "All that match, maybe hundreds: functions(named:) has pages."
+  candidates: [Function!]!
+  "The closest names, where none matches."
+  nearest: [String!]!
+}
+
+"A place where the graph does not know more."
+type Gap {
+  kind: GapKind!
+  reason: Reason!
+  place: String
+  "What the graph stopped at."
+  at: String
+  "What to read to close it."
+  read: String
+  """
+  What may come next here, as far as the graph holds it, to ask on from. Others are possible. Null: the graph holds
+  none, which does not say there are none. The count in `read` may differ: a declared method is one there. Example:
+    { functions(named: "render") { complete rows { transitiveCallees { gaps { place candidates { rows { name function { callees { rows { name } } } } } } } } } }
+  """
+  candidates: GapCandidateList
+  """
+  The way from what was asked to this place: the first found, there may be others. Null: not known. It asks the
+  question a second time. Example:
+    { functions(named: "render") { complete rows { transitiveCallees { gaps { place path { rows { place name via } } } } } } }
+  """
+  path: PathStepList
+}
+
+type GapCandidateList {
+  total: Int!
+  rows(first: Int = 20, after: String): [GapCandidate!]!
+}
+
+"`function` or `op` goes on from it; both null: only the name is known."
+type GapCandidate {
+  name: String!
+  place: String
+  function: Function
+  op: Op
+  "true: only its declaration is held, no body and no implementation. It is not what runs."
+  declaredOnly: Boolean!
+}
+
+"A package or module as one build compiles it. Counts are null and lists incomplete where they are not known."
+type Unit {
+  "With its build: \"example.com/m [linux/amd64,prod]\"."
+  name: String!
+  package: String!
+  language: String
+  origin: CodeOrigin!
+  "Go only: the go directive (\"1.23\")."
+  languageVersion: String
+  "Go only: the toolchain directive (\"go1.23.4\")."
+  toolchain: String
+  "false: `languageVersion` and `toolchain` were not read, so null says nothing."
+  languageRecorded: Boolean!
+  "Functions that code outside the repository can call."
+  exported: Int
+  "Tests the runner calls."
+  testCases: Int
+  testFiles: Int
+  "Test files with no test the runner calls."
+  testFilesWithoutCase: Int
+  files: UnitFileList! @aggregate(table: "files")
+  "Counted by language, class and what they reach."
+  calls: UnitCallList! @aggregate(table: "calls")
+  edges: UnitEdgeList! @aggregate(table: "edges")
+  "Its library calls with an effect, counted."
+  effects: UnitEffectList! @aggregate(table: "effects")
+  "Its library calls of which the effect is not known, counted."
+  unclassified: UnitLibraryList! @aggregate(table: "unclassified")
+  keyReads: KeyReadList! @aggregate(table: "keyreads")
+  "Its fields that a tag binds to a configuration key."
+  tagKeys: TagKeyList! @aggregate(table: "tagkeys")
+}
+"Units, or the files of one unit, that depend on one another in a circle."
+type UnitCycle {
+  """
+  All members, often hundreds: ask `count` first. One alone: its own files are the circle, and `edges` is empty.
+  """
+  units: [String!]!
+  "All members, often hundreds: ask `count` first."
+  files: [String!]!
+  count: Int!
+  "All of them, often hundreds: ask `count` first."
+  edges: [UnitEdge!]!
+}
+type UnitCycleList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCycle!]! }
+"A stored per-unit table read as stored."
+directive @aggregate(table: String!) on FIELD_DEFINITION
+type UnitFile { language: String  class: CodeClass!  files: Int!  lines: Int!  nonBlank: Int! }
+"Calls of one language and class, counted."
+type UnitCall {
+  language: String  class: CodeClass!
+  """
+  What they reach: Static, a function of the repository; Interface; Value, a function value; Creation, a function
+  made a value, which is no call; External, a library; Opaque, not known.
+  """
+  kind: String!
+  "One for each callee a site may run."
+  calls: Int!
+  "Each call site once."
+  sites: Int!
+}
+type UnitEdge {
+  class: CodeClass!
+  "The unit; for a call through an interface, the one that declares it. Null for a call of a function value."
+  target: String
+  interfaceType: String
+  dispatchNode: String
+  "Calls of one declaration."
+  exactSites: Int!
+  "Calls through an interface or function value."
+  dispatchSites: Int!
+  "Whether files of the class import it."
+  imported: Boolean!
+  ops: OpList!
+}
+type UnitEffect {
+  class: CodeClass!  effect: Effect!  library: String  sites: Int!
+  callables: Int!
+  "Calls whose callee is known by name only."
+  openSites: Int!
+  ops: OpList!
+}
+"Calls into a library, their effect not known."
+type UnitLibrary { class: CodeClass!  library: String!  sites: Int! }
+type KeyRead {
+  class: CodeClass!
+  "Literal: `key` is it. Parameter: callers pass it at `param`. Other: not known."
+  state: String!
+  key: String  param: Int  library: String  openSites: Int!  site: Op
+}
+type TagKey { class: CodeClass!  key: String!  field: Field }
+
+# ----- pages -----
+type FunctionList {
+  """
+  Library functions, not in the graph, that a contract gives to code outside. Filled for functions(entry: Exported)
+  and functions(named:); null elsewhere. All of them, maybe hundreds: ask `inheritedTotal` first.
+  """
+  inherited: [InheritedFunction!]
+  inheritedTotal: Int
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
+  groups(by: GroupKey!): [Group!]!
+  cohorts(along: Walk!, target: Target!, throughCallers: Boolean = true): [Cohort!]!
+  rows(first: Int = 20, after: String): [Function!]!
+}
+"Such as transferOwnership of a contract that is Ownable."
+type InheritedFunction {
+  "With its parameter types: \"transferOwnership(address)\"."
+  name: String!
+  contract: String!
+  "Of `contract`."
+  place: String!
+  "The library contract whose code runs."
+  base: String!
+  file: String!
+  library: String!
+  stateEffect: StateEffect
+  "As `Function.callerTests`; parameters read \"argument 0\", \"argument 1\"."
+  callerTests: CallerTests!
+  """
+  What it writes, and what it asks before each write. Example:
+    { functions(in: "src/Desk.sol", entry: Exported) { complete inherited { name writes { complete rows { text } } } } }
+  """
+  writes: LibraryWrites!
+}
+
+"""
+Writes to the contract's storage, or below what the function is handed. No row: to memory, by a run that reverts, or
+by another contract to its own storage. A push writes the entry added, a pop the one cleared; no row has the length.
+"""
+type LibraryWrites {
+  """
+  false: a row is NotRead, a place, value or condition of a row is not known, or a gap says what is not told. A
+  Delegated row alone does not make it false.
+  """
+  complete: Boolean!
+  gaps: [Gap!]!
+  rows: [LibraryWrite!]!
+}
+enum LibraryWriteKind {
+  "`value` is stored at `place`."
+  Written
+  "The code at the address `value` runs on this contract's storage: what it writes is not listed."
+  Delegated
+  "It may write something that is not known: in assembly, or by a call of unknown code."
+  NotRead
+}
+type LibraryWrite {
+  kind: LibraryWriteKind!
+  "The library's function, with its file and contract. A call may run several, where contracts override what it calls."
+  function: String!
+  "As its source names it: \"_roles[argument 0].hasRole[argument 1]\"; … is a part not known. Only for Written."
+  place: String
+  "The variable `place` starts at, with its contract: \"AccessControl._roles\". Null where it starts at an argument."
+  variable: String
+  """
+  "argument 0", "caller", "0"; "a value of a, b" is computed from these in a way that is not told. For Delegated: the
+  address whose code runs. Null: not known.
+  """
+  value: String
+  "What it asks on the way to the write, as `Function.callerTests`. What is asked later may still take the write back."
+  when: CallerTest!
+  "The whole row: \"_owner = argument 0 when caller Equal _owner\"."
+  text: String!
+}
+type OpList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
+  """
+  Counts the rows by a key:
+    { ops(effect: [File]) { complete groups(by: owner) { key count } } }
+  """
+  groups(by: GroupKey!): [Group!]!
+  """
+  Whether each row reaches a target; rows with one answer are a cohort, the smallest first:
+    { ops(effect: [File]) { complete cohorts(along: Guards, target: {field: "ReadOnly"}) { key count rows { place name } } } }
+  """
+  cohorts(
+    along: Walk!,
+    target: Target!,
+    throughCallers: Boolean = true,
+    "For along: Origins: the argument, from 0."
+    argument: Int
+  ): [Cohort!]!
+  """
+  `Op.then` for each row, one cohort per verdict. Slow over hundreds of rows, so narrow with `in` first:
+    { ops(effect: [LockAcquire]) { complete then(effect: [LockRelease], claim: EveryPath) { key count rows { place } } } }
+  """
+  then(
+    callee: [String!]
+    match: NameMatch
+    effect: [Effect!]
+    op: [OpKind!]
+    claim: PathClaim!
+    same: SameObject
+    before: Cut
+    "As in `Op.then`, which also lists the calls it was taken of. `Cohort.assumed` states it."
+    assume: [Assumption!]
+  ): [Cohort!]!
+  rows(first: Int = 20, after: String): [Op!]!
+}
+type ConditionList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Condition!]! }
+type OriginList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Origin!]! }
+"A condition in `function` that tests `op`, which the inputs of `from` reach."
+type InputTest { op: Op!  function: Function!  from: [Op!]! }
+"Gaps: where following a value stopped. Each may hide a row."
+type InputReachList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
+  """
+  Conditions in called functions that test such a value while this one runs; `total` does not count them. All of
+  them, maybe hundreds.
+  """
+  testedInCallees: [InputTest!]!
+  rows(first: Int = 20, after: String): [InputReach!]! }
+type RouteList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Route!]! }
+type FieldList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Field!]! }
+type ParameterList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Parameter!]! }
+type TypeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Type!]! }
+type AffectedList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Affected!]! }
+type UnitList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
+  "Summed over all units of the list."
+  totals: UnitTotals!
+  rows(first: Int = 20, after: String): [Unit!]!
+}
+type UnitTotals { files: UnitFileList!  calls: UnitCallList!  effects: UnitEffectList!  unclassified: UnitLibraryList!  counts: UnitCountList! }
+type UnitCount { exported: Int!  testCases: Int!  testFiles: Int!  testFilesWithoutCase: Int! }
+type UnitCountList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCount!]! }
+type UnitFileList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitFile!]! }
+type UnitCallList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCall!]! }
+type UnitEdgeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitEdge!]! }
+type UnitEffectList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitEffect!]! }
+type UnitLibraryList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitLibrary!]! }
+type KeyReadList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [KeyRead!]! }
+type TagKeyList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [TagKey!]! }
+type BlockList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Block!]! }
+type LoopList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Loop!]! }
+type FileList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
+  groups(by: GroupKey!): [Group!]!
+  "Calls between files, the most first. `File.imports` has the imports."
+  relations: FileRelationList!
+  rows(first: Int = 20, after: String): [File!]!
+}
+"The calls from one file to another."
+type FileRelation {
+  "Both null: calls that reach no function of the repository."
+  from: String
+  "It may be outside the list."
+  to: String
+  via: RelationVia!  count: Int!
+  calls: OpList!
+}
+enum RelationVia {
+  "They name a function of the file."
+  Call
+  "They may run an implementation in the file."
+  Dispatch
+}
+type FileRelationList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [FileRelation!]! }
+
+type Cohort {
+  """
+  "reached"; "none": no path does; "incomplete": not known; "stopped": the row is one of `stopAt`; "absent":
+  the call has no such `argument`. For `then`: Holds, Refuted or Unresolved; "absent": `same: Subject` was asked and
+  the call is of a plain function, which has no subject.
+  """
+  key: String!
+  "Of the whole list, not only the rows shown."
+  count: Int!
+  "false: `count` is a lower bound; a row under \"none\" may belong under \"reached\"."
+  exact: Boolean!
+  "Of the whole question, for `then` of the rows it leaves Unresolved: `rows { gaps }` has each row's own."
+  gaps: [Gap!]!
+  "What the question took for granted (`assume`): the verdicts hold only if it is so. Shown whether asked or not."
+  assumed: [Assumption!]!
+  answer: ID!
+  "No next page: raise `first`, or ask within `answer`."
+  rows(first: Int = 5): [CohortRow!]!
+}
+type CohortRow {
+  place: String!
+  "The function it is in; for a list of functions, the function."
+  name: String
+  source: String
+  "Where its path met the target; for `then`, the matching operation, or one of them: `ends` has all."
+  reached: String
+  "Of `then`, under Holds: every matching operation its paths come to. Empty elsewhere."
+  ends: [String!]!
+  "Of `then`: what leaves this row undecided, and what to read for it. null for `cohorts`, whose gaps are the group's."
+  gaps: [Gap!]
+  "The places on it. Empty for a verdict no single path shows."
+  path: [String!]!
+}
+enum Walk {
+  "The conditions on the way to it, in callers too; throughCallers: false stays in its function."
+  Guards
+  "What its function calls, directly or through others."
+  Calls
+  "Where its value, or the given argument, comes from."
+  Origins
+}
+enum CycleBasis {
+  Calls Imports
+}
+"Give one of field, callee, literal, effect, role, input and length; the others narrow it."
+input Target {
+  "A read of this field (\"ReadOnly\")."
+  field: String
+  "A call of it; of one of several: \"CheckGRPC|authCheckGRPC\"."
+  callee: String
+  "Without it: EndsWith."
+  match: NameMatch
+  literal: String
+  effect: [Effect!]
+  role: [CallRole!]
+  "true: a value from outside the program."
+  input: Boolean
+  "true: a comparison of a length. Only along Guards."
+  length: Boolean
+  "Ids of answers at whose rows a path ends."
+  stopAt: [ID!]
+  "With `input`: only through functions entered so."
+  entry: [EntryKind!]
+  "With `input`: only these."
+  threat: [Threat!]
+}
+
+type Group {
+  key: String!  count: Int!
+  "false: `count` is a lower bound."
+  exact: Boolean!
+  gaps: [Gap!]!
+  "Its rows: pass it as `within`."
+  answer: ID
+}
+
+# ----- failed units -----
+type FailedUnits { total: Int!  rows(first: Int = 20, after: String): [FailedUnit!]! }
+
+"A part that failed alone; the rest is not affected."
+type FailedUnit {
+  "\"discover\", \"parse\", \"resolve\", \"translate\", \"derive\", \"link\", \"across\" or \"publish\"."
+  step: String!
+  """
+  "deterministic": the same input fails again. "transient": the environment caused it. "internal": a defect of the
+  indexer.
+  """
+  class: String!
+  "A Reason."
+  reason: String!
+  "What failed: a file, a package or a part of one."
+  unit: String!
+  "\"withheld\" stands for a key or password."
+  message: String!
+  files: [String!]!
+  "The packages (`Unit.name`) of which a part is missing. All of them, maybe hundreds."
+  units: [String!]!
+}
+
+# ----- overview -----
+type Overview {
+  repository: String!
+  commit: String
+  "The number of this index of the repository, from 1."
+  generation: Int
+  "Two answers with the same one are of the same graph."
+  manifest: String!
+  "Of the format the index is written in."
+  formatVersion: Int
+  "Of the facts the index holds. An earlier one lacks later facts."
+  modelVersion: Int
+  "Of production code, generated code included."
+  functions: Int!
+  languages: [Group!]!
+  entries: [EntryCount!]!
+  routes: RouteList!
+  "Only a choice of effects: ops(effect:) takes every one."
+  effects: [EffectCount!]!
+  "Only a choice of kinds: ops(mayPanic:) takes every one."
+  panics: [PanicCount!]!
+  "false: a count may be a lower bound."
+  complete: Boolean!
+  gaps: [Gap!]!
+  """
+  Rows of programs, commands, builds, dependencies, settingChanges, runsWith, containerCalls, chainCalls,
+  programAddresses, deployments, deploymentDifferences, and the tests. Not counted: entries, packageScripts,
+  managerSettings, fileSettings.
+  """
+  lists: [ListCount!]!
+  "Which effects are looked for in each language: tells \"none in this code\" from \"never looked for\"."
+  effectCoverage: [EffectCoverage!]!
+  "What each language, or dialect, does where languages differ."
+  languageProfile: [LanguageProfile!]!
+}
+type ListCount {
+  "The field of Query to ask; for the tests, with its arguments."
+  list: String!
+  "With a gap, maybe a lower bound."
+  count: Int!
+  complete: Boolean!  gaps: [Gap!]!
+  "Of programs: by `part`. Of tests: by role. Empty for others."
+  kinds: [Group!]!
+}
+"The ordinary case; a fact on an operation (`Op.mayPanic`) goes before it. Null: not known, never \"no\"."
+type LanguageProfile {
+  """
+  As in functions(language:), or a dialect: C, C++; TypeScript, JavaScript; Solidity before or from 0.8.0. Files of
+  no single dialect (a C header) are under the language's name.
+  """
+  language: String!
+  """
+  What an overflow does. Not covered: division by zero, JavaScript's BigInt and bitwise operators, Solidity's
+  unchecked blocks.
+  """
+  wholeNumbers: WholeNumbers
+  nothing: Nothing
+  "Whether a declared reference type rules out \"nothing\"."
+  typeExcludesNothing: TypeExcludesNothing
+  "What an index past the end does. Not covered: a map's missing key."
+  missingRead: MissingRead
+  """
+  How a failure reaches the code that handles it. Not covered: Go's and Rust's panics, rejected promises, Solidity's
+  low-level calls.
+  """
+  failure: FailureTravels
+  truth: Truth
+  operatorRunsCode: OperatorRunsCode
+  "Where other code of the program may run between two operations of one actor."
+  turns: Turns
+  "When a file, lock or memory is given back."
+  release: Release
+  "Whether two names may change one object. Not covered: whether an assignment copies."
+  aliasing: Aliasing
+  "What a parameter holds that the call left out."
+  omittedParameter: OmittedParameter
+  "What a function gives that ends without a result."
+  withoutResult: WithoutResult
+  "What a text's length counts and its index selects."
+  characterWidth: CharacterWidth
+  "false: every value is null."
+  recorded: Boolean!
+}
+enum WholeNumbers {
+  Wraps Fails Unbounded
+  "Every number is a floating one."
+  Floating
+  "Signed: not defined. Unsigned: wraps."
+  UndefinedWhenSigned
+  FailsOrWraps
+}
+enum Nothing {
+  OneValue TwoValues OptionalOnly ZeroAddress
+}
+enum TypeExcludesNothing {
+  "Any reference may hold it."
+  Never
+  "Only a type that says so admits it."
+  Always
+  BuildSetting
+}
+enum MissingRead {
+  Fails GivesNothing Undefined
+}
+enum FailureTravels {
+  "As a value the caller tests."
+  Returned
+  "To a handler up the calls."
+  Raised
+  TransactionUndone
+}
+enum Truth {
+  OnlyTrue
+  "All but false and \"nothing\"; 0 and empty are true."
+  NotNothing
+  "Numbers but 0, pointers but null."
+  NotZero
+  "All but false, \"nothing\", 0, NaN and the empty text; empty collections are true."
+  NotZeroOrEmptyText
+  "All but false, \"nothing\", 0 and empty ones; a type's own code may answer."
+  TypeDecides
+}
+enum OperatorRunsCode {
+  No Yes
+}
+enum Turns {
+  AnyOperation OnlyAtWaits
+  "Never, except when a call to outside code comes back in."
+  NeverInTransaction
+}
+enum Release {
+  WhereStated EndOfScope OnlyExplicit
+}
+enum Aliasing {
+  Free
+  "One name at a time; the compiler checks."
+  OneAtATime
+}
+enum OmittedParameter {
+  Impossible
+  "The call fails, unless there is a default."
+  Fails
+  "\"Nothing\", unless there is a default."
+  GivesNothing
+}
+enum WithoutResult {
+  Impossible GivesNothing
+}
+enum CharacterWidth { Bits8 Bits16 Bits32 }
+"What is looked for in one language. An effect or event not listed is not \"none in the code\"."
+type EffectCoverage {
+  language: String!  effects: [Effect!]!
+  "false: `effects` is not known."
+  recorded: Boolean!
+  events: [EventKind!]!
+  "false: `events` is not known."
+  eventsRecorded: Boolean!
+}
+type EntryCount {
+  kind: EntryKind!  count: Int!
+  "The first 8 names, then how many more."
+  functions: [String!]!
+}
+type EffectCount { effect: Effect!  count: Int!  ops: OpList!  functions: FunctionList! }
+type PanicCount { panic: Panic!  count: Int!  ops: OpList!  functions: FunctionList! }
+
+# ----- enumerations (model vocabularies) -----
+"Every call is a Call or an OpaqueCall: ask for both."
+enum OpKind {
+  Param
+  "A captured variable, as the closure has it."
+  CaptureIn
+  Literal Zero
+  "A local declared with a value."
+  Define
+  Assign
+  "A read of a local."
+  Use
+  "Of a package variable."
+  GlobalRead
+  "Of a package variable."
+  GlobalWrite
+  FieldRead FieldWrite ElemRead Slice ElemWrite Append CopyElems
+  "A key removed, or a collection emptied."
+  Invalidate
+  Call
+  "One of several results, or one part of `v, ok`."
+  Extract
+  "`sub` says which."
+  Operator
+  Convert TypeAssert
+  "Its fields are FieldWrite operations."
+  ConstructObject
+  "Its elements are ElemWrite operations."
+  ConstructCollection
+  ChanMake Closure FuncRef AddrLocal
+  "A package variable's address."
+  AddrGlobal
+  AddrField AddrElem Load
+  "A write through a pointer; for a database see effect Store."
+  Store
+  IterNext IterKey IterElem
+  "Stops a panic; gives what was raised."
+  Recover
+  ChanSend ChanRecv ChanClose
+  "A variable's value where two ways join."
+  Merge
+  "Not read."
+  OpaqueValue
+  OpaqueStmt
+  "Its callee was not found."
+  OpaqueCall
+  Cleanup Await Yield Catch CopyMembers
+  "A key or element the language computes, such as a text's character."
+  IterDerived
+}
+enum Effect {
+  "A database or other keyed store used."
+  Store
+  Network File
+  "An environment variable, a flag or a fact of the host read: `Origin.input` Env, Args or Host."
+  EnvRead
+  "Also metrics, traces and standard output."
+  Log
+  TimeRead RandomRead
+  "A program started, or code made at run time executed."
+  ProcExec
+  Codec Join LockAcquire LockRelease Atomic
+  "Something taken that must be given back; a lock is LockAcquire."
+  Acquire
+  "Given back what Acquire took."
+  Release
+  "A function registered to run later."
+  Schedule
+  "A cancellation or deadline, set or read."
+  Cancel
+  Transaction NoReturn
+  "A test's assertion."
+  Assert
+  TestDouble TestSetup TestTeardown Sleep Spawn
+  "A message sent to a topic, queue or log of events."
+  Publish
+  "May wait for another actor or for time to pass."
+  Blocking
+  "Registers the handler of unhandled promise rejections."
+  RejectionHandler
+}
+enum CallMode {
+  Plain
+  "Go's `go`. Threads and timers of a library are Plain: find both by ops(effect: [Spawn, Schedule])."
+  Spawn
+  "Go's `defer`."
+  Defer
+  "A loop over a function, which calls the body."
+  Iterate
+}
+"How a call in Solidity runs its callee."
+enum CallRun {
+  "In the same contract and message: its own or a base's function, an internal library function, a modifier."
+  Own
+  """
+  A message to another contract, or to itself through `this`. Shown too for what is a StaticCall by
+  `pragma experimental "v0.5.0"` before compiler 0.5.
+  """
+  Call
+  """
+  A message that can write nothing: a staticcall, or a view or pure function called through a contract's type, from
+  compiler 0.5 on and where the machine compiled for has the instruction (byzantium).
+  """
+  StaticCall
+  """
+  The callee's code on this contract's storage, with this message's sender and value: a delegatecall, or a public or
+  external function of a library.
+  """
+  DelegateCall
+  "The callee's code on this contract's storage, in a message this contract sends."
+  CallCode
+}
+enum DispatchKind {
+  Exact
+  "One of several, such as an interface's implementations."
+  CandidateSet
+  FunctionValue Unresolved
+}
+enum Closer {
+  "It may be: the send may panic."
+  Closed
+  NeverClosed Unknown
+}
+"How an operation can panic without the code raising it."
+enum Panic {
+  "Through nil or null, or a nil function called."
+  NilDeref
+  IndexRange SliceRange NilMapWrite
+  "A type assertion, not a test's."
+  FailedAssertion
+  DivideByZero
+  "A collection of negative or too large size."
+  MakeSize
+  SendOnClosed CloseInvalid NegativeShift
+  "Where the language always checks."
+  Overflow
+  "Where only some builds check: `Op.overflowIn`."
+  OverflowChecked
+  PopEmpty CorruptEncoding EnumRange Uninitialized
+  "A library function that may panic (Rust's `unwrap`)."
+  CalleeMayPanic
+}
+enum CodeClass {
+  Source Test Generated
+  "A library's copy in the repository."
+  Vendored
+  Docs Config
+  "The repository's own scripts and build tools."
+  Tooling
+}
+enum FileScope {
+  None
+  "Not read."
+  ThirdParty
+  "Not read."
+  BuildOutput
+  "Read."
+  Generated
+  Test
+  "Documentation, samples, fixtures: not read."
+  NotCode
+  "The repository's own scripts and build tools: read."
+  Tooling
+}
+enum FunctionKind {
+  Function Method InterfaceMethod Closure
+  "Runs when the program starts (Go's `init`)."
+  InitFunc
+  "Not written: runs a package's or module's initialisers."
+  PackageInit
+  Constructor Getter Setter
+  "Solidity's."
+  Modifier
+  "Made by the compiler for a public state variable."
+  ImplicitGetter
+  "Runs on a transfer without data (Solidity)."
+  Receive
+  "Runs when a call names no function of the contract."
+  Fallback
+}
+"""
+One function can have several. A function a library registers may be only Registered, not Consumer or another
+special kind: ask for both. A framework without a rule gives none.
+"""
+enum EntryKind {
+  Main
+  "Runs when its package is loaded."
+  Init
+  "Outside code may call it; its parameters are input. An application has none."
+  Exported
+  Test
+  "Its parameters are the request."
+  HTTPRoute
+  "Handed to a library, which calls it later."
+  Registered
+  Benchmark Fuzz Example RPC
+  "Handles a chain's transaction."
+  Message
+  "Handles a chain's query."
+  Query
+  "Every validator runs it on each block."
+  BlockHook
+  Genesis
+  "Takes messages from a queue or topic."
+  Consumer
+  Scheduled Command
+  "Run by a framework inside another entry."
+  Module
+  Upgrade GovProposal
+  "One validator runs it, for its own block."
+  Proposer
+}
+enum HttpMethod {
+  Any Get Head Post Put Patch Delete Options Connect Trace
+  "Not stated, as for a server whose handler is made elsewhere."
+  None
+}
+enum ConditionKind {
+  Truth Not And Or Compare
+  "nil, null or None."
+  IsNil
+  TypeTest
+  "Whether a key, a value or a type is there (`v, ok`)."
+  CommaOk
+  "Whether a loop has another step."
+  IterMore
+  "In no form that is known."
+  Untyped
+  IsUndefined
+  "null or undefined."
+  IsNullish
+  "Any value, as the language counts it."
+  Truthy
+  "A function in front of a route, only among guards."
+  Middleware
+}
+enum OriginKind {
+  Literal
+  "The zero value of a declaration or a missing key."
+  Zero
+  EntryInput
+  "Read from a file, the network, a database or the environment."
+  ExternalSource
+  Configuration LibraryResult
+  "An argument left out of a library call."
+  AbsentArgument
+  "A variable or constant outside the repository."
+  GlobalOutside
+  "Made here."
+  Allocation
+  Function RuntimePanic NoCaller
+  "The receiver of a method called without its object: undefined."
+  UnboundMethod
+  "A field's address; what is stored there is not followed."
+  Address
+  "Never computed: no path reaches the code."
+  Unreached
+}
+enum InputSource {
+  Path Query Body Header Cookie Form Principal
+  "The account that signed the transaction."
+  Signer
+  "A message received, or a call of a contract."
+  Message
+  Args Env Stdin Request
+  "A file's content, or a link's target."
+  File
+  Clock
+  "A fact of the machine."
+  Host
+  Random Chain
+}
+"Kinds of InputSource."
+enum Threat {
+  "Path, Query, Body, Header, Cookie, Form, Request, Message, Chain, Signer."
+  remote
+  "Args, Stdin."
+  local
+  "Env, Host."
+  environment
+  "File."
+  file
+  "Principal."
+  identity
+  "Clock, Random."
+  nondeterminism
+}
+enum GuardKind {
+  "Tests the length of the value indexed, or the size of an allocation; not another value's length."
+  Bounds
+  "Tests that value for nil."
+  Nil
+  "Tests whether a call returned an error."
+  Error
+  Any
+}
+"""
+Every group is given, the largest first; rows without a key come last, as "(none)". Functions have file, kind, entry,
+language, unit, role.
+"""
+enum GroupKey {
+  "An operation's function."
+  owner
+  file callee op
+  "Also a condition's."
+  operator
+  effect mayPanic literal entry
+  "Of a function or condition; for an operation the same as `op`."
+  kind
+  language unit
+  "CallableRole of a function, FileRole of a file."
+  role
+}
+enum CallableRole { TestEntry Benchmark Fuzz Example }
+"router to sample are read from the file's functions; the others only guessed from its path or name."
+enum FileRole {
+  "Makes routes."
+  router
+  "Has an entry's handler."
+  handler
+  middleware
+  "Calls a store."
+  data
+  "Calls the network."
+  client
+  "Reads the configuration."
+  config
+  main
+  "Only tests reach its functions."
+  test_support
+  sample controller service repository
+  "A persisted entity."
+  model
+  "Data carriers, or their schema."
+  dto
+  worker component migration module utility validator
+}
+enum CallRole {
+  "Its result is controlled or predictable by an outsider."
+  source
+  "It executes, interprets or addresses something with an argument."
+  sink
+  "Its result is its argument escaped, parsed or cut for one kind of sink. Whether that is enough is not said."
+  sanitizer
+  credential
+  "Its result says whether its arguments pass a check, such as a signature's."
+  guard
+  "It checks a request's credentials or rate."
+  gate
+  "A library's middleware, or a call that makes one."
+  middleware
+}
+"What an assertion claims of a value."
+type Claim {
+  claim: ClaimKind!
+  "The value, or the object or conversion that holds it (expect(x))."
+  of: Op!
+  "What it is compared with. In Solidity `of` is the left side and this the right."
+  expected: Op
+  "For Approximately: how far apart they may be."
+  tolerance: Op
+  toleranceIs: ToleranceKind
+}
+enum ToleranceKind {
+  Difference
+  "A share of `expected`; 1e18 is all of it."
+  ShareE18
+}
+enum ClaimKind {
+  Equal Differs Absent Present True False
+  "Or the zero value (testify)."
+  Empty
+  NotEmpty
+  "A member, key or part of a text."
+  Contains
+  Lacks Length Above AtLeast Below AtMost Approximately Fails Succeeds
+  "It is the expected error, or made from it."
+  FailsWith
+  "An error whose text contains the expected."
+  FailsText
+  Raises NotRaises
+  "The code under the call raises an error of this kind."
+  RaisesKind
+}
+type CallRoleFact {
+  role: CallRole!
+  """
+  source: request_input, archive_entry_name, weak_random. sink: sql_query, shell_command, process_exec, code_eval,
+  deserialize, file_path, redirect_url, outbound_url, template_source, response_body, clear_store. sanitizer:
+  escape_html, escape_shell, escape_url, numeric_parse, containment, canonicalize. credential: password, secret_key,
+  private_key, connection_string. guard: verification. gate: authentication, rate_limit. middleware:
+  authenticating_middleware, rate_limiting_middleware, non_gating_middleware.
+  """
+  kind: String!
+  "From 0, the receiver not counted; empty for a source."
+  arguments: [Int!]!
+  why: String!
+}
+enum PathClaim {
+  SomePath
+  "Every path passes one before the function returns."
+  EveryPath
+}
+enum Assumption {
+  OutsideReturns
+}
+"""
+How a name is compared with full names, case included. In `then`, `happensBefore`, Cut and Target it is EndsWith where
+not given. Except with Exact, a name without "(" stands for every version of the function, and "*" is any text without
+a "/".
+"""
+enum NameMatch {
+  "The full name has it anywhere: \"Server.up\"."
+  Contains
+  "The full name starts with it: \"java.io.File\"."
+  StartsWith
+  "The full name ends with it, in whole parts: \"FileServer.upload\"."
+  EndsWith
+  "It is the full name, with parameter types where that has them: \"java.io.File.delete()\"."
+  Exact
+}
+"Which object of the operation asked a match has to act on."
+enum SameObject {
+  "The one it acts on: its channel, base or receiver. Refused for all rows where one row has none."
+  Subject
+  "The one it returns."
+  Result
+}
+"Operations at which a path ends."
+input Cut { callee: [String!]  match: NameMatch  effect: [Effect!]  op: [OpKind!]  same: SameObject }
+enum VerdictResult {
+  Holds
+  "Shown not to hold."
+  Refuted
+  "Not known (`gaps`): never read it as no."
+  Unresolved
+}
+type SyncObject {
+  id: ID!
+  name: String!
+  place: String
+  kind: SyncObjectKind!
+  grain: Grain!
+  events(kind: [EventKind!]): OpList! @follow(family: "event", direction: "backward")
+}
+enum SyncObjectKind {
+  "Known by the operation that makes it."
+  Made
+  PackageVariable
+  "A field's declaration, for every instance."
+  Field
+}
+type Callback {
+  function: Function!
+  when: CallbackWhen
+}
+enum CallbackWhen {
+  "Before the call returns."
+  Now
+  "Before the call returns, any number of times."
+  Each
+  "Before the call returns, or never."
+  Maybe
+  "After the call returns."
+  Later
+  "After the call returns, any number of times."
+  Repeated
+}
+enum Grain {
+  Instance
+  "A field of every instance: its events may be on different objects."
+  Declaration
+}
+"A table, view, set of documents or key space."
+type Collection {
+  id: ID!
+  name: String!
+  "View, Temporary, Dropped, Undeclared (known from store calls alone)."
+  flags: [String!]!
+  "Schema steps, each \"KIND file:line\"."
+  steps: [String!]!
+  fields: StoreFieldList! @follow(family: "collection-field")
+  accesses(mode: [StoreMode!]): OpList! @follow(family: "store-touch", direction: "backward")
+}
+type CollectionList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Collection!]! }
+enum StoreMode { Read Insert Update Delete }
+"What a store call uses a field for."
+enum StoreRole {
+  Selected
+  "Selects the rows."
+  Key
+  Filter Order Written Upsert
+  "Read to compute a value."
+  ReadFor
+}
+
+"A column, or a field of a document."
+type StoreField {
+  id: ID!
+  name: String!
+  qualifiedName: String!
+  collectionName: String!
+  type: String
+  "As written: a constant or an expression (\"now()\")."
+  default: String
+  "Required, Generated (by the store), DefaultLiteral, Dropped, Undeclared."
+  flags: [String!]!
+  "The values a check or enumerated type allows."
+  allowed: [String!]!
+  "Key, Unique, Reference, Allowed, Check, Index."
+  constraints: [String!]!
+  "Schema steps, each \"KIND file:line\"."
+  steps: [String!]!
+  "The fields it references (foreign keys)."
+  references: [StoreReference!]! @follow(family: "store-ref")
+  referencedBy: [StoreReference!]! @follow(family: "store-ref", direction: "backward")
+  writers: OpList! @follow(family: "store-use", direction: "backward")
+  "The calls that return it. For those that filter by it: `uses`."
+  readers: OpList! @follow(family: "store-use", direction: "backward")
+  uses(role: [StoreRole!]!): OpList! @follow(family: "store-use", direction: "backward")
+}
+type StoreFieldList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [StoreField!]! }
+type StoreReference {
+  field: StoreField!
+  "NoAction, Restrict, Cascade, SetNull or SetDefault. Invalid: not stated."
+  onDelete: String!
+  "As `onDelete`, when the referenced key changes."
+  onUpdate: String!
+}
+type StoreUse {
+  field: StoreField!
+  "A StoreRole."
+  role: String!
+  "For a Key: Equal, In, or Conflict (what an insert conflicts on)."
+  keyOp: String
+  """
+  What is written or compared: Param, Literal, Null, Default, Field, Func, Computed, or Spliced (a value written
+  into the statement's text).
+  """
+  value: String
+  "For a Param: the `Operand.slot` of the value, not an argument position. Null: not bound at this call."
+  operand: Int
+  "The place in that operand where it is a list, from 0."
+  element: Int
+  "For a Literal or Func: the constants or functions."
+  texts: [String!]!
+}
+type StoreTouch {
+  collection: Collection!
+  "A StoreMode."
+  mode: String!
+  "On the rows read: Update, NoKeyUpdate, Share or KeyShare."
+  lock: String
+  "No key and no condition: it touches every row."
+  every: Boolean!
+  "The store does it (a cascade, a trigger), not the statement."
+  implied: Boolean!
+  "true: it may run outside any transaction."
+  outsideTransaction: Boolean!
+  "false: not known in which transaction it runs."
+  transactionKnown: Boolean!
+  "true: the statement's text is built from constants and values."
+  builtText: Boolean!
+}
+
+type SyncObjectList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [SyncObject!]! }
+type Event {
+  kind: EventKind!
+  "Null: none, or not known (`why`)."
+  object: SyncObject
+  "false: which instance is not known."
+  exact: Boolean!
+  why: Reason
+}
+enum EventKind {
+  LockAcquire LockRelease RLockAcquire RLockRelease GroupAdd GroupDone
+  "Waits for a group or other work."
+  Join
+  "A library runs a function concurrently."
+  Spawn
+  "Runs the function once at most; later callers wait."
+  Once
+  "A function runs later, concurrently."
+  Schedule
+  "Of a semaphore or other shared resource."
+  Acquire
+  "Of what Acquire took."
+  Release
+  TxBegin
+  "Whether by commit or rollback is not known."
+  TxEnd
+  TxCommit TxRollback Send Receive RangeReceive Close
+  "Go's `go`."
+  SpawnStmt
+  "Held only where the call returned true."
+  LockTryAcquire
+  "Held only where the call returned true."
+  RLockTryAcquire
+  NotModelled
+}
+type HeldLock {
+  takenAt: Op!
+  objects: [SyncObject!]!
+  anchor: LockAnchor!
+  "For anchor Param: the parameter; null for the receiver."
+  position: Int
+  "At a read or write: whether it is of the object the lock belongs to."
+  sameInstance: SameInstance
+  "true: a read lock."
+  read: Boolean!
+}
+enum LockAnchor {
+  "A package variable: one lock for all."
+  Global
+  "A parameter or the receiver."
+  Param
+  Object
+}
+enum SameInstance {
+  "Or the lock is a package variable."
+  Yes
+  No NotDecided
+  "It is of something that object holds."
+  Owned
+}
+"What is not known."
+enum GapKind {
+  "Not every caller."
+  open_caller_set
+  "Which function a call runs."
+  open_dispatch
+  "Not every read or write."
+  accessor_set
+  "Facts missing or rows left out: `read` says which."
+  absent
+  "Which object a stored value belongs to."
+  cell
+  "What memory holds at a call or entry."
+  state_at_call
+  "Where a written value comes from."
+  write_source
+  dynamic_name
+  "What the code does here."
+  not_modelled
+  "What a function looks like."
+  shape_unknown
+  alias_unknown
+  "Which request a client sends."
+  request_unknown
+  "Where a value goes from here."
+  no_stored_hop
+  "What a call does: callee not found, or a library without a rule."
+  no_rule
+  no_such_argument not_stated
+  "Only the way to the row; the row itself is an answer."
+  path_not_told
+  store_call_not_read
+}
+enum Reason {
+  "A form of the language that is not read."
+  UnsupportedConstruct
+  "A macro, or a text a variable or shell decides."
+  UnexpandedMacro
+  DynamicCode DynamicName
+  "Another language, such as assembly."
+  ForeignCode
+  MissingDependency MissingType
+  "A call that may run unknown functions."
+  OpenDispatch
+  Reflection GeneratedCodeAbsent TypeCheckError
+  "Implemented elsewhere."
+  DeclarationWithoutBody
+  "A defect of the index, not of the code."
+  InternalFailure
+  "Code outside the repository may call, implement or change it."
+  OutsideCode
+  "Which object a reference points to."
+  NoPointsTo
+  "Type descriptions of another library version."
+  StubVersion
+  "What this code is was not decided."
+  Unclassified
+  UnsafeAccess
+  "A caller may pass one object twice."
+  InputAlias
+  "Another goroutine or thread may write it."
+  ConcurrentWriter
+  "A runtime function without a rule."
+  Runtime
+  "An unknown synchroniser acts on the object."
+  SyncNotModelled
+  "The function is a value: its holders may call it."
+  UsedAsValue
+  "Not worked out; it says nothing of the code."
+  NotBuilt
+  "A declared type nothing checks at run time."
+  UncheckedType
+  "A manifest or configuration not read, or ambiguous."
+  Configuration
+  "Any value of a fitting shape will do; only known ones are listed."
+  ByShape
+  "No lock file gives the version."
+  Unpinned
+  UndeclaredDependency
+  "Library code not in the graph."
+  LibraryBodyNotImported
+  PreprocessorArmUnselected EmbeddedLanguage HostDependent
+  "The build mode or its flags decide."
+  BuildModeDependent
+  "A syntax error nearby."
+  ParseRecovery
+  "Code too large to work out."
+  Budget
+  "A subclass declares only the getter or the setter."
+  AccessorHalfHidden
+  "Two repositories declare the module."
+  ProviderAmbiguous
+  "A standard library function without a rule."
+  StdUnruled
+  "Files set apart as third-party, build output or no code: files(in:) lists them."
+  ScopeNotRead
+  "The language has no such thing."
+  LanguageStatesNone
+  "Which instance is not known, only the field."
+  InstanceNotDecided
+  "A store statement in a form not read."
+  StatementNotRead
+  ClosureParentNotDecided
+  "Which of several callers a value came through."
+  SeveralCallers
+}
+
+"A group of look-alike functions or expressions."
+type SimilarClass {
+  basis: SimilarityBasis!
+  "An id of what they share."
+  key: String!
+  "Null where not complete."
+  count: Int
+  "false: members may be missing."
+  complete: Boolean!
+  functions: FunctionList! @follow(family: "member")
+  ops: OpList! @follow(family: "member")
+}
+type SimilarClassList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [SimilarClass!]! }
+enum SimilarityBasis {
+  ReceiverSignature DirSignature
+  "Methods of several types, same name and signature."
+  Implementation
+  "Methods of one name that return their own type and take a like first parameter."
+  Factory
+  "The same argument of calls of one function, written alike."
+  ShapeArgument
+  ShapeCondition ShapeSwitch ShapeReturn
+  "Methods of one type, as many parameters; types not all stated."
+  ReceiverArity
+  "Functions of one directory, as many parameters; types not all stated."
+  DirArity
+}

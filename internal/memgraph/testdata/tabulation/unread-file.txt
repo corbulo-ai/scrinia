@@ -1,0 +1,6 @@
+# The programs of ../../../e2e/testdata/reader-langs with a file whose body failed to translate, one per line; jdk marks
+# one read with the JDK. A question asked alone states that gap; one asked in a shared tabulation does not yet (#2498).
+java-gap-hides-subclass jdk
+python-scope
+python-paths
+python-not-python3

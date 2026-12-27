@@ -1,0 +1,49 @@
+Control: a wrapper whose path comes from a map lookup. Named passes paths[k], an element of a map its callers hand in
+(Named is exported: its callers are outside the checkout), so in Named's calling context (its c.do call fixes the
+method, GET) the path has no constant segment: that context is unmapped dynamic_name, named at Named's c.do call and
+sent by do's Do call — never a match of every route. Do has no context of its own.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- web/client.go --
+package web
+
+import "net/http"
+
+type Client struct {
+	http *http.Client
+}
+
+func (c *Client) do(method, path string) (*http.Response, error) {
+	req, err := http.NewRequest(method, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.http.Do(req)
+}
+
+func (c *Client) Named(paths map[string]string, k string) (*http.Response, error) {
+	return c.do("GET", paths[k]) // @named
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getUser(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/v1/users/{id}", getUser)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@named sent by web.Client.do
+@named unmapped dynamic_name

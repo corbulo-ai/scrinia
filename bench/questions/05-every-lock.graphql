@@ -1,0 +1,2 @@
+{ ops(effect: [LockAcquire]) { total complete
+    rows(first: 100) { place then(effect: [LockRelease], claim: EveryPath, assume: [OutsideReturns]) { result } } } }

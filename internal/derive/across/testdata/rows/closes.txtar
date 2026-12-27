@@ -1,0 +1,17 @@
+Transfer row C. Derive leaves the use of a value-typed local Open when a pointer-receiver call took its address; cell tracking reads the callee's must-write and closes it.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func (t *T) set(v int) { t.n = v }
+
+func f(v int) int {
+	var s T
+	s.set(v)
+	return s.n
+}
+-- want a.go f --
+== f
+L10 `s.n` reads call L9 `s.set(v)`
+L10 `s` closed-was PointerReceiver

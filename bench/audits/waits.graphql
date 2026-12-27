@@ -1,0 +1,3 @@
+# Calls that wait on something outside, and the limit of each: the recipe waits. `unlimited: Every`: no limit on any way.
+{ ops(wait: [Unlimited, PartLimited, Undecided]) { total complete rows(first: 2000) { place owner { name } callee { name }
+    waitLimits { unlimited complete gaps { reason place read } rows { part seconds limit { is } setBy { place } } } } } }

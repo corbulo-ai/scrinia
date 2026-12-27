@@ -1,0 +1,1 @@
+{"name": "written-receiver-calls", "ask": "find", "start": {"kinds": ["value"], "when": {"receiverWritten": ["yes"], "ops": ["Call"]}}}

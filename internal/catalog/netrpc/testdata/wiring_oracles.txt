@@ -1,0 +1,7 @@
+# The registrations of net/rpc: which argument holds the service name and the object, the entry kind, how the
+# server runs the methods, and which methods it serves. Read at go1.25.7 (src/net/rpc/server.go).
+# callee|wiring|library lines and what they say
+net/rpc#Register|handler arg 0 entry RPC runs Concurrent methods shape ArgsReply key Type|server.go:641: Register(rcvr) is DefaultServer.Register(rcvr); 226-228: Server.Register is register(rcvr, "", false); 240-257: the service name is reflect.Indirect(rcvr).Type().Name(), refused when empty or unexported; 261: the methods are suitableMethods(s.typ); 285-342: exported, three ins (receiver, args, *reply), args and reply exported or builtin, reply a pointer, one out of type error; 460-480: ServeCodec reads each request and runs go service.call; 374-383: call is function.Call([rcvr, argv, replyv])
+net/rpc#RegisterName|path arg 0 handler arg 1 entry RPC runs Concurrent methods shape ArgsReply key Type|server.go:645-647: RegisterName(name, rcvr) is DefaultServer.RegisterName(name, rcvr); 232-234: register(rcvr, name, true): the service name is name as given (244); 261, 285-342, 460-480, 374-383 as Register
+net/rpc.Server#Register|handler arg 0 entry RPC runs Concurrent methods shape ArgsReply key Type|server.go:226-228: register(rcvr, "", false); 240-257, 261, 285-342, 460-480, 374-383 as Register
+net/rpc.Server#RegisterName|path arg 0 handler arg 1 entry RPC runs Concurrent methods shape ArgsReply key Type|server.go:232-234: register(rcvr, name, true); 261, 285-342, 460-480, 374-383 as Register

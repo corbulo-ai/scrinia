@@ -1,0 +1,23 @@
+why: a call macro of another crate (lang/rust callMacros: sqlx's query family) is a call of the macro's own symbol on
+     its expression arguments, Open UnexpandedMacro: query!(sql, a, b) passes the text and a and b (each read);
+     query_as!(Type, sql, a) leaves the type out. Control: another crate's macro that is no call macro stays an
+     opaque value.
+-- Cargo.toml --
+[package]
+name = "calls"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct User;
+
+pub fn run(bio: &str, id: i64) {
+    let _q = sqlx::query!("UPDATE users SET bio = $1 WHERE id = $2", bio, id);
+    let _r = sqlx::query_as!(User, "SELECT * FROM users WHERE id = $1", id);
+    let _s = other::thing!(bio);
+}
+-- want run --
+L4 `sqlx::query!("UPDATE users SET bio = $1 WHERE id = $2", bio, id)` names sqlx.query!
+L4 `bio` ops: Use
+L4 `id` ops: Use
+L5 `sqlx::query_as!(User, "SELECT * FROM users WHERE id = $1", id)` names sqlx.query_as!
+L6 `other::thing!(bio)` ops: OpaqueValue

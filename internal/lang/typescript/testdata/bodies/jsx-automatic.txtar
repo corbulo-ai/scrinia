@@ -1,0 +1,199 @@
+rows: 230 231 232 233 234 235 236 237 180 370
+why: under jsx react-jsx an element is an implicit call of the automatic runtime's function (TypeScript 5.9
+     transformJsx, checked against tsc --jsx react-jsx): jsx(tag, props, key) for at most one child, jsxs with
+     the children array for more; the props object writes the attributes in order (a value-less attribute is
+     true, a spread copies its operand's members, a namespaced name keeps its colon), then the children; key is
+     no prop but the third argument, evaluated after the props. An intrinsic tag is its name as a string, a
+     component its binding (an imported function: its declaration), a member tag the member, a fragment the
+     runtime's Fragment. JSX text loses its leading and trailing whitespace lines and joins the rest with one
+     space; character references are decoded (no escapes in JSX strings); an expression holding only a comment
+     is no child. A key after a spread attribute makes the call React's createElement(tag, props, ...children)
+     with key a prop (tsc). The runtime module npm:react/jsx-runtime is an implicit import of the file: the
+     lockfile records @types/react 19.2.14, the stub's version, so the callee is Exact.
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "jsx": "react-jsx"}}
+-- package.json --
+{"name": "app", "dependencies": {"react": "^19.2.0"}, "devDependencies": {"@types/react": "^19.2.0"}}
+-- package-lock.json --
+{"lockfileVersion": 3, "packages": {"": {"name": "app"}, "node_modules/react": {"version": "19.2.4"}, "node_modules/@types/react": {"version": "19.2.14"}}}
+-- a.tsx --
+import { Foo, ns } from './c';
+export function A(p, x) {
+  return <div className="a" id={x}>hi &amp; bye</div>;
+}
+export function B(p, x) {
+  return <Foo key="k" {...p} b>
+    text   here
+    {x}
+    {/* note */}
+    <ns.Bar/>
+  </Foo>;
+}
+export function C(p) {
+  return <><svg:rect a:b='x&lt;y' />{p}</>;
+}
+export function D(p) {
+  return <Foo {...p} key={p} />;
+}
+-- c.tsx --
+export function Foo() { return null; }
+export const ns = { Bar() { return null; } };
+-- want A --
+local p ? param
+local x ? param
+L2 `p` ops: Param.Positional
+L2 `p` prov Syntax Exact
+L2 `p` type ?
+L2 `x` ops: Param.Positional
+L2 `x` prov Syntax Exact
+L2 `x` type ?
+L3 `<div className="a" id={x}>hi &amp; bye</div>` ops: FuncRef.Function ConstructObject.Pointer Call.Plain
+L3 `<div className="a" id={x}>hi &amp; bye</div>` prov Resolved Exact
+L3 `<div className="a" id={x}>hi &amp; bye</div>` type ?
+L3 `<div className="a" id={x}>hi &amp; bye</div>` names npm:react/jsx-runtime.jsx
+L3 `<div className="a" id={x}>hi &amp; bye</div>` prov Syntax Exact
+L3 `<div className="a" id={x}>hi &amp; bye</div>` flag Implicit
+L3 `div` ops: Literal
+L3 `div` prov Syntax Exact
+L3 `div` type string
+L3 `"a"` ops: Literal
+L3 `"a"` prov Syntax Exact
+L3 `"a"` type string
+L3 `className="a"` ops: FieldWrite.Reference
+L3 `className="a"` prov Syntax Exact
+L3 `className="a"` names className
+L3 `x` ops: Use
+L3 `x` prov Syntax Exact
+L3 `x` type ?
+L3 `id={x}` ops: FieldWrite.Reference
+L3 `id={x}` prov Syntax Exact
+L3 `id={x}` names id
+L3 `hi` ops: Literal FieldWrite.Reference
+L3 `hi` prov Syntax Exact
+L3 `hi` type string
+L3 `hi` names children
+L3 `return <div className="a" id={x}>hi &amp; bye</div>;` ops: return
+-- want B --
+local p ? param
+local x ? param
+L5 `p` ops: Param.Positional
+L5 `p` prov Syntax Exact
+L5 `p` type ?
+L5 `x` ops: Param.Positional
+L5 `x` prov Syntax Exact
+L5 `x` type ?
+L6 `<Foo key="k" {...p} b> …` ops: FuncRef.Function ConstructObject.Pointer ConstructCollection.SliceLiteral FieldWrite.Reference Call.Plain
+L6 `<Foo key="k" {...p} b> …` prov Resolved Exact
+L6 `<Foo key="k" {...p} b> …` type ?
+L6 `<Foo key="k" {...p} b> …` names npm:react/jsx-runtime.jsxs
+L6 `<Foo key="k" {...p} b> …` prov Syntax Exact
+L6 `<Foo key="k" {...p} b> …` type []?
+L6 `<Foo key="k" {...p} b> …` names children
+L6 `<Foo key="k" {...p} b> …` flag Implicit
+L6 `Foo` ops: FuncRef.Function
+L6 `Foo` prov Resolved Exact
+L6 `Foo` type func() ?
+L6 `Foo` names c.tsx.Foo
+L6 `p` ops: Use
+L6 `p` prov Syntax Exact
+L6 `p` type ?
+L6 `{...p}` ops: CopyMembers.All
+L6 `{...p}` prov Syntax Exact
+L6 `b` ops: Literal FieldWrite.Reference
+L6 `b` prov Syntax Exact
+L6 `b` type bool
+L6 `b` names b
+L6 ` …` ops: Literal Literal ElemWrite.Index
+L6 ` …` prov Syntax Exact
+L6 ` …` type string
+L6 ` …` type float64
+L8 `x` ops: Use
+L8 `x` prov Syntax Exact
+L8 `x` type ?
+L8 `{x}` ops: Literal ElemWrite.Index
+L8 `{x}` prov Syntax Exact
+L8 `{x}` type float64
+L10 `<ns.Bar/>` ops: FuncRef.Function ConstructObject.Pointer Call.Plain Literal ElemWrite.Index
+L10 `<ns.Bar/>` prov Resolved Exact
+L10 `<ns.Bar/>` type ?
+L10 `<ns.Bar/>` names npm:react/jsx-runtime.jsx
+L10 `<ns.Bar/>` prov Syntax Exact
+L10 `<ns.Bar/>` flag Implicit
+L10 `<ns.Bar/>` type float64
+L10 `ns` ops: GlobalRead
+L10 `ns` prov Resolved Exact
+L10 `ns` type c.tsx.ns
+L10 `ns` names c.tsx.ns
+L10 `ns.Bar` ops: FuncRef.Unbound
+L10 `ns.Bar` may-panic NilDeref
+L10 `ns.Bar` prov Typed Open UncheckedType
+L10 `ns.Bar` type func() ?
+L10 `ns.Bar` names c.tsx.ns.Bar
+L6 `"k"` ops: Literal
+L6 `"k"` prov Syntax Exact
+L6 `"k"` type string
+L6 `return <Foo key="k" {...p} b> …` ops: return
+-- want C --
+local p ? param
+L13 `p` ops: Param.Positional
+L13 `p` prov Syntax Exact
+L13 `p` type ?
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` ops: FuncRef.Function GlobalRead ConstructObject.Pointer ConstructCollection.SliceLiteral FieldWrite.Reference Call.Plain
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` prov Resolved Exact
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` type ?
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` names npm:react/jsx-runtime.jsxs
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` names npm:react.Fragment
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` prov Syntax Exact
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` type []?
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` names children
+L14 `<><svg:rect a:b='x&lt;y' />{p}</>` flag Implicit
+L14 `<svg:rect a:b='x&lt;y' />` ops: FuncRef.Function ConstructObject.Pointer Call.Plain Literal ElemWrite.Index
+L14 `<svg:rect a:b='x&lt;y' />` prov Resolved Exact
+L14 `<svg:rect a:b='x&lt;y' />` type ?
+L14 `<svg:rect a:b='x&lt;y' />` names npm:react/jsx-runtime.jsx
+L14 `<svg:rect a:b='x&lt;y' />` prov Syntax Exact
+L14 `<svg:rect a:b='x&lt;y' />` flag Implicit
+L14 `<svg:rect a:b='x&lt;y' />` type float64
+L14 `svg:rect` ops: Literal
+L14 `svg:rect` prov Syntax Exact
+L14 `svg:rect` type string
+L14 `'x&lt;y'` ops: Literal
+L14 `'x&lt;y'` prov Syntax Exact
+L14 `'x&lt;y'` type string
+L14 `a:b='x&lt;y'` ops: FieldWrite.Reference
+L14 `a:b='x&lt;y'` prov Syntax Exact
+L14 `a:b='x&lt;y'` names a:b
+L14 `p` ops: Use
+L14 `p` prov Syntax Exact
+L14 `p` type ?
+L14 `{p}` ops: Literal ElemWrite.Index
+L14 `{p}` prov Syntax Exact
+L14 `{p}` type float64
+L14 `return <><svg:rect a:b='x&lt;y' />{p}</>;` ops: return
+-- want D --
+local p ? param
+L16 `p` ops: Param.Positional
+L16 `p` prov Syntax Exact
+L16 `p` type ?
+L17 `<Foo {...p} key={p} />` ops: FuncRef.Function ConstructObject.Pointer Call.Plain
+L17 `<Foo {...p} key={p} />` prov Resolved Exact
+L17 `<Foo {...p} key={p} />` type ?
+L17 `<Foo {...p} key={p} />` names npm:react.createElement
+L17 `<Foo {...p} key={p} />` prov Syntax Exact
+L17 `<Foo {...p} key={p} />` flag Implicit
+L17 `Foo` ops: FuncRef.Function
+L17 `Foo` prov Resolved Exact
+L17 `Foo` type func() ?
+L17 `Foo` names c.tsx.Foo
+L17 `p`#1 ops: Use
+L17 `p`#1 prov Syntax Exact
+L17 `p`#1 type ?
+L17 `{...p}` ops: CopyMembers.All
+L17 `{...p}` prov Syntax Exact
+L17 `p`#2 ops: Use
+L17 `p`#2 prov Syntax Exact
+L17 `p`#2 type ?
+L17 `key={p}` ops: FieldWrite.Reference
+L17 `key={p}` prov Syntax Exact
+L17 `key={p}` names key
+L17 `return <Foo {...p} key={p} />;` ops: return

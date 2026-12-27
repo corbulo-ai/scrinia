@@ -1,0 +1,16 @@
+Transfer row A5. A pointer to an element is the collection's element cell: one cell for every index, so writes through it are weak.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f(xs []T, v int) int {
+	p := &xs[0]
+	p.n = v
+	return xs[1].n
+}
+-- want a.go f --
+== f
+object interior L6 `xs[0]` many given
+L7 `p` origins interior L6 `xs[0]`
+L8 `xs[1]` origins interior L6 `xs[0]`

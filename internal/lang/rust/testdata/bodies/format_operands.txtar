@@ -1,0 +1,69 @@
+Why: format! (and println!, panic!, write!'s format_args!) is a call of std's formatting function whose first operand
+     is the format string literal and whose next operands are the values its placeholders format, one per
+     placeholder in the text's order (the Rust Standard Library, std::fmt "Positional parameters", "Named
+     parameters"): {} takes the next explicit argument, {N} the argument at N, {name} the named argument of that
+     name, else the variable of that name in scope (captured, anchored inside the literal). An argument two
+     placeholders format is the operand twice. So operand k after the literal is the text's part k
+     (model.FormatPieces with EffectFormatBraces). A format whose spec takes a width or precision from an argument
+     (w$, .*) states no part's place: its values follow the literal in translation order (explicit arguments, then
+     the captured names). The format is the literal's value: an escape is the one character it writes, so
+     "\u{ab}" is « (no placeholder: the ab written inside it is no capture) and "\u{7b}\u{7b}" is the text "{".
+     Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "fmtops"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn url(base: &str, id: u32) -> String {
+    format!("{}/items/{}", base, id)
+}
+
+pub fn reordered(a: u32, b: u32) -> String {
+    format!("{1}-{0}-{1}", a, b)
+}
+
+pub fn named(base: &str) -> String {
+    format!("{base}/{n:?}", n = 7)
+}
+
+pub fn width(v: u32, w: usize) -> String {
+    format!("{v:>w$}")
+}
+
+pub fn printed(id: u32) {
+    println!("id={id}");
+}
+
+pub fn escaped(ab: u32) -> String {
+    format!("\u{ab}{ab}\u{7b}\u{7b}")
+}
+-- want url --
+L2 `"{}/items/{}"` lit String 0x0 "{}/items/{}"
+L2 `format!("{}/items/{}", base, id)` argument 0 L2 `"{}/items/{}"`
+L2 `format!("{}/items/{}", base, id)` argument 1 L2 `base`
+L2 `format!("{}/items/{}", base, id)` argument 2 L2 `id`
+-- want reordered --
+L6 `format!("{1}-{0}-{1}", a, b)` argument 0 L6 `"{1}-{0}-{1}"`
+L6 `format!("{1}-{0}-{1}", a, b)` argument 1 L6 `b`
+L6 `format!("{1}-{0}-{1}", a, b)` argument 2 L6 `a`
+L6 `format!("{1}-{0}-{1}", a, b)` argument 3 L6 `b`
+-- want named --
+L10 `format!("{base}/{n:?}", n = 7)` argument 0 L10 `"{base}/{n:?}"`
+L10 `format!("{base}/{n:?}", n = 7)` argument 1 L10 `base`
+L10 `format!("{base}/{n:?}", n = 7)` argument 2 L10 `7`
+-- want width --
+L14 `format!("{v:>w$}")` argument 0 L14 `"{v:>w$}"`
+L14 `format!("{v:>w$}")` argument 1 L14 `v`
+L14 `format!("{v:>w$}")` argument 2 L14 `w`
+-- want printed --
+L18 `println!("id={id}")` names std.io::stdio::_print
+L18 `println!("id={id}")` argument 0 L18 `"id={id}"`
+L18 `println!("id={id}")` argument 1 L18 `id`
+-- want escaped --
+L22 `"\u{ab}{ab}\u{7b}\u{7b}"` lit String 0x0 "«{ab}{{"
+L22 `format!("\u{ab}{ab}\u{7b}\u{7b}")` argument 0 L22 `"\u{ab}{ab}\u{7b}\u{7b}"`
+L22 `format!("\u{ab}{ab}\u{7b}\u{7b}")` argument 1 L22 `ab`
+L22 `ab` ops: Use
+no L22 `format!("\u{ab}{ab}\u{7b}\u{7b}")` argument 2 L22 `ab`
+no L22 `"\u{ab}{ab}\u{7b}\u{7b}"` ops: OpaqueValue

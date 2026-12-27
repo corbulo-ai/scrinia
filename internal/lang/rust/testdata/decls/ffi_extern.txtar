@@ -1,0 +1,84 @@
+why: foreign code and exports (Reference, "External blocks", "The no_mangle attribute", "Macros By Example"; R24
+     declaration side). Items of an extern block are callables and statics without a body (code in another
+     language), each with the block's ABI and attributes; a static not declared mut is read-only. #[no_mangle] and
+     #[export_name] make a function callable by name from foreign code: Outside even when not pub. Qualifiers the
+     model has no flag for (extern ABI, unsafe, const) are directives on the callable, after its written attributes
+     (a foreign item's: its own, then its block's). A macro_rules! definition
+     declares no item the model holds: a directive of the file naming it, with its #[macro_export]. Checked with
+     rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "ffi"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[macro_export]
+macro_rules! square {
+    ($x:expr) => {
+        $x * $x
+    };
+}
+
+#[link(name = "m")]
+extern "C" {
+    pub fn cos(x: f64) -> f64;
+    static errno: i32;
+}
+
+#[no_mangle]
+pub extern "C" fn rs_add(a: i32, b: i32) -> i32 {
+    a + b
+}
+
+#[export_name = "rs_sub"]
+fn sub(a: i32, b: i32) -> i32 {
+    a - b
+}
+
+pub unsafe fn danger(p: *const u8) -> u8 {
+    *p
+}
+
+pub const fn konst() -> usize {
+    3
+}
+-- want decls src/lib.rs --
+file src/lib.rs package ffi class Source cond -
+d0 Callable.Function cos : func(float64) float64 [Exported Outside] (Syntax, Exact)
+d1 Param.Positional x : float64 parent d0 order 0 [ReadOnly] (Syntax, Exact)
+d2 Result.Unnamed _ : float64 parent d0 order 0 (Syntax, Exact)
+d3 Variable.Global errno : int32 [ReadOnly] (Syntax, Exact)
+d4 Callable.Function rs_add : func(int32, int32) int32 [Exported HasBody Outside] (Syntax, Exact)
+d5 Param.Positional a : int32 parent d4 order 0 [ReadOnly] (Syntax, Exact)
+d6 Param.Positional b : int32 parent d4 order 1 [ReadOnly] (Syntax, Exact)
+d7 Result.Unnamed _ : int32 parent d4 order 0 (Syntax, Exact)
+d8 Callable.Function sub : func(int32, int32) int32 [HasBody Outside] (Syntax, Exact)
+d9 Param.Positional a : int32 parent d8 order 0 [ReadOnly] (Syntax, Exact)
+d10 Param.Positional b : int32 parent d8 order 1 [ReadOnly] (Syntax, Exact)
+d11 Result.Unnamed _ : int32 parent d8 order 0 (Syntax, Exact)
+d12 Callable.Function danger : func(*uint8) uint8 [Exported HasBody Outside] (Syntax, Exact)
+d13 Param.Positional p : *uint8 parent d12 order 0 [ReadOnly] (Syntax, Exact)
+d14 Result.Unnamed _ : uint8 parent d12 order 0 (Syntax, Exact)
+d15 Callable.Function konst : func() uint [Exported HasBody Outside] (Syntax, Exact)
+d16 Result.Unnamed _ : uint parent d15 order 0 (Syntax, Exact)
+attr Directive file macro_rules "square"
+attr Directive file macro_export "square"
+attr Directive d0 link "(name = \"m\")"
+attr Directive d0 extern "C"
+attr Directive d3 link "(name = \"m\")"
+attr Directive d3 extern "C"
+attr Directive d4 no_mangle ""
+attr Directive d4 extern "C"
+attr Directive d8 export_name "\"rs_sub\""
+attr Directive d12 unsafe ""
+attr Directive d15 const ""
+visibility d0 Public
+visibility d3 Private
+visibility d4 Public
+visibility d8 Private
+visibility d12 Public
+visibility d15 Public
+callable d4
+callable d8
+callable d12
+callable d15

@@ -1,0 +1,61 @@
+rows: E20
+ledger: A-120
+why: an import nothing provides has no package clause to read, and its package name is often not its path's last
+     element (echojwt for "github.com/labstack/echo-jwt/v4"): the checker declares it as "v4" and every use of the
+     real name is undeclared to it. The one undeclared qualifier no import's assumed name accounts for is the name of
+     the one import left over (Go rejects an unused import), so echojwt.JWT is the callee echo-jwt/v4.JWT and the
+     import is declared as echojwt. chi binds by its conventional name (goimports': the path's last element past
+     /v5): the package clause is not read, so the call rests on the convention (prov Convention Open), unlike
+     echojwt's, which elimination proves (prov Syntax Open, the opaque call's own). In q.go two imports are left over
+     and two names unknown: nothing binds, each call stays a member of an unknown value.
+-- p.go --
+package p
+
+import (
+	"github.com/go-chi/chi/v5"
+	"github.com/labstack/echo-jwt/v4"
+)
+
+func f() {
+	r := chi.NewRouter()
+	_ = echojwt.JWT([]byte("k"))
+	_ = r
+}
+-- q.go --
+package p
+
+import (
+	"github.com/x/foo-bar"
+	"github.com/x/baz-qux/v2"
+)
+
+func g() {
+	_ = foobar.A()
+	_ = bazqux.B()
+}
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 Import.Plain chi -> github.com/go-chi/chi/v5
+d1 Import.Plain echojwt -> github.com/labstack/echo-jwt/v4
+d2 Callable.Function f : func() [HasBody]
+unresolved Import github.com/go-chi/chi/v5 MissingDependency
+unresolved Import github.com/labstack/echo-jwt/v4 MissingDependency
+visibility d2 Package
+callable d2
+-- want decls q.go --
+file q.go package p class Source cond -
+d0 Import.Plain foo-bar -> github.com/x/foo-bar
+d1 Import.Plain v2 -> github.com/x/baz-qux/v2
+d2 Callable.Function g : func() [HasBody]
+unresolved Import github.com/x/foo-bar MissingDependency
+unresolved Import github.com/x/baz-qux/v2 MissingDependency
+visibility d2 Package
+callable d2
+-- want f --
+L9 `chi.NewRouter()` unresolved Callee github.com/go-chi/chi/v5.NewRouter MissingDependency
+L9 `chi.NewRouter()` prov Convention Open
+L10 `echojwt.JWT([]byte("k"))` unresolved Callee github.com/labstack/echo-jwt/v4.JWT MissingDependency
+L10 `echojwt.JWT([]byte("k"))` prov Syntax Open
+-- want g --
+L9 `foobar.A()` unresolved Member .A MissingType
+L10 `bazqux.B()` unresolved Member .B MissingType

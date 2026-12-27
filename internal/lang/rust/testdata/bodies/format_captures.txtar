@@ -1,0 +1,109 @@
+why: a name captured by a format string ({name}) is resolved like the same identifier written as an expression
+     (the Reference, "Macros", std::fmt "Named parameters": an implicit named argument is the variable of that
+     name in scope at the format string). A const generic parameter (width: N), a const or static declared in
+     the function body (local: P, S), a const of another workspace crate (far: base's LIMIT, imported with use),
+     a binding the same macro_rules! body wrote (hygienic: the macro's own v, not the caller's parameter v), a
+     closure parameter in a macro body (mapped: e), and a name bound by a pattern over an enum of a crate that is
+     not read (bound: ext's Event, whose fields are not known: the bindings exist, their values are open). None is
+     a failed body. Checked with rustc 1.99.1 --edition 2021 (base's const and ext's enum replaced by local items
+     for the check).
+-- Cargo.toml --
+[workspace]
+members = ["base", "app"]
+resolver = "2"
+-- base/Cargo.toml --
+[package]
+name = "base"
+version = "0.1.0"
+edition = "2021"
+-- base/src/lib.rs --
+pub const LIMIT: usize = 8;
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+base = { path = "../base" }
+ext = "1"
+-- app/src/lib.rs --
+use base::LIMIT;
+
+pub fn width<const N: usize>(i: usize) -> String {
+    format!("expected {N}, got {i}")
+}
+
+pub fn local(suffix: &str) -> String {
+    const P: &str = "a";
+    static S: u64 = 8192;
+    format!("{P}_{suffix} {S}")
+}
+
+pub fn far() -> String {
+    format!("at most {LIMIT}")
+}
+
+macro_rules! shown {
+    ($e:expr) => {{
+        let v = $e + 1;
+        format!("{v}")
+    }};
+}
+
+pub fn hygienic(v: u32) -> String {
+    shown!(v)
+}
+
+macro_rules! mapped_err {
+    ($r:expr) => {
+        $r.map_err(|e| format!("{e}"))
+    };
+}
+
+pub fn mapped(r: Result<u32, u32>) -> Result<u32, String> {
+    mapped_err!(r)
+}
+
+pub fn bound(event: ext::Event) -> String {
+    match event {
+        ext::Event::Failed { id, error, .. } => format!("{id}: {error}"),
+        ext::Event::Moved(target) => format!("{target:?}"),
+        _ => String::new(),
+    }
+}
+-- want width --
+L4 `i` ops: Use
+L4 `N` ops: OpaqueValue
+L4 `N` unresolved Callee N TypeCheckError
+L4 `format!("expected {N}, got {i}")` names alloc.fmt::format
+-- want local --
+L10 `suffix` ops: Use
+L10 `P` ops: GlobalRead
+L10 `P` names app/lib.local::P
+L10 `S` ops: GlobalRead
+L10 `S` names app/lib.local::S
+L10 `format!("{P}_{suffix} {S}")` names alloc.fmt::format
+-- want far --
+L14 `LIMIT` ops: GlobalRead
+L14 `LIMIT` names base/lib.LIMIT
+L14 `LIMIT` type uint
+-- want hygienic --
+local v uint32 param
+local v uint32 var
+L25 `shown!(v)` names alloc.fmt::format
+L25 `shown!(v)` ops: Literal Operator.Add Define.Copy Use Literal FuncRef.Function Call.Plain
+L25 `v` ops: Use
+-- want mapped --
+L35 `mapped_err!(r)` names core.result::Result.map_err
+-- want mapped.closure1 --
+L35 `mapped_err!(r)` ops: Param.Positional Use Literal FuncRef.Function Call.Plain return
+-- want bound --
+local id ? var
+local error ? var
+local target ? var
+L40 `id`#1 ops: OpaqueValue Define.Reference
+L40 `error`#2 ops: Use
+L41 `target`#2 ops: Use
+L41 `target`#1 ops: OpaqueValue Define.Reference
+L40 `ext::Event::Failed` unresolved Callee ext::Event::Failed TypeCheckError

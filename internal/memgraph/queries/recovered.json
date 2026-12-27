@@ -1,0 +1,392 @@
+{
+  "name": "recovered",
+  "ask": "follow",
+  "direction": "backward", "claim": "every-path",
+  "rules": [
+    {
+      "via": "in",
+      "family": "owns",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "value"
+        ],
+        "hasNot": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Creation"
+              ]
+            }
+          },
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Spawn"
+              ]
+            }
+          }
+        ],
+        "not": {
+          "recoverCover": [
+            "Covered",
+            "Partial",
+            "Unknown",
+            "Typed"
+          ]
+        }
+      },
+      "to": {
+        "kinds": [
+          "callable"
+        ]
+      }
+    },
+    {
+      "via": "called at",
+      "family": "link",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ],
+        "ownerEntry": "no"
+      },
+      "edge": {
+        "kinds": "@call-edge-kinds",
+        "auxNone": [
+          "Creation"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "taken as a value at",
+      "family": "link",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ],
+        "ownerEntry": "no"
+      },
+      "edge": {
+        "kinds": "@call-edge-kinds",
+        "auxAll": [
+          "Creation"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "called through the value at",
+      "family": "creation-call",
+      "adj": "out",
+      "from": {
+        "kinds": [
+          "value"
+        ],
+        "has": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Creation"
+              ]
+            }
+          }
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "run by the library call at",
+      "family": "callback-call",
+      "adj": "out",
+      "from": {
+        "kinds": [
+          "value"
+        ]
+      },
+      "edge": {
+        "exact": "yes"
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "implements",
+      "family": "call",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ],
+        "repo": "yes",
+        "ownerEntry": "no"
+      },
+      "edge": {
+        "kinds": [
+          "KInterface"
+        ]
+      },
+      "to": {
+        "repo": "no"
+      }
+    }
+  ],
+  "ends": [
+    {
+      "name": "target",
+      "when": {
+        "kinds": [
+          "value"
+        ],
+        "hasNot": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Creation"
+              ]
+            }
+          }
+        ],
+        "recoverCover": [
+          "Covered"
+        ]
+      }
+    },
+    {
+      "name": "escape",
+      "when": {
+        "kinds": [
+          "value"
+        ],
+        "has": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Spawn"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "escape",
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "entryKind": [
+          "Main",
+          "Init",
+          "TestEntry"
+        ]
+      }
+    }
+  ],
+  "breaks": [
+    {
+      "kind": "open_dispatch",
+      "reason": "OpenDispatch",
+      "detail": "a deferred call registered before it may recover: which callable it runs is not known",
+      "when": {
+        "kinds": [
+          "value"
+        ],
+        "recoverCover": [
+          "Unknown"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    },
+    {
+      "kind": "not_modelled",
+      "reason": "NotBuilt",
+      "detail": "a deferred call registered before it, or the handler of a protected region around it, recovers on some paths only, or passes the panic on: which path runs is not decided",
+      "when": {
+        "kinds": [
+          "value"
+        ],
+        "recoverCover": [
+          "Partial"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    },
+    {
+      "kind": "not_modelled",
+      "reason": "MissingType",
+      "detail": "a handler around it stops a raise by its class, and the class of a raise there, or of a handler, or a base of one, is not known: whether the handler stops it is not decided",
+      "when": {
+        "kinds": [
+          "value"
+        ],
+        "recoverCover": [
+          "Typed"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    },
+    {
+      "kind": "open_caller_set",
+      "reason": "OutsideCode",
+      "detail": "code outside the repository may call it, under a recover of its own or none",
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "entryKind": [
+          "Outside"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    },
+    {
+      "kind": "open_caller_set",
+      "fromNode": true,
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "repo": "yes",
+        "ownerEntry": "no",
+        "ownerOpen": "yes"
+      },
+      "farKey": "self",
+      "candidates": "@known-callers"
+    },
+    {
+      "kind": "open_caller_set",
+      "reason": "OutsideCode",
+      "detail": "a library call handed the function value runs it after the call returns, or at a time its rule does not state: whether the code it runs from recovers is not known",
+      "when": {
+        "kinds": [
+          "value"
+        ],
+        "has": [
+          {
+            "family": "callback-call",
+            "adj": "out",
+            "edge": {
+              "exact": "no"
+            }
+          }
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    },
+    {
+      "kind": "open_caller_set",
+      "reason": "UsedAsValue",
+      "detail": "no stored row names a call of the function value made here: where it runs, under a recover or none, is not known",
+      "alone": true,
+      "when": {
+        "kinds": [
+          "value"
+        ],
+        "has": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Creation"
+              ]
+            }
+          }
+        ],
+        "hasNot": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Spawn"
+              ]
+            }
+          },
+          {
+            "family": "callback-call",
+            "adj": "out",
+            "edge": {
+              "exact": "no"
+            }
+          }
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    },
+    {
+      "kind": "not_modelled",
+      "reason": "NotBuilt",
+      "detail": "no caller of the callable is stored and it is no entry of the program: where it runs from, under a recover or none, is not known",
+      "alone": true,
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "not": {
+          "entryKind": [
+            "Main",
+            "Init",
+            "TestEntry",
+            "Outside"
+          ]
+        }
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    },
+    {
+      "kind": "absent",
+      "fromAbsent": true,
+      "when": {
+        "all": [
+          "Absent"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+The value-flow run on initializedExportedVariable (valueflow_escape_test.go): a function value a package variable outside
+code reads is initialized with escapes, as one written to it does.
+-- go.mod --
+module m
+
+go 1.23
+-- a.go --
+package m
+
+func d() int { return 4 }
+
+func mk() func() int { return d }
+
+var Hook = mk
+
+func useD() int { return mk()() }
+
+func f() int { return 6 }
+
+var Late func() int
+
+func setLate() { Late = f }

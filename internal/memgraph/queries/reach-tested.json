@@ -1,0 +1,9 @@
+{
+  "name": "reach-tested",
+  "extends": "reach", "content": true, "startsApart": true,
+  "ends+": [
+    {"name": "tested", "inLanes": ["value"], "when": "@tested-value"},
+    {"name": "returned", "inLanes": ["value"], "when": "@returned-value"},
+    {"name": "written", "inLanes": ["value"], "when": "@stored-value"}
+  ]
+}

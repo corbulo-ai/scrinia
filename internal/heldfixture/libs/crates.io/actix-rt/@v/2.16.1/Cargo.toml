@@ -1,0 +1,4 @@
+[package]
+name = "actix-rt"
+version = "2.16.1"
+edition = "2021"

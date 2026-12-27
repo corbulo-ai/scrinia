@@ -1,0 +1,76 @@
+why: a use declaration in a block shadows the enclosing module's item of the same name (Reference, "Block
+     expressions" and "Use declarations": a block's items and uses are in scope in the whole block, which is an
+     anonymous module inside the enclosing scope; rustc's resolver looks in it before the module). In the root's
+     helper, `use a::helper;` makes `helper()` call a::helper, not the enclosing function: no recursion. In
+     recurse there is no use, so `recurse()` is the function itself. A glob (`use a::*;`) brings a::helper in the
+     same way (the glob's module is searched before the enclosing module), and a renamed import (`use a::helper
+     as h;`) binds h only: `h()` is a::helper and `renamed()` is still the function itself. A function declared
+     in the block (`fn local() {}` in nested) shadows the module's local: the call is the block's function, at
+     the path nested::local (an item of a body), never the module's. The use in `typed` shadows the
+     module's type Item by a::Item: the local's type is a::Item.
+-- Cargo.toml --
+[package]
+name = "useshadow"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub mod a {
+    pub fn helper() {}
+    pub struct Item;
+}
+
+pub fn helper() {
+    use a::helper;
+    helper()
+}
+
+pub fn recurse() {
+    recurse()
+}
+
+pub fn globbed() {
+    use a::*;
+    helper()
+}
+
+pub fn renamed() {
+    use a::helper as h;
+    h();
+    renamed()
+}
+
+pub fn local() {}
+
+pub fn nested() {
+    {
+        fn local() {}
+        local();
+    }
+    local()
+}
+
+pub struct Item;
+
+pub fn typed() {
+    use a::Item;
+    let i: Item = Item;
+    let _ = i;
+}
+
+-- want helper --
+L8 `helper` names useshadow/lib.a::helper
+no L8 `helper` names useshadow/lib.helper
+-- want recurse --
+L12 `recurse` names useshadow/lib.recurse
+-- want globbed --
+L17 `helper` names useshadow/lib.a::helper
+no L17 `helper` names useshadow/lib.helper
+-- want renamed --
+L22 `h` names useshadow/lib.a::helper
+L23 `renamed` names useshadow/lib.renamed
+-- want nested --
+L31 `local` names useshadow/lib.nested::local
+no L31 `local` names useshadow/lib.local
+L33 `local` names useshadow/lib.local
+-- want typed --
+L41 `i` type lib.a::Item

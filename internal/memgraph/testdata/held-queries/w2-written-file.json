@@ -1,0 +1,1 @@
+{"name": "w2-written-file", "ask": "find", "start": {"kinds": ["value"], "when": {"writtenBy": ["File"], "file": ["m.c"], "line": {"eq": 16}, "ops": ["Operator"], "opSub": ["Eq"]}}}

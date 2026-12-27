@@ -1,0 +1,29 @@
+Transfer row M2. A field write through one strong-eligible object replaces the cell; through a set of two it joins the reaching definitions.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func strong(v int) int {
+	t := &T{}
+	t.n = v
+	t.n = 2
+	return t.n
+}
+
+func weak(c bool, a, b *T, v int) {
+	p := a
+	if c {
+		p = b
+	}
+	p.n = v
+}
+-- want a.go strong --
+== strong
+L9 `t.n` reads L8 `t.n`
+no L9 `t.n` reads L7 `t.n`
+L8 `t.n` after L7 `t.n`
+L9 `t.n` reads L8 `t.n` definite
+L9 `t.n` exact
+-- want a.go weak --
+== weak

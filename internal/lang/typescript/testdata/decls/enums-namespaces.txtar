@@ -1,0 +1,77 @@
+rows: 59 60 61 62 92 91 12 351 64
+why: an enum declares its members as variants with their constant values, evaluated as TypeScript does (an
+     uninitialised member is the previous one plus one; B << 1 and E.B + 1 read earlier members). A const enum and
+     a declare'd enum have no run-time object (TypeOnly). Two enum declarations of one name, a namespace in two
+     parts and a namespace merged with a function are merged declarations (each part DeclMerged). namespace
+     N.Inner declares N and its exported member Inner; members name their namespace path; a member without export
+     is not visible outside it. import alias = N.Inner.f binds that member; an alias of N.Inner as a type
+     resolves through the namespace path.
+-- a.ts --
+export enum E { A, B = 5, C, D = 'd', F = B << 1, G = E.B + 1 }
+export const enum CE { X = 1 }
+declare enum DE { Y }
+enum M { P }
+enum M { Q = 2 }
+export namespace N.Inner {
+  export const v = 1;
+  const hidden = 2;
+  export function f(): number { return v; }
+}
+export namespace N { export let w: N.Inner.T; }
+function N2() {}
+namespace N2 { export const extra = 1; }
+import alias = N.Inner.f;
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Enum E [Exported] (Syntax, Exact)
+d2 Variant A recv E parent d1 value 0 [Exported] (Syntax, Exact)
+d3 Variant B recv E parent d1 value 5 [Exported] (Syntax, Exact)
+d4 Variant C recv E parent d1 value 6 [Exported] (Syntax, Exact)
+d5 Variant D recv E parent d1 value "d" [Exported] (Syntax, Exact)
+d6 Variant F recv E parent d1 value 10 [Exported] (Syntax, Exact)
+d7 Variant G recv E parent d1 value 6 [Exported] (Syntax, Exact)
+d8 TypeDecl.Enum CE [Exported TypeOnly] (Syntax, Exact)
+d9 Variant X recv CE parent d8 value 1 [Exported] (Syntax, Exact)
+d10 TypeDecl.Enum DE [TypeOnly] (Syntax, Exact)
+d11 Variant Y recv DE parent d10 value 0 [Exported] (Syntax, Exact)
+d12 TypeDecl.Enum M [Merged] (Syntax, Exact)
+d13 Variant P recv M parent d12 value 0 [Exported] (Syntax, Exact)
+d14 TypeDecl.Enum M [Merged] (Syntax, Exact)
+d15 Variant Q recv M parent d14 value 2 [Exported] (Syntax, Exact)
+d16 Namespace N [Exported Merged] (Syntax, Exact)
+d17 Namespace Inner recv N parent d16 [Exported] (Syntax, Exact)
+d18 Variable.Global v recv N.Inner parent d17 value 1 [Exported ReadOnly] (Syntax, Exact)
+d19 Variable.Global hidden recv N.Inner parent d17 value 2 [ReadOnly] (Syntax, Exact)
+d20 Callable.Function f recv N.Inner : func() float64 parent d17 [Exported HasBody] (Syntax, Exact)
+d21 Result.Unnamed _ : float64 parent d20 order 0 (Syntax, Exact)
+d22 Namespace N [Exported Merged] (Syntax, Exact)
+d23 Variable.Global w recv N : ?a.ts.N.Inner.T parent d22 [Exported] (Syntax, Exact)
+d24 Callable.Function N2 : func() ? [HasBody Merged] (Syntax, Exact)
+d25 Result.Unnamed _ parent d24 order 0 (Syntax, Exact)
+d26 Namespace N2 [Merged] (Syntax, Exact)
+d27 Variable.Global extra recv N2 parent d26 value 1 [Exported ReadOnly] (Syntax, Exact)
+d28 Import.Member alias -> a.ts.N.Inner.f (Resolved, Exact)
+attr Export d1 E ""
+attr Export d8 CE ""
+attr Export d16 N ""
+attr Export d22 N ""
+unresolved Type N.Inner.T TypeCheckError
+visibility d1 Public
+visibility d8 Public
+visibility d10 Private
+visibility d12 Private
+visibility d14 Private
+visibility d16 Public
+visibility d17 Public
+visibility d18 Public
+visibility d19 Private
+visibility d20 Public
+visibility d22 Public
+visibility d23 Public
+visibility d24 Private
+visibility d26 Private
+visibility d27 Public
+callable d0 role Init
+callable d20
+callable d24

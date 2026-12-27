@@ -1,0 +1,36 @@
+Function values passed through calls: the origins of the values the calls return narrow each call's callee by
+the callee sub-query, so their questions tabulate it.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- m.go --
+package m
+
+func lit1() string { return "one" }
+
+func lit3() string { return "three" }
+
+func ping(f func() string, n int) string {
+	if n == 0 {
+		return f()
+	}
+	return pong(f, n-1)
+}
+
+func pong(f func() string, n int) string {
+	if n == 0 {
+		return f()
+	}
+	return ping(f, n-1)
+}
+
+func apply(g func() string) string { return g() }
+
+func sink(v string) { _ = v }
+
+func Main() {
+	sink(ping(lit1, 3))
+	sink(apply(lit3))
+	sink(ping(lit1, 2) + apply(lit3))
+}

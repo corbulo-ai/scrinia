@@ -1,0 +1,1 @@
+{"name": "q162-comparisons", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"opSub": ["Eq", "Ne", "Lt", "Le", "Gt", "Ge"]}}}

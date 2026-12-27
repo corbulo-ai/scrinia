@@ -1,0 +1,52 @@
+rows: E06 E01
+ledger: A-093 A-094 A-095
+why: a function literal is a callable of its own (numbered in source order within its top-level function) that
+     captures enclosing variables by reference; a closure capturing a variable through a nested closure captures
+     it too. Inside a closure the captured variable is a capture cell entered at the start.
+-- p.go --
+package p
+
+func f() int {
+	n := 0
+	inc := func() { n++ }
+	inc()
+	func() {
+		g := func() int { return n }
+		_ = g()
+	}()
+	return n
+}
+-- want f --
+local n int var Captured CapturedWritten
+local inc func() var
+L4 `0` ops: Literal
+L4 `n` ops: Define.Copy
+L5 `func() { n++ }` ops: Closure
+L5 `inc` ops: Define.Reference
+L6 `inc` ops: Use
+L6 `inc()` ops: Call.Plain
+L6 `inc()` may-panic NilDeref
+L7 `func() { …` ops: Closure Call.Plain
+L11 `n` ops: Use
+L11 `return n` ops: return
+-- want f.func1 --
+local n int capture
+L5 `func() { n++ }` ops: CaptureIn.ByReference
+L5 `n` ops: Use Assign.Copy
+L5 `n++` ops: Literal Operator.Add
+L5 `{ n++ }` ops: return
+-- want f.func2 --
+local n int capture Captured
+local g func() int var
+L7 `func() { …` ops: CaptureIn.ByReference
+L8 `func() int { return n }` ops: Closure
+L8 `g` ops: Define.Reference
+L9 `g` ops: Use
+L9 `g()` ops: Call.Plain
+L9 `g()` may-panic NilDeref
+L7 `{ …` ops: return
+-- want f.func3 --
+local n int capture
+L8 `func() int { return n }` ops: CaptureIn.ByReference
+L8 `n` ops: Use
+L8 `return n` ops: return

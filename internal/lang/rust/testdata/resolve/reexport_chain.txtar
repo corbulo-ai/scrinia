@@ -1,0 +1,43 @@
+`pub use` re-exports (Reference, "Use declarations", "Use visibility"): the library root re-exports Thing from
+a::b and every public name of a (a glob re-export), and module a re-exports b::Thing under a new name. `self::` is
+the module holding the use (crate::a in a.rs), so `self::b::Thing` there is a::b::Thing of this crate. A pub(crate)
+use exports nothing from the crate: a plain import other modules of the crate may name. The bin re-exports nothing but imports the chain's end through the library's name.
+-- want --
+unit chain/lib lib src/lib.rs edition=2021
+unit chain/lib#test lib-test src/lib.rs edition=2021
+unit chain/bin/chain bin src/main.rs edition=2021
+file chain/lib src/lib.rs crate owned
+file chain/lib src/a.rs crate::a owned
+file chain/lib src/a/b.rs crate::a::b owned
+file chain/lib#test src/lib.rs crate member
+file chain/lib#test src/a.rs crate::a member
+file chain/lib#test src/a/b.rs crate::a::b member
+file chain/bin/chain src/main.rs crate owned
+dep chain/lib#test chain/lib
+dep chain/bin/chain chain/lib
+decl src/lib.rs:1 namespace a exact
+decl src/lib.rs:2 import-reexport Thing -> chain/lib a::b::Thing exact
+decl src/lib.rs:3 import-reexport-all * -> chain/lib a exact
+decl src/a.rs:1 namespace b in a exact
+decl src/a.rs:2 import-reexport Renamed in a -> chain/lib a::b::Thing exact
+decl src/a.rs:3 import-plain Inner in a -> chain/lib a::b::Inner exact
+decl src/main.rs:1 import-plain Renamed -> chain/lib a::b::Thing exact
+-- Cargo.toml --
+[package]
+name = "chain"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+mod a;
+pub use a::b::Thing;
+pub use self::a::*;
+-- src/a.rs --
+pub mod b;
+pub use self::b::Thing as Renamed;
+pub(crate) use b::Inner;
+-- src/a/b.rs --
+pub struct Thing;
+pub struct Inner;
+-- src/main.rs --
+use chain::Renamed;
+fn main() {}

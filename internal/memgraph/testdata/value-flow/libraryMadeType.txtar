@@ -1,0 +1,34 @@
+The value-flow run on libraryMadeType (valueflow_library_test.go TestValueFlow_libraryResultOfAStatedType).
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- log/log.go --
+package log
+
+type Logger interface{ Log(string) }
+
+func Use(l Logger) {
+	l.Log("x")
+}
+-- main.go --
+package main
+
+import (
+	"cmp"
+
+	"example.com/m/log"
+)
+
+type prodLogger struct{}
+
+func (prodLogger) Log(string) {}
+
+type third struct{}
+
+func (third) Log(string) {}
+
+func main() {
+	log.Use(prodLogger{})
+	log.Use(cmp.Or[third]())
+}

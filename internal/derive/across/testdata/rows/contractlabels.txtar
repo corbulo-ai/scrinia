@@ -1,0 +1,36 @@
+A rule of an interface method marked Contract states what every implementation does, so it holds at a call through
+the interface, where no candidate is named: context.Context's Done and Err are the interface's contract (label
+Cancel), so ctx.Done() and ctx.Err() through the interface have their Cancel row (roles unstated). Control: a rule of
+an interface method that is not a contract (testing.TB's Error, label Assert) holds only for the interface's own
+library implementations, so tb.Error through the interface has no row; and a call of a repository interface with a
+method of the same name has none.
+-- a.go --
+package m
+
+import (
+	"context"
+	"testing"
+)
+
+// waiter has a Done method of its own.
+type waiter interface{ Done() <-chan struct{} }
+
+func done(ctx context.Context) <-chan struct{} { return ctx.Done() }
+
+func failed(ctx context.Context) error { return ctx.Err() }
+
+func report(tb testing.TB) { tb.Error("x") }
+
+func own(w waiter) <-chan struct{} { return w.Done() }
+-- want a.go done --
+== done
+only L11 `ctx.Done()` role: Cancel Unstated -
+-- want a.go failed --
+== failed
+only L13 `ctx.Err()` role: Cancel Unstated -
+-- want a.go report --
+== report
+no L15 `tb.Error("x")` role Assert Unstated -
+-- want a.go own --
+== own
+no L17 `w.Done()` role Cancel Unstated -

@@ -1,0 +1,1 @@
+{"name": "q162-arithmetic", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"opSub": ["Add", "Sub", "Mul", "Quo", "Rem"]}}}

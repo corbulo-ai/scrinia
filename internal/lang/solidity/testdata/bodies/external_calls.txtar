@@ -1,0 +1,50 @@
+why: external calls (the old index's case value-sinks as input, reduced; Solidity documentation, "External Function
+     Calls", "Inheritance"; compiled with solc 0.8.28). token.transfer(…) on an interface value calls the function the
+     interface declares (FuncRef.Method naming it, the value its receiver): the code at the token's address is outside
+     code, Open OutsideCode (which contracts answer is link's). this.tag() calls this contract externally: tag is Bank's
+     override, not virtual: resolved Exact. Base.note(v) runs that implementation, internally on this: Exact.
+     super.note(v) runs the note of the next contract in the most derived contract's linearisation: FuncRef.Super on
+     this naming the note after Bank in Bank's linearisation (Base.note), Resolved: link builds the super node over
+     each instance's linearisation.
+-- src/Ext.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+interface IToken {
+    function transfer(address to, uint256 amount) external returns (bool);
+}
+
+abstract contract Base {
+    function note(uint256 v) internal virtual returns (uint256) { return v; }
+    function tag() public virtual returns (uint256) { return 1; }
+}
+
+contract Bank is Base {
+    IToken public token;
+
+    function pay(address to, uint256 amount) external returns (bool) {
+        return token.transfer(to, amount);
+    }
+
+    function self(uint256 v) external returns (uint256) {
+        return this.tag() + Base.note(v) + super.note(v);
+    }
+
+    function tag() public override returns (uint256) { return 2; }
+    function note(uint256 v) internal override returns (uint256) { return v + 1; }
+}
+-- want Bank.pay --
+L17 `token.transfer(to, amount)` ops: Call.Plain
+L17 `token.transfer(to, amount)` prov Syntax Open OutsideCode
+L17 `token.transfer(to, amount)` type bool
+L17 `token.transfer` ops: FuncRef.Method
+L17 `token.transfer` names src/Ext.sol.IToken.transfer
+L17 `token` ops: Use FieldRead
+-- want Bank.self --
+L21 `this.tag` names src/Ext.sol.Bank.tag
+L21 `this.tag()` prov Resolved Exact
+L21 `Base.note` names src/Ext.sol.Base.note
+L21 `Base.note(v)` prov Resolved Exact
+L21 `super.note` ops: Use FuncRef.Super
+L21 `super.note` names src/Ext.sol.Base.note
+L21 `super.note(v)` prov Resolved Exact

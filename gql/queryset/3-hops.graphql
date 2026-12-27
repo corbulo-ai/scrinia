@@ -1,0 +1,14 @@
+# The fixed query set, document 3 of 3: the hops of the first three calls and functions. origins, guards, recovered,
+# callers, callees and reachable are no roots; gaps whose reason is an internal failure were seen in origins, which
+# the roots alone cannot show. origins is asked of the call's own value: origins(argument: 0) is refused on a call
+# that takes no argument, and a refusal counts as an error.
+{
+  calls: ops(op: [Call]) { total rows(first: 3) { place
+    origins { total complete gaps { kind reason place at read } rows(first: 3) { kind inputs } }
+    guards { total complete gaps { kind reason place at read } }
+    recovered { result gaps { kind reason place at read } } } }
+  fns: functions { total rows(first: 3) { name place
+    callers { total complete gaps { kind reason place at read } }
+    callees { total complete gaps { kind reason place at read } }
+    reachable { result gaps { kind reason place at read } } } }
+}

@@ -1,0 +1,97 @@
+A TypeScript API client wrapper, the shape of a real frontend's: a base from configuration (env with a literal
+fallback), resolveEndpoint returning an object (a showcase branch rewrites the path with replace), fetchApi composing
+`${base}${resolved.endpoint}` for fetch with its caller's init spread in ({...options, headers}), and the exported
+const object literal api whose get/post/delete arrows each call fetchApi with their own init (none for get: fetch's
+GET). Three callers in another module pass their own paths through api.get/api.post/api.delete (each call links to
+the arrow the literal holds, a candidate: code reaching the object may write the member). fetchApi's URL is one
+template: the env base is a value whose text is not known, so the literal fallback "/api/v1" is the base; the
+showcase branch's replace result is a value whose text is not known, so the path is endpoint, a hole. The api arrows
+pass their own parameter on (hubs: no row of their own); each caller fills the path with its text and the arrow its
+method, so each caller's request is a Template of the chi routes under r.Route("/api/v1"), named at the caller's call
+and sent by fetchApi's fetch.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- package.json --
+{"name": "web"}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "lib": ["es2022", "dom"], "strict": true}}
+-- web/api.ts --
+const API_BASE = import.meta.env.VITE_API_URL || '/api/v1'
+const SHOWCASE_API_BASE = '/api/v1'
+let showcaseRewrite: { projectId: string; projectKey: string } | null = null
+
+export function setShowcase(projectId: string, projectKey: string) {
+  showcaseRewrite = { projectId, projectKey }
+}
+
+function resolveEndpoint(endpoint: string): { endpoint: string; skipAuth: boolean } {
+  if (showcaseRewrite && endpoint.startsWith(`/projects/${showcaseRewrite.projectId}`)) {
+    return { endpoint: endpoint.replace(`/projects/${showcaseRewrite.projectId}`, `/showcase/projects/${showcaseRewrite.projectKey}`), skipAuth: true }
+  }
+  return { endpoint, skipAuth: false }
+}
+
+async function fetchApi<T>(endpoint: string, options?: RequestInit): Promise<T> {
+  const resolved = resolveEndpoint(endpoint)
+  const base = resolved.skipAuth ? SHOWCASE_API_BASE : API_BASE
+  const headers = { 'Content-Type': 'application/json' }
+  const url = `${base}${resolved.endpoint}`
+  const response = await fetch(url, { ...options, headers })
+  return (await response.json()) as T
+}
+
+export const api = {
+  get: <T>(endpoint: string) => fetchApi<T>(endpoint),
+  post: <T>(endpoint: string, data?: unknown) => fetchApi<T>(endpoint, { method: 'POST', body: data as BodyInit }),
+  delete: <T>(endpoint: string) => fetchApi<T>(endpoint, { method: 'DELETE' }),
+}
+-- web/issues.ts --
+import { api } from './api'
+
+export function loadIssue(p: string, i: string) {
+  return api.get<unknown>(`/projects/${p}/issues/${i}`) // @get
+}
+
+export function addIssue(p: string, body: unknown) {
+  return api.post<unknown>(`/projects/${p}/issues`, body) // @post
+}
+
+export function dropIssue(p: string, i: string) {
+  return api.delete<unknown>(`/projects/${p}/issues/${i}`) // @delete
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getIssue(w http.ResponseWriter, r *http.Request)    {}
+func createIssue(w http.ResponseWriter, r *http.Request) {}
+func deleteIssue(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Route("/api/v1", func(r chi.Router) {
+		r.Get("/projects/{id}/issues/{issueID}", getIssue)
+		r.Post("/projects/{id}/issues", createIssue)
+		r.Delete("/projects/{id}/issues/{issueID}", deleteIssue)
+	})
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@delete -> api.deleteIssue Template, host Unknown, method Delete
+@delete -> api.deleteIssue sent at web/api.ts:21
+@delete sent by web/api.ts.fetchApi
+@get -> api.getIssue Template, host Unknown, method Get
+@get -> api.getIssue sent at web/api.ts:21
+@get sent by web/api.ts.fetchApi
+@post -> api.createIssue Template, host Unknown, method Post
+@post -> api.createIssue sent at web/api.ts:21
+@post sent by web/api.ts.fetchApi

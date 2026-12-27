@@ -1,0 +1,18 @@
+Transfer row M10. A send is a weak definition of the channel's element cell, a receive a use of it; both are events on the channel object.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f(v *T) int {
+	ch := make(chan *T, 1)
+	ch <- v
+	return (<-ch).n
+}
+-- want a.go f --
+== f
+L8 `<-ch` origins param v
+L7 `ch` origins alloc L6 `make(chan *T, 1)`
+L8 `<-ch` reads L7 `ch <- v`
+no L8 `<-ch` reads call L7 `ch <- v`
+L8 `<-ch` after call L7 `ch <- v`

@@ -1,0 +1,104 @@
+TypeScript and JavaScript indirect calls
+resolve as Go's do. A method read as a value (`a.get`) is a callable value made here, unbound: no receiver is bound
+and `this` is undefined when it is called ("unbound"). An arrow is a closure made here. A callback parameter, an
+element of an object read by a computed key, and the result of a library call (`bind`) come from outside the
+function. A named function expression's own name is the function itself: its self call is a call of a value made
+here, never a read of a local nothing defines (a closed empty origin set would claim the call calls nothing).
+A member call on a value of no established type (plain JavaScript, any) is a call through the member's value, read
+by name: an indirect call whose callee is that read. When the function wrote a callable into that member of that
+object the read's origin is it (local); a member of a parameter, a global or an object from outside comes from
+outside (field). A write into a member of an object of no established type does not replace the member's earlier
+value (the base may not be the one object), so a parameter's member read after a write is both (field, local). Control: a method call on a value of an established type names the declaring type's method and is
+no indirect call (resolve: nothing).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true, "allowJs": true}}
+-- a.ts --
+class A { n = 1; get(): number { return this.n } }
+export function extracted(): number {
+  const a = new A();
+  const g = a.get;
+  return g();
+}
+export function arrow(): number {
+  const f = (x: number) => x + 1;
+  return f(2);
+}
+export function each(xs: number[], cb: (n: number) => void): void {
+  for (const x of xs) cb(x);
+}
+const handlers = { add: (x: number) => x, del: (x: number) => -x };
+export function go(op: "add" | "del", x: number): number {
+  return handlers[op](x);
+}
+export function bound(): number {
+  const a = new A();
+  const h = a.get.bind(a);
+  return h();
+}
+export function typed(): number {
+  const a = new A();
+  return a.get();
+}
+export function anyMember(x: any, r: number): void {
+  x.onDone(r);
+}
+export function literal(r: number): number {
+  const o: any = {};
+  o.onDone = (v: number) => v;
+  return o.onDone(r);
+}
+export function methodOf(r: number): number {
+  const o: any = { onDone(v: number) { return v } };
+  return o.onDone(r);
+}
+-- b.js --
+export function on(evt, fn) { fn(evt) }
+export const w = function walk(n) { return n && walk(n.next) };
+-- c.js --
+export function member(x, r) { x.onDone(r) }
+export function written(x, r) { x.onDone = (v) => v + 1; return x.onDone(r) }
+-- want a.ts extracted --
+== extracted
+only L5 `g()` resolve: local
+only L5 `g()` calls: unbound L4 `a.get`
+-- want a.ts arrow --
+== arrow
+only L9 `f(2)` resolve: local
+only L9 `f(2)` calls: closure L8 `(x: number) => x + 1`
+-- want a.ts each --
+== each
+only L12 `cb(x)` resolve: param
+-- want a.ts go --
+== go
+defect [derive across: an object member read by a dynamic key is not built (Open NotBuilt)] only L16 `handlers[op](x)` resolve: element
+-- want a.ts bound --
+== bound
+only L21 `h()` resolve: library
+-- want b.js on --
+== on
+only L1 `fn(evt)` resolve: param
+-- want b.js w --
+== w
+only L2 `walk(n.next)` resolve: local
+only L2 `walk(n.next)` calls: function w
+-- want a.ts typed --
+== typed
+only L25 `a.get()` resolve:
+-- want a.ts anyMember --
+== anyMember
+only L28 `x.onDone(r)` resolve: field
+-- want c.js member --
+== member
+only L1 `x.onDone(r)` resolve: field
+-- want a.ts literal --
+== literal
+only L33 `o.onDone(r)` resolve: local
+only L33 `o.onDone(r)` calls: closure L32 `(v: number) => v`
+-- want a.ts methodOf --
+== methodOf
+only L37 `o.onDone(r)` resolve: local
+only L37 `o.onDone(r)` calls: closure L36 `onDone(v: number) { return v }`
+-- want c.js written --
+== written
+only L2 `x.onDone(r)` resolve: field, local
+only L2 `x.onDone(r)` calls: closure L2 `(v) => v + 1`

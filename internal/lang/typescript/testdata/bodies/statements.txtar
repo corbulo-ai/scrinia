@@ -1,0 +1,124 @@
+rows: 20 68 69 70 74 75 130 131 132 133 134 141 142 145 152 160 171 190 192 194 196 323 324 325
+why: statements in order (ECMA-262 §14): var is hoisted to the function (undefined at entry, assigned where it is
+     declared), let and const are defined where they are declared; an empty statement and debugger do nothing; if
+     branches on its test's truthiness (a value of any type); while tests before its body, do-while after it, and
+     x++ / x-- read, step and write their variable. An arithmetic result is a number only when both operands are
+     (an unannotated variable may hold a bigint). Every value op rests on the syntax and the file's bindings.
+-- a.ts --
+export function f(a: number, b) {
+  var v = a;
+  let x = a + 1;
+  const y = x * 2;
+  ;
+  debugger;
+  if (y > 3) {
+    x = 0;
+  } else x = b;
+  while (x < 10) x++;
+  do {
+    x--;
+  } while (x > 5);
+  return v;
+}
+-- want f --
+local a float64 param
+local b ? param
+local v float64 var
+local x float64 var
+local y float64 var
+L1 `a: number` ops: Param.Positional
+L1 `a: number` prov Syntax Exact
+L1 `a: number` type float64
+L1 `b` ops: Param.Positional
+L1 `b` prov Syntax Exact
+L1 `b` type ?
+L1 `function f(a: number, b) { …` ops: Literal Define.Reference
+L1 `function f(a: number, b) { …` prov Syntax Exact
+L1 `function f(a: number, b) { …` type undefined
+L2 `a` ops: Use
+L2 `a` prov Syntax Exact
+L2 `a` type float64
+L2 `v` ops: Assign.Reference
+L2 `v` prov Syntax Exact
+L3 `a` ops: Use
+L3 `a` prov Syntax Exact
+L3 `a` type float64
+L3 `1` ops: Literal
+L3 `1` prov Syntax Exact
+L3 `1` type float64
+L3 `a + 1` ops: Operator.Add
+L3 `a + 1` prov Typed Open UncheckedType
+L3 `a + 1` type float64
+L3 `x` ops: Define.Reference
+L3 `x` prov Syntax Exact
+L4 `x` ops: Use
+L4 `x` prov Syntax Exact
+L4 `x` type float64
+L4 `2` ops: Literal
+L4 `2` prov Syntax Exact
+L4 `2` type float64
+L4 `x * 2` ops: Operator.Mul
+L4 `x * 2` prov Typed Open UncheckedType
+L4 `x * 2` type float64
+L4 `y` ops: Define.Reference
+L4 `y` prov Syntax Exact
+L7 `y` ops: Use
+L7 `y` prov Syntax Exact
+L7 `y` type float64
+L7 `3` ops: Literal
+L7 `3` prov Syntax Exact
+L7 `3` type float64
+L7 `y > 3` ops: Operator.Gt
+L7 `y > 3` prov Typed Open UncheckedType
+L7 `y > 3` type bool
+L8 `0` ops: Literal
+L8 `0` prov Syntax Exact
+L8 `0` type float64
+L8 `x` ops: Assign.Reference
+L8 `x` prov Syntax Exact
+L9 `b` ops: Use
+L9 `b` prov Syntax Exact
+L9 `b` type ?
+L9 `x` ops: Assign.Reference
+L9 `x` prov Syntax Exact
+L10 `x`#1 ops: Use
+L10 `x`#1 prov Syntax Exact
+L10 `x`#1 type float64
+L10 `10` ops: Literal
+L10 `10` prov Syntax Exact
+L10 `10` type float64
+L10 `x < 10` ops: Operator.Lt
+L10 `x < 10` prov Typed Open UncheckedType
+L10 `x < 10` type bool
+L10 `x`#2 ops: Use Assign.Reference
+L10 `x`#2 prov Syntax Exact
+L10 `x`#2 type float64
+L10 `x++` ops: Literal Operator.Add
+L10 `x++` prov Syntax Exact
+L10 `x++` type float64
+L12 `x` ops: Use Assign.Reference
+L12 `x` prov Syntax Exact
+L12 `x` type float64
+L12 `x--` ops: Literal Operator.Sub
+L12 `x--` prov Syntax Exact
+L12 `x--` type float64
+L13 `x` ops: Use
+L13 `x` prov Syntax Exact
+L13 `x` type float64
+L13 `5` ops: Literal
+L13 `5` prov Syntax Exact
+L13 `5` type float64
+L13 `x > 5` ops: Operator.Gt
+L13 `x > 5` prov Typed Open UncheckedType
+L13 `x > 5` type bool
+L14 `v` ops: Use
+L14 `v` prov Syntax Exact
+L14 `v` type float64
+L7 `if (y > 3) { …` ops: branch
+L7 `{ …` ops: jump.next
+L9 `else x = b;` ops: jump.next
+L10 `while (x < 10) x++;` ops: jump.next branch jump.back
+L11 `do { …` ops: jump.next jump.next branch
+L14 `return v;` ops: return
+L10 `while (x < 10) x++;` region ForLoop
+L11 `do { …` region ForLoop

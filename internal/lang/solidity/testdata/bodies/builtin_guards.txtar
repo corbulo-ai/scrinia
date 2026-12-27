@@ -1,0 +1,41 @@
+why: guards on the environment (the old index's case builtin-guards as input, the environment side; Solidity
+     documentation, "Block and Transaction Properties", "Members of Address Types"). The owner check compares the
+     caller (msg.sender, a value from outside: the builtin declaration's call) with the owner cell; the time lock
+     compares block.timestamp with a state cell; the solvency check compares the amount with this contract's balance
+     (address(this).balance: the receiver converted to its address, then the builtin balance of it).
+-- src/Vault.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract Vault {
+    error Locked(uint256 until);
+
+    address public owner;
+    uint256 public unlockAt;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "not owner");
+        _;
+    }
+
+    function withdraw(uint256 amount) external onlyOwner {
+        assert(amount > 0);
+        if (block.timestamp < unlockAt) {
+            revert Locked(unlockAt);
+        }
+        if (amount > address(this).balance) {
+            revert("insufficient");
+        }
+        payable(owner).transfer(amount);
+    }
+}
+-- want Vault.onlyOwner --
+L11 `msg.sender == owner` ops: Operator.Eq branch
+L11 `msg.sender` ops: FuncRef.Function Call.Plain
+L11 `msg.sender` names solidity:builtin.msg.sender
+-- want Vault.withdraw.closure1 --
+L17 `block.timestamp < unlockAt` ops: Operator.Lt branch
+L17 `block.timestamp` names solidity:builtin.block.timestamp
+L20 `amount > address(this).balance` ops: Operator.Gt branch
+L20 `address(this)` ops: Convert.TypeOnly
+L20 `address(this).balance` names solidity:builtin.address.balance

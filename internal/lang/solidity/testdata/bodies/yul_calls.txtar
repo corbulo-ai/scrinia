@@ -1,0 +1,239 @@
+why: calls and exits in assembly (the old index's cases yul-calls and proxy-storage-gas as input, the Yul side;
+     Solidity documentation, "Yul", "EVM Dialect"; compiled with solc 0.8.28). call, staticcall, delegatecall and
+     callcode run the code at an address: opaque OutsideCode calls of their builtin, the address their receiver,
+     the gas bound by GasLimit and the value sent by TransferValue; delegatecall and callcode run it on this
+     contract's storage (flag Delegated); create and create2 make outside code (TransferValue, Salt). The
+     environment builtins are 3e's declarations (caller() is msg.sender, callvalue() msg.value, gas() gasleft);
+     calldataload and calldatasize are the message's (builtin calls whose rule says the value comes from outside).
+     revert(p, s) is the exceptional exit raising the bytes at memory p..p+s; invalid() raises no data. return(p,
+     s), stop() and selfdestruct(a) end the whole message call successfully, also inside a Yul function or the body
+     of a modified function (the modifier's code after `_` does not run): builtin calls whose catalogue rule says
+     they never return. A storage access at the EIP-1967 implementation slot (a constant holding its word) is that
+     slot's own cell of the instance (S14: FieldRead/FieldWrite of this naming
+     solidity:builtin.eip1967.implementation, Exact); sload(owner.slot) of the address owner, alone in its slot here, reads owner's cell
+     (Open OutsideCode: a deriving contract may pack another variable into the rest of the slot).
+-- src/Exits.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+contract Exits {
+    uint256 internal count;
+
+    modifier counted() {
+        _;
+        count += 1;
+    }
+
+    function early(uint256 v) external counted returns (uint256) {
+        assembly {
+            if v {
+                mstore(0, v)
+                return(0, 32)
+            }
+        }
+        return 7;
+    }
+
+    function halt(bool b) external {
+        assembly {
+            function fail() {
+                revert(0, 0)
+            }
+            if b { fail() }
+            stop()
+        }
+    }
+
+    function made(bytes memory code, bytes32 salt) external payable returns (address a, address c) {
+        assembly {
+            a := create2(callvalue(), add(code, 32), mload(code), salt)
+            c := create(0, add(code, 32), mload(code))
+            if iszero(a) { invalid() }
+        }
+    }
+
+    function gone(address payable to) external {
+        assembly {
+            selfdestruct(to)
+        }
+    }
+
+    function logged(uint256 v) external {
+        assembly {
+            mstore(0, v)
+            log1(0, 32, 0x0000000000000000000000000000000000000000000000000000000000000001)
+            let ok := call(gas(), caller(), callvalue(), 0, 0, 0, 0)
+            pop(staticcall(5000, address(), 0, 0, 0, 0))
+        }
+    }
+}
+-- src/contracts/ModuleRouter.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+// Runs modules on its own storage; the caller names the module.
+contract ModuleRouter {
+    address public owner;
+
+    constructor() {
+        owner = msg.sender;
+    }
+
+    // The first 20 bytes of the call data name the module.
+    fallback() external payable {
+        assembly {
+            let module := shr(96, calldataload(0))
+            calldatacopy(0, 20, sub(calldatasize(), 20))
+            let ok := delegatecall(gas(), module, 0, sub(calldatasize(), 20), 0, 0)
+            if iszero(ok) { revert(0, 0) }
+        }
+    }
+
+    function runModule(address module, bytes calldata payload) external {
+        bytes memory data = payload;
+        assembly {
+            let ok := delegatecall(gas(), module, add(data, 32), mload(data), 0, 0)
+            if iszero(ok) { revert(0, 0) }
+        }
+    }
+
+    function runChecked(bytes calldata payload) external {
+        assembly {
+            if iszero(eq(caller(), sload(owner.slot))) { revert(0, 0) }
+            let module := calldataload(payload.offset)
+            pop(callcode(gas(), module, 0, 0, 0, 0, 0))
+        }
+    }
+
+    function runBurnerModule() external {
+        assembly {
+            let ok := delegatecall(gas(), 0x000000000000000000000000000000000000dEaD, 0, 0, 0, 0)
+            pop(ok)
+        }
+    }
+}
+
+// Delegates in assembly to the sidecar the deployer fixes, read into a
+// local: an immutable only the constructor assigns.
+contract SidecarModuleRouter {
+    address public immutable sidecar;
+
+    constructor(address sidecar_) {
+        sidecar = sidecar_;
+    }
+
+    function runSidecar() external {
+        address logic = sidecar;
+        assembly {
+            let ok := delegatecall(gas(), logic, 0, 0, 0, 0)
+            if iszero(ok) { revert(0, 0) }
+        }
+    }
+}
+-- src/contracts/UpgradeProxy.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+// Forwards every call to the implementation stored at the EIP-1967 slot.
+contract UpgradeProxy {
+    bytes32 internal constant IMPLEMENTATION_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
+    bytes32 internal constant ADMIN_SLOT = 0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103;
+
+    constructor(address implementation) {
+        assembly {
+            sstore(IMPLEMENTATION_SLOT, implementation)
+            sstore(ADMIN_SLOT, caller())
+        }
+    }
+
+    function upgradeTo(address implementation) external {
+        assembly {
+            if iszero(eq(caller(), sload(ADMIN_SLOT))) { revert(0, 0) }
+            sstore(IMPLEMENTATION_SLOT, implementation)
+        }
+    }
+
+    fallback() external payable {
+        assembly {
+            let impl := sload(IMPLEMENTATION_SLOT)
+            calldatacopy(0, 0, calldatasize())
+            let result := delegatecall(gas(), impl, 0, calldatasize(), 0, 0)
+            returndatacopy(0, 0, returndatasize())
+            switch result
+            case 0 { revert(0, returndatasize()) }
+            default { return(0, returndatasize()) }
+        }
+    }
+}
+-- want Exits.early.closure1 --
+L14 `v` ops: Use Literal Operator.Ne branch
+L16 `return` names solidity:builtin.yul.return
+L16 `return(0, 32)` ops: Call.Plain
+-- want Exits.halt --
+L27 `b` ops: Use branch
+L27 `fail` ops: Closure
+L27 `fail` names src/Exits.sol.Exits.halt.yul#1
+L27 `fail()` ops: Call.Plain
+L28 `stop` names solidity:builtin.yul.stop
+L28 `stop()` ops: Call.Plain
+-- want Exits.halt.yul1 --
+L25 `revert(0, 0)` ops: OpaqueValue panic
+-- want Exits.made --
+L34 `create2(callvalue(), add(code, 32), mload(code), salt)` ops: OpaqueCall.Plain
+L34 `create2(callvalue(), add(code, 32), mload(code), salt)` opaque Call OutsideCode row 335
+L34 `create2(callvalue(), add(code, 32), mload(code), salt)` arg 0 TransferValue
+L34 `create2(callvalue(), add(code, 32), mload(code), salt)` arg 3 Salt
+L34 `callvalue` names solidity:builtin.msg.value
+L34 `mload` names solidity:builtin.yul.mload
+L35 `create(0, add(code, 32), mload(code))` arg 0 TransferValue
+L36 `iszero(a)` ops: Literal Operator.Eq branch
+L36 `invalid()` ops: Zero panic
+-- want Exits.gone --
+L42 `selfdestruct` names solidity:builtin.yul.selfdestruct
+L42 `selfdestruct(to)` ops: Call.Plain
+-- want Exits.logged --
+L49 `log1` names solidity:builtin.yul.log1
+L50 `call(gas(), caller(), callvalue(), 0, 0, 0, 0)` ops: OpaqueCall.Plain
+L50 `call(gas(), caller(), callvalue(), 0, 0, 0, 0)` opaque Call OutsideCode row 335
+L50 `call(gas(), caller(), callvalue(), 0, 0, 0, 0)` arg 0 GasLimit
+L50 `call(gas(), caller(), callvalue(), 0, 0, 0, 0)` arg 1 TransferValue
+L50 `gas` names solidity:builtin.gasleft
+L50 `caller` names solidity:builtin.msg.sender
+L51 `staticcall(5000, address(), 0, 0, 0, 0)` ops: OpaqueCall.Plain
+L51 `staticcall(5000, address(), 0, 0, 0, 0)` arg 0 GasLimit
+L51 `address()` ops: Use Convert.TypeOnly Convert.Value
+-- want ModuleRouter.fallback --
+L15 `shr(96, calldataload(0))` ops: Operator.Shr
+L15 `calldataload` names solidity:builtin.yul.calldataload
+L16 `calldatacopy` names solidity:builtin.yul.calldatacopy
+L17 `delegatecall(gas(), module, 0, sub(calldatasize(), 20), 0, 0)` ops: OpaqueCall.Plain
+L17 `delegatecall(gas(), module, 0, sub(calldatasize(), 20), 0, 0)` flag Delegated
+L17 `delegatecall(gas(), module, 0, sub(calldatasize(), 20), 0, 0)` opaque Call OutsideCode row 335
+L17 `delegatecall(gas(), module, 0, sub(calldatasize(), 20), 0, 0)` arg 0 GasLimit
+L18 `iszero(ok)` ops: Literal Operator.Eq branch
+L18 `revert(0, 0)` ops: OpaqueValue panic
+-- want ModuleRouter.runModule --
+L25 `add(data, 32)` ops: Operator.Add
+L25 `mload` names solidity:builtin.yul.mload
+L25 `delegatecall(gas(), module, add(data, 32), mload(data), 0, 0)` flag Delegated
+-- want ModuleRouter.runChecked --
+L32 `caller` names solidity:builtin.msg.sender
+L32 `sload(owner.slot)` ops: Use FieldRead Convert.Value
+L32 `sload(owner.slot)` names src/contracts/ModuleRouter.sol.ModuleRouter.owner
+L32 `sload(owner.slot)` prov Syntax Open OutsideCode
+L33 `payload.offset` ops: Use Convert.TypeOnly
+L34 `callcode(gas(), module, 0, 0, 0, 0, 0)` flag Delegated
+L34 `callcode(gas(), module, 0, 0, 0, 0, 0)` arg 1 TransferValue
+-- want UpgradeProxy.constructor --
+L11 `sstore(IMPLEMENTATION_SLOT, implementation)` ops: Use FieldWrite.Copy
+L11 `sstore(IMPLEMENTATION_SLOT, implementation)` names solidity:builtin.eip1967.implementation
+L11 `sstore(IMPLEMENTATION_SLOT, implementation)` prov Resolved Exact
+L12 `caller` names solidity:builtin.msg.sender
+-- want UpgradeProxy.fallback --
+L25 `sload(IMPLEMENTATION_SLOT)` ops: Use FieldRead
+L25 `sload(IMPLEMENTATION_SLOT)` names solidity:builtin.eip1967.implementation
+L27 `delegatecall(gas(), impl, 0, calldatasize(), 0, 0)` flag Delegated
+L28 `returndatasize` names solidity:builtin.yul.returndatasize
+L29 `switch result …` region Switch
+L30 `revert(0, returndatasize())` ops: OpaqueValue panic
+L31 `return` names solidity:builtin.yul.return

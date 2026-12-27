@@ -1,0 +1,54 @@
+Why: a place *g of a value whose type has a Deref impl is the place its deref or deref_mut points to (Reference,
+     "Dereference expression": on a non-pointer type *x is *Deref::deref(&x), or *DerefMut::deref_mut(&mut x) in a
+     mutable place context): a write *g = v and a compound *g += v call the DerefMut impl's deref_mut with g's
+     address and store through its result; a shared reborrow &*r calls Deref::deref. A type with Deref and no DerefMut
+     (Rc) written through is one rustc refuses (E0594): an Open place, TypeCheckError. A reference and a Box are the
+     language's own pointers (no call). Checked with rustc 1.99.1 --edition 2021 (the refused write in its own crate).
+-- Cargo.toml --
+[package]
+name = "derefplaces"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Mutex;
+
+pub fn guard_write(m: &Mutex<u32>) {
+    let mut g = m.lock().unwrap();
+    *g = 7;
+}
+
+pub fn guard_compound(c: &RefCell<u32>) {
+    let mut b = c.borrow_mut();
+    *b += 1;
+}
+
+pub fn shared_reborrow(r: Rc<u32>) -> u32 {
+    let p: &u32 = &*r;
+    *p
+}
+
+pub fn refused(r: Rc<u32>) {
+    *r = 1;
+}
+
+pub fn plain(p: &mut u32, b: Box<u32>) -> u32 {
+    *p = 2;
+    *b
+}
+-- want guard_write --
+L7 `*g` ops: FuncRef.Method Call.Plain Store.Copy
+L7 `*g` names std.<sync::poison::mutex::MutexGuard as core::ops::deref::DerefMut>.deref_mut
+L7 `*g` flag Implicit
+-- want guard_compound --
+L12 `*b` names core.<cell::RefMut as ops::deref::DerefMut>.deref_mut
+-- want shared_reborrow --
+L16 `*r` names alloc.<rc::Rc as core::ops::deref::Deref>.deref
+no L16 `*r` names alloc.<rc::Rc as core::ops::deref::DerefMut>.deref_mut
+-- want refused --
+L21 `*r` prov Syntax Open TypeCheckError
+no L21 `*r` ops: Call.Plain
+-- want plain --
+L25 `*p` ops: Store.Copy
+no L25 `*p` ops: Call.Plain

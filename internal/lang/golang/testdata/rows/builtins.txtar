@@ -1,0 +1,96 @@
+rows: E18 E28
+ledger: A-117 A-118
+why: builtins are language operations: len, cap and min are operators, append and copy element writes, delete
+     and clear invalidations, make and new constructions, close a channel close; making with a length that is not
+     a constant may fail on a negative size and closing may close a nil or closed channel (A13). print and
+     println are ordinary calls of the predeclared function (a callee of package builtin, described by the
+     catalogue's rule), in the mode written: deferred, the call is a deferred call; their arguments are packed into
+     one implicit slice of any, as for any variadic callee (E28).
+-- p.go --
+package p
+
+func f(xs []int, m map[string]int, ch chan int, s string) {
+	n := len(xs) + cap(xs)
+	xs = append(xs, n, 1)
+	xs = append(xs, xs...)
+	copy(xs, xs)
+	delete(m, "a")
+	clear(m)
+	ys := make([]int, n, 10)
+	mm := make(map[int]int)
+	c2 := make(chan int, 1)
+	p := new(int)
+	close(ch)
+	_ = min(n, 2)
+	_ = ys
+	_ = mm
+	_ = c2
+	_ = p
+	println(s)
+	defer print(n, s)
+}
+-- want f --
+local xs []int param
+local m map[string]int param
+local ch chan int param
+local s string param
+local n int var
+local ys []int var
+local mm map[int]int var
+local c2 chan int var
+local p *int var
+L3 `func f(xs []int, m map[string]int, ch chan int, s string)` ops: Param.Positional Param.Positional Param.Positional Param.Positional
+L4 `xs`#1 ops: Use
+L4 `len(xs)` ops: Operator.Len
+L4 `xs`#2 ops: Use
+L4 `cap(xs)` ops: Operator.Cap
+L4 `len(xs) + cap(xs)` ops: Operator.Add
+L4 `n` ops: Define.Copy
+L5 `xs`#2 ops: Use
+L5 `n` ops: Use
+L5 `1` ops: Literal
+L5 `append(xs, n, 1)` ops: Append
+L5 `xs`#1 ops: Assign.Reference
+L6 `xs`#2 ops: Use
+L6 `xs`#3 ops: Use
+L6 `append(xs, xs...)` ops: Append
+L6 `append(xs, xs...)` flag Spread
+L6 `xs`#1 ops: Assign.Reference
+L7 `xs`#1 ops: Use
+L7 `xs`#2 ops: Use
+L7 `copy(xs, xs)` ops: CopyElems
+L8 `m` ops: Use
+L8 `"a"` ops: Literal
+L8 `delete(m, "a")` ops: Invalidate.MapDelete
+L9 `m` ops: Use
+L9 `clear(m)` ops: Invalidate.Clear
+L10 `n` ops: Use
+L10 `10` ops: Literal
+L10 `make([]int, n, 10)` ops: ConstructCollection.MakeSlice
+L10 `make([]int, n, 10)` may-panic MakeSize
+L10 `ys` ops: Define.Reference
+L11 `make(map[int]int)` ops: ConstructCollection.MakeMap
+L11 `mm` ops: Define.Reference
+L12 `1` ops: Literal
+L12 `make(chan int, 1)` ops: ChanMake
+L12 `c2` ops: Define.Reference
+L13 `new(int)` ops: ConstructObject.New
+L13 `p` ops: Define.Reference
+L14 `ch` ops: Use
+L14 `close(ch)` ops: ChanClose
+L14 `close(ch)` may-panic CloseInvalid
+L15 `n` ops: Use
+L15 `2` ops: Literal
+L15 `min(n, 2)` ops: Operator.Min
+L16 `ys` ops: Use
+L17 `mm` ops: Use
+L18 `c2` ops: Use
+L19 `p` ops: Use
+L20 `s` ops: Use Convert.ToInterface
+L20 `println` ops: FuncRef.Function
+L20 `println(s)` ops: ConstructCollection.Variadic Call.Plain
+L21 `print` ops: FuncRef.Function
+L21 `n` ops: Use Convert.ToInterface
+L21 `s` ops: Use Convert.ToInterface
+L21 `print(n, s)` ops: ConstructCollection.Variadic Call.Defer
+L3 `{ …` ops: Cleanup return

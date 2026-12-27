@@ -1,0 +1,85 @@
+why: number units, constants and initialisers (the old index's case economic-units as input, reduced; Solidity
+     documentation, "Units and Globally Available Variables", "Constant and Immutable State Variables",
+     "Constructors"). A literal with a unit is one constant: its value times the unit (1 ether = 1e18 wei, 1 gwei =
+     1e9, 1 days = 86400 s, …; the values are checked by TestLiteralValues), of the type wanted of it. A constant's
+     value (file-level or a contract's) is fixed before any code runs: the file's initialiser (init:<path>) stores
+     each value to its constant in source order, and a read of a constant is a GlobalRead of it. "State variables are
+     initialised to their value before the constructor's code runs": a contract's state-variable initialisers (an
+     immutable's too) are written to its fields of this, in declaration order, by its method <init>, which its
+     constructor calls first (implicit, Exact) before its own body; a contract without a constructor has the default
+     `constructor() {}`, which calls it (Plain). block.timestamp and msg.sender are the environment (order 3e). A string or hex literal stored into
+     a state variable is a memory value copied there.
+-- src/Vault.sol --
+pragma solidity ^0.8.24;
+
+uint256 constant WAD = 1e18;
+uint256 constant HALF = 0.5 ether;
+
+contract Vault {
+    uint256 public constant BPS = 10_000;
+    uint256 public constant LOCK = 7 days;
+    uint256 internal immutable start = block.timestamp;
+    uint256 public unlockAt = 2 hours;
+    address internal owner = msg.sender;
+    string internal name = "vault";
+    bytes internal tag = hex"00ff";
+
+    constructor(uint256 extra) {
+        unlockAt += extra;
+    }
+
+    function fee(uint256 amount) external pure returns (uint256) {
+        return amount * 25 / BPS + 3 gwei - 1 wei;
+    }
+
+    function window() external pure returns (uint256) {
+        return 1 weeks + 2 days + 3 hours + 4 minutes + 5 seconds + WAD;
+    }
+}
+
+contract Plain {
+    uint256 internal count = 1;
+}
+-- want init:src/Vault.sol --
+L3 `1e18` ops: Literal
+L3 `1e18` type uint256
+L3 `uint256 constant WAD = 1e18;` ops: GlobalWrite.Copy
+L3 `uint256 constant WAD = 1e18;` names src/Vault.sol.WAD
+L4 `0.5 ether` ops: Literal
+L4 `0.5 ether` type uint256
+L7 `uint256 public constant BPS = 10_000;` ops: GlobalWrite.Copy
+L7 `uint256 public constant BPS = 10_000;` names src/Vault.sol.Vault.BPS
+L8 `7 days` type uint256
+-- want Vault.<init> --
+L6 `contract Vault { …` ops: Param.Receiver return
+L9 `block.timestamp` ops: FuncRef.Function Call.Plain
+L9 `block.timestamp` names solidity:builtin.block.timestamp
+L9 `uint256 internal immutable start = block.timestamp;` ops: Use FieldWrite.Copy
+L9 `uint256 internal immutable start = block.timestamp;` names src/Vault.sol.Vault.start
+L10 `2 hours` type uint256
+L11 `msg.sender` names solidity:builtin.msg.sender
+L12 `"vault"` type memory string
+L12 `string internal name = "vault";` ops: Use FieldWrite.Copy
+L13 `hex"00ff"` type memory []byte
+-- want Vault.constructor --
+L15 `constructor(uint256 extra) { …` ops: Param.Receiver Use FuncRef.Method Call.Plain
+L15 `constructor(uint256 extra) { …` names src/Vault.sol.Vault.<init>
+L15 `constructor(uint256 extra) { …` flag Implicit
+L15 `uint256 extra` ops: Param.Positional
+L16 `unlockAt` ops: Use FieldRead FieldWrite.Copy
+L16 `unlockAt += extra` ops: Operator.Add
+L17 `}` ops: return
+-- want Vault.fee --
+L20 `25` type uint256
+L20 `BPS` ops: GlobalRead
+L20 `3 gwei` type uint256
+L20 `1 wei` type uint256
+L20 `amount * 25 / BPS + 3 gwei - 1 wei` ops: Operator.Sub
+-- want Plain.constructor --
+L28 `contract Plain { …` ops: Param.Receiver Use FuncRef.Method Call.Plain return
+L28 `contract Plain { …` names src/Vault.sol.Plain.<init>
+-- want Plain.<init> --
+L28 `contract Plain { …` ops: Param.Receiver return
+L29 `1` type uint256
+L29 `uint256 internal count = 1;` ops: Use FieldWrite.Copy
+L29 `uint256 internal count = 1;` names src/Vault.sol.Plain.count

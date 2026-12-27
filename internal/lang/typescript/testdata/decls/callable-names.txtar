@@ -1,0 +1,93 @@
+rows: 22 23 24 25 42 43 47 331 335 338
+why: callables are named by the design note's §10 rules (old cases 14-18): a const bound to an arrow is named by
+     its binding; object-literal members are owned by the variable (quoted keys unquoted, a computed key as
+     spelled, $ is an identifier character), and nested literals extend the owner; an object-literal getter is
+     an accessor member with its getter; a class field arrow is a closure of the field; a class expression is
+     named by its binding; a function declared in a function is a closure of it, an anonymous callback is the
+     parent's closure numbered by its ordinal. Closures carry their type only (their parameters are body
+     locals, as in Go). A generator method has the Generator flag, an async arrow Async.
+     A class with fields and no constructor has a synthesised one (3b), whose closures the field arrows are.
+-- a.ts --
+export const f = () => 1;
+const obj = {
+  m() {},
+  'quoted-key': function () {},
+  [k]: () => {},
+  $x: async () => {},
+  get g() { return 1; },
+  nested: { inner() {} },
+};
+class K {
+  arrow = (x: number) => x;
+  *gen() {}
+}
+const E = class { m() {} };
+function outer() {
+  function inner() {}
+  return [1].map((x) => x);
+}
+export const gf = function* () {};
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global f [Exported ReadOnly] (Syntax, Exact)
+d2 Callable.Closure f : func() ? parent d0 [Exported HasBody] (Syntax, Exact)
+d3 Variable.Global obj [ReadOnly] (Syntax, Exact)
+d4 Callable.Closure m recv obj : func() ? parent d0 [HasBody] (Syntax, Exact)
+d5 Callable.Closure quoted-key recv obj : func() ? parent d0 [HasBody] (Syntax, Exact)
+d6 Callable.Closure [k] recv obj : func() ? parent d0 [HasBody] (Syntax, Exact)
+d7 Callable.Closure $x recv obj : func() ? parent d0 [HasBody Async] (Syntax, Exact)
+d8 Field.Accessor g recv obj order 0 (Syntax, Exact)
+d9 Callable.Getter g recv obj : func() ? parent d8 [HasBody] (Syntax, Exact)
+d10 Callable.Closure inner recv obj.nested : func() ? parent d0 [HasBody] (Syntax, Exact)
+d11 TypeDecl.Class K (Syntax, Exact)
+d12 Field.Named arrow recv K parent d11 order 0 [Exported] (Syntax, Exact)
+d13 Callable.Closure arrow recv K : func(float64) ? parent d17 [HasBody] (Syntax, Exact)
+d14 Callable.Method gen recv K : func() ? parent d11 [Exported HasBody Generator Virtual] (Syntax, Exact)
+d15 Param.Receiver this : a.ts.K parent d14 order 0 (Syntax, Exact)
+d16 Result.Unnamed _ parent d14 order 0 (Syntax, Exact)
+d17 Callable.Constructor constructor recv K : func() parent d11 [Exported HasBody] (Syntax, Exact)
+d18 Param.Receiver this : a.ts.K parent d17 order 0 (Syntax, Exact)
+d19 Variable.Global E [ReadOnly] (Syntax, Exact)
+d20 TypeDecl.Class E parent d0 (Syntax, Exact)
+d21 Callable.Method m recv E : func() ? parent d20 [Exported HasBody Virtual] (Syntax, Exact)
+d22 Param.Receiver this : a.ts.E parent d21 order 0 (Syntax, Exact)
+d23 Result.Unnamed _ parent d21 order 0 (Syntax, Exact)
+d24 Callable.Function outer : func() ? [HasBody] (Syntax, Exact)
+d25 Result.Unnamed _ parent d24 order 0 (Syntax, Exact)
+d26 Callable.Closure inner : func() ? parent d24 [HasBody] (Syntax, Exact)
+d27 Callable.Closure _ : func(?) ? parent d24 [HasBody] (Syntax, Exact)
+d28 Variable.Global gf [Exported ReadOnly] (Syntax, Exact)
+d29 Callable.Closure gf : func() ? parent d0 [Exported HasBody Generator] (Syntax, Exact)
+attr Export d1 f ""
+attr Export d2 f ""
+attr Export d28 gf ""
+attr Export d29 gf ""
+visibility d1 Public
+visibility d2 Public
+visibility d3 Private
+visibility d11 Private
+visibility d12 Public
+visibility d14 Public
+visibility d17 Public
+visibility d19 Private
+visibility d21 Public
+visibility d24 Private
+visibility d28 Public
+visibility d29 Public
+callable d0 role Init
+callable d2
+callable d4
+callable d5
+callable d6
+callable d7
+callable d9
+callable d10
+callable d13
+callable d14
+callable d17
+callable d21
+callable d24
+callable d26
+callable d27
+callable d29

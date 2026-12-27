@@ -1,0 +1,27 @@
+The value-flow run on closedNodeOpenRow (valueflow_test.go TestValueFlow_closedNodeDecidesAnOpenRow).
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- m.go --
+package m
+
+type state[T any] struct{ n int }
+
+type ev[T any] interface{ process(s *state[T]) }
+
+type a[T any] struct{}
+
+func (a[T]) process(s *state[T]) { s.n++ }
+
+type b[T any] struct{}
+
+func (b[T]) process(s *state[T]) { s.n-- }
+
+func (s *state[T]) Run(ch chan ev[T]) {
+	for e := range ch {
+		e.process(s)
+	}
+}
+
+func Feed(ch chan ev[int]) { ch <- a[int]{}; ch <- b[int]{} }

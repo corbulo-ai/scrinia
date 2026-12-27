@@ -1,0 +1,38 @@
+why: a glob import brings the traits its module binds, re-exports included (Reference, "Use declarations", "Method
+     call expressions": the traits in scope). A module whose `pub use crate::ops::Shout;` re-exports a trait, globbed
+     by another (`use crate::prelude::*;`), puts Shout in scope there: s.shout() is Shout's method. Only the
+     module's own items were read, so the re-exported trait was not in scope and the call was open. Found on
+     diesel's `use diesel::prelude::*` (QueryDsl, RunQueryDsl re-exported by its prelude), which brought none.
+-- Cargo.toml --
+[package]
+name = "globs"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub mod ops {
+    pub trait Shout {
+        fn shout(&self) -> u32;
+    }
+}
+
+pub mod prelude {
+    pub use crate::ops::Shout;
+}
+
+pub struct S;
+
+impl ops::Shout for S {
+    fn shout(&self) -> u32 {
+        1
+    }
+}
+
+pub mod user {
+    use crate::prelude::*;
+
+    pub fn call(s: &crate::S) -> u32 {
+        s.shout()
+    }
+}
+-- want user::call --
+L23 `shout` names globs/lib.<S as ops::Shout>.shout

@@ -1,0 +1,22 @@
+A method value carries the receiver it binds (spec 1 row 32, spec 3 row 21 §5 step 3): the reference has an origin row of its bound operand (what the receiver points to) and its own object, the bound method; a method expression binds nothing.
+-- a.go --
+package m
+
+type box struct{ n int }
+
+func (b *box) get() int { return b.n }
+
+func value(b *box) func() int {
+	return b.get
+}
+
+func expr() func(*box) int {
+	return (*box).get
+}
+-- want a.go value --
+== value
+L8 `b` origins param b
+L8 `b.get` self bound L8 `b.get`
+-- want a.go expr --
+== expr
+no L12 `(*box).get` self bound L12 `(*box).get`

@@ -1,0 +1,43 @@
+why: the arms of cfg_select! are items (Reference "Conditional compilation"): a function, a constant and a module declared in one have
+     bodies as any other has, whichever arm the build takes. size is declared by both arms; the constant's initialiser is translated
+     with the file's; deep stands in a cfg_select! inside an arm of another.
+-- Cargo.toml --
+[package]
+name = "select"
+version = "0.1.0"
+edition = "2021"
+[features]
+big = []
+-- src/lib.rs --
+fn seven() -> u32 {
+    7
+}
+
+std::cfg_select! {
+    feature = "big" => {
+        const fn size() -> u32 {
+            64
+        }
+    }
+    _ => {
+        const LEAST: u32 = 3;
+        fn small() -> u32 {
+            seven()
+        }
+        cfg_select! {
+            unix => {
+                fn deep() -> u32 {
+                    seven() + LEAST
+                }
+            }
+            _ => {}
+        }
+    }
+}
+-- want size --
+L8 `64` ops: Literal
+-- want small --
+L14 `seven()` ops: Call.Plain
+-- want deep --
+L19 `seven()` ops: Call.Plain
+L19 `seven() + LEAST` ops: Operator.Add

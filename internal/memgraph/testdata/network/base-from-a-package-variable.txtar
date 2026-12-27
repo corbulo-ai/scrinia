@@ -1,0 +1,47 @@
+A Go client whose base URL is a package variable with a constant initial value ("http://localhost:8800"):
+getPubKey(url) sends GET url + "/api/v3/vspinfo", and run passes the variable. The base is the scheme and host, the
+path is constant: run's call matches the chi route GET /api/v3/vspinfo (vspInfo) as a Constant, never /api/v3/other.
+The row is named at run's call, sent by getPubKey's http.Get.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- cli/main.go --
+package cli
+
+import "net/http"
+
+var vspdURL = "http://localhost:8800"
+
+func getPubKey(url string) (*http.Response, error) {
+	return http.Get(url + "/api/v3/vspinfo")
+}
+
+func run() error {
+	_, err := getPubKey(vspdURL) // @run
+	return err
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func vspInfo(w http.ResponseWriter, r *http.Request) {}
+func other(w http.ResponseWriter, r *http.Request)   {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/api/v3/vspinfo", vspInfo)
+	r.Get("/api/v3/other", other)
+	return http.ListenAndServe(":8800", r)
+}
+-- want --
+@run -> api.vspInfo Constant, host Unknown, method Get
+@run -> api.vspInfo sent at cli/main.go:8
+@run sent by cli.getPubKey

@@ -1,0 +1,1 @@
+{"name": "n7-not-cyclomatic", "ask": "find", "start": {"kinds": ["callable"], "when": {"fileClass": ["Source"], "not": {"cyclomatic": {"gt": 1}}}}}

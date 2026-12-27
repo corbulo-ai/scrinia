@@ -1,0 +1,2 @@
+In the non-test Go code of this repository, find every call of context.Background() or context.TODO() that can run while the server handles a request (an HTTP or RPC request), in the handler itself or in any function it reaches by calls or in a goroutine it starts. Leave out the calls that run only at start-up, at shutdown, in a command line tool or in a background job that no request starts.
+Answer with one line per call and nothing else after the list: call/file.go:LINE <- Handler name of one request that reaches it

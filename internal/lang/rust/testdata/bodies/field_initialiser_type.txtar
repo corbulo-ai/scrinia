@@ -1,0 +1,35 @@
+why: a field's initialiser must have the field's type (Reference, "Coercion sites": a struct expression's fields are
+     such sites, as arguments are), so a trait function that returns Self and has no receiver runs the impl of the
+     field's type: Default::default() of a u64 field is u64's, of a Vec field Vec's, written or derived. Checked
+     with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "finit"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[derive(Default)]
+pub struct Counts {
+    seen: u64,
+    ids: Vec<u64>,
+}
+
+pub struct Wrapped(Vec<u64>);
+
+pub fn written() -> Counts {
+    Counts {
+        seen: 0,
+        ids: Default::default(),
+    }
+}
+
+pub fn positional() -> Wrapped {
+    Wrapped(Default::default())
+}
+-- want <Counts as core::default::Default>.default --
+L1 `#[derive(Default)]` names core.<u64 as default::Default>.default
+L1 `#[derive(Default)]` names alloc.<vec::Vec as core::default::Default>.default
+-- want written --
+L12 `Default::default` names alloc.<vec::Vec as core::default::Default>.default
+-- want positional --
+L17 `Default::default` names alloc.<vec::Vec as core::default::Default>.default

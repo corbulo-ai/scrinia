@@ -1,0 +1,31 @@
+fiber wiring (spec 5 row 48): a route, a group, a group made by Route with a function, middleware. Use is in front
+of the registrations made after it (scope Later). A group's prefix loses its trailing slashes and the path gains a
+leading one.
+-- a.go --
+package m
+
+import "github.com/gofiber/fiber/v2"
+
+func h(c *fiber.Ctx) error { return nil }
+
+func mw(c *fiber.Ctx) error { return c.Next() }
+
+func routes() *fiber.App {
+	app := fiber.New()
+	app.Use(mw)
+	app.Get("/a", h)
+	api := app.Group("/api", mw)
+	api.Add("POST", "/b", h)
+	app.Route("/v1", func(r fiber.Router) { r.Get("/c", h) })
+	return app
+}
+-- want a.go routes --
+== routes
+only L10 `fiber.New()` item: Router - on - handler - Exact makes result #0
+only L11 `app.Use(mw)` item: Use - on result L10 `fiber.New()` handler function mw is mw Exact scope Later makes result #0
+only L12 `app.Get("/a", h)` item: Route Get "/a" on result L10 `fiber.New()` handler function h is h Exact SlashTrimmed
+only L13 `app.Group("/api", mw)` item: Group - "/api" on result L10 `fiber.New()` handler - Exact SlashTrimmed makes result #0, Use - on result L10 `fiber.New()` handler function mw is mw Exact scope Made
+only L14 `api.Add("POST", "/b", h)` item: Route Post "/b" on result L13 `app.Group("/api", mw)` handler function h is h Exact SlashTrimmed
+only L15 `app.Route("/v1", func(r fiber.Router) { r.Get("/c", h) })` item: Group - "/v1" on result L10 `fiber.New()` handler closure L15 `func(r fiber.Router) { r.Get("/c", h) }` is closure #1 Exact SlashTrimmed makes callback-param #0 and result #0
+== routes.func1
+only L15 `r.Get("/c", h)` item: Route Get "/c" on param r handler function h is h Exact SlashTrimmed

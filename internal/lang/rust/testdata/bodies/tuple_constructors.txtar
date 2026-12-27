@@ -1,0 +1,65 @@
+why: tuple constructors (the old index's case tuple-constructors as input; answers from the source). A tuple
+     struct or tuple variant called like a function constructs the value: a fresh object with each positional
+     field written (all of them: AllSet), the variant's fields owned by <Enum>.<Variant>; a variant imported by
+     use (Ping) is the same constructor; Some is std's (Open until the std artifact). A tuple expression is a
+     fresh collection. Names print with the binary unit's last element (tuples).
+-- Cargo.toml --
+[package]
+name = "tuples"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+mod types;
+
+use types::Message::Ping;
+use types::{Message, Pair, Round};
+
+fn round_of(height: u64) -> Round {
+    Round(height)
+}
+
+fn build(height: u64) -> (Pair, Message, Message, Option<u64>) {
+    let pair = Pair(height, height + 1);
+    let ping = Message::Ping(height);
+    let short = Ping(height);
+    let wrapped = Some(height);
+    (pair, ping, short, wrapped)
+}
+
+fn main() {
+    let _ = round_of(1);
+    let _ = build(2);
+}
+-- src/types.rs --
+pub struct Round(pub u64);
+
+pub struct Pair(pub u64, pub u64);
+
+pub struct Named {
+    pub value: u64,
+}
+
+pub enum Message {
+    Ping(u64),
+    Move { x: i64 },
+    Quit,
+}
+-- want round_of --
+L7 `Round(height)` ops: ConstructObject.Value
+L7 `Round(height)` flag AllSet
+L7 `Round(height)` type tuples.types::Round
+L7 `height` ops: Use FieldWrite.Copy
+L7 `height` names tuples/bin/tuples.types::Round.0
+-- want build --
+local pair tuples.types::Pair var
+L11 `Pair(height, height + 1)` flag AllSet
+L11 `height + 1` ops: Operator.Add FieldWrite.Copy
+L12 `Message::Ping(height)` type tuples.types::Message::Ping
+L12 `Message::Ping(height)` flag AllSet
+L13 `Ping(height)` type tuples.types::Message::Ping
+L14 `Some(height)` type core.option::Option::Some
+no L14 `Some(height)` prov Syntax Open MissingDependency
+L15 `(pair, ping, short, wrapped)` ops: ConstructCollection.ArrayLiteral
+-- want main --
+L19 `round_of(1)` type tuples.types::Round
+L19 `1` type uint64

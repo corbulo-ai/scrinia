@@ -1,0 +1,2 @@
+{"name": "w1-on-mounted", "ask": "find", "start": {"kinds": ["wiring"], "when": {"wiringKinds": ["Route"],
+  "has": [{"family": "on-router", "adj": "out", "to": {"has": [{"family": "mounted-by", "adj": "out"}]}}]}}}

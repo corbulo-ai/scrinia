@@ -1,0 +1,9 @@
+Transfer row C5. A library callee with a summary applies like a repository callee: strings.ToUpper derives its result from its argument.
+-- a.go --
+package m
+
+import "strings"
+
+func up(s string) string { return strings.ToUpper(s) }
+-- want a.go up --
+== up

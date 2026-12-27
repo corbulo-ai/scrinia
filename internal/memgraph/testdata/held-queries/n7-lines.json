@@ -1,0 +1,1 @@
+{"name": "n7-lines", "ask": "find", "start": {"kinds": ["file"], "when": {"lines": {"eq": 95}, "nonBlank": {"ge": 1}}}}

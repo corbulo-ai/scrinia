@@ -1,0 +1,32 @@
+why: a generic type may have an inherent constant of one name in each of several impls, for other arguments
+     (Reference, "Inherent implementations", "Associated constants"). M::<8>::B is 1 and M::<16>::B is 2; the path the
+     constant is kept by, M::B, says no arguments, so a read through it is open, naming neither. The same for two impls
+     of which cfg keeps one. A name one impl alone states is that impl's constant, beside others too.
+-- Cargo.toml --
+[package]
+name = "ci"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct M<const N: usize>;
+impl M<8> { pub const B: u8 = 1; pub const ONLY: u8 = 3; }
+impl M<16> { pub const B: u8 = 2; }
+pub struct Os;
+#[cfg(unix)]
+impl Os { pub const SEP: u8 = 47; }
+#[cfg(not(unix))]
+impl Os { pub const SEP: u8 = 92; }
+pub fn eight() -> u8 { M::<8>::B }
+pub fn sixteen() -> u8 { M::<16>::B }
+pub fn only() -> u8 { M::<8>::ONLY }
+pub fn os() -> u8 { Os::SEP }
+-- want eight --
+L9 `M::<8>::B` ops: OpaqueValue
+L9 `M::<8>::B` prov Syntax Open MissingType
+-- want sixteen --
+L10 `M::<16>::B` ops: OpaqueValue
+-- want only --
+L11 `M::<8>::ONLY` ops: GlobalRead
+L11 `M::<8>::ONLY` names ci/lib.M::ONLY
+-- want os --
+L12 `Os::SEP` ops: OpaqueValue

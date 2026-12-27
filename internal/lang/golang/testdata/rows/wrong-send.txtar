@@ -1,0 +1,15 @@
+rows: S05
+ledger: A-043
+why: a send is a channel op that may panic on a closed channel (the old index stored it as a boundary).
+-- p.go --
+package p
+
+func f(c chan int) { c <- 1 }
+-- want f --
+local c chan int param
+L3 `func f(c chan int)` ops: Param.Positional
+L3 `c` ops: Use
+L3 `1` ops: Literal
+L3 `c <- 1` ops: ChanSend
+L3 `c <- 1` may-panic SendOnClosed
+L3 `{ c <- 1 }` ops: return

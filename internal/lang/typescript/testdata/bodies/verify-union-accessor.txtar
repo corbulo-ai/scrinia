@@ -1,0 +1,22 @@
+rows: 47
+why: a member access on a union reads the member of whichever term the value is at run time (ECMA-262 [[Get]] runs a
+     getter found on the object or its prototype chain, §10.1.8.1 OrdinaryGet). Q declares x as a field, P as a
+     getter: v.x on a Q | P runs P's getter when v is a P, so the read is not Q's plain field read: it may run code
+     (Overloadable), named on no one term's declaring type. The same holds with the getter's term first (u.x), and
+     for a write through a setter (v.y = 1). Control: R and S both declare a plain field z: w.z stays the first
+     term's field read, no Overloadable.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+class Q { x = 1; y = 2 }
+class P { get x() { return Math.random(); } set y(n: number) {} get y() { return 0; } }
+class R { z: number = 1 }
+class S { z: number = 2 }
+export function f(v: Q | P, u: P | Q, w: R | S) { v.y = 1; return v.x + u.x + w.z; }
+-- want f --
+L5 `v.x` flag Overloadable
+L5 `u.x` flag Overloadable
+L5 `v.y` flag Overloadable
+L5 `v.x` names x
+L5 `w.z` names a.ts.R.z
+L5 `w.z` prov Typed Open UncheckedType

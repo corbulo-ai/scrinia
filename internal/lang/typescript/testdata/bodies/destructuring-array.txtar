@@ -1,0 +1,157 @@
+rows: 221 224 225
+why: an array pattern runs the iterator protocol on its value (ECMA-262 IteratorBindingInitialization): each
+     element and each hole steps the iterator once, until it is done; once done, no further step is taken (the
+     step is guarded by whether the last one yielded an element) and every later element is undefined. Stepping a
+     value of no established type runs its [Symbol.iterator] and next (Overloadable); destructuring null or
+     undefined throws (NilDeref). A rest element collects what the iterator still yields into a fresh array (a
+     loop appending at the array's length). On a value of array or tuple type the elements are read by index and
+     the rest is the slice from its position (clamped: never failing), the choice resting on the type TypeScript
+     does not check (Typed, Open, UncheckedType); on an array the code constructs it rests on nothing. A string is
+     iterated by code point (IterString, resting on its type): each code point is computed from the string itself
+     (IterDerived.String), never read from a cell of it.
+-- a.js --
+export function f(it) {
+  const [a, , b = 1, ...r] = it;
+  return r;
+}
+-- b.ts --
+export function t(xs: number[], p: [string, boolean], str: string) {
+  const [a, , ...r] = xs;
+  const [s, b] = p;
+  const [x, y] = [1, 2];
+  const [c] = str;
+  return r;
+}
+-- want f --
+local it ? param
+local a ? var
+local b ? var
+local r ? var
+L1 `it` ops: Param.Positional
+L1 `it` prov Syntax Exact
+L1 `it` type ?
+L2 `it` ops: Use
+L2 `it` prov Syntax Exact
+L2 `it` type ?
+L2 `a` ops: IterNext.Protocol IterElem Literal Literal Merge.ShortCircuit Merge.ShortCircuit Define.Reference branch jump.next jump.next
+L2 `a` flag Overloadable
+L2 `a` may-panic NilDeref
+L2 `a` prov Syntax Exact
+L2 `a` type bool
+L2 `a` type ?
+L2 `a` type undefined
+L2 `[a, , b = 1, ...r]` ops: IterNext.Protocol Literal Merge.ShortCircuit branch branch jump.next
+L2 `[a, , b = 1, ...r]` flag Overloadable
+L2 `[a, , b = 1, ...r]` may-panic NilDeref
+L2 `[a, , b = 1, ...r]` prov Syntax Exact
+L2 `[a, , b = 1, ...r]` type bool
+L2 `b = 1` ops: IterNext.Protocol IterElem Literal Literal Merge.ShortCircuit Merge.ShortCircuit Literal Operator.Eq Merge.ShortCircuit branch branch jump.next jump.next branch jump.next
+L2 `b = 1` flag Overloadable
+L2 `b = 1` may-panic NilDeref
+L2 `b = 1` prov Syntax Exact
+L2 `b = 1` type bool
+L2 `b = 1` type ?
+L2 `b = 1` type undefined
+L2 `1` ops: Literal
+L2 `1` prov Syntax Exact
+L2 `1` type float64
+L2 `b` ops: Define.Reference
+L2 `b` prov Syntax Exact
+L2 `...r` ops: ConstructCollection.SliceLiteral IterNext.Protocol IterElem FieldRead ElemWrite.Index branch branch jump.back
+L2 `...r` prov Syntax Exact
+L2 `...r` type []?
+L2 `...r` flag Overloadable
+L2 `...r` may-panic NilDeref
+L2 `...r` type bool
+L2 `...r` type ?
+L2 `...r` type float64
+L2 `...r` names globalThis.Array.length
+L2 `r` ops: Define.Reference
+L2 `r` prov Syntax Exact
+L3 `r` ops: Use
+L3 `r` prov Syntax Exact
+L3 `r` type ?
+L3 `return r;` ops: return
+L2 `...r` region RangeLoop
+-- want t --
+local xs []float64 param
+local p (string, bool) param
+local str string param
+local a float64 var
+local r ? var
+local s string var
+local b bool var
+local x float64 var
+local y float64 var
+local c string var
+L1 `xs: number[]` ops: Param.Positional
+L1 `xs: number[]` prov Syntax Exact
+L1 `xs: number[]` type []float64
+L1 `p: [string, boolean]` ops: Param.Positional
+L1 `p: [string, boolean]` prov Syntax Exact
+L1 `p: [string, boolean]` type (string, bool)
+L1 `str: string` ops: Param.Positional
+L1 `str: string` prov Syntax Exact
+L1 `str: string` type string
+L2 `xs` ops: Use
+L2 `xs` prov Syntax Exact
+L2 `xs` type []float64
+L2 `a` ops: Literal ElemRead.Index Define.Reference
+L2 `a` prov Syntax Exact
+L2 `a` type float64
+L2 `a` may-panic NilDeref
+L2 `a` prov Typed Open UncheckedType
+L2 `...r` ops: Literal Literal Slice.ClampedStep
+L2 `...r` prov Syntax Exact
+L2 `...r` type float64
+L2 `...r` may-panic NilDeref
+L2 `...r` prov Typed Open UncheckedType
+L2 `...r` type []float64
+L2 `r` ops: Define.Reference
+L2 `r` prov Syntax Exact
+L3 `p` ops: Use
+L3 `p` prov Syntax Exact
+L3 `p` type (string, bool)
+L3 `s` ops: Literal ElemRead.Index Define.Reference
+L3 `s` prov Syntax Exact
+L3 `s` type float64
+L3 `s` may-panic NilDeref
+L3 `s` prov Typed Open UncheckedType
+L3 `s` type string
+L3 `b` ops: Literal ElemRead.Index Define.Reference
+L3 `b` prov Syntax Exact
+L3 `b` type float64
+L3 `b` may-panic NilDeref
+L3 `b` prov Typed Open UncheckedType
+L3 `b` type bool
+L4 `[1, 2]` ops: ConstructCollection.SliceLiteral
+L4 `[1, 2]` prov Syntax Exact
+L4 `[1, 2]` type []float64
+L4 `1` ops: Literal Literal ElemWrite.Index
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L4 `2` ops: Literal Literal ElemWrite.Index
+L4 `2` prov Syntax Exact
+L4 `2` type float64
+L4 `x` ops: Literal ElemRead.Index Define.Reference
+L4 `x` prov Syntax Exact
+L4 `x` type float64
+L4 `y` ops: Literal ElemRead.Index Define.Reference
+L4 `y` prov Syntax Exact
+L4 `y` type float64
+L5 `str` ops: Use
+L5 `str` prov Syntax Exact
+L5 `str` type string
+L5 `c` ops: IterNext.String IterDerived.String Literal Merge.ShortCircuit Define.Reference branch jump.next jump.next
+L5 `c` derived-from L5 `str`
+L5 `c` may-panic NilDeref
+L5 `c` prov Typed Open UncheckedType
+L5 `c` type bool
+L5 `c` prov Syntax Exact
+L5 `c` type string
+L5 `c` type undefined
+L5 `c` type ?
+L6 `r` ops: Use
+L6 `r` prov Syntax Exact
+L6 `r` type ?
+L6 `return r;` ops: return

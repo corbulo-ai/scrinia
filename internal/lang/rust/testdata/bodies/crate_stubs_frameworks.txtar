@@ -1,0 +1,86 @@
+why: callees in the framework crates stubbed for the framework lanes (order 6), at the versions Cargo.lock locks:
+     clap 4.6.9 re-exports clap_builder (lib.rs `pub use clap_builder::*`): Command::new is clap_builder's
+     builder::command::Command::new (command.rs 133); sqlx 0.8.6 re-exports sqlx-core's query (lib.rs 24
+     `pub use sqlx_core::query::{query, query_with}`; query.rs 655 `pub fn query<DB>`; sqlx's root also holds
+     `pub mod query` and the macro query!: the call's path names the function, its name on the path before the
+     turbofish); axum 0.8.9's Router::new
+     (routing/mod.rs 146) and routing::get (method_routing.rs 441, top_level_handler_fn!(get, GET), expanded: R14).
+     Each Exact (the locked version is stubbed). Control: a crate with no stub (rocket_dyn_templates) stays
+     MissingDependency. The crates' declarations are their stubs' (sources read, nothing built).
+-- Cargo.toml --
+[package]
+name = "fw"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+clap = "4"
+sqlx = { version = "0.8", features = ["postgres"] }
+axum = "0.8"
+rocket_dyn_templates = "0.2"
+-- Cargo.lock --
+version = 3
+
+[[package]]
+name = "axum"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "clap"
+version = "4.6.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "clap_builder"
+version = "4.6.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "fw"
+version = "0.1.0"
+
+[[package]]
+name = "rocket_dyn_templates"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "sqlx"
+version = "0.8.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "sqlx-core"
+version = "0.8.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+-- src/lib.rs --
+async fn hello() -> &'static str {
+    "hi"
+}
+
+pub fn cli() -> clap::Command {
+    clap::Command::new("fw")
+}
+
+pub fn q() {
+    let _ = sqlx::query::<sqlx::Postgres>("select 1");
+}
+
+pub fn app() -> axum::Router {
+    axum::Router::new().route("/", axum::routing::get(hello))
+}
+
+pub fn tpl() {
+    let _ = rocket_dyn_templates::Template::show;
+}
+-- want cli --
+L6 `clap::Command::new` names clap_builder.builder::command::Command.new
+no L6 `clap::Command::new("fw")` prov Syntax Open MissingDependency
+-- want q --
+L10 `sqlx::query` names sqlx-core.query::query
+-- want app --
+L14 `axum::Router::new` names axum.routing::Router.new
+L14 `axum::routing::get` names axum.routing::method_routing::get
+-- want tpl --
+L18 `rocket_dyn_templates::Template::show` prov Syntax Open MissingDependency

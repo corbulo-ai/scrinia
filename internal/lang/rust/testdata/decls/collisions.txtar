@@ -1,0 +1,82 @@
+why: one type, one method name from several places (Reference, "Implementations", "Paths: qualified paths"): an
+     inherent `fn area` and Area's `area` implemented for Shape; Display's and Debug's `fmt` implemented for Shape.
+     They are distinct functions: rustc names a trait-impl member by the qualified path <Shape as Area>::area, and
+     method-call syntax finds the inherent one first. So an inherent member's owner is the type (recv Shape) and a
+     trait impl's member is owned by <Type as Trait> (the trait by its path in the crate, or crate::path for another
+     crate's): no two of them share an owner and name, and link's export rows, keyed by (unit, recv, name), keep
+     them apart. Each impl's base still names the type (recv Shape) and the trait it implements. Checked with rustc
+     1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "coll"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::fmt;
+
+pub struct Shape {
+    pub w: f64,
+}
+
+pub trait Area {
+    fn area(&self) -> f64;
+}
+
+impl Shape {
+    pub fn area(&self) -> f64 {
+        self.w
+    }
+}
+
+impl Area for Shape {
+    fn area(&self) -> f64 {
+        self.w * 2.0
+    }
+}
+
+impl fmt::Display for Shape {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.w)
+    }
+}
+
+impl fmt::Debug for Shape {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Shape")
+    }
+}
+-- want decls src/lib.rs --
+file src/lib.rs package coll class Source cond -
+d0 Import.Plain fmt -> ?alloc.fmt (Resolved, Exact)
+d1 TypeDecl.Struct Shape [Exported Outside] (Syntax, Exact)
+d2 Field.Named w recv Shape : float64 parent d1 order 0 [Exported Outside] (Syntax, Exact)
+d3 TypeDecl.Interface Area [Exported Outside Nominal] (Syntax, Exact)
+d4 Callable.InterfaceMethod area recv Area : func() float64 parent d3 [Exported Outside] (Syntax, Exact)
+d5 Param.Receiver self : readonly *Self parent d4 order 0 [ReadOnly] (Syntax, Exact)
+d6 Result.Unnamed _ : float64 parent d4 order 0 (Syntax, Exact)
+d7 Callable.Method area recv Shape : func() float64 [Exported HasBody Outside] (Syntax, Exact)
+d8 Param.Receiver self : readonly *lib.Shape parent d7 order 0 [ReadOnly] (Syntax, Exact)
+d9 Result.Unnamed _ : float64 parent d7 order 0 (Syntax, Exact)
+d10 Base.Implements _ recv Shape : lib.Area order 0 (Syntax, Exact)
+d11 Callable.Method area recv <Shape as Area> : func() float64 parent d10 [Exported HasBody Outside] (Syntax, Exact)
+d12 Param.Receiver self : readonly *lib.Shape parent d11 order 0 [ReadOnly] (Syntax, Exact)
+d13 Result.Unnamed _ : float64 parent d11 order 0 (Syntax, Exact)
+d14 Base.Implements _ recv Shape : core.fmt::Display order 0 (Syntax, Exact)
+d15 Callable.Method fmt recv <Shape as core::fmt::Display> : func(*core.fmt::Formatter) core.fmt::Result parent d14 [Exported HasBody Outside] (Syntax, Exact)
+d16 Param.Receiver self : readonly *lib.Shape parent d15 order 0 [ReadOnly] (Syntax, Exact)
+d17 Param.Positional f : *core.fmt::Formatter parent d15 order 0 [ReadOnly] (Syntax, Exact)
+d18 Result.Unnamed _ : core.fmt::Result parent d15 order 0 (Syntax, Exact)
+d19 Base.Implements _ recv Shape : core.fmt::Debug order 0 (Syntax, Exact)
+d20 Callable.Method fmt recv <Shape as core::fmt::Debug> : func(*core.fmt::Formatter) core.fmt::Result parent d19 [Exported HasBody Outside] (Syntax, Exact)
+d21 Param.Receiver self : readonly *lib.Shape parent d20 order 0 [ReadOnly] (Syntax, Exact)
+d22 Param.Positional f : *core.fmt::Formatter parent d20 order 0 [ReadOnly] (Syntax, Exact)
+d23 Result.Unnamed _ : core.fmt::Result parent d20 order 0 (Syntax, Exact)
+visibility d1 Public
+visibility d2 Public
+visibility d3 Public
+visibility d4 Public
+visibility d7 Public
+callable d7
+callable d11
+callable d15
+callable d20

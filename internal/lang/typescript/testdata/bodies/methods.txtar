@@ -1,0 +1,147 @@
+rows: 41 42 43 76 331 332 333 334 335 336 337 338
+why: every kind of callable with a body is translated as a body: an abstract class's
+     concrete members (the abstract one owns no body), an accessor pair's getter and setter (named .get and .set;
+     a setter yields nothing), a static method, async and generator methods (their bodies run as written: calling
+     an async callable runs it up to its first await, a generator's body runs when it is resumed), a method of a
+     class expression (named by the binding it initialises), an optional parameter (Optional: absent means
+     undefined), and async function declarations, expressions and arrows. A class member's receiver is its this.
+-- a.ts --
+export abstract class A {
+  abstract m(): void;
+  get v() { return 1; }
+  set v(x) {}
+  static s() { return 2; }
+  async am() { return 3; }
+  *gen() { return 4; }
+  opt(p?: number) { return p; }
+}
+export const C = class {
+  k() { return 5; }
+};
+export async function af() { return 6; }
+export const fe = async function () { return 7; };
+export const ar = async () => 8;
+-- want A.v.get --
+local this a.ts.A receiver
+L3 `get v() { return 1; }` ops: Param.Receiver
+L3 `get v() { return 1; }` prov Syntax Exact
+L3 `get v() { return 1; }` type a.ts.A
+L3 `1` ops: Literal
+L3 `1` prov Syntax Exact
+L3 `1` type float64
+L3 `return 1;` ops: return
+-- want A.v.set --
+local this a.ts.A receiver
+local x ? param
+L4 `set v(x) {}` ops: Param.Receiver
+L4 `set v(x) {}` prov Syntax Exact
+L4 `set v(x) {}` type a.ts.A
+L4 `x` ops: Param.Positional
+L4 `x` prov Syntax Exact
+L4 `x` type ?
+L4 `{}` ops: return
+-- want A.s --
+local this type[a.ts.A] receiver
+L5 `static s() { return 2; }` ops: Param.Receiver
+L5 `static s() { return 2; }` prov Syntax Exact
+L5 `static s() { return 2; }` type type[a.ts.A]
+L5 `2` ops: Literal
+L5 `2` prov Syntax Exact
+L5 `2` type float64
+L5 `return 2;` ops: return
+-- want A.am --
+local this a.ts.A receiver
+L6 `async am() { return 3; }` ops: Param.Receiver Catch FuncRef.Method Call.Plain return
+L6 `async am() { return 3; }` prov Syntax Exact
+L6 `async am() { return 3; }` type a.ts.A
+L6 `async am() { return 3; }` type ?
+L6 `async am() { return 3; }` prov Resolved Exact
+L6 `async am() { return 3; }` names globalThis.PromiseConstructor.reject
+L6 `async am() { return 3; }` type globalThis.Promise[?]
+L6 `3` ops: Literal
+L6 `3` prov Syntax Exact
+L6 `3` type float64
+L6 `return 3;` ops: FuncRef.Method Call.Plain return
+L6 `return 3;` prov Resolved Exact
+L6 `return 3;` type ?
+L6 `return 3;` names globalThis.PromiseConstructor.resolve
+L6 `return 3;` type globalThis.Promise[float64]
+L6 `async am() { return 3; }` region Try handler implicit
+-- want A.gen --
+local this a.ts.A receiver
+L7 `*gen() { return 4; }` ops: Param.Receiver
+L7 `*gen() { return 4; }` prov Syntax Exact
+L7 `*gen() { return 4; }` type a.ts.A
+L7 `4` ops: Literal
+L7 `4` prov Syntax Exact
+L7 `4` type float64
+L7 `return 4;` ops: return
+-- want A.opt --
+local this a.ts.A receiver
+local p float64 param
+L8 `opt(p?: number) { return p; }` ops: Param.Receiver
+L8 `opt(p?: number) { return p; }` prov Syntax Exact
+L8 `opt(p?: number) { return p; }` type a.ts.A
+L8 `p?: number` ops: Param.Optional
+L8 `p?: number` prov Syntax Exact
+L8 `p?: number` type float64
+L8 `p` ops: Use
+L8 `p` prov Syntax Exact
+L8 `p` type float64
+L8 `return p;` ops: return
+-- want C.k --
+local this a.ts.C receiver
+L11 `k() { return 5; }` ops: Param.Receiver
+L11 `k() { return 5; }` prov Syntax Exact
+L11 `k() { return 5; }` type a.ts.C
+L11 `5` ops: Literal
+L11 `5` prov Syntax Exact
+L11 `5` type float64
+L11 `return 5;` ops: return
+-- want af --
+L13 `6` ops: Literal
+L13 `6` prov Syntax Exact
+L13 `6` type float64
+L13 `return 6;` ops: FuncRef.Method Call.Plain return
+L13 `return 6;` prov Resolved Exact
+L13 `return 6;` type ?
+L13 `return 6;` names globalThis.PromiseConstructor.resolve
+L13 `return 6;` type globalThis.Promise[float64]
+L13 `async function af() { return 6; }` ops: Catch FuncRef.Method Call.Plain return
+L13 `async function af() { return 6; }` prov Syntax Exact
+L13 `async function af() { return 6; }` type ?
+L13 `async function af() { return 6; }` prov Resolved Exact
+L13 `async function af() { return 6; }` names globalThis.PromiseConstructor.reject
+L13 `async function af() { return 6; }` type globalThis.Promise[?]
+L13 `async function af() { return 6; }` region Try handler implicit
+-- want fe --
+L14 `7` ops: Literal
+L14 `7` prov Syntax Exact
+L14 `7` type float64
+L14 `return 7;` ops: FuncRef.Method Call.Plain return
+L14 `return 7;` prov Resolved Exact
+L14 `return 7;` type ?
+L14 `return 7;` names globalThis.PromiseConstructor.resolve
+L14 `return 7;` type globalThis.Promise[float64]
+L14 `async function () { return 7; }` ops: Catch FuncRef.Method Call.Plain return
+L14 `async function () { return 7; }` prov Syntax Exact
+L14 `async function () { return 7; }` type ?
+L14 `async function () { return 7; }` prov Resolved Exact
+L14 `async function () { return 7; }` names globalThis.PromiseConstructor.reject
+L14 `async function () { return 7; }` type globalThis.Promise[?]
+L14 `async function () { return 7; }` region Try handler implicit
+-- want ar --
+L15 `8` ops: Literal FuncRef.Method Call.Plain return
+L15 `8` prov Syntax Exact
+L15 `8` type float64
+L15 `8` prov Resolved Exact
+L15 `8` type ?
+L15 `8` names globalThis.PromiseConstructor.resolve
+L15 `8` type globalThis.Promise[float64]
+L15 `async () => 8` ops: Catch FuncRef.Method Call.Plain return
+L15 `async () => 8` prov Syntax Exact
+L15 `async () => 8` type ?
+L15 `async () => 8` prov Resolved Exact
+L15 `async () => 8` names globalThis.PromiseConstructor.reject
+L15 `async () => 8` type globalThis.Promise[?]
+L15 `async () => 8` region Try handler implicit

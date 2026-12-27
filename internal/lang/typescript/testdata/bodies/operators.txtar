@@ -1,0 +1,214 @@
+rows: 167 169 170 171 172 174 175 176 177 178 179 192 193 202 339 340 341 343 344 345 346
+why: binary and unary operators by kind (ECMA-262 §13): ** is Exp, >>> UShr, == and != the loose (coercing)
+     equalities, === and !== the strict ones, typeof yields the type tag, in tests membership, instanceof tests the
+     right operand's prototype chain at run time (a type test, Exact), void evaluates its operand and yields
+     undefined, delete removes the member it names (its value is true unless the member is not configurable:
+     Open). a ?? b evaluates b only when a is null or undefined (a == null is exactly that test) and its value is
+     the merge. Literals: a number is a binary64 (hex, separators and exponents read as JS does), a bigint keeps
+     its digits, null and undefined are distinct values, a parameter named undefined shadows the global, a regular
+     expression is a RegExp, a template string is its parts joined with each substitution converted to a string
+     (a number literal is primitive: its conversion runs no user code). An operator whose operand is not a
+     primitive literal, an operator's result or a coercion (a: number here) is Typed Open UncheckedType: the
+     declared type is not checked at run time, so a conversion may run a valueOf (verify-unchecked-type-coercion).
+-- a.ts --
+export function ops(a: number, b: string, o, k) {
+  a ** 2;
+  a >>> 1;
+  -a;
+  !a;
+  a == null;
+  a !== 2;
+  typeof o;
+  k in o;
+  o instanceof Map;
+  void 0;
+  delete o.p;
+  delete o[k];
+  b + a;
+  return a ?? b;
+}
+export function lits() {
+  10n; 0x1f; 1_000; .5e1; "s\n"; /x+/g; `v=${1}!`; null; undefined; true;
+}
+export function shadow(undefined) { return undefined; }
+-- want ops --
+local a float64 param
+local b string param
+local o ? param
+local k ? param
+L1 `a: number` ops: Param.Positional
+L1 `a: number` prov Syntax Exact
+L1 `a: number` type float64
+L1 `b: string` ops: Param.Positional
+L1 `b: string` prov Syntax Exact
+L1 `b: string` type string
+L1 `o` ops: Param.Positional
+L1 `o` prov Syntax Exact
+L1 `o` type ?
+L1 `k` ops: Param.Positional
+L1 `k` prov Syntax Exact
+L1 `k` type ?
+L2 `a` ops: Use
+L2 `a` prov Syntax Exact
+L2 `a` type float64
+L2 `2` ops: Literal
+L2 `2` prov Syntax Exact
+L2 `2` type float64
+L2 `a ** 2` ops: Operator.Exp
+L2 `a ** 2` prov Typed Open UncheckedType
+L2 `a ** 2` type float64
+L3 `a` ops: Use
+L3 `a` prov Syntax Exact
+L3 `a` type float64
+L3 `1` ops: Literal
+L3 `1` prov Syntax Exact
+L3 `1` type float64
+L3 `a >>> 1` ops: Operator.UShr
+L3 `a >>> 1` prov Typed Open UncheckedType
+L3 `a >>> 1` type float64
+L4 `a` ops: Use
+L4 `a` prov Syntax Exact
+L4 `a` type float64
+L4 `-a` ops: Operator.Neg
+L4 `-a` prov Typed Open UncheckedType
+L4 `-a` type float64
+L5 `a` ops: Use Convert.Coerce
+L5 `a` prov Syntax Exact
+L5 `a` type float64
+L5 `!a` ops: Operator.Not
+L5 `!a` prov Syntax Exact
+L5 `!a` type bool
+L6 `a` ops: Use
+L6 `a` prov Syntax Exact
+L6 `a` type float64
+L6 `null` ops: Literal
+L6 `null` prov Syntax Exact
+L6 `null` type nil
+L6 `a == null` ops: Operator.LooseEq
+L6 `a == null` prov Syntax Exact
+L6 `a == null` type bool
+L7 `a` ops: Use
+L7 `a` prov Syntax Exact
+L7 `a` type float64
+L7 `2` ops: Literal
+L7 `2` prov Syntax Exact
+L7 `2` type float64
+L7 `a !== 2` ops: Operator.Ne
+L7 `a !== 2` prov Syntax Exact
+L7 `a !== 2` type bool
+L8 `o` ops: Use
+L8 `o` prov Syntax Exact
+L8 `o` type ?
+L8 `typeof o` ops: Operator.TypeOf
+L8 `typeof o` prov Syntax Exact
+L8 `typeof o` type string
+L9 `k` ops: Use
+L9 `k` prov Syntax Exact
+L9 `k` type ?
+L9 `o` ops: Use
+L9 `o` prov Syntax Exact
+L9 `o` type ?
+L9 `k in o` ops: Operator.In
+L9 `k in o` prov Typed Open UncheckedType
+L9 `k in o` type bool
+L10 `o` ops: Use
+L10 `o` prov Syntax Exact
+L10 `o` type ?
+L10 `o instanceof Map` ops: TypeAssert.Test
+L10 `o instanceof Map` prov Resolved Exact
+L10 `o instanceof Map` type bool
+L11 `0` ops: Literal
+L11 `0` prov Syntax Exact
+L11 `0` type float64
+L11 `void 0` ops: Literal
+L11 `void 0` prov Syntax Exact
+L11 `void 0` type undefined
+L12 `o` ops: Use
+L12 `o` prov Syntax Exact
+L12 `o` type ?
+L12 `p` ops: Literal
+L12 `p` prov Syntax Exact
+L12 `p` type string
+L12 `delete o.p` ops: Invalidate.Member Literal
+L12 `delete o.p` prov Syntax Exact
+L12 `delete o.p` prov Syntax Open UnsupportedConstruct
+L12 `delete o.p` type bool
+L13 `o` ops: Use
+L13 `o` prov Syntax Exact
+L13 `o` type ?
+L13 `k` ops: Use
+L13 `k` prov Syntax Exact
+L13 `k` type ?
+L13 `delete o[k]` ops: Invalidate.Member Literal
+L13 `delete o[k]` prov Syntax Exact
+L13 `delete o[k]` prov Syntax Open UnsupportedConstruct
+L13 `delete o[k]` type bool
+L14 `b` ops: Use
+L14 `b` prov Syntax Exact
+L14 `b` type string
+L14 `a` ops: Use
+L14 `a` prov Syntax Exact
+L14 `a` type float64
+L14 `b + a` ops: Operator.Add
+L14 `b + a` prov Typed Open UncheckedType
+L14 `b + a` type string
+L15 `a` ops: Use
+L15 `a` prov Syntax Exact
+L15 `a` type float64
+L15 `a ?? b` ops: Literal Operator.LooseEq Merge.ShortCircuit branch jump.next
+L15 `a ?? b` prov Syntax Exact
+L15 `a ?? b` type nil
+L15 `a ?? b` type bool
+L15 `a ?? b` type float64 | string
+L15 `b` ops: Use
+L15 `b` prov Syntax Exact
+L15 `b` type string
+L15 `return a ?? b;` ops: return
+-- want lits --
+L18 `10n` ops: Literal
+L18 `10n` prov Syntax Exact
+L18 `10n` type bigint
+L18 `0x1f` ops: Literal
+L18 `0x1f` prov Syntax Exact
+L18 `0x1f` type float64
+L18 `1_000` ops: Literal
+L18 `1_000` prov Syntax Exact
+L18 `1_000` type float64
+L18 `.5e1` ops: Literal
+L18 `.5e1` prov Syntax Exact
+L18 `.5e1` type float64
+L18 `"s\n"` ops: Literal
+L18 `"s\n"` prov Syntax Exact
+L18 `"s\n"` type string
+L18 `/x+/g` ops: Literal
+L18 `/x+/g` prov Syntax Exact
+L18 `/x+/g` type globalThis.RegExp
+L18 `\x60v=${1}!\x60` ops: Literal Operator.Add Literal Operator.Add
+L18 `\x60v=${1}!\x60` prov Syntax Exact
+L18 `\x60v=${1}!\x60` type string
+L18 `1` ops: Literal Convert.Coerce
+L18 `1` prov Syntax Exact
+L18 `1` type float64
+L18 `1` flag Implicit
+L18 `1` type string
+L18 `null` ops: Literal
+L18 `null` prov Syntax Exact
+L18 `null` type nil
+L18 `undefined` ops: Literal
+L18 `undefined` prov Syntax Exact
+L18 `undefined` type undefined
+L18 `true` ops: Literal
+L18 `true` prov Syntax Exact
+L18 `true` type bool
+L17 `{ …` ops: Literal return
+L17 `{ …` prov Syntax Exact
+L17 `{ …` type undefined
+-- want shadow --
+local undefined ? param
+L20 `undefined`#1 ops: Param.Positional
+L20 `undefined`#1 prov Syntax Exact
+L20 `undefined`#1 type ?
+L20 `undefined`#2 ops: Use
+L20 `undefined`#2 prov Syntax Exact
+L20 `undefined`#2 type ?
+L20 `return undefined;` ops: return

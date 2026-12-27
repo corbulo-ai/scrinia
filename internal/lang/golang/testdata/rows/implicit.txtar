@@ -1,0 +1,41 @@
+rows: S08 S05 S12 E17
+ledger: A-047 A-063 A-113
+why: a concrete value assigned, passed, sent or returned where an interface is expected is converted to it
+     implicitly (Go spec, Assignability).
+-- p.go --
+package p
+
+type S struct{}
+
+func (S) Error() string { return "s" }
+
+func take(e error) {}
+
+func f(s S, ch chan error) error {
+	var e error = s
+	take(s)
+	ch <- s
+	_ = e
+	return s
+}
+-- want f --
+local s p.S param
+local ch chan error param
+local e error var
+L9 `func f(s S, ch chan error) error` ops: Param.Positional Param.Positional
+L10 `s` ops: Use Convert.ToInterface
+L10 `s` flag Implicit
+L10 `e` ops: Define.Reference
+L11 `take` ops: FuncRef.Function
+L11 `s` ops: Use Convert.ToInterface
+L11 `s` flag Implicit
+L11 `take(s)` ops: Call.Plain
+L12 `ch` ops: Use
+L12 `s` ops: Use Convert.ToInterface
+L12 `s` flag Implicit
+L12 `ch <- s` ops: ChanSend
+L12 `ch <- s` may-panic SendOnClosed
+L13 `e` ops: Use
+L14 `s` ops: Use Convert.ToInterface
+L14 `s` flag Implicit
+L14 `return s` ops: return

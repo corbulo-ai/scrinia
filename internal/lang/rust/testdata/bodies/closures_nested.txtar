@@ -1,0 +1,94 @@
+why: a closure whose body is itself a closure or async block (`|item| async move { … }`, `|x| move |y| …`)
+     declares that inner closure as its own closure<k> (Reference, "Closure expressions": the body is any
+     expression), as does a closure whose body is a macro invocation whose arguments hold a closure. Closures in
+     match arms, struct literal fields and three levels deep are declared in the same walk. Checked with
+     rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "nested"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+macro_rules! apply {
+    ($f:expr, $v:expr) => {
+        ($f)($v)
+    };
+}
+
+pub struct Holder<F> {
+    pub f: F,
+}
+
+pub fn spawnish(items: Vec<u32>) -> usize {
+    let futs: Vec<_> = items.into_iter().map(|item: u32| async move { item + 1 }).collect();
+    futs.len()
+}
+
+pub fn curried(a: i32) -> i32 {
+    let add = |x: i32| move |y: i32| x + y + a;
+    add(1)(2)
+}
+
+pub fn deep(a: i32) -> i32 {
+    let f = || || || a;
+    f()()()
+}
+
+pub fn in_macro(a: i32) -> i32 {
+    let g = |x: i32| apply!(move |y: i32| x + y + a, 2);
+    g(1)
+}
+
+pub fn in_arms(k: bool, a: i32) -> i32 {
+    let h = match k {
+        true => Holder { f: move || a },
+        false => Holder { f: move || a + 1 },
+    };
+    (h.f)()
+}
+-- want spawnish --
+L12 `|item: u32| async move { item + 1 }` ops: Closure
+L12 `|item: u32| async move { item + 1 }` names nested/lib.spawnish#1
+-- want spawnish.closure1 --
+local item uint32 param Captured
+L12 `async move { item + 1 }` ops: Closure return
+L12 `async move { item + 1 }` names nested/lib.spawnish#1#1
+-- want spawnish.closure1.closure1 --
+local item uint32 capture
+L12 `async move { item + 1 }` ops: CaptureIn.ByValue
+L12 `item + 1` type uint32
+-- want curried.closure1 --
+local x int32 param Captured
+local a int32 capture Captured
+L17 `move |y: i32| x + y + a` ops: Closure return
+L17 `move |y: i32| x + y + a` names nested/lib.curried#1#1
+-- want curried.closure1.closure1 --
+local y int32 param
+local x int32 capture
+local a int32 capture
+L17 `x + y + a` type int32
+-- want deep.closure1.closure1 --
+L22 `|| a` ops: Closure return
+L22 `|| a` names nested/lib.deep#1#1#1
+-- want deep.closure1.closure1.closure1 --
+local a int32 capture
+L22 `a` type int32
+-- want in_macro.closure1 --
+local x int32 param Captured
+local a int32 capture Captured
+L27 `apply!(move |y: i32| x + y + a, 2)` ops: Call.Plain return
+L27 `move |y: i32| x + y + a` ops: Closure
+L27 `move |y: i32| x + y + a` names nested/lib.in_macro#1#1
+-- want in_macro.closure1.closure1 --
+local y int32 param
+local x int32 capture
+local a int32 capture
+L27 `x + y + a` type int32
+-- want in_arms --
+L33 `move || a` ops: Closure
+L33 `move || a` names nested/lib.in_arms#1
+L34 `move || a + 1` ops: Closure
+L34 `move || a + 1` names nested/lib.in_arms#2
+-- want in_arms.closure2 --
+local a int32 capture
+L34 `a + 1` type int32

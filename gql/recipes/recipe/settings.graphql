@@ -1,0 +1,8 @@
+# Which settings does the code read, what sets each, and what does it decide?
+# words: config configuration environment env variable flag setting default deploy secret
+# read: a setting without `values` is set by no file here; the host may set it. `withheld`: stated, not shown.
+# read: `effects`: the files, network calls, programs and store calls that a setting decides an argument of.
+{ settings: ops(effect: [EnvRead], op: [Call]) { total complete rows(first: 500) { place owner { name }
+    origins { rows { config { key flag unknown valuesComplete values { source value withheld place scope } } } } } }
+  effects: ops(effect: [Network, File, ProcExec, Store], op: [Call]) { total complete
+    cohorts(along: Origins, target: {effect: [EnvRead]}) { key count exact rows(first: 100) { place name reached path } } } }

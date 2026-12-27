@@ -1,0 +1,24 @@
+An operand that is a copy: a struct read in place and handed over by value names, in its origin row, the object it was read from, but no address of that object is handed on; the row says so (copy). The address of the same field is no copy. (f selects a field of In, so its body states In is a struct held in place.)
+-- a.go --
+package m
+
+type In struct {
+	a int
+	q *int
+}
+
+type T struct{ in In }
+
+func byValue(v In) {}
+
+func byAddr(p *In) {}
+
+func f(t *T) int {
+	byValue(t.in)
+	byAddr(&t.in)
+	return t.in.a
+}
+-- want a.go f --
+== f
+L15 `t.in` handed copy
+no L16 `t.in` handed copy

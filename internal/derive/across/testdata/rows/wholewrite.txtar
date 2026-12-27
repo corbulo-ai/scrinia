@@ -1,0 +1,40 @@
+A write of a field whose named type is nillable (an interface, a pointer, a map, a slice, a channel, a function: its stored type has no TypeNoNil flag) writes no aggregate held in place, so it is no whole write a pointer into it could see: a read of another type's field does not reach it (iface). A field of a named struct type is an aggregate held in place: its write is a whole write every read through an unknown pointer reaches (nested).
+-- a.go --
+package m
+
+type Config struct{ URL string }
+
+type Leveler interface{ Level() int }
+
+type Lv struct{ n int }
+
+func (l Lv) Level() int { return l.n }
+
+type Opts struct {
+	L Leveler
+	N Lv
+}
+
+func load() *Config { return &Config{} }
+
+func use(o *Opts) {}
+
+func iface(n int) string {
+	cfg := load()
+	o := &Opts{L: Lv{n: n}}
+	use(o)
+	return cfg.URL
+}
+
+func nested(n int) string {
+	cfg := load()
+	o := &Opts{N: Lv{n: n}}
+	use(o)
+	return cfg.URL
+}
+-- want a.go iface --
+== iface
+no L24 `cfg.URL` reads L22 `L: Lv{n: n}`
+-- want a.go nested --
+== nested
+L31 `cfg.URL` reads L29 `N: Lv{n: n}`

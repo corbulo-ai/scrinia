@@ -1,0 +1,72 @@
+rows: 71
+why: using x = e (a using_declaration in every grammar) defines x and protects the rest of its block by a finaliser
+     region whose cleanup calls x[Symbol.dispose]() unless x is null or undefined (ECMA-262 DisposeResources): inline before every
+     normal exit (here before the return and at the end of the block) and, on the exceptional path, in the
+     finaliser block that catches the value in flight and raises it again. The disposal is implicit: the member
+     read is the language's ([Implicit]) and its declaring type the lib interface Disposable (Open).
+-- a.ts --
+export function f() {
+  using r = open();
+  r.read();
+  return 1;
+}
+-- b.js --
+export function g() {
+  using x = h();
+}
+-- want f --
+local r ? var
+L2 `open` ops: FuncRef.Function
+L2 `open` prov Resolved Exact
+L2 `open` type func(string | globalThis.URL, string, string) globalThis.WindowProxy | nil
+L2 `open` names globalThis.open
+L2 `open()` ops: Call.Plain
+L2 `open()` prov Resolved Exact
+L2 `open()` type globalThis.WindowProxy | nil
+L2 `r` ops: Define.Reference
+L2 `r` prov Syntax Exact
+L3 `r` ops: Use
+L3 `r` prov Syntax Exact
+L3 `r` type ?
+L3 `r.read` ops: FieldRead
+L3 `r.read` prov Syntax Exact
+L3 `r.read` type ?
+L3 `r.read()` ops: Call.Plain
+L4 `1` ops: Literal
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L2 `using r = open();` ops: Use Literal Operator.LooseEq FieldRead Call.Plain Catch Use Literal Operator.LooseEq FieldRead Call.Plain jump.next branch branch jump.next jump.next panic
+L2 `using r = open();` prov Syntax Exact
+L2 `using r = open();` type ?
+L2 `using r = open();` type nil
+L2 `using r = open();` type bool
+L2 `using r = open();` flag Implicit
+L2 `using r = open();` prov Typed Open UncheckedType
+L2 `using r = open();` names globalThis.Disposable.[Symbol.dispose]
+L2 `using r = open();` may-panic NilDeref
+L4 `return 1;` ops: jump.next return
+L2 `using r = open();` region Try finally
+-- want g --
+local x ? var
+L2 `h` ops: FuncRef.Function
+L2 `h` prov Resolved Open MissingDependency
+L2 `h` type ?
+L2 `h` names globalThis.h
+L2 `h()` ops: Call.Plain
+L2 `h()` prov Resolved Open MissingDependency
+L2 `h()` type ?
+L2 `x` ops: Define.Reference
+L2 `x` prov Syntax Exact
+L2 `using x = h();` ops: Catch Use Literal Operator.LooseEq FieldRead Call.Plain Use Literal Operator.LooseEq FieldRead Call.Plain jump.next jump.next branch branch jump.next panic jump.next
+L2 `using x = h();` prov Syntax Exact
+L2 `using x = h();` type ?
+L2 `using x = h();` type nil
+L2 `using x = h();` type bool
+L2 `using x = h();` flag Implicit
+L2 `using x = h();` prov Typed Open UncheckedType
+L2 `using x = h();` names globalThis.Disposable.[Symbol.dispose]
+L2 `using x = h();` may-panic NilDeref
+L1 `{ …` ops: Literal return
+L1 `{ …` prov Syntax Exact
+L1 `{ …` type undefined
+L2 `using x = h();` region Try finally

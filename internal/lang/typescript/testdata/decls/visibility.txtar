@@ -1,0 +1,55 @@
+rows: 47 50 329 333
+why: private, protected and #private members are not visible outside the class (old case 21): they are not
+     Exported; public members are, explicit or not. A static member belongs to the class (its this is the class
+     object, type[V]); readonly fields cannot be written after initialisation.
+     A class with fields and no constructor has a synthesised one (3b).
+-- a.ts --
+export class V {
+  pub = 1;
+  private priv = 2;
+  protected prot = 3;
+  #hash = 4;
+  public explicit = 5;
+  static readonly S = 6;
+  private m() {}
+  #pm() {}
+  protected static ps() {}
+}
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Class V [Exported] (Syntax, Exact)
+d2 Field.Named pub recv V parent d1 order 0 [Exported] (Syntax, Exact)
+d3 Field.Named priv recv V parent d1 order 1 (Syntax, Exact)
+d4 Field.Named prot recv V parent d1 order 2 (Syntax, Exact)
+d5 Field.Named #hash recv V parent d1 order 3 [NominalMembers] (Syntax, Exact)
+d6 Field.Named explicit recv V parent d1 order 4 [Exported] (Syntax, Exact)
+d7 Field.Named S recv V parent d1 order 5 [Exported Static ReadOnly] (Syntax, Exact)
+d8 Callable.Method m recv V : func() ? parent d1 [HasBody Virtual] (Syntax, Exact)
+d9 Param.Receiver this : a.ts.V parent d8 order 0 (Syntax, Exact)
+d10 Result.Unnamed _ parent d8 order 0 (Syntax, Exact)
+d11 Callable.Method #pm recv V : func() ? parent d1 [HasBody] (Syntax, Exact)
+d12 Param.Receiver this : a.ts.V parent d11 order 0 (Syntax, Exact)
+d13 Result.Unnamed _ parent d11 order 0 (Syntax, Exact)
+d14 Callable.Method ps recv V : func() ? parent d1 [HasBody Static] (Syntax, Exact)
+d15 Param.Receiver this : type[a.ts.V] parent d14 order 0 (Syntax, Exact)
+d16 Result.Unnamed _ parent d14 order 0 (Syntax, Exact)
+d17 Callable.Constructor constructor recv V : func() parent d1 [Exported HasBody] (Syntax, Exact)
+d18 Param.Receiver this : a.ts.V parent d17 order 0 (Syntax, Exact)
+attr Export d1 V ""
+visibility d1 Public
+visibility d2 Public
+visibility d3 Private
+visibility d4 Internal
+visibility d5 Private
+visibility d6 Public
+visibility d7 Public
+visibility d8 Private
+visibility d11 Private
+visibility d14 Internal
+visibility d17 Public
+callable d0 role Init
+callable d8
+callable d11
+callable d14
+callable d17

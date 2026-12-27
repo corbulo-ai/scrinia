@@ -1,0 +1,39 @@
+Transfer row P4. A merge unions its inputs' points-to sets; a read through either is a candidate. A write on one branch meets the entry at a memory merge (g); a write in a loop meets the entry at the loop's head, where the write and the read after the loop read the merge (h).
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f(c bool, a, b *T) int {
+	p := a
+	if c {
+		p = b
+	}
+	return p.n
+}
+
+func g(c bool, t *T) int {
+	if c {
+		t.n = 1
+	}
+	return t.n
+}
+
+func h(t *T, n int) int {
+	for i := 0; i < n; i++ {
+		t.n++
+	}
+	return t.n
+}
+-- want a.go f --
+== f
+only L10 `p` origins: param a, param b
+-- want a.go g --
+== g
+L17 `t.n` reads merge
+L15 `t.n` after entry
+-- want a.go h --
+== h
+L22 `t.n` reads merge
+L22 `t.n` after merge
+L24 `t.n` reads merge

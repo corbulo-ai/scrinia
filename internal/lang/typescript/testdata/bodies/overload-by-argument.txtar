@@ -1,0 +1,67 @@
+rows: 198
+why: a call of an overloaded function runs the overload its arguments select (TypeScript's overload resolution:
+     the first signature, in declaration order, whose parameters admit the arguments' types); the implementation
+     signature is not one a call may select. over(1) runs over(a: number): number, over("s") over(a: string):
+     string. An argument of no known type (u) admits both: which overload runs is not known, so the call's type is
+     what both results agree on: string and number agree on nothing (not established, never the first's), while
+     both of label's overloads give a string. Array's filter and find each have two overloads a callback may select
+     (a type predicate's, then a plain predicate's; the model states a type predicate as a boolean, so the callback
+     does not decide): both filters give an array (of S or of number: an array of an element not established), both
+     finds a union with undefined; the callback's parameters, the same in both, are typed (n: number). A parameter
+     that is the overload's own type parameter is decided by its constraint: wrap<T extends string>(a: T) surely
+     admits "s", so wrap("s") runs it. box's overloads give Box<string> and Box: both a Box. reduce with an initial
+     value leaves two overloads whose callbacks agree on the element (it: Item) but not on the accumulator (the
+     element in one, the initial value's type in the other): acc is not established, it is typed.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022"}}
+-- a.ts --
+import { over, label, wrap, box } from './b';
+interface Item { id: number; }
+export function f(u, ids: number[], items: Item[]) {
+  const n = over(1);
+  const s = over("s");
+  const k = over(u);
+  const l = label(u);
+  ids.filter((n) => n > 1);
+  const w = wrap("s");
+  const b = box(u);
+  const r = items.reduce((acc, it) => acc + it.id, "");
+  return items.find((it) => it.id === 1);
+}
+-- b.ts --
+export function over(a: string): string;
+export function over(a: number): number;
+export function over(a: any): any {
+  return a;
+}
+export function label(a: string): string;
+export function label(a: number): string;
+export function label(a: any): string {
+  return String(a);
+}
+export interface Box<T = string> { v: T; }
+export function wrap<T extends string>(a: T): T[];
+export function wrap(a: string[]): number;
+export function wrap(a: any): any {
+  return a;
+}
+export function box(a: string): Box<string>;
+export function box(a: number): Box;
+export function box(a: any): any {
+  return { v: a };
+}
+-- want f --
+L4 `over(1)` type float64
+L5 `over("s")` type string
+L6 `over(u)` type ?
+L7 `label(u)` type string
+L8 `ids.filter((n) => n > 1)` type []?
+L9 `wrap("s")` type []string
+L10 `box(u)` type b.ts.Box
+L11 `items.reduce((acc, it) => acc + it.id, "")` type ?
+L12 `items.find((it) => it.id === 1)` type ? | undefined
+-- want f.func1 --
+local n float64 param
+-- want f.func2 --
+local acc ? param
+local it a.ts.Item param

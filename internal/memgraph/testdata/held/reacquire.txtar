@@ -1,0 +1,22 @@
+f0 takes the lock and, holding it, calls f1, which takes it again: a path from f0's acquire reaches f1's.
+-- go.mod --
+module m
+
+go 1.22
+-- m.go --
+package m
+
+import "sync"
+
+var mu sync.Mutex
+
+func f0() {
+	mu.Lock()
+	f1()
+	mu.Unlock()
+}
+
+func f1() {
+	mu.Lock()
+	mu.Unlock()
+}

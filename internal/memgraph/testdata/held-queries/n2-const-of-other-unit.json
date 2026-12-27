@@ -1,0 +1,1 @@
+{"name": "n2-const-of-other-unit", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"constOf": ["example.com/m/other.Level"]}}}

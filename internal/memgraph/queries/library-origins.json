@@ -1,0 +1,4 @@
+{
+  "name": "library-origins", "extends": "origins",
+  "stopUnlessEnds": ["library_result"]
+}

@@ -1,0 +1,58 @@
+A helper sends several requests from one body: syncAll(url) sends http.Get(url + "/api/v3/vspinfo") and
+http.Get(url + "/api/v3/status"). Its one caller passes a package constant base URL, so both requests are named at
+run's syncAll call, each sent by its own Get: the call holds one network-sent edge per sending call, two here (one
+call of a wrapper sends every request the wrapper's body sends). The host is not compared: the first matches GET
+/api/v3/vspinfo, the second GET /api/v3/status (both Constant), neither GET /api/v3/other. Each row pairs the call, a
+handler and the Get sending the request it serves: status's client calls (endpoint-calls) name the second Get as the
+sending call, never the first, and vspInfo's the first only.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- tool/main.go --
+package tool
+
+import "net/http"
+
+const vspdURL = "http://localhost:8800"
+
+func syncAll(url string) error {
+	if _, err := http.Get(url + "/api/v3/vspinfo"); err != nil {
+		return err
+	}
+	_, err := http.Get(url + "/api/v3/status")
+	return err
+}
+
+func run() {
+	syncAll(vspdURL) // @sync
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func vspInfo(w http.ResponseWriter, r *http.Request) {}
+func status(w http.ResponseWriter, r *http.Request)  {}
+func other(w http.ResponseWriter, r *http.Request)   {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/api/v3/vspinfo", vspInfo)
+	r.Get("/api/v3/status", status)
+	r.Get("/api/v3/other", other)
+	return http.ListenAndServe(":8800", r)
+}
+-- want --
+@sync -> api.status Constant, host Unknown, method Get
+@sync -> api.status sent at tool/main.go:11
+@sync -> api.vspInfo Constant, host Unknown, method Get
+@sync -> api.vspInfo sent at tool/main.go:8
+@sync sent by tool.syncAll
+@sync sent by tool.syncAll

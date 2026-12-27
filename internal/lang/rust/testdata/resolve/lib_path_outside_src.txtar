@@ -1,0 +1,27 @@
+[lib] path = "lib/weird.rs" makes lib/weird.rs the library's crate root (Cargo target configuration); src/lib.rs is
+then no target's root and no module of the library declares it, so it is counted unreached. The crate root is a
+mod-rs file (Reference, Modules: root modules are mod-rs files), so `mod helpers;` in it is lib/helpers.rs (the
+root's own directory). No edition key: edition 2015. There is no src/main.rs, src/bin, tests, benches or examples.
+-- want --
+unit weird/lib lib lib/weird.rs edition=2015
+unit weird/lib#test lib-test lib/weird.rs edition=2015
+file weird/lib lib/weird.rs crate owned
+file weird/lib lib/helpers.rs crate::helpers owned
+file weird/lib#test lib/weird.rs crate member
+file weird/lib#test lib/helpers.rs crate::helpers member
+dep weird/lib#test weird/lib
+decl lib/weird.rs:1 namespace helpers exact
+unreached src/lib.rs no-module
+-- Cargo.toml --
+[package]
+name = "weird"
+version = "0.1.0"
+
+[lib]
+path = "lib/weird.rs"
+-- lib/weird.rs --
+mod helpers;
+-- lib/helpers.rs --
+pub fn h() {}
+-- src/lib.rs --
+pub fn not_built() {}

@@ -1,0 +1,63 @@
+why: the ? operator (Reference, "The question mark operator"): e? tests e for the Err variant (None for Option);
+     on it the Err payload is converted by From::from — an implicit call of the impl of From<E> for the
+     function's error type, the program's own From impl here — wrapped in Err and returned (None is returned as
+     None); otherwise the expression's value is the Ok (Some) payload. The family comes from e's type, or from the
+     function's declared result. Option and Result are core's (std shapes, R11): their constructors, tests and
+     payload reads are Exact; xs.first() is core's [T]::first, an Option<&u32>. A trait impl's member is owned by <Type as Trait>. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "tryop"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct ParseError;
+pub struct AppError(pub ParseError);
+
+impl From<ParseError> for AppError {
+    fn from(e: ParseError) -> Self {
+        AppError(e)
+    }
+}
+
+fn parse(s: &str) -> Result<u32, ParseError> {
+    if s.is_empty() {
+        Err(ParseError)
+    } else {
+        Ok(1)
+    }
+}
+
+pub fn twice(s: &str) -> Result<u32, AppError> {
+    let n = parse(s)?;
+    Ok(n * 2)
+}
+
+pub fn first(xs: &[u32]) -> Option<u32> {
+    let v = xs.first()?;
+    Some(*v + 1)
+}
+-- want twice --
+local n uint32 var
+L19 `parse(s)?` ops: TypeAssert.Test ConstructObject.Value TypeAssert.CaseBind FieldRead FuncRef.Function Call.Plain FieldWrite.Copy TypeAssert.CaseBind FieldRead branch return
+L19 `parse(s)?` type lib.AppError
+L19 `parse(s)?` flag Implicit
+L19 `parse(s)?` names tryop/lib.<AppError as core::convert::From<ParseError>>.from
+no L19 `parse(s)?` prov Syntax Open MissingDependency
+L19 `parse(s)` type core.result::Result[uint32, lib.ParseError]
+L20 `Ok(n * 2)` type core.result::Result[uint32, lib.AppError]::Ok
+L20 `n * 2` type uint32
+-- want first --
+local v *uint32 var
+L24 `xs.first()?` ops: TypeAssert.Test ConstructObject.Value TypeAssert.CaseBind FieldRead branch return
+L25 `Some(*v + 1)` type core.option::Option[uint32]::Some
+no L25 `*v` prov Syntax Open MissingType
+L24 `xs.first()` type core.option::Option[*uint32]
+-- want parse --
+L11 `s.is_empty()` ops: Call.Plain branch
+L12 `Err(ParseError)` type core.result::Result[uint32, lib.ParseError]::Err
+no L12 `Err(ParseError)` prov Syntax Open MissingDependency
+L12 `ParseError` ops: ConstructObject.Value FieldWrite.Copy
+-- want <AppError as core::convert::From<ParseError>>.from --
+L6 `AppError(e)` ops: ConstructObject.Value
+L6 `AppError(e)` type lib.AppError
+L6 `e` ops: Use FieldWrite.Copy

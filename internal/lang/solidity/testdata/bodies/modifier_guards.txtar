@@ -1,0 +1,82 @@
+why: modifier guards across files (the old index's case modifier-guards as input; Solidity documentation, "Function
+     Modifiers"). Gateway inherits Owned's onlyOwner: the invocation resolves by Gateway's linearisation to the
+     modifier Owned declares (another file), Exact (one modifier of the name, not virtual). onlySelf's guard raises its
+     custom error; nonZero(amount) passes the function's parameter as the modifier's argument, evaluated in
+     continuation 1 (after onlyOwner's check, where solc evaluates it); logged only continues. Control: unguarded has
+     no modifier.
+-- src/contracts/Owned.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract Owned {
+    address public owner;
+
+    error NotOwner();
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
+    }
+}
+-- src/contracts/Gateway.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+import {Owned} from "./Owned.sol";
+
+contract Gateway is Owned {
+    uint256 public total;
+    bool private entered;
+
+    error NotSelf();
+
+    modifier onlySelf() {
+        if (msg.sender != address(this)) revert NotSelf();
+        _;
+    }
+
+    modifier nonZero(uint256 amount) {
+        require(amount > 0, "zero");
+        _;
+    }
+
+    modifier logged() {
+        _;
+    }
+
+    function selfOnly(uint256 amount) external onlySelf {
+        total += amount;
+    }
+
+    function ownerOnly(uint256 amount) external onlyOwner nonZero(amount) {
+        total += amount;
+    }
+
+    function open(uint256 amount) external logged {
+        total += amount;
+    }
+
+    function unguarded(uint256 amount) external {
+        total += amount;
+    }
+}
+-- want Owned.onlyOwner --
+L10 `revert NotOwner();` ops: ConstructObject.Value panic
+L11 `_` ops: Use Call.Plain
+-- want Gateway.onlySelf --
+L13 `revert NotSelf();` ops: ConstructObject.Value panic
+L14 `_` ops: Use Call.Plain
+-- want Gateway.ownerOnly --
+L30 `onlyOwner` ops: Use FuncRef.Method Call.Plain
+L30 `onlyOwner` names src/contracts/Owned.sol.Owned.onlyOwner
+L30 `onlyOwner` prov Resolved Exact
+L30 `nonZero(amount)` ops: Closure
+-- want Gateway.ownerOnly.closure1 --
+L30 `amount` ops: Use
+L30 `nonZero(amount)` names src/contracts/Gateway.sol.Gateway.nonZero
+-- want Gateway.ownerOnly.closure2 --
+L31 `total += amount` ops: Operator.Add
+-- want Gateway.selfOnly --
+L26 `onlySelf` names src/contracts/Gateway.sol.Gateway.onlySelf
+-- want Gateway.unguarded --
+L39 `total += amount` ops: Operator.Add

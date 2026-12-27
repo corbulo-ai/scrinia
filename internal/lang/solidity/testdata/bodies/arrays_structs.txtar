@@ -1,0 +1,95 @@
+why: arrays and structs (Solidity documentation, "Arrays", "Array Members", "Structs", "delete"). push(v) appends v:
+     it is written at the element whose index is the old length (Operator.Len, ElemWrite.Index); push() appends a zero
+     element and yields a reference to it (here bound to a storage variable: Define.Reference); pop() removes the last
+     element (it is reset to zero at index length − 1). bytes is a byte array: blob.push(0x01) appends a bytes1 (a
+     hex literal of one byte converts to bytes1). x[i] of an array reads or writes element i (ElemRead.Index /
+     ElemWrite.Index); a fixed-size array state variable is written by element. delete a[i] writes the zero value to
+     the element, delete a (a dynamic array) writes the empty array. a.length is Operator.Len. new uint256[](n) and
+     new bytes(n) create memory arrays of length n (ConstructCollection.MakeSlice); [1, 2, 3] is a memory uint8[3]
+     ("Array Literals": the type of its first element) — here the declared element type uint8 — and [uint256(1), 2]
+     a uint256[2]; a memory variable from a memory value is a reference. A struct is constructed with positional
+     (Item(n, address(0))) or named arguments (Item({owner: …, id: …})): a fresh memory struct whose every member is
+     written (AllSet). uint8 + uint256 converts the uint8 operand implicitly to uint256 ("Implicit Conversions").
+     address(0) converts the literal 0 to address (its own type uint8 first). Checked with solc 0.8.24.
+-- src/Store.sol --
+pragma solidity ^0.8.24;
+
+contract Store {
+    struct Item { uint256 id; address owner; }
+    uint256[] internal ids;
+    uint256[3] internal fixedIds;
+    bytes internal blob;
+    Item[] internal items;
+
+    function grow(uint256 v) external returns (uint256) {
+        ids.push(v);
+        ids.pop();
+        Item storage it = items.push();
+        it.id = v;
+        blob.push(0x01);
+        fixedIds[1] = ids[0];
+        delete ids[0];
+        delete ids;
+        return ids.length;
+    }
+
+    function build(uint256 n) external pure returns (Item memory a, Item memory b) {
+        uint256[] memory xs = new uint256[](n);
+        xs[0] = 7;
+        uint8[3] memory small = [1, 2, 3];
+        uint256[2] memory wide = [uint256(1), 2];
+        bytes memory raw = new bytes(n);
+        a = Item(n, address(0));
+        b = Item({owner: address(0), id: small[0] + wide[1] + raw.length});
+    }
+}
+-- want Store.grow --
+L11 `ids` ops: Use FieldRead
+L11 `ids` type storage []uint256
+L11 `ids.push(v)` ops: Operator.Len ElemWrite.Index
+L11 `v` ops: Use
+L12 `ids.pop()` ops: Operator.Len Literal Operator.Sub Zero ElemWrite.Index
+L13 `items.push()` ops: Operator.Len Zero ElemWrite.Index ElemRead.Index
+L13 `Item storage it` ops: Define.Reference
+L14 `it.id` ops: FieldWrite.Copy
+L15 `0x01` ops: Literal Convert.Value
+L15 `0x01` flag Implicit
+L15 `blob.push(0x01)` ops: Operator.Len ElemWrite.Index
+L16 `fixedIds` ops: Use FieldRead
+L16 `fixedIds` type storage [3]uint256
+L16 `fixedIds[1]` ops: ElemWrite.Index
+L16 `ids[0]` ops: ElemRead.Index
+L17 `delete ids[0]` ops: Zero
+L17 `ids[0]` ops: ElemWrite.Index
+L18 `delete ids` ops: Zero
+L18 `delete ids` type storage []uint256
+L18 `ids` ops: Use FieldWrite.Copy
+L19 `ids.length` ops: Operator.Len
+L19 `ids.length` type uint256
+-- want Store.build --
+L23 `new uint256[](n)` ops: ConstructCollection.MakeSlice
+L23 `new uint256[](n)` type memory []uint256
+L23 `uint256[] memory xs` ops: Define.Reference
+L24 `xs[0]` ops: ElemWrite.Index
+L24 `7` type uint256
+L25 `[1, 2, 3]` ops: ConstructCollection.ArrayLiteral
+L25 `[1, 2, 3]` type memory [3]uint8
+L25 `1` ops: Literal Literal ElemWrite.Index
+L25 `uint8[3] memory small` ops: Define.Reference
+L26 `[uint256(1), 2]` type memory [2]uint256
+L26 `uint256(1)` ops: Convert.Value Literal ElemWrite.Index
+L26 `1` type uint8
+L26 `2` type uint256
+L27 `new bytes(n)` ops: ConstructCollection.MakeSlice
+L27 `new bytes(n)` type memory []byte
+L28 `Item(n, address(0))` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy
+L28 `Item(n, address(0))` flag AllSet
+L28 `address(0)` ops: Convert.Value
+L28 `address(0)` type address
+L28 `a` ops: Assign.Reference
+L29 `Item({owner: address(0), id: small[0] + wide[1] + raw.length})` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy
+L29 `small[0]` ops: ElemRead.Index Convert.Value
+L29 `small[0]` flag Implicit
+L29 `raw.length` ops: Operator.Len
+L29 `b` ops: Assign.Reference
+L30 `}` ops: Use Use return

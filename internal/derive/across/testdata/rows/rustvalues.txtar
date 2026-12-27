@@ -1,0 +1,51 @@
+Rust struct and enum values are values, not pointers: a local of a struct type holds the struct in its own storage, &s takes that storage's address, a move or copy copies the value. A struct literal moved whole into a local is only copied: its cells stay its own (private), so a field read of the local reads the local's definition, the whole copy.
+-- Cargo.toml --
+[package]
+name = "rustvalues"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct S {
+    pub x: i32,
+}
+
+pub fn set(p: &mut S, v: i32) {
+    p.x = v;
+}
+
+pub fn run(v: i32) -> i32 {
+    let mut s = S { x: 1 };
+    let p = &mut s;
+    set(p, v);
+    s.x
+}
+
+pub fn set_y(p: &mut S2) {
+    p.y = 8;
+}
+
+pub struct S2 {
+    pub x: i32,
+    pub y: i32,
+}
+
+pub fn set_y_control() -> i32 {
+    let mut t = S2 { x: 3, y: 4 };
+    set_y(&mut t);
+    t.x
+}
+-- want src/lib.rs run --
+== run
+L12 `p` origins storage s
+object storage s single exposed
+L13 `s.x` reads call L12 `set(p, v)`
+L13 `s` origins storage s
+-- want src/lib.rs set_y_control --
+== set_y_control
+only L28 `t` origins: storage t
+L28 `t.x` reads call L27 `set_y(&mut t)`
+L28 `t.x` reads L26 `t`
+object alloc L26 `S2 { x: 3, y: 4 }` single private
+-- want src/lib.rs set_y --
+== set_y
+exit L17 `p.y`

@@ -1,0 +1,90 @@
+Wiring items (spec 5 row 48): one per catalogued wiring call and handler operand.
+-- a.go --
+package m
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+type S struct{}
+
+func (s *S) health(w http.ResponseWriter, r *http.Request) {}
+
+func h(w http.ResponseWriter, r *http.Request) {}
+
+func mw(next http.Handler) http.Handler { return next }
+
+func onDefault() {
+	http.HandleFunc("/x", h)
+}
+
+func local() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /y", h)
+	return mux
+}
+
+func verb(r chi.Router) {
+	r.Get("/a", h)
+}
+
+func nested(r chi.Router) {
+	r.Route("/api", func(r chi.Router) { r.Get("/b", h) })
+}
+
+func with(r chi.Router) {
+	r.With(mw).Get("/c", h)
+}
+
+func mount(r chi.Router, sub chi.Router) {
+	r.Mount("/sub", sub)
+}
+
+func dynamic(r chi.Router, p string) {
+	r.Get("/v1"+p, h)
+}
+
+func bound(r chi.Router, s *S) {
+	r.Get("/health", s.health)
+}
+
+func looped(r chi.Router, paths []string) {
+	for range paths {
+		r.Post("/each", h)
+	}
+}
+-- want a.go onDefault --
+== onDefault
+only L18 `http.HandleFunc("/x", h)` item: Route Any "/x" on default handler function h is h Exact Absolute
+-- want a.go local --
+== local
+only L22 `http.NewServeMux()` item: Router - on - handler - Exact makes result #0
+only L23 `mux.HandleFunc("GET /y", h)` item: Route Get "/y" raw "GET /y" on result L22 `http.NewServeMux()` handler function h is h Exact Absolute
+-- want a.go verb --
+== verb
+only L28 `r.Get("/a", h)` item: Route Get "/a" on param r handler function h is h Exact Concat
+-- want a.go nested --
+== nested
+only L32 `r.Route("/api", func(r chi.Router) { r.Get("/b", h) })` item: Group - "/api" on param r handler closure L32 `func(r chi.Router) { r.Get("/b", h) }` is closure #1 Exact Concat makes callback-param #0 and result #0
+only L32 `r.Route("/api", func(r chi.Router) { r.Get("/b", h) })` invokes: L32 `func(r chi.Router) { r.Get("/b", h) }`
+only L32 `r.Route("/api", func(r chi.Router) { r.Get("/b", h) })` passes: L32 `func(r chi.Router) { r.Get("/b", h) }` #0 built Copy
+== nested.func1
+only L32 `r.Get("/b", h)` item: Route Get "/b" on param r handler function h is h Exact Concat
+-- want a.go with --
+== with
+only L36 `r.With(mw)` item: With - on param r handler function mw is mw Exact scope Made makes result #0
+only L36 `r.With(mw).Get("/c", h)` item: Route Get "/c" on result L36 `r.With(mw)` handler function h is h Exact Concat
+-- want a.go mount --
+== mount
+only L40 `r.Mount("/sub", sub)` item: Mount - "/sub" on param r handler param sub ClosedSet Concat
+-- want a.go dynamic --
+== dynamic
+only L44 `r.Get("/v1"+p, h)` item: Route Get ? on param r handler function h is h Open DynamicName Concat
+-- want a.go bound --
+== bound
+only L48 `r.Get("/health", s.health)` item: Route Get "/health" on param r handler bound L48 `s.health` is S.health Exact Concat
+-- want a.go looped --
+== looped
+only L53 `r.Post("/each", h)` item: Route Post "/each" on param r handler function h is h Exact Concat

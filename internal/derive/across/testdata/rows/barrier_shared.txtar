@@ -1,0 +1,35 @@
+A synchronisation point is a memory node for the cells of exposed objects. An input is exposed from the entry (f); a local object no op gives to other code is not (g); a local object a spawned call is given is exposed from the spawn, so a read after a later receive reads the receive too and is closed, though the function wrote the cell last (h).
+-- a.go --
+package m
+
+type S struct{ s string }
+
+func work(s *S) { s.s = "w" }
+
+func f(r *S, done chan struct{}) string { r.s = "x"; <-done; return r.s }
+
+func g(done chan struct{}) string { x := &S{}; x.s = "x"; <-done; return x.s }
+
+func h(done chan struct{}) string {
+	y := &S{}
+	go work(y)
+	y.s = "x"
+	<-done
+	return y.s
+}
+-- want a.go f --
+== f
+L7 `r.s`#2 reads L7 `r.s`#1 definite
+L7 `r.s`#2 reads call L7 `<-done`
+L7 `r.s`#2 closed
+-- want a.go g --
+== g
+L9 `x.s`#2 reads L9 `x.s`#1 definite
+L9 `x.s`#2 exact
+no L9 `x.s`#2 reads call L9 `<-done`
+-- want a.go h --
+== h
+L16 `y.s` reads L14 `y.s` definite
+L16 `y.s` reads call L15 `<-done`
+L16 `y.s` closed
+object alloc L12 `S{}` single exposed

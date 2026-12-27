@@ -1,0 +1,28 @@
+rows: D05 D06 X01
+ledger: A-005 A-141 A-143 A-144 A-142
+why: a directive comment in a declaration's doc attaches to that declaration, a free-standing one to the file;
+     a directive's name is its first word; doc text excludes directives. A comment citing a numbered
+     specification has no attribute (row X01: not modeled, a reader's text analysis).
+-- p.go --
+package p
+
+//go:generate stringer -type=K
+
+// K is a kind. See RFC 7231.
+//
+//nolint:unused
+type K int
+
+//go:noinline
+func f() {}
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 TypeDecl.Defined K : int [Exported Outside]
+d1 Callable.Function f : func() [HasBody]
+attr Directive file go:generate "stringer -type=K"
+attr Doc d0 - "K is a kind. See RFC 7231."
+attr Directive d0 nolint:unused ""
+attr Directive d1 go:noinline ""
+visibility d0 Public
+visibility d1 Package
+callable d1

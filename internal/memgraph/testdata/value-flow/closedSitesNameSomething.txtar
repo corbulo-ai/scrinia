@@ -1,0 +1,27 @@
+The value-flow run on closedSitesNameSomething (valueflow_test.go TestValueFlow_closedSitesNameSomething).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type I interface{ M() }
+
+type a struct{}
+
+func (a) M() {}
+
+func run(f func(), i I, c chan int) {
+	f()
+	i.M()
+	c <- 1
+}
+
+func main() {
+	var nothing func()
+	run(func() {}, a{}, make(chan int, 1))
+	if nothing != nil {
+		nothing()
+	}
+}

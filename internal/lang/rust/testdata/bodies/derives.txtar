@@ -1,0 +1,58 @@
+why: std derives (R15), expanded as rustc's builtin derives write them (rustc 1.99.1, nightly -Zunpretty=expanded
+     on this source): per derive an impl of the trait for P<T> / E<T>, T bounded by it (E's Default unbounded: its
+     #[default] variant A needs none), each body the compiler's. P::clone clones each field through
+     ::core::clone::Clone::clone(&self.f) (P is generic, so not *self) and builds P { x, y }; eq compares field by
+     field (the scalar u8 field first, as rustc orders); fmt calls Formatter::debug_struct_field2_finish; hash calls
+     Hash::hash per field; default builds P from Default::default() per field; partial_cmp and cmp chain the
+     fields' comparisons. E's eq compares the discriminants, then the fields of the matched variant; clone matches
+     each variant and clones its fields; default is Self::A. Every op stands at the derive attribute, Expanded.
+     Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "der"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct P<T> {
+    x: T,
+    y: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub enum E<T> {
+    #[default]
+    A,
+    B(T, u8),
+    C { v: T },
+}
+
+pub fn use_them(p: P<u32>, e: E<u32>) -> bool {
+    p.clone() == p && e.clone() == e
+}
+-- want <P as core::clone::Clone>.clone --
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` ops: Param.Receiver Use AddrField FuncRef.MethodExpr Call.Plain Use AddrField FuncRef.MethodExpr Call.Plain ConstructObject.Value FieldWrite.Reference FieldWrite.Copy return
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` names core.clone::Clone.clone
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` flag Expanded
+-- want <P as core::cmp::PartialEq>.eq --
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` ops: Param.Receiver Param.Positional Use FieldRead Use FieldRead Operator.Eq Use FieldRead Use FieldRead Operator.Eq Merge.ShortCircuit branch jump.next return
+-- want <P as core::fmt::Debug>.fmt --
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` names core.fmt::Formatter.debug_struct_field2_finish
+-- want <P as core::hash::Hash>.hash --
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` names core.hash::Hash.hash
+-- want <P as core::default::Default>.default --
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` names core.default::Default.default
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` ops: FuncRef.Function Call.Plain FuncRef.Function Call.Plain ConstructObject.Value FieldWrite.Reference FieldWrite.Copy return
+-- want <P as core::cmp::PartialOrd>.partial_cmp --
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` names core.cmp::PartialOrd.partial_cmp
+-- want <P as core::cmp::Ord>.cmp --
+L1 `#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]` names core.cmp::Ord.cmp
+-- want <E as core::cmp::PartialEq>.eq --
+L7 `#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]` names der/lib.E.B.0
+L7 `#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]` names der/lib.E.B.1
+L7 `#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]` names der/lib.E.C.v
+-- want <E as core::clone::Clone>.clone --
+L7 `#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]` names core.clone::Clone.clone
+L7 `#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]` names der/lib.E.C.v
+-- want <E as core::default::Default>.default --
+L7 `#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]` ops: ConstructObject.Value return

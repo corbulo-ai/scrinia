@@ -1,0 +1,59 @@
+Call rows and the position of a write among other code (spec 3 A1, A2): an other-code op has a Prev row for each variable defined since the other-code node before it, naming the variable's node at the op: the write before a call (one), only the last of two writes (two), the merge after a write in one branch (branch), the write each iteration (loop). A write's own other-code row names the other-code node reaching it, absent at the entry (after). A memory merge names the other-code node at its block's start.
+-- a.go --
+package m
+
+type T struct{ a, b int }
+
+func h() {}
+
+func one(t *T) {
+	t.a = 1
+	h()
+}
+
+func two(t *T) {
+	t.a = 1
+	t.a = 2
+	h()
+}
+
+func branch(c bool, t *T) {
+	if c {
+		t.a = 1
+	}
+	h()
+}
+
+func after(t *T) {
+	h()
+	t.a = 1
+}
+
+func loop(n int, t *T) {
+	for i := 0; i < n; i++ {
+		t.a = i
+		h()
+	}
+}
+-- want a.go one --
+== one
+L9 `h()` after L8 `t.a`
+L9 `h()` after entry
+no L8 `t.a` after call L9 `h()`
+-- want a.go two --
+== two
+L15 `h()` after L14 `t.a`
+no L15 `h()` after L13 `t.a`
+-- want a.go branch --
+== branch
+L22 `h()` after merge
+no L22 `h()` after L20 `t.a`
+merge-other entry
+-- want a.go after --
+== after
+L27 `t.a` after call L26 `h()`
+-- want a.go loop --
+== loop
+L33 `h()` after L32 `t.a`
+L32 `t.a` after merge
+merge-other merge

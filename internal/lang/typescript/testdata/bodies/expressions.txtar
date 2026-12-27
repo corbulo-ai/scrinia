@@ -1,0 +1,186 @@
+rows: 161 162 163 168 195 197 210 211 212 213 214 215 216 342 347 349
+why: a && b and a || b evaluate b only where a does not decide and merge the values (A12); a ||= b and b ??= 1
+     assign only there (ECMA-262 logical assignment: no write when a decides); a ? b : c merges its arms; a
+     sequence yields its last value. as, satisfies, ! and <T>x claim a type TypeScript does not check at run time
+     (ConvertTypeOnly, Open); e<string> instantiates without a call (the function value unchanged). An object
+     literal's shorthand member reads its binding, a computed key is a dynamic member. this.#s is the class's own
+     private field (named on its declaring class, Open), o.a on an object-typed parameter a member by name only;
+     new.target is not modeled.
+-- a.ts --
+class P {
+  #s = 1;
+  m(o: { a: number }) { return this.#s + o.a; }
+}
+export function e(a, b, c: string) {
+  a && b;
+  a || b;
+  a ||= b;
+  b ??= 1;
+  a ? b : c;
+  (a, b);
+  false;
+  a as string;
+  b satisfies number;
+  a!;
+  <number>b;
+  const g = e<string>;
+  return { a, [c]: 2 };
+}
+function nt() { return new.target; }
+-- want e --
+local a ? param
+local b ? param
+local c string param
+local g ? var
+L5 `a` ops: Param.Positional
+L5 `a` prov Syntax Exact
+L5 `a` type ?
+L5 `b` ops: Param.Positional
+L5 `b` prov Syntax Exact
+L5 `b` type ?
+L5 `c: string` ops: Param.Positional
+L5 `c: string` prov Syntax Exact
+L5 `c: string` type string
+L6 `a` ops: Use Convert.Coerce
+L6 `a` prov Syntax Exact
+L6 `a` type ?
+L6 `b` ops: Use
+L6 `b` prov Syntax Exact
+L6 `b` type ?
+L6 `a && b` ops: Merge.ShortCircuit branch jump.next
+L6 `a && b` prov Syntax Exact
+L6 `a && b` type ?
+L7 `a` ops: Use Convert.Coerce
+L7 `a` prov Syntax Exact
+L7 `a` type ?
+L7 `b` ops: Use
+L7 `b` prov Syntax Exact
+L7 `b` type ?
+L7 `a || b` ops: Merge.ShortCircuit branch jump.next
+L7 `a || b` prov Syntax Exact
+L7 `a || b` type ?
+L8 `a` ops: Use Convert.Coerce Assign.Reference
+L8 `a` prov Syntax Exact
+L8 `a` type ?
+L8 `b` ops: Use
+L8 `b` prov Syntax Exact
+L8 `b` type ?
+L8 `a ||= b` ops: Merge.ShortCircuit branch jump.next
+L8 `a ||= b` prov Syntax Exact
+L8 `a ||= b` type ?
+L9 `b` ops: Use Assign.Reference
+L9 `b` prov Syntax Exact
+L9 `b` type ?
+L9 `b ??= 1` ops: Literal Operator.LooseEq Merge.ShortCircuit branch jump.next
+L9 `b ??= 1` prov Syntax Exact
+L9 `b ??= 1` type nil
+L9 `b ??= 1` type bool
+L9 `b ??= 1` type ?
+L9 `1` ops: Literal
+L9 `1` prov Syntax Exact
+L9 `1` type float64
+L10 `a` ops: Use Convert.Coerce
+L10 `a` prov Syntax Exact
+L10 `a` type ?
+L10 `b` ops: Use
+L10 `b` prov Syntax Exact
+L10 `b` type ?
+L10 `c` ops: Use
+L10 `c` prov Syntax Exact
+L10 `c` type string
+L10 `a ? b : c` ops: Merge.ShortCircuit branch jump.next jump.next
+L10 `a ? b : c` prov Syntax Exact
+L10 `a ? b : c` type ?
+L11 `a` ops: Use
+L11 `a` prov Syntax Exact
+L11 `a` type ?
+L11 `b` ops: Use
+L11 `b` prov Syntax Exact
+L11 `b` type ?
+L12 `false` ops: Literal
+L12 `false` prov Syntax Exact
+L12 `false` type bool
+L13 `a` ops: Use
+L13 `a` prov Syntax Exact
+L13 `a` type ?
+L13 `a as string` ops: Convert.TypeOnly
+L13 `a as string` prov Typed Open UncheckedType
+L13 `a as string` type string
+L14 `b` ops: Use
+L14 `b` prov Syntax Exact
+L14 `b` type ?
+L14 `b satisfies number` ops: Convert.TypeOnly
+L14 `b satisfies number` prov Typed Open UncheckedType
+L14 `b satisfies number` type float64
+L15 `a` ops: Use
+L15 `a` prov Syntax Exact
+L15 `a` type ?
+L15 `a!` ops: Convert.TypeOnly
+L15 `a!` prov Typed Open UncheckedType
+L15 `a!` type ?
+L16 `b` ops: Use
+L16 `b` prov Syntax Exact
+L16 `b` type ?
+L16 `<number>b` ops: Convert.TypeOnly
+L16 `<number>b` prov Typed Open UncheckedType
+L16 `<number>b` type float64
+L17 `e` ops: FuncRef.Function
+L17 `e` prov Syntax Exact
+L17 `e` type func(?, ?, string) ?
+L17 `e` names a.ts.e
+L17 `e<string>` ops: Convert.TypeOnly
+L17 `e<string>` prov Typed Open UncheckedType
+L17 `e<string>` type func(?, ?, string) ?
+L17 `g` ops: Define.Reference
+L17 `g` prov Syntax Exact
+L18 `{ a, [c]: 2 }` ops: ConstructObject.Pointer
+L18 `{ a, [c]: 2 }` prov Syntax Exact
+L18 `{ a, [c]: 2 }` type ?
+L18 `a` ops: Use FieldWrite.Reference
+L18 `a` prov Syntax Exact
+L18 `a` type ?
+L18 `a` names a
+L18 `c` ops: Use
+L18 `c` prov Syntax Exact
+L18 `c` type string
+L18 `2` ops: Literal
+L18 `2` prov Syntax Exact
+L18 `2` type float64
+L18 `[c]: 2` ops: ElemWrite.Member
+L18 `[c]: 2` prov Syntax Exact
+L18 `return { a, [c]: 2 };` ops: return
+-- want P.m --
+local this a.ts.P receiver
+local o interface{a float64} param
+L3 `m(o: { a: number }) { return this.#s + o.a; }` ops: Param.Receiver
+L3 `m(o: { a: number }) { return this.#s + o.a; }` prov Syntax Exact
+L3 `m(o: { a: number }) { return this.#s + o.a; }` type a.ts.P
+L3 `o: { a: number }` ops: Param.Positional
+L3 `o: { a: number }` prov Syntax Exact
+L3 `o: { a: number }` type interface{a float64}
+L3 `this` ops: Use
+L3 `this` prov Syntax Exact
+L3 `this` type a.ts.P
+L3 `this.#s` ops: FieldRead
+L3 `this.#s` may-panic NilDeref
+L3 `this.#s` prov Typed Open UncheckedType
+L3 `this.#s` type ?
+L3 `this.#s` names a.ts.P.#s
+L3 `o` ops: Use
+L3 `o` prov Syntax Exact
+L3 `o` type interface{a float64}
+L3 `o.a` ops: FieldRead
+L3 `o.a` may-panic NilDeref
+L3 `o.a` prov Typed Open UncheckedType
+L3 `o.a` type float64
+L3 `o.a` names a
+L3 `this.#s + o.a` ops: Operator.Add
+L3 `this.#s + o.a` prov Typed Open UncheckedType
+L3 `this.#s + o.a` type ?
+L3 `return this.#s + o.a;` ops: return
+-- want nt --
+L20 `new.target` ops: OpaqueValue
+L20 `new.target` prov Syntax Open UnsupportedConstruct
+L20 `new.target` type ?
+L20 `return new.target;` ops: return
+L20 `new.target` opaque Value UnsupportedConstruct row 349

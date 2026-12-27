@@ -1,0 +1,72 @@
+rows: S19
+ledger: A-078 A-079 A-080 A-081
+why: a range loop evaluates its operand once, then a head block advances the iteration (IterNext, by operand
+     kind) and branches to the body or out; the body takes the key and element of the current step and defines
+     the iteration variables anew each iteration. A channel yields elements only; an iterator function yields
+     what its yield function takes (one value: the element) and is Open: its own control is not modeled.
+-- p.go --
+package p
+
+func f(xs []string, m map[string]int, n int, ch chan int, seq func(func(int) bool)) {
+	for i, x := range xs {
+		_ = i
+		_ = x
+	}
+	for k := range m {
+		_ = k
+	}
+	for i := range n {
+		_ = i
+	}
+	for v := range ch {
+		_ = v
+	}
+	for v := range seq {
+		_ = v
+	}
+}
+-- want f --
+local xs []string param
+local m map[string]int param
+local n int param
+local ch chan int param
+local seq func(func(int) bool) param
+local i int var
+local x string var
+local k string var
+local v int var
+L3 `func f(xs []string, m map[string]int, n int, ch chan int, seq func(func(int) bool))` ops: Param.Positional Param.Positional Param.Positional Param.Positional Param.Positional
+L4 `xs` ops: Use
+L4 `for i, x := range xs { …` ops: IterNext.Slice jump.next branch
+L4 `for i, x := range xs { …` region RangeLoop
+L4 `i` ops: IterKey Define.Copy
+L4 `x` ops: IterElem Define.Copy
+L5 `i` ops: Use
+L6 `x` ops: Use
+L8 `m` ops: Use
+L8 `for k := range m { …` ops: IterNext.Map jump.next branch
+L8 `for k := range m { …` region RangeLoop
+L8 `k` ops: IterKey Define.Copy
+L9 `k` ops: Use
+L11 `n` ops: Use
+L11 `for i := range n { …` ops: IterNext.Integer jump.next branch
+L11 `for i := range n { …` region RangeLoop
+L11 `i` ops: IterKey Define.Copy
+L12 `i` ops: Use
+L14 `ch` ops: Use
+L14 `for v := range ch { …` ops: IterNext.Channel jump.next branch
+L14 `for v := range ch { …` region RangeLoop
+L14 `v` ops: IterElem Define.Copy
+L15 `v` ops: Use
+L17 `seq` ops: Use
+L17 `for v := range seq { …` ops: IterNext.Function jump.next branch
+L17 `for v := range seq { …` prov Typed Open
+L17 `for v := range seq { …` region RangeLoop
+L17 `v` ops: IterElem Define.Copy
+L18 `v` ops: Use
+L4 `{ …` ops: jump.back
+L8 `{ …` ops: jump.back
+L11 `{ …` ops: jump.back
+L14 `{ …` ops: jump.back
+L17 `{ …` ops: jump.back
+L3 `{ …` ops: return

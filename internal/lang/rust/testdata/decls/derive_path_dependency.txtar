@@ -1,0 +1,46 @@
+why: a derive the table states (serde_derive's Serialize: the impl of serde::Serialize with its required method's
+     signature) is named through the crate that exports it, whatever the crate's source: from crates.io or, as
+     here, a path dependency in the checkout (an ecosystem checkout gives every dependency as a path package).
+     The derive's crate is the package serde_derive either way (Cargo, "Specifying dependencies: path"), so
+     app's #[derive(serde_derive::Serialize)] expands to the same declarations.
+-- Cargo.toml --
+[workspace]
+members = ["app", "serde_derive"]
+-- serde_derive/Cargo.toml --
+[package]
+name = "serde_derive"
+version = "1.0.214"
+edition = "2021"
+
+[lib]
+proc-macro = true
+-- serde_derive/src/lib.rs --
+pub fn derive_serialize() {}
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde_derive = { path = "../serde_derive" }
+-- app/src/lib.rs --
+#[derive(serde_derive::Serialize)]
+pub struct Config {
+    pub name: String,
+}
+-- want decls app/src/lib.rs --
+file app/src/lib.rs package app class Source cond -
+d0 TypeDecl.Struct Config [Exported Outside] (Syntax, Exact)
+d1 Field.Named name recv Config : alloc.string::String parent d0 order 0 [Exported Outside GeneratedAccess] (Syntax, Exact)
+d2 Base.Implements _ recv Config : serde.Serialize order 0 [Expanded] (Syntax, Exact)
+d3 Callable.Method serialize recv <Config as serde::Serialize> : func(__S) core.result::Result[__S::Ok, __S::Error] parent d2 [Exported Generic Outside Expanded] (Syntax, Exact)
+d4 TypeParam __S : interface{serde.Serializer} parent d3 order 0 [Expanded] (Syntax, Exact)
+d5 Param.Receiver self : readonly *lib.Config parent d3 order 0 [ReadOnly Expanded] (Syntax, Exact)
+d6 Param.Positional __serializer : __S parent d3 order 0 [ReadOnly Expanded] (Syntax, Exact)
+d7 Result.Unnamed _ : core.result::Result[__S::Ok, __S::Error] parent d3 order 0 [Expanded] (Syntax, Exact)
+attr Directive d0 derive "(serde_derive::Serialize)"
+unresolved Type :: serde :: Serialize MissingDependency
+unresolved Type :: serde :: Serializer MissingDependency
+visibility d0 Public
+visibility d1 Public

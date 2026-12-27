@@ -1,0 +1,41 @@
+rows: E26 S07 E01 E17 S12
+ledger: A-136 A-045 A-083 A-113 A-063 A-040
+why: && evaluates g() only when a is true and || only when it is false (Go spec, Logical operators). The
+     right operand sits in the block the branch reaches; the value is the merge of the left value from the
+     entry block and the right value from its block (A12). A static call is FuncRef then Call.
+-- p.go --
+package p
+
+func g() bool
+
+func f(a bool) bool {
+	x := a && g()
+	return x
+}
+
+func h(a bool) bool {
+	y := a || g()
+	return y
+}
+-- want f --
+local a bool param
+local x bool var
+L5 `func f(a bool) bool` ops: Param.Positional
+L6 `a` ops: Use
+L6 `g` ops: FuncRef.Function
+L6 `g()` ops: Call.Plain
+L6 `a && g()` ops: Merge.ShortCircuit branch jump.next
+L6 `x` ops: Define.Copy
+L7 `x` ops: Use
+L7 `return x` ops: return
+-- want h --
+local a bool param
+local y bool var
+L10 `func h(a bool) bool` ops: Param.Positional
+L11 `a` ops: Use
+L11 `g` ops: FuncRef.Function
+L11 `g()` ops: Call.Plain
+L11 `a || g()` ops: Merge.ShortCircuit branch jump.next
+L11 `y` ops: Define.Copy
+L12 `y` ops: Use
+L12 `return y` ops: return

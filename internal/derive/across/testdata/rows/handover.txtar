@@ -1,0 +1,87 @@
+Origins of stored values and of state reads (spec 3 A4): every write whose value is tracked has an origin row for that value (a field write, a store, a package-variable write, a send, an append's values), so the ops an object leaves by are its BySet run (store: the field write and the call); a map write holds its key (keyed); a definition of a local whose address is taken stores into that local's cell (local); a read from state has its own row and its object its parent set, so an element read of a collection held in a field leads from the element access to the read of the field and from there to the object it was read from (held).
+-- a.go --
+package m
+
+type T struct{ n int }
+
+type S struct {
+	t     *T
+	items map[string]*T
+	xs    []*T
+}
+
+var g *T
+
+func keep(t *T) {}
+
+func store(s *S) *T {
+	t := &T{}
+	s.t = t
+	keep(t)
+	return t
+}
+
+func held(s *S, k string) *T {
+	m := s.items
+	return m[k]
+}
+
+func send(ch chan *T) {
+	t := &T{}
+	ch <- t
+}
+
+func app(xs []*T) []*T {
+	t := &T{}
+	return append(xs, t)
+}
+
+func put(p **T) {
+	t := &T{}
+	*p = t
+	g = t
+}
+
+func keyed(m map[*T]int) {
+	t := &T{}
+	m[t] = 1
+}
+
+func local() *T {
+	var c *T
+	q := &c
+	t := &T{}
+	c = t
+	return *q
+}
+-- want a.go store --
+== store
+L17 `s.t` stores alloc L16 `T{}`
+object alloc L16 `T{}` via L17 `s.t`
+object alloc L16 `T{}` via L18 `keep(t)`
+-- want a.go held --
+== held
+L23 `s.items` self read L23 `s.items`
+object read L23 `s.items` parent param s
+L24 `m` origins read L23 `s.items`
+L24 `m[k]` self read L24 `m[k]`
+object read L24 `m[k]` parent read L23 `s.items`
+-- want a.go send --
+== send
+L29 `ch <- t` stores alloc L28 `T{}`
+object alloc L28 `T{}` via L29 `ch <- t`
+-- want a.go app --
+== app
+L34 `append(xs, t)` stores alloc L33 `T{}`
+-- want a.go put --
+== put
+L39 `*p` stores alloc L38 `T{}`
+L40 `g` stores alloc L38 `T{}`
+object alloc L38 `T{}` via L39 `*p`
+object alloc L38 `T{}` via L40 `g`
+-- want a.go keyed --
+== keyed
+L45 `m[t]` stores key alloc L44 `T{}`
+-- want a.go local --
+== local
+L52 `c` stores alloc L51 `T{}`

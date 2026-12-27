@@ -1,0 +1,8 @@
+# Which outside input ends in a command, a query, a file path or an address?
+# words: security taint injection sql command traversal ssrf sink vulnerability untrusted attack
+# read: "reached" is a way from a request, a message or a chain to that argument; `path` is the way.
+# trap: a cleaned value is still "reached": read the path for the check. "incomplete" is not "none".
+# next: the text of a query or a command is often the second argument, and `query` below asks that one. "absent": the call has none.
+{ ops(effect: [ProcExec, Store, File, Network], op: [Call]) { total complete
+    first: cohorts(along: Origins, argument: 0, target: {input: true, threat: [remote]}) { key count exact rows(first: 15) { place name reached path } }
+    query: cohorts(along: Origins, argument: 1, target: {input: true, threat: [remote]}) { key count exact rows(first: 15) { place name reached path } } } }

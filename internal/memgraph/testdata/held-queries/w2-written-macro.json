@@ -1,0 +1,1 @@
+{"name": "w2-written-macro", "ask": "find", "start": {"kinds": ["value"], "when": {"writtenBy": ["Macro"], "macro": ["SAME"], "macroFile": ["m.c"], "macroLine": {"eq": 14}, "ops": ["Operator"]}}}

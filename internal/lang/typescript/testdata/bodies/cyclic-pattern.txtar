@@ -1,0 +1,49 @@
+rows: 160 164
+why: a name an object pattern binds, referenced in the pattern's own initialiser, has no static type (TypeScript:
+     an implicit any, TS7022 "referenced directly or indirectly in its own initializer"). value is bound from
+     make({ done: () => use(value) }): the call's type needs the callback's result (it instantiates T), which is
+     use(value)'s, whose argument is value again. The revisit stops the typing: f records value unresolved with
+     reason TypeCheckError, never typed by going round the cycle; in the callback (f.done) value is read untyped. Control: in g the callback reads nothing the
+     pattern binds, so size is make's declared member, a number, and g has no unresolved type. In h the callee
+     states no type parameter: its result type is its declared one whatever the callback returns, so the
+     callback is not read to type the call and nothing cycles — query is a string (tsc 5.9 reports TS7022 on
+     value alone).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022"}}
+-- lib.ts --
+export function make<T>(o: { done: () => T }): { value: T; size: number } {
+  return { value: o.done(), size: 1 };
+}
+export function use<T>(x: T): T {
+  return x;
+}
+export function search(o: { start: string; onExit: () => void }): { query: string } {
+  return { query: o.start };
+}
+-- a.ts --
+import { make, search, use } from "./lib";
+export function f() {
+  const { value } = make({ done: () => use(value) });
+  return value;
+}
+export function g() {
+  const { size } = make({ done: () => use(1) });
+  return size;
+}
+export function h(onClose: (q: string) => void) {
+  const { query } = search({ start: "", onExit: () => onClose(query) });
+  return query;
+}
+-- want f --
+L3 `value` unresolved Type value TypeCheckError
+L4 `value` type ?
+-- want f.done --
+L3 `value` type ?
+-- want g --
+only L7 `size` unresolved:
+L8 `size` type float64
+-- want h --
+only L11 `query` unresolved:
+L12 `query` type string
+-- want h.onExit --
+L11 `query` type string

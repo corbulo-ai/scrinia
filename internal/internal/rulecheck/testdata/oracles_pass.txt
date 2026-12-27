@@ -1,0 +1,3 @@
+# target|complete|carries|notCarries|writes|notWrites|normal|panics|never nil
+go:import:example.com/lib#Copy|1|1,0||0||1|0|
+go:import:example.com/lib.Buffer#String|1|-1,0||||1|0|

@@ -1,0 +1,60 @@
+Where each argument of a call that composes a text sits in it (spec 7 S-7, AcrossLibrary.Part): a format literal of
+the body with plain verbs places argument k after the format at part k and the format is the template; an explicit
+argument index states no place; fmt.Sprint of strings writes them in order; path.Join's elements and url.JoinPath's
+base then elements are in operand order. The client calls' method roles: http.NewRequest's argument 0, Client.Do's
+request; the cells of its client that limit its wait, which it reads for itself.
+-- a.go --
+package m
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"path"
+)
+
+func plain(h string, n int) string { return fmt.Sprintf("%s/u/%d", h, n) }
+
+func indexed(h string, n int) string { return fmt.Sprintf("%[2]d/%[1]s", h, n) }
+
+func sprint(a, b string) string { return fmt.Sprint(a, b) }
+
+func joined(a, b string) string { return path.Join(a, "x", b) }
+
+func base(b, e string) (string, error) { return url.JoinPath(b, e) }
+
+func request(c *http.Client, u string) (*http.Response, error) {
+	req, err := http.NewRequest("DELETE", u, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.Do(req)
+}
+-- want a.go plain --
+== plain
+L10 `fmt.Sprintf("%s/u/%d", h, n)` hop L10 `"%s/u/%d"` → result 0 Derived template
+L10 `fmt.Sprintf("%s/u/%d", h, n)` hop L10 `h` → result 0 Derived part 0
+L10 `fmt.Sprintf("%s/u/%d", h, n)` hop L10 `n` → result 0 Derived part 1
+-- want a.go indexed --
+== indexed
+no L12 `fmt.Sprintf("%[2]d/%[1]s", h, n)` hop L12 `h` → result 0 Derived part 0
+no L12 `fmt.Sprintf("%[2]d/%[1]s", h, n)` hop L12 `n` → result 0 Derived part 1
+-- want a.go sprint --
+== sprint
+L14 `fmt.Sprint(a, b)` hop L14 `a` → result 0 Derived part 0
+L14 `fmt.Sprint(a, b)` hop L14 `b` → result 0 Derived part 1
+-- want a.go joined --
+== joined
+L16 `path.Join(a, "x", b)` hop L16 `a` → result 0 Derived part 0
+L16 `path.Join(a, "x", b)` hop L16 `"x"` → result 0 Derived part 1
+L16 `path.Join(a, "x", b)` hop L16 `b` → result 0 Derived part 2
+-- want a.go base --
+== base
+L18 `url.JoinPath(b, e)` hop L18 `b` → result 0 Derived fresh part 0
+L18 `url.JoinPath(b, e)` hop L18 `e` → result 0 Derived fresh part 1
+no L18 `url.JoinPath(b, e)` hop L18 `b` → result 1 Derived fresh part 0
+-- want a.go request --
+== request
+only L21 `http.NewRequest("DELETE", u, nil)` role: - Method L21 `"DELETE"`, - URL L21 `u`, - Data L21 `nil`, - LimitNone -
+only L25 `c.Do(req)` role: Network Request L25 `req`, Network WaitOwner L25 `c`, Network WaitWithin L25 `req`, Network Wait L25 `c`.net/http.Client.Timeout, Network WaitZeroUnlimited L25 `c`.net/http.Client.Timeout, Network WaitNegativeUnlimited L25 `c`.net/http.Client.Timeout, Network WaitBy L25 `c`.net/http.Client.Transport, Network WaitOwner -.net/http.DefaultTransport, Network WaitConnect -.30
+L25 `c.Do(req)` reads-own below L25 `c`

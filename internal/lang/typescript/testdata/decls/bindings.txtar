@@ -1,0 +1,73 @@
+rows: 20 68 69 70 323 324 325
+why: phase B (syntax only): var is hoisted to its function, let/const/class live in their block, a read of a
+     let before its declaration in the same function is a TDZ read (it throws), from a closure only possibly
+     (it depends on when the closure runs); a for (let …) head binds afresh per iteration; an arrow's this and
+     arguments are its enclosing function's; process, JSON and fetch are globals unless bound; a parameter named
+     require shadows the global; a direct eval makes every binding its function can see open to run-time names
+     (and writable by it); continue outer resolves to its labelled statement. Positions are line:column.
+-- a.js --
+var top = 1;
+function f(p) {
+  x;
+  let x = p;
+  {
+    var v = x;
+  }
+  const g = () => this.y + arguments.length;
+  outer: for (let i = 0; i < 2; i++) {
+    continue outer;
+  }
+  return v + process.pid + top;
+}
+function e(s) {
+  eval(s);
+  return top;
+}
+function k(require) {
+  return require("x") + JSON.stringify(fetch);
+}
+function early() { return late; }
+let late = 1;
+top = 2;
+-- want bindings a.js --
+scope s0 module 1:1
+scope s1 function f 2:1 parent s0
+scope s2 block 5:3 parent s1
+scope s3 arrow 8:13 parent s1
+scope s4 for 9:10 parent s1
+scope s5 block 9:38 parent s4
+scope s6 function e 14:1 parent s0 dynamic
+scope s7 function k 18:1 parent s0
+scope s8 function early 21:1 parent s0
+binding b0 s0 var top 1:5 written dynamic
+binding b1 s0 function f 2:10 dynamic
+binding b2 s1 param p 2:12
+binding b3 s1 let x 4:7
+binding b4 s1 var v 6:9
+binding b5 s1 const g 8:9
+binding b6 s4 let i 9:19 written per-iteration
+binding b7 s0 function e 14:10 dynamic
+binding b8 s6 param s 14:12 dynamic
+binding b9 s0 function k 18:10 dynamic
+binding b10 s7 param require 18:12
+binding b11 s0 function early 21:10 dynamic
+binding b12 s0 let late 22:5 dynamic
+ref 3:3 x -> b3 tdz
+ref 4:11 p -> b2
+ref 6:13 x -> b3
+ref 8:19 this -> s1
+ref 8:28 arguments -> s1
+ref 9:26 i -> b6
+ref 9:33 i -> b6 write
+ref 12:10 v -> b4
+ref 12:14 process -> global
+ref 12:28 top -> b0
+ref 15:3 eval -> global dynamic
+ref 15:8 s -> b8 dynamic
+ref 16:10 top -> b0 dynamic
+ref 19:10 require -> b10
+ref 19:25 JSON -> global
+ref 19:40 fetch -> global
+ref 21:27 late -> b12 tdz-open
+ref 23:1 top -> b0 write
+label 10:14 outer -> 9:3

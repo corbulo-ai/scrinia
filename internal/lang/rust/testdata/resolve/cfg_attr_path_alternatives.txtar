@@ -1,0 +1,41 @@
+#[cfg_attr(p, path = "f.rs")] (Reference, "Conditional compilation", cfg_attr; Modules, "The path attribute") mounts
+f.rs as the module when p holds. errno 0.3.9 picks its sys module this way from four files. The index keeps every
+configuration, so each alternative is a file of module crate::sys under its own predicate (unix.rs if unix,
+windows.rs if windows), and the default file sys.rs, selected when neither holds, does not exist: a module failure
+missing-file. Each file is the crate's module sys only under its condition, never both at once.
+-- want --
+unit alts/lib lib src/lib.rs edition=2021
+unit alts/lib#test lib-test src/lib.rs edition=2021
+file alts/lib src/lib.rs crate owned
+file alts/lib src/unix.rs crate::sys owned if unix
+file alts/lib src/windows.rs crate::sys owned if windows
+file alts/lib#test src/lib.rs crate member
+file alts/lib#test src/unix.rs crate::sys member if unix
+file alts/lib#test src/windows.rs crate::sys member if windows
+dep alts/lib#test alts/lib
+modfail alts/lib src/lib.rs:3 sys missing-file
+modfail alts/lib#test src/lib.rs:3 sys missing-file
+filecond src/unix.rs unix
+filecond src/windows.rs windows
+decl src/lib.rs:3 namespace sys exact
+-- Cargo.toml --
+[package]
+name = "alts"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[cfg_attr(unix, path = "unix.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+mod sys;
+
+pub fn code() -> u32 {
+    sys::code()
+}
+-- src/unix.rs --
+pub fn code() -> u32 {
+    1
+}
+-- src/windows.rs --
+pub fn code() -> u32 {
+    2
+}

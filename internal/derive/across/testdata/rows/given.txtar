@@ -1,0 +1,109 @@
+Exposure state at a hand-over (spec 3 A5, row 40): one variable E_given for every object given by a caller or a callee, defined by each op handing one on. A read of a parameter's cell after a synchronisation point that handed nothing on is exposed only because the object was given (atEntry: the OtherCode row is given); once the parameter is passed to a call it is not (afterPass). A call operand says how its objects stood before the call: an object created here passed twice is none at the first call and here at the second (twice); a parameter passed on is given (passOn). A returned fresh object is none; a returned parameter given. A given object also has its own hand-overs: a read of a callee's result after another result was handed on is exposed only by that other hand-over (unrelated: others), not once the result itself was passed to a call (handed) or stored (stored). The answer is of the recorded solve: a function whose memory is planned twice (resolved: h is never exposed, so its read is exact in the second solve and names no state-read object) says the same.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func use(t *T) {}
+
+func atEntry(t *T, done chan int) int {
+	<-done
+	return t.n
+}
+
+func afterPass(t *T) int {
+	use(t)
+	return t.n
+}
+
+func twice() {
+	t := &T{}
+	use(t)
+	use(t)
+}
+
+func passOn(t *T) {
+	use(t)
+}
+
+func fresh() *T {
+	return &T{}
+}
+
+func same(t *T) *T {
+	return t
+}
+
+type H struct{ t *T }
+
+func mk() *T { return &T{} }
+
+func unrelated() int {
+	t := mk()
+	u := mk()
+	use(u)
+	return t.n
+}
+
+func handed() int {
+	t := mk()
+	use(t)
+	return t.n
+}
+
+func stored(h *H) int {
+	t := mk()
+	h.t = t
+	mk()
+	return t.n
+}
+
+func resolved() int {
+	h := &H{}
+	h.t = mk()
+	mk()
+	v := h.t
+	t := mk()
+	u := mk()
+	use(u)
+	_ = v
+	return t.n
+}
+-- want a.go atEntry --
+== atEntry
+L9 `t.n` reads call L8 `<-done` given
+L9 `t` before given
+-- want a.go afterPass --
+== afterPass
+L14 `t.n` reads call L13 `use(t)`
+no L14 `t.n` reads call L13 `use(t)` given
+L13 `t` before given
+L14 `t` before here
+-- want a.go twice --
+== twice
+L19 `t` before none
+L20 `t` before here
+-- want a.go passOn --
+== passOn
+L24 `t` before given
+-- want a.go fresh --
+== fresh
+L28 `T{}` returned none
+-- want a.go same --
+== same
+L32 `t` returned given
+-- want a.go unrelated --
+== unrelated
+L43 `t.n` reads call L42 `use(u)` others
+no L43 `t.n` reads call L42 `use(u)` given
+-- want a.go handed --
+== handed
+L49 `t.n` reads call L48 `use(t)`
+no L49 `t.n` reads call L48 `use(t)` others
+-- want a.go stored --
+== stored
+L56 `t.n` reads call L55 `mk()`
+no L56 `t.n` reads call L55 `mk()` others
+-- want a.go resolved --
+== resolved
+L68 `t.n` reads call L66 `use(u)` others

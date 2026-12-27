@@ -1,0 +1,109 @@
+why: emits (the old index's cases event-declarations and event-contract-producer as inputs; Solidity documentation,
+     "Events"). Each emit builds the event's record (ConstructObject of its TypeDecl.Event type, a FieldWrite per
+     parameter) and logs it by the builtin emit with topic0 first (Literal Convert.Value: the signature's hash); an
+     event resolves where it is declared: in the contract, a base (Outside's Inherited), an inherited interface
+     (IStakeEvents.Unstaked, also written qualified), the file (Registered, emitted by a contract and by a free
+     function). Moved is anonymous: no topic0; its arguments are named. Recorded is overloaded: the declaration of two
+     parameters is the one emitted.
+-- src/contracts/Outside.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract Outside {
+    event Inherited(uint256 id);
+}
+-- src/contracts/StakeLedger.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+import "./Outside.sol";
+
+event Registered(address indexed account);
+
+interface IStakeEvents {
+    event Unstaked(address indexed user, uint256 indexed validatorId, uint256 amount);
+}
+
+contract StakeLedger is IStakeEvents, Outside {
+    struct Info {
+        uint256 amount;
+    }
+
+    event Staked(address indexed signer, uint256 indexed validatorId, uint nonce, uint256 amount, uint256 total, bytes signerPubkey);
+    event Moved(uint from, int delta, bytes32[] proofs) anonymous;
+    event Recorded(Info info);
+    event Recorded(Info info, uint256 at);
+
+    function stake(uint256 id, uint256 amount, bytes calldata key) external {
+        emit Staked(msg.sender, id, 1, amount, amount, key);
+        emit Registered(msg.sender);
+    }
+
+    function unstake(uint256 id) external {
+        emit Unstaked(msg.sender, id, 0);
+        emit IStakeEvents.Unstaked(msg.sender, id, 0);
+        emit Moved({from: id, delta: 1, proofs: new bytes32[](0)});
+        emit Recorded(Info(id), block.timestamp);
+        emit Inherited(id);
+    }
+}
+
+function register(address account) {
+    emit Registered(account);
+}
+-- src/producer/IStakeEvents.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+interface IStakeEvents {
+    event Unstaked(address indexed user, uint256 amount);
+}
+-- src/producer/StakeManager.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "./IStakeEvents.sol";
+
+contract StakeManager is IStakeEvents {
+    struct Position {
+        uint256 amount;
+    }
+
+    event Staked(address indexed signer, uint256 indexed validatorId, uint256 amount);
+    event Slashed(uint256 indexed validatorId, uint256 amount);
+    event Jailed(uint256 indexed validatorId, uint256 until);
+    event Paused();
+    event Moved(Position position);
+
+    function stake(uint256 validatorId, uint256 amount) external {
+        emit Staked(msg.sender, validatorId, amount);
+    }
+
+    function unstake(uint256 amount) external {
+        emit Unstaked(msg.sender, amount);
+    }
+
+    function slash(uint256 validatorId, uint256 amount) external {
+        emit Slashed(validatorId, amount);
+        emit Jailed(validatorId, block.number + 100);
+    }
+
+    function move(uint256 amount) external {
+        emit Moved(Position(amount));
+    }
+}
+-- want StakeLedger.stake --
+L23 `emit Staked(msg.sender, id, 1, amount, amount, key);` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy FieldWrite.Copy FieldWrite.Copy FieldWrite.Copy FieldWrite.Copy Literal Convert.Value Call.Plain
+L24 `emit Registered(msg.sender);` ops: ConstructObject.Value FieldWrite.Copy Literal Convert.Value Call.Plain
+-- want StakeLedger.unstake --
+L28 `emit Unstaked(msg.sender, id, 0);` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy FieldWrite.Copy Literal Convert.Value Call.Plain
+L29 `emit IStakeEvents.Unstaked(msg.sender, id, 0);` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy FieldWrite.Copy Literal Convert.Value Call.Plain
+L30 `emit Moved({from: id, delta: 1, proofs: new bytes32[](0)});` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy FieldWrite.Copy Call.Plain
+L31 `emit Recorded(Info(id), block.timestamp);` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy Literal Convert.Value Call.Plain
+L32 `emit Inherited(id);` ops: ConstructObject.Value FieldWrite.Copy Literal Convert.Value Call.Plain
+-- want register --
+L37 `emit Registered(account);` ops: ConstructObject.Value FieldWrite.Copy Literal Convert.Value Call.Plain
+-- want StakeManager.unstake --
+L22 `emit Unstaked(msg.sender, amount);` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy Literal Convert.Value Call.Plain
+-- want StakeManager.move --
+L31 `emit Moved(Position(amount));` ops: ConstructObject.Value FieldWrite.Copy Literal Convert.Value Call.Plain

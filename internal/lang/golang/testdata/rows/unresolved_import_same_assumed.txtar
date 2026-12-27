@@ -1,0 +1,33 @@
+rows: E20
+ledger: A-120
+why: two imports nothing provides whose paths conventionally name one package ("yaml" for both
+     "example.com/a/go-yaml" and "gopkg.in/yaml.v3"; the checker's stand-ins, the last elements, are no
+     identifiers), and two undeclared qualifiers: Go accepts the file only if
+     each import is used under its own name, but which import is yaml and which is conf is not stated anywhere the
+     index reads. A convention binds a name only when one import has it, so neither binds here: both calls stay
+     members of an unknown value with no package in their callee (the convention once bound yaml to whichever import
+     came last).
+-- p.go --
+package p
+
+import (
+	"example.com/a/go-yaml"
+	"gopkg.in/yaml.v3"
+)
+
+func f() {
+	_ = yaml.Load()
+	_ = conf.Read()
+}
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 Import.Plain go-yaml -> example.com/a/go-yaml
+d1 Import.Plain yaml.v3 -> gopkg.in/yaml.v3
+d2 Callable.Function f : func() [HasBody]
+unresolved Import example.com/a/go-yaml MissingDependency
+unresolved Import gopkg.in/yaml.v3 MissingDependency
+visibility d2 Package
+callable d2
+-- want f --
+L9 `yaml.Load()` unresolved Member .Load MissingType
+L10 `conf.Read()` unresolved Member .Read MissingType

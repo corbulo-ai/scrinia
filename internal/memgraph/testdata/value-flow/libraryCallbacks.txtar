@@ -1,0 +1,30 @@
+The value-flow run on libraryCallbacks (valueflow_library_test.go TestValueFlow_libraryCallbacks).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+import (
+	"slices"
+	"sort"
+	"sync"
+)
+
+type H interface{ Serve() }
+
+type h1 struct{}
+
+func (h1) Serve() {}
+
+func main() {
+	xs := []int{2, 1}
+	sort.Slice(xs, func(i, j int) bool { return xs[i] < xs[j] })
+	var m sync.Map
+	m.Store("k", func(x H) { x.Serve() })
+	var x H = h1{}
+	x.Serve()
+	hs := []H{h1{}}
+	slices.SortFunc(hs, func(a, b H) int { a.Serve(); return 0 })
+}

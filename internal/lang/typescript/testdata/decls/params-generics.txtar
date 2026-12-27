@@ -1,0 +1,43 @@
+rows: 21 74 75 85 86 87 117 118 119 120
+why: parameters in order (old cases 27-29): a destructured parameter is an unnamed positional one (its pattern is
+     body code), a default makes it optional (the default is a body op evaluated on undefined only; the declaration is Default
+     and states the default's literal as its value), a rest
+     parameter is variadic (its type is the array). A this parameter is the receiver's declared type and no
+     argument. A type parameter keeps its constraint (a default type is not a constraint). A type predicate result
+     is a TypeGuard result naming the guarded parameter with the proven type, an assertion signature an Assertion
+     result (the callable's own type keeps the run-time boolean and void); the body translation refines on them.
+     With no tsconfig the target is ES5, whose lib (lib.d.ts) declares Window but not AsyncGenerator (lib
+     es2018.asyncgenerator; tsc 5.9: TS2583): that type is unresolved MissingDependency.
+-- a.ts --
+export async function* gen<T extends string, U = number>(this: Window, { a }: { a: T }, [b]: U[], c = 1, ...rest: T[]): AsyncGenerator<T> {}
+export function isStr(x: unknown): x is string { return typeof x === 'string'; }
+export function assertNum(x: unknown): asserts x is number {}
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function gen : func(interface{a T}, []U, ?, ...T) ??globalThis.AsyncGenerator [Exported HasBody Generic Async Generator] (Syntax, Exact)
+d2 TypeParam T : string parent d1 order 0 (Syntax, Exact)
+d3 TypeParam U parent d1 order 1 (Syntax, Exact)
+d4 Param.Receiver this : globalThis.Window parent d1 order 0 (Syntax, Exact)
+d5 Param.Positional _ : interface{a T} parent d1 order 0 (Syntax, Exact)
+d6 Param.Positional _ : []U parent d1 order 1 (Syntax, Exact)
+d7 Param.Optional c parent d1 order 2 value 1 [Default] (Syntax, Exact)
+d8 Param.Rest rest : []T parent d1 order 3 (Syntax, Exact)
+d9 Result.Unnamed _ : ??globalThis.AsyncGenerator parent d1 order 0 (Syntax, Exact)
+d10 Callable.Function isStr : func(unknown) bool [Exported HasBody] (Syntax, Exact)
+d11 Param.Positional x : unknown parent d10 order 0 (Syntax, Exact)
+d12 Result.TypeGuard x : string parent d10 order 0 (Syntax, Exact)
+d13 Callable.Function assertNum : func(unknown) void [Exported HasBody] (Syntax, Exact)
+d14 Param.Positional x : unknown parent d13 order 0 (Syntax, Exact)
+d15 Result.Assertion x : float64 parent d13 order 0 (Syntax, Exact)
+attr Export d1 gen ""
+attr Export d10 isStr ""
+attr Export d13 assertNum ""
+unresolved Type AsyncGenerator MissingDependency
+visibility d1 Public
+visibility d10 Public
+visibility d13 Public
+callable d0 role Init
+callable d1
+callable d10
+callable d13

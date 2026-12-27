@@ -1,0 +1,19 @@
+The value-flow run on cellSharedByClosures (valueflow_cells_test.go TestValueFlow_cellSharedByClosures).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func hello() {}
+
+func shared() {
+	var f func()
+	set := func() { f = hello }
+	run := func() { f() }
+	set()
+	run()
+}
+
+func main() { shared() }

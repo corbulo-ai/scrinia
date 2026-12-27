@@ -1,0 +1,5 @@
+# Which libraries are used, at which version, with which known vulnerabilities, and does a request reach them?
+# words: dependency package version vulnerability advisory cve outdated library upgrade
+# read: no advisory is also what an index without a vulnerability report says.
+{ dependencies { total complete rows(first: 1000) { name version requested relation place lockedAt } }
+  advisories { total complete gaps { reason read } rows(first: 200) { function { name place } package advisories { ids module version severity fixed } reachable { result } path } } }

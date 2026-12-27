@@ -1,0 +1,55 @@
+Why: write!(dst, fmt, args) is dst.write_fmt(format_args!(fmt, args)) (the Rust Standard Library, std::write: "This
+     macro accepts a 'writer', a format string, and a list of arguments ... writer.write_fmt(format_args!(...))");
+     writeln! the same with a newline. As format! is a call of alloc's fmt::format with the format arguments, the
+     format_args! write_fmt is handed is its own operands: argument 0 the format string literal, then the values its
+     placeholders format, one per placeholder in the text's order (format_operands.txtar). The method is the one the
+     lookup on the destination's type finds: a String's is fmt::Write's provided write_fmt, a Formatter's its own.
+     format_args! as a value is a call named by the macro (std's format_args!, a compiler builtin no shape
+     declares), Exact, with the same operands, typed fmt::Arguments. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "writeops"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::fmt;
+use std::fmt::Write as _;
+
+pub fn url(out: &mut String, base: &str, id: u32) {
+    write!(out, "{}/items/{}", base, id).unwrap();
+}
+
+pub fn line(out: &mut String, id: u32) {
+    writeln!(out, "id={id}").unwrap();
+}
+
+pub struct Key(pub u32);
+
+impl fmt::Display for Key {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "k{}", self.0)
+    }
+}
+
+pub fn args(name: &str) -> String {
+    fmt::format(format_args!("/users/{}", name))
+}
+-- want url --
+L5 `write!(out, "{}/items/{}", base, id)` names core.fmt::Write.write_fmt
+L5 `write!(out, "{}/items/{}", base, id)` argument 0 L5 `"{}/items/{}"`
+L5 `write!(out, "{}/items/{}", base, id)` argument 1 L5 `base`
+L5 `write!(out, "{}/items/{}", base, id)` argument 2 L5 `id`
+no L5 `write!(out, "{}/items/{}", base, id)` names std.fmt::format_args
+-- want line --
+L9 `writeln!(out, "id={id}")` names core.fmt::Write.write_fmt
+L9 `writeln!(out, "id={id}")` argument 0 L9 `"id={id}"`
+L9 `writeln!(out, "id={id}")` argument 1 L9 `id`
+-- want <Key as core::fmt::Display>.fmt --
+L16 `write!(f, "k{}", self.0)` names core.fmt::Formatter.write_fmt
+L16 `write!(f, "k{}", self.0)` argument 0 L16 `"k{}"`
+-- want args --
+L21 `format_args!("/users/{}", name)` names std.format_args!
+no L21 `format_args!("/users/{}", name)` prov Syntax Open MissingDependency
+L21 `format_args!("/users/{}", name)` argument 0 L21 `"/users/{}"`
+L21 `format_args!("/users/{}", name)` argument 1 L21 `name`
+L21 `format_args!("/users/{}", name)` type core.fmt::Arguments

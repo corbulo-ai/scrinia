@@ -1,0 +1,20 @@
+Repository: https://github.com/tree-sitter/tree-sitter-rust
+Revision: v0.24.2
+Regeneration: src/ is generated from grammar.js with tree-sitter-cli 0.25.10
+(`tree-sitter generate --abi 15`). Before any local grammar change it
+reproduces the upstream parse tables exactly; parser.c differs only in its
+generator banner and in the language metadata patch version, which it reads
+from tree-sitter.json (0.24.2) where the published parser carried 0.24.1.
+Local changes:
+- grammar.js dynamic_type: a trait object's bounds may start with its
+  lifetime (`dyn 'a + Fn(&T) + Send`); the lifetime is the dyn's first bound
+  and the remaining bounds bind to it as they do after a trait.
+  test/corpus/types.txt covers it.
+- grammar.js generic_type: a type path may write its generic arguments after
+  `::` (`Rc::<RefCell::<T>>`, which rustc accepts in a type); upstream parsed
+  it only in an expression, so a struct field so written turned the rest of
+  the file into an error (ruby's yjit/src/codegen.rs). The tree is the one of
+  `Rc<RefCell<T>>`. test/corpus/types.txt covers it.
+- bindings/go/parser_fingerprint.go (tools/semantic-grammars/generate.py)
+  digests src/parser.c and src/scanner.c: CGo does not track sources included
+  from outside the package directory.

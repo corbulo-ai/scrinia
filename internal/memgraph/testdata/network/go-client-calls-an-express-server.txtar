@@ -1,0 +1,38 @@
+The ecosystem case with a Go client and an Express server: web's Order sends GET base + "/api/orders/" + id; the
+server mounts a router under /api (app.use("/api", router)) that serves GET /orders/:id (getOrder) and DELETE
+/orders/:id (dropOrder), and app serves GET /health. The call matches getOrder by template (its full path
+/api/orders/:id); never dropOrder (another method) nor health (another path). The host is base: unknown.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- package.json --
+{"name": "shop", "dependencies": {"express": "4.17.1"}, "devDependencies": {"@types/express": "4.17.21", "@types/node": "25.3.3"}}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true}}
+-- web/client.go --
+package web
+
+import "net/http"
+
+func Order(base, id string) (*http.Response, error) {
+	return http.Get(base + "/api/orders/" + id) // @call
+}
+-- api/server.ts --
+import express, { Request, Response } from "express";
+
+function getOrder(_req: Request, res: Response) { res.json({}); }
+function dropOrder(_req: Request, res: Response) { res.json({}); }
+function health(_req: Request, res: Response) { res.send("ok"); }
+
+export function serve() {
+  const router = express.Router();
+  router.get("/orders/:id", getOrder);
+  router.delete("/orders/:id", dropOrder);
+  const app = express();
+  app.use("/api", router);
+  app.get("/health", health);
+  app.listen(3000);
+}
+-- want --
+@call -> api/server.ts.getOrder Template, host Unknown, method Get

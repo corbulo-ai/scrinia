@@ -1,0 +1,3 @@
+{"wrong": "claim every-path reads the end escape: the query states none", "name": "wrong-s1-claim-end", "ask": "follow", "direction": "forward",
+  "claim": "every-path", "rules": [{"via": "control flow", "family": "cflow", "adj": "out"}],
+  "ends": [{"name": "target", "when": {"kinds": ["value"], "labels": ["LockAcquire"]}}]}

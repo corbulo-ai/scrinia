@@ -1,0 +1,51 @@
+rows: 20 25 30 31 40 74 75 76 80 89
+why: an overload signature declares a call shape only (TypeScript's overload resolution reads it; no code runs it),
+     so it is a callable declaration without a body, flagged TypeOnly; the implementation is the one callable with a
+     body (old case 1). The same holds for method overloads. Each part keeps its own parameters and result, and
+     the parts share one name and owner: their StableKey ordinals (0, 1, 2) keep them apart. A parameter with ? is
+     optional; number is binary64.
+-- a.ts --
+export function over(a: string): string;
+export function over(a: number): number;
+export function over(a: any): any {
+  return a;
+}
+export class C {
+  m(): void;
+  m(x?: number): void {}
+}
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function over : func(string) string [Exported TypeOnly] (Syntax, Exact)
+d2 Param.Positional a : string parent d1 order 0 (Syntax, Exact)
+d3 Result.Unnamed _ : string parent d1 order 0 (Syntax, Exact)
+d4 Callable.Function over : func(float64) float64 [Exported TypeOnly] (Syntax, Exact)
+d5 Param.Positional a : float64 parent d4 order 0 (Syntax, Exact)
+d6 Result.Unnamed _ : float64 parent d4 order 0 (Syntax, Exact)
+d7 Callable.Function over : func(any) any [Exported HasBody] (Syntax, Exact)
+d8 Param.Positional a : any parent d7 order 0 (Syntax, Exact)
+d9 Result.Unnamed _ : any parent d7 order 0 (Syntax, Exact)
+d10 TypeDecl.Class C [Exported] (Syntax, Exact)
+d11 Callable.Method m recv C : func() void parent d10 [Exported TypeOnly Virtual] (Syntax, Exact)
+d12 Param.Receiver this : a.ts.C parent d11 order 0 (Syntax, Exact)
+d13 Result.Unnamed _ : void parent d11 order 0 (Syntax, Exact)
+d14 Callable.Method m recv C : func(float64) void parent d10 [Exported HasBody Virtual] (Syntax, Exact)
+d15 Param.Receiver this : a.ts.C parent d14 order 0 (Syntax, Exact)
+d16 Param.Optional x : float64 parent d14 order 0 (Syntax, Exact)
+d17 Result.Unnamed _ : void parent d14 order 0 (Syntax, Exact)
+attr Export d7 over ""
+attr Export d10 C ""
+visibility d1 Public
+visibility d4 Public
+visibility d7 Public
+visibility d10 Public
+visibility d11 Public
+visibility d14 Public
+callable d0 role Init
+callable d7
+callable d14
+-- want ordinals a.ts --
+d4 1
+d7 2
+d14 1

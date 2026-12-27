@@ -1,0 +1,40 @@
+A route whose handler is given as a value: register registers its parameter h, which Serve passes getItem, so the
+route's stored row names no callable and the wiring run decides its handler from the value's origins across the call
+(the record's handler rows). Read calls GET base + "/items/" + id: it matches that route by template, its handler
+getItem.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- web/client.go --
+package web
+
+import "net/http"
+
+func Read(base, id string) (*http.Response, error) {
+	return http.Get(base + "/items/" + id) // @get
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getItem(w http.ResponseWriter, r *http.Request) {}
+
+func register(r chi.Router, h http.HandlerFunc) {
+	r.Get("/items/{id}", h)
+}
+
+func Serve() error {
+	r := chi.NewRouter()
+	register(r, getItem)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@get -> api.getItem Template, host Unknown, method Get

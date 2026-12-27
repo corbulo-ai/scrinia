@@ -1,0 +1,3 @@
+{"wrong": "rules+, lanes+, ends+, set and settled need extends", "name": "wrong-s1-ends-plus", "ask": "follow", "direction": "forward",
+  "rules": [{"via": "control flow", "family": "cflow", "adj": "out"}],
+  "ends+": [{"name": "target", "when": {"kinds": ["value"]}}]}

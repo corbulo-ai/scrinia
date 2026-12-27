@@ -1,0 +1,26 @@
+Transfer row M12. Conversions and assertions keep points-to; an unsafe pointer conversion makes it Open.
+-- a.go --
+package m
+
+import "unsafe"
+
+type T struct{ n int }
+
+type I interface{ M() }
+
+func (*T) M() {}
+
+func box(p *T) I { return p }
+
+func unbox(i I) int { return i.(*T).n }
+
+func raw(p *T) int { return *(*int)(unsafe.Pointer(p)) }
+-- want a.go box --
+== box
+-- want a.go unbox --
+== unbox
+L13 `i.(*T)` origins param i
+-- want a.go raw --
+== raw
+L15 `(*int)(unsafe.Pointer(p))` origins open UnsafeAccess
+L15 `*(*int)(unsafe.Pointer(p))` open UnsafeAccess

@@ -1,0 +1,97 @@
+rows: 139 143 144 150 151
+why: a three-clause for tests in its head, runs its body, then its update (the continue target) and loops back;
+     for (;;) has no test: its body is its head and only a break leaves it. A label names the statement it marks:
+     continue outer goes to the labelled loop's update, a break of a labelled block leaves the block. A loop
+     variable no closure captures needs no per-iteration copy.
+-- a.ts --
+export function g(n: number) {
+  let s = 0;
+  outer: for (let i = 0; i < n; i++) {
+    for (;;) {
+      if (i > 2) continue outer;
+      break;
+    }
+    s = s + i;
+  }
+  block: {
+    if (s) break block;
+    s = 1;
+  }
+  return s;
+}
+-- want g --
+local n float64 param
+local s float64 var
+local i float64 var
+L1 `n: number` ops: Param.Positional
+L1 `n: number` prov Syntax Exact
+L1 `n: number` type float64
+L2 `0` ops: Literal
+L2 `0` prov Syntax Exact
+L2 `0` type float64
+L2 `s` ops: Define.Reference
+L2 `s` prov Syntax Exact
+L3 `0` ops: Literal
+L3 `0` prov Syntax Exact
+L3 `0` type float64
+L3 `i`#1 ops: Define.Reference
+L3 `i`#1 prov Syntax Exact
+L3 `i`#2 ops: Use
+L3 `i`#2 prov Syntax Exact
+L3 `i`#2 type float64
+L3 `n` ops: Use
+L3 `n` prov Syntax Exact
+L3 `n` type float64
+L3 `i < n` ops: Operator.Lt branch
+L3 `i < n` prov Typed Open UncheckedType
+L3 `i < n` type bool
+L5 `i` ops: Use
+L5 `i` prov Syntax Exact
+L5 `i` type float64
+L5 `2` ops: Literal
+L5 `2` prov Syntax Exact
+L5 `2` type float64
+L5 `i > 2` ops: Operator.Gt
+L5 `i > 2` prov Typed Open UncheckedType
+L5 `i > 2` type bool
+L8 `s`#2 ops: Use
+L8 `s`#2 prov Syntax Exact
+L8 `s`#2 type float64
+L8 `i` ops: Use
+L8 `i` prov Syntax Exact
+L8 `i` type float64
+L8 `s + i` ops: Operator.Add
+L8 `s + i` prov Typed Open UncheckedType
+L8 `s + i` type float64
+L8 `s`#1 ops: Assign.Reference
+L8 `s`#1 prov Syntax Exact
+L3 `i`#3 ops: Use Assign.Reference
+L3 `i`#3 prov Syntax Exact
+L3 `i`#3 type float64
+L3 `i++` ops: Literal Operator.Add
+L3 `i++` prov Syntax Exact
+L3 `i++` type float64
+L11 `s` ops: Use Convert.Coerce
+L11 `s` prov Syntax Exact
+L11 `s` type float64
+L12 `1` ops: Literal
+L12 `1` prov Syntax Exact
+L12 `1` type float64
+L12 `s` ops: Assign.Reference
+L12 `s` prov Syntax Exact
+L14 `s` ops: Use
+L14 `s` prov Syntax Exact
+L14 `s` type float64
+L3 `for (let i = 0; i < n; i++) { …` ops: jump.next jump.back jump.next
+L4 `for (;;) { …` ops: jump.next
+L10 `block: { …` ops: jump.next
+L5 `if (i > 2) continue outer;` ops: branch
+L5 `continue outer;` ops: jump.continue
+L6 `break;` ops: jump.break
+L11 `if (s) break block;` ops: branch
+L11 `break block;` ops: jump.break
+L10 `{ …` ops: jump.next
+L14 `return s;` ops: return
+L4 `for (;;) { …` region InfiniteLoop
+L3 `for (let i = 0; i < n; i++) { …` region ForLoop label outer
+L10 `block: { …` region Labeled label block

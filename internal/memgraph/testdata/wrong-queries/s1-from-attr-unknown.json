@@ -1,0 +1,2 @@
+{"wrong": "fromAttr: \"nope\" is no held attribute", "name": "wrong-s1-from-attr", "ask": "origins", "direction": "backward", "matchSites": true,
+  "breaks": [{"kind": "accessor_set", "fromAttr": "nope", "when": {"kinds": ["decl"]}, "farKey": "self", "far": "none_stored"}]}

@@ -1,0 +1,34 @@
+rows: 342 343
+why: the type of a || b and a ?? b is TypeScript's: null and undefined leave the left operand's type (the right
+     operand runs for them), then the union with the right operand's (checked against tsc 5.9 hover types):
+     h.get('x') || '' (string | null, then string) is string, so c.includes is String's method; s || 'e' and
+     s ?? 'd' are string; xs ?? [] is string[] (the empty literal is never[], which adds nothing), so its filter is
+     Array's; n ?? 'z' (number | undefined, then string) is number | string. Controls: xs ?? y with y of no
+     established type stays not established, and n && 'z' (&& keeps the left
+     operand's falsy part) is not established.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler", "lib": ["es2022", "dom"]}}
+-- a.ts --
+export function f(h: Headers, xs: string[] | undefined, s: string | null, n: number | undefined, y) {
+  const c = h.get('x') || '';
+  c.includes('a');
+  (xs ?? []).filter((v) => v);
+  (s || 'e').trim();
+  (s ?? 'd').trim();
+  const u = n ?? 'z';
+  const w = xs ?? y;
+  const k = n && 'z';
+}
+-- want f --
+L2 `h.get('x') || ''` type string
+L3 `c.includes` ops: FuncRef.Method
+L3 `c.includes` names globalThis.String.includes
+L4 `xs ?? []` type []string
+L4 `(xs ?? []).filter` ops: FuncRef.Method
+L4 `(xs ?? []).filter` names globalThis.Array.filter
+L5 `s || 'e'` type string
+L5 `(s || 'e').trim` names globalThis.String.trim
+L6 `s ?? 'd'` type string
+L7 `n ?? 'z'` type float64 | string
+L8 `xs ?? y` type ?
+L9 `n && 'z'` type ?

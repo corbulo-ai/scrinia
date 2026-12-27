@@ -1,0 +1,22 @@
+Why: a path type may write its generic arguments with a turbofish (`[Option::<u8>]`: the Reference, "Paths in
+     types", the `::` before the generic arguments is optional), which rustc accepts and the grammar reads only in
+     expressions. An expansion writing one (core's impl_Display! writes `&mut [MaybeUninit::<u8>]`) is read with
+     that `::` blanked (mac_walk_items.go typeTurbofishes), so its items are declared; before, the whole expansion
+     did not parse and declared nothing. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "turbofish"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+macro_rules! counted {
+    ($t:ident) => {
+        pub fn count(b: &[Option::<$t>]) -> usize {
+            b.len()
+        }
+    };
+}
+
+counted!(u8);
+-- want count --
+L9 `counted!(u8)` names core.[T].len

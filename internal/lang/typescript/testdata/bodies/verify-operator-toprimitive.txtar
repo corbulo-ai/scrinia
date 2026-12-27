@@ -1,0 +1,23 @@
+rows: 192 193
+why: a JS operator converts an object operand with ToPrimitive (ECMA-262 §7.1.1), which calls the object's
+     [Symbol.toPrimitive], valueOf or toString: program code that may raise. a + b with a, b: Money (a class with
+     valueOf) runs Money.prototype.valueOf twice; a < b and +a do the same; an untyped operand may be such an
+     object. None of these operators can be stated "runs no program code" exactly. Control: 1 + 2 has primitive
+     literal operands: Exact.
+-- a.ts --
+class Money { c = 1; valueOf() { return this.c; } }
+export function add(a: Money, b: Money) { return a + b; }
+export function lt(a: Money, b: Money) { return a < b; }
+export function pos(a: Money) { return +a; }
+export function untyped(a, b) { return a - b; }
+export function ctl() { return 1 + 2; }
+-- want add --
+no L2 `a + b` prov Syntax Exact
+-- want lt --
+no L3 `a < b` prov Syntax Exact
+-- want pos --
+no L4 `+a` prov Syntax Exact
+-- want untyped --
+no L5 `a - b` prov Syntax Exact
+-- want ctl --
+L6 `1 + 2` prov Syntax Exact

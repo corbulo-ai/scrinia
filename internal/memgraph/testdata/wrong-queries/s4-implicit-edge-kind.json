@@ -1,0 +1,2 @@
+{"wrong": "S4: queries/wrong-s4b.json rule \"declaration\": edge kind VOperand is implicit: never a row", "name": "wrong-s4b", "ask": "origins", "direction": "backward", "matchSites": true,
+  "rules": [{"via": "declaration", "family": "link", "adj": "in", "edge": {"kinds": ["VOperand"]}}]}

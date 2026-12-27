@@ -1,0 +1,1 @@
+{"name": "n4-in-loop", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"mayPanic": ["IndexRange"], "has": [{"family": "in-block", "adj": "out", "to": {"has": [{"family": "loop", "adj": "out", "to": {"induction": ["Up"]}}]}}]}}}

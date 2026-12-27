@@ -1,0 +1,10 @@
+{
+  locks: ops(effect: [LockAcquire]) { total complete
+    rows(first: 1000) { place then(effect: [LockRelease], claim: EveryPath, assume: [OutsideReturns]) { result } } }
+  slow: ops(effect: [Network, File, Sleep, ProcExec, Store]) { total complete rows(first: 1000) { place owner { heldAtEntry { objects { name } } } } }
+  spawned: ops(effect: [Spawn]) { total complete rows(first: 1000) { place loops { counted } } }
+  dropped: ops(effect: [File], op: [Call]) { total complete rows(first: 1000) { place resultUsed } }
+  sends: ops(op: [ChanSend], mayPanic: [SendOnClosed]) { total complete rows(first: 1000) { place } }
+  divisions: ops(mayPanic: [DivideByZero]) { total complete rows(first: 1000) { place } }
+  steps: programs { total complete }
+}

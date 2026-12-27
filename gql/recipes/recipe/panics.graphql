@@ -1,0 +1,6 @@
+# Which index, nil or division can panic with no check before it, and is it recovered?
+# words: panic crash bounds index nil null dereference divide overflow robustness
+# read: `unguardedBy` leaves out what a test covers, in callers too.
+# trap: a large generated parser in the repository can make it slow: narrow `in` to the directories you read.
+{ index: ops(mayPanic: [IndexRange, SliceRange], unguardedBy: Bounds, in: "store/") { total complete rows(first: 100) { place source owner { name } recovered { result } } }
+  divide: ops(mayPanic: [DivideByZero], in: "store/") { total complete rows(first: 100) { place source owner { name } guards { complete rows { place source } } } } }

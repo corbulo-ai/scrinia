@@ -1,0 +1,74 @@
+rows: S20 S11 S12
+ledger: A-062 A-065
+why: in a callable with a defer statement the deferred calls run when it returns or panics (Go spec, Defer
+     statements): after a return statement has set the results and before they are delivered to the caller, so a
+     deferred closure can still change a named result. The cleanup op is that point, immediately before every return
+     and every explicit panic exit: the named results are assigned, the cleanup runs, then they are read. When a
+     deferred call recovers a panic the callable returns normally with its named results as they then are, and the
+     zero value for an unnamed result (Go spec, Handling panics): the recovered-return block, one per callable with
+     a defer statement, entered by no successor edge. A callable with no defer statement has neither.
+-- p.go --
+package p
+
+func named(n int) (r int) {
+	defer func() { r++ }()
+	return n
+}
+
+func recovered(f func()) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = errStop
+		}
+	}()
+	f()
+	return nil
+}
+
+func unnamed(f func()) int {
+	defer func() { _ = recover() }()
+	f()
+	return 1
+}
+
+func plain(n int) int {
+	if n < 0 {
+		panic("negative")
+	}
+	return n
+}
+
+func two(a, b func()) {
+	defer a()
+	defer b()
+	if a == nil {
+		panic("no a")
+	}
+}
+
+var errStop error
+-- want named --
+local n int param
+local r int result Captured CapturedWritten
+L3 `func named(n int) (r int)` ops: Param.Positional Zero Define.Copy
+L4 `func() { r++ }` ops: Closure
+L4 `func() { r++ }()` ops: Call.Defer
+L5 `n` ops: Use
+L5 `return n` ops: Assign.Copy Cleanup Use return
+L6 `}` ops: Cleanup Use return.recovered
+-- want recovered --
+L15 `return nil` ops: Assign.Reference Cleanup Use return
+L16 `}` ops: Cleanup Use return.recovered
+-- want unnamed --
+L21 `1` ops: Literal
+L21 `return 1` ops: Cleanup return
+L22 `}` ops: Cleanup Zero return.recovered
+-- want plain --
+L26 `panic("negative")` ops: panic
+L28 `return n` ops: return
+-- want two --
+L32 `a()` ops: Call.Defer
+L33 `b()` ops: Call.Defer
+L35 `panic("no a")` ops: Cleanup panic
+L31 `{ …` ops: Cleanup return
+L37 `}` ops: Cleanup return.recovered

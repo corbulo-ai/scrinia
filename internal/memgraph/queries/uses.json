@@ -1,0 +1,27 @@
+{
+  "name": "uses",
+  "ask": "follow",
+  "direction": "forward",
+  "rules": [
+    {
+      "via": "folded into the literal at",
+      "family": "constant-of",
+      "adj": "in",
+      "from": {"kinds": ["decl"], "all": ["Constant"]},
+      "to": {"kinds": ["value"]}
+    }
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["value"]}}
+  ],
+  "breaks": [
+    {
+      "kind": "accessor_set",
+      "reason": "OutsideCode",
+      "detail": "a constant code outside the repository may name: its uses there are not stored",
+      "when": {"kinds": ["decl"], "all": ["ConstOutside"]},
+      "farKey": "self",
+      "far": "none_stored"
+    }
+  ]
+}

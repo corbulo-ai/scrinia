@@ -1,0 +1,72 @@
+Express wiring: a route call's chain is its elements in operand order, the last the route's handler
+and each earlier one middleware of that route only (scope Call); use takes an optional prefix (a string constant: the
+mount prefix; a function first: no prefix and no path join; a string that is no constant, or a value whose type is not
+stated (express.json()'s, whose declaring package has no stub): Open DynamicName); a use is in front of the
+registrations made after it (Later); an element declaring four parameters is an error element (Catch); an element
+whose type states no parameter list (a Router: its call signature is inherited) is Open MissingType; a spread or an
+array argument stands for elements the call does not state one by one (Open DynamicName); route(p) is a sub-router
+whose verbs register at p itself (path ""); all is any method. Application#get with a spread where its overload
+(get(name) reads a setting) is not decided registers nothing: the call is its gap (MissingType). Every method is
+called through a declared library type the run time does not check (link's Open UncheckedType row); on a value the
+library made (express() and Router() are closed calls on the imported express, route's result is fresh: derive
+across's libraryMade) the method is the library's own, so its items are Exact unless Open for a reason of their own.
+The rule's value hops are not applied at such a call (closed rows only), so route("/book").get(h)'s result is a fresh
+object, not the route: post's router is that result, which no rule says the library made (Open, UncheckedType).
+-- package.json --
+{"name": "api", "dependencies": {"express": "4.17.1"}, "devDependencies": {"@types/express": "4.17.21", "@types/node": "25.3.3"}}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true}}
+-- a.ts --
+import express, { Request, Response, NextFunction, RequestHandler } from "express";
+
+function announce(req: Request, res: Response, next: NextFunction) { next(); }
+function requireAuth(req: Request, res: Response, next: NextFunction) { next(); }
+function broadcast(req: Request, res: Response) { res.json({}); }
+function onError(err: unknown, req: Request, res: Response, next: NextFunction) { res.status(500).end(); }
+
+export function admin() {
+  const r = express.Router();
+  r.post("/broadcast", announce, requireAuth, broadcast);
+  r.use(express.json());
+  r.use(onError);
+  return r;
+}
+
+export function app(prefix: string, chain: RequestHandler[]) {
+  const a = express();
+  a.use("/admin", admin());
+  a.use(prefix, requireAuth);
+  a.get("/x", ...chain, broadcast);
+  a.get("/y", [announce, requireAuth], broadcast);
+  a.route("/book").get(broadcast).post(requireAuth, broadcast);
+  a.all("/any", broadcast);
+  return a;
+}
+
+export function spread(chain: RequestHandler[]) {
+  const r = express.Router();
+  r.get("/x", ...chain, broadcast);
+  r.get("/z", ...chain);
+  return r;
+}
+-- want a.ts admin --
+== admin
+only L9 `express.Router()` item: Router - on - handler - Exact makes result #0
+only L10 `r.post("/broadcast", announce, requireAuth, broadcast)` item: Use - on result L9 `express.Router()` handler function announce is announce Exact scope Call, Use - on result L9 `express.Router()` handler function requireAuth is requireAuth Exact scope Call, Route Post "/broadcast" on result L9 `express.Router()` handler function broadcast is broadcast Exact Concat
+only L11 `r.use(express.json())` item: Use - ? on result L9 `express.Router()` handler result L11 `express.json()` Open DynamicName Concat scope Later
+only L12 `r.use(onError)` item: Catch - on result L9 `express.Router()` handler function onError is onError Exact scope Later
+-- want a.ts app --
+== app
+only L17 `express()` item: Router - on - handler - Exact makes result #0
+only L18 `a.use("/admin", admin())` item: Use - "/admin" on result L17 `express()` handler result L18 `admin()` Open MissingType Concat scope Later
+only L19 `a.use(prefix, requireAuth)` item: Use - ? on result L17 `express()` handler function requireAuth is requireAuth Open DynamicName Concat scope Later
+only L21 `a.get("/y", [announce, requireAuth], broadcast)` item: Use - on result L17 `express()` handler alloc L21 `[announce, requireAuth]` Open DynamicName scope Call, Route Get "/y" on result L17 `express()` handler function broadcast is broadcast Exact Concat
+only L22 `a.route("/book")` item: Group - "/book" on result L17 `express()` handler - Exact Concat makes result #0
+only L23 `a.all("/any", broadcast)` item: Route Any "/any" on result L17 `express()` handler function broadcast is broadcast Exact Concat
+only L20 `a.get("/x", ...chain, broadcast)` gap: MissingType Application.get
+only L22 `a.route("/book").get(broadcast)` item: Route Get "" on result L22 `a.route("/book")` handler function broadcast is broadcast Exact Concat
+only L22 `a.route("/book").get(broadcast).post(requireAuth, broadcast)` item: Use - on result L22 `a.route("/book").get(broadcast)` handler function requireAuth is requireAuth Open UncheckedType scope Call, Route Post "" on result L22 `a.route("/book").get(broadcast)` handler function broadcast is broadcast Open UncheckedType Concat
+-- want a.ts spread --
+== spread
+only L29 `r.get("/x", ...chain, broadcast)` item: Use - on result L28 `express.Router()` handler param chain Open DynamicName scope Call, Route Get "/x" on result L28 `express.Router()` handler function broadcast is broadcast Exact Concat
+only L30 `r.get("/z", ...chain)` item: Route Get "/z" on result L28 `express.Router()` handler param chain Open DynamicName Concat

@@ -1,0 +1,45 @@
+rows: 49
+why: each decorator is an AttributeDecorator row on its target, keyed by its expression as written, naming the
+     declaration its callee resolves to and the call op of the module init that applies it (Attributes.Call):
+     a factory decorator @F(1) names its factory's call F(1) (the catalogue's rule is keyed on F), a plain
+     decorator @D its application D(value, context). TC39 decorators here (no experimentalDecorators): the
+     class's D is applied last, the method's factory F(1) is evaluated after the class, the field's D applied
+     with undefined; the ops are those of decorators-tc39.txtar's module init (op indexes count every op).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- d.ts --
+export function D(...a: any[]): any {}
+export function F(n: number): any {}
+-- a.ts --
+import { D, F } from './d';
+@D
+export class A {
+  @F(1) m() {}
+  @D x = 1;
+  static s = 2;
+}
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member D -> d.ts.D (Resolved, Exact)
+d2 Import.Member F -> d.ts.F (Resolved, Exact)
+d3 TypeDecl.Class A [Exported] (Syntax, Exact)
+d4 Callable.Method m recv A : func() ? parent d3 [Exported HasBody Virtual] (Syntax, Exact)
+d5 Param.Receiver this : a.ts.A parent d4 order 0 (Syntax, Exact)
+d6 Result.Unnamed _ parent d4 order 0 (Syntax, Exact)
+d7 Field.Named x recv A parent d3 order 0 [Exported] (Syntax, Exact)
+d8 Field.Named s recv A parent d3 order 1 [Exported Static] (Syntax, Exact)
+d9 Callable.Constructor constructor recv A : func() parent d3 [Exported HasBody] (Syntax, Exact)
+d10 Param.Receiver this : a.ts.A parent d9 order 0 (Syntax, Exact)
+attr Decorator d3 D "" evaluated d0 op 42 ref d.ts.D
+attr Decorator d4 F(1) "" evaluated d0 op 4 ref d.ts.F
+attr Decorator d7 D "" evaluated d0 op 34 ref d.ts.D
+attr Export d3 A ""
+visibility d3 Public
+visibility d4 Public
+visibility d7 Public
+visibility d8 Public
+visibility d9 Public
+callable d0 role Init
+callable d4
+callable d9

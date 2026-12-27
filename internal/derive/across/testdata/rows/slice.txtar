@@ -1,0 +1,13 @@
+Transfer row M5. Slicing an array aliases it: the slice points where the array pointer points, and its element cell is the array's (an element step is keyed by the element type, so []int and [4]int reach one cell).
+-- a.go --
+package m
+
+func f(a *[4]int, v int) int {
+	s := a[1:]
+	s[0] = v
+	return a[1]
+}
+-- want a.go f --
+== f
+L5 `s` origins param a
+L6 `a[1]` reads L5 `s[0]`

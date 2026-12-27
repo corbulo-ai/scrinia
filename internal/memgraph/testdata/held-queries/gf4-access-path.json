@@ -1,0 +1,1 @@
+{"name": "gf4-access-path", "ask": "find", "start": {"kinds": ["value"], "when": {"accessPath": ["B.C.N"]}}}

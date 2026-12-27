@@ -1,0 +1,1 @@
+{"name": "w2-expanded", "ask": "find", "start": {"kinds": ["value"], "when": {"expanded": ["true"], "ops": ["Operator"]}}}

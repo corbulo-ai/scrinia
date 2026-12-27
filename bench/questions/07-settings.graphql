@@ -1,0 +1,1 @@
+{ ops(effect: [EnvRead]) { total complete rows(first: 25) { place owner { name } reach { total } } } }

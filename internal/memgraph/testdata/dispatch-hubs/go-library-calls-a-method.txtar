@@ -1,0 +1,45 @@
+A library calls a method of an argument whose type is an interface: the argument alone is bound, to the receiver of each
+candidate. The call's own receiver, its other arguments and its result are none of the method's.
+-- go.mod --
+module m
+
+go 1.25
+-- m.go --
+package m
+
+import (
+	"container/heap"
+	"net/http"
+	"sort"
+)
+
+type A struct{ n int }
+
+func (a *A) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.n++ }
+
+type B struct{ n int }
+
+func (b *B) ServeHTTP(w http.ResponseWriter, r *http.Request) { b.n-- }
+
+func Register(mux *http.ServeMux, path string, h http.Handler) { mux.Handle(path, h) }
+
+func RegisterMade(mux *http.ServeMux) { mux.Handle("/a", &A{}) }
+
+func RegisterValue(mux *http.ServeMux, h http.Handler) { mux.HandleFunc("/v", h.ServeHTTP) }
+
+type Ages []int
+
+func (s Ages) Len() int           { return len(s) }
+func (s Ages) Less(i, j int) bool { return s[i] < s[j] }
+func (s Ages) Swap(i, j int)      { s[i], s[j] = s[j], s[i] }
+func (s *Ages) Push(x any)        { *s = append(*s, x.(int)) }
+func (s *Ages) Pop() any {
+	o := *s
+	x := o[len(o)-1]
+	*s = o[:len(o)-1]
+	return x
+}
+
+func Order(x sort.Interface) { sort.Sort(x) }
+
+func Next(h heap.Interface) any { return heap.Pop(h) }

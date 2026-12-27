@@ -1,0 +1,26 @@
+Row 36 (spec 1). A library callee whose rule states events only says nothing of the result a call of it yields: the
+call is a gap naming the callee, as for a callee with no rule. time.AfterFunc's rule is an event (it schedules its
+function); its *Timer result is not stated, so schedule's call is a gap. Lock yields no value: no gap. TryLock's rule
+states its event and a complete summary (its bool is derived from the mutex): no gap.
+-- a.go --
+package m
+
+import (
+	"sync"
+	"time"
+)
+
+func schedule(f func()) *time.Timer { return time.AfterFunc(time.Second, f) }
+
+func hold(mu *sync.Mutex) {
+	mu.Lock()
+}
+
+func tryHold(mu *sync.Mutex) bool { return mu.TryLock() }
+-- want a.go schedule --
+== schedule
+L8 `time.AfterFunc(time.Second, f)` gap OutsideCode AfterFunc
+-- want a.go hold --
+== hold
+-- want a.go tryHold --
+== tryHold

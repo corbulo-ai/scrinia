@@ -1,0 +1,104 @@
+Same value: two ops are one value class when they have the same kind, constant, callee or field key and operands of one class. Two reads of one cell are one value only when the same memory node reaches both: a call between them (other code may write the parameter's objects) makes the later read another value. len of a slice twice is one value, len of a map is not across a write of the map; time.Now twice is two values (its rule reads the clock), strings.ToLower of one string twice is one (its rule is deterministic) and of a changed string is not. A commutative operator's operands are sorted (a+b and b+a on numbers), never for a string concatenation. Controls that must not merge: two allocations, two calls of a repository function. A use of a local is one value with its definition but is never a stored member (the def→use rows already join them), so a class of a definition and its uses is not stored: the uses of a, b, n and k below are in no class.
+-- a.go --
+package m
+
+import (
+	"strings"
+	"time"
+)
+
+type cfg struct{ limit int }
+
+type S struct{ cfg *cfg }
+
+func (s *S) reset() { s.cfg = &cfg{} }
+
+func reads(s *S) int {
+	a := s.cfg.limit
+	b := s.cfg.limit
+	s.reset()
+	c := s.cfg.limit
+	return a + b + c
+}
+
+func guarded(s *S, max int) int {
+	if s.cfg.limit > 0 && s.cfg.limit < max {
+		s.reset()
+		return s.cfg.limit
+	}
+	return 0
+}
+
+func lengths(x []int) int {
+	n := len(x)
+	k := len(x)
+	return n + k
+}
+
+func clock() bool {
+	t := time.Now()
+	u := time.Now()
+	return t.Equal(u)
+}
+
+func lower(x string) bool {
+	a := strings.ToLower(x)
+	b := strings.ToLower(x)
+	x = x + "!"
+	c := strings.ToLower(x)
+	return a == b && b == c
+}
+
+func sums(a, b int, p, q string) bool {
+	x := a + b
+	y := b + a
+	s := p + q
+	t := q + p
+	return x == y && s == t
+}
+
+func controls(m map[string]int) bool {
+	p := &cfg{}
+	q := &cfg{}
+	n := len(m)
+	m["k"] = 1
+	k := len(m)
+	return p == q && n == k && one() == one()
+}
+
+func one() int { return 1 }
+-- want a.go reads --
+== reads
+L15 `s.cfg` same L16 `s.cfg`
+L15 `s.cfg.limit` same L16 `s.cfg.limit`
+no L19 `a` same L16 `s.cfg.limit`
+no L19 `a` same L19 `b`
+no L15 `s.cfg.limit` same L18 `s.cfg.limit`
+no L16 `s.cfg.limit` same L18 `s.cfg.limit`
+no L15 `s.cfg` same L18 `s.cfg`
+no L19 `c` same L19 `a`
+-- want a.go guarded --
+== guarded
+L23 `s.cfg.limit`#1 same L23 `s.cfg.limit`#2
+no L23 `s.cfg.limit`#1 same L25 `s.cfg.limit`
+no L23 `s.cfg.limit`#2 same L25 `s.cfg.limit`
+-- want a.go lengths --
+== lengths
+L31 `len(x)` same L32 `len(x)`
+no L33 `n` same L33 `k`
+-- want a.go clock --
+== clock
+no L37 `time.Now()` same L38 `time.Now()`
+-- want a.go lower --
+== lower
+L43 `strings.ToLower(x)` same L44 `strings.ToLower(x)`
+no L43 `strings.ToLower(x)` same L46 `strings.ToLower(x)`
+-- want a.go sums --
+== sums
+L51 `a + b` same L52 `b + a`
+no L53 `p + q` same L54 `q + p`
+-- want a.go controls --
+== controls
+no L59 `cfg{}` same L60 `cfg{}`
+no L61 `len(m)` same L63 `len(m)`
+no L64 `one()`#1 same L64 `one()`#2

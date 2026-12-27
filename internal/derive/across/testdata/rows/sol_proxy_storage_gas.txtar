@@ -1,0 +1,87 @@
+Delegating calls of the old path corpus's case proxy-storage-gas (Proxies.sol as input; answers written from the
+source). SimpleProxy forwards to the address its state variable implementation holds,
+which only its constructor writes (from its parameter): the handler is that state read (ClosedSet: state gives it;
+the repository creates no SimpleProxy, so the trajectory ends at the constructor's parameter, a deployment input).
+SlotProxy reads the EIP-1967 implementation slot in assembly: a plain word, so the item is Open NotBuilt. Nothing in
+the repository writes that slot (no constructor or upgrade writes it). ImmutableProxy forwards to its immutable
+target. Batcher delegates to its own address (no proxy: the handler is the instance itself). `this` is a reference to
+the contract's one storage instance, the instance its member runs on whoever calls it: the handler is that receiver's
+object, ClosedSet (state gives it), never a storage local of multicall and never an address an outside caller
+chooses. Compiled with solc 0.8.28.
+-- Proxies.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract SimpleProxy {
+    address public implementation;
+    address public admin;
+
+    constructor(address impl) {
+        implementation = impl;
+        admin = msg.sender;
+    }
+
+    fallback() external payable {
+        (bool ok, ) = implementation.delegatecall(msg.data);
+        require(ok, "call failed");
+    }
+}
+
+contract SlotProxy {
+    bytes32 internal constant IMPLEMENTATION_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
+
+    fallback() external payable {
+        assembly {
+            let impl := sload(IMPLEMENTATION_SLOT)
+            calldatacopy(0, 0, calldatasize())
+            let result := delegatecall(gas(), impl, 0, calldatasize(), 0, 0)
+            returndatacopy(0, 0, returndatasize())
+            switch result
+            case 0 { revert(0, returndatasize()) }
+            default { return(0, returndatasize()) }
+        }
+    }
+}
+
+contract ProxyAdminBase {
+    address internal owner;
+}
+
+contract ImmutableProxy is ProxyAdminBase {
+    address internal immutable target;
+
+    constructor(address t) {
+        target = t;
+        owner = msg.sender;
+    }
+
+    function forward(bytes calldata data) external returns (bytes memory) {
+        (bool ok, bytes memory out) = target.delegatecall(data);
+        require(ok, "forward failed");
+        return out;
+    }
+}
+
+contract Batcher {
+    uint256 public calls;
+
+    function multicall(bytes[] calldata data) external {
+        for (uint256 i = 0; i < data.length; i++) {
+            (bool ok, ) = address(this).delegatecall(data[i]);
+            require(ok, "batch failed");
+            calls += 1;
+        }
+    }
+}
+-- want Proxies.sol SimpleProxy.fallback --
+== SimpleProxy.fallback
+only L14 `implementation.delegatecall(msg.data)` item: Delegate - on - handler read L14 `implementation` ClosedSet
+-- want Proxies.sol SlotProxy.fallback --
+== SlotProxy.fallback
+only L26 `delegatecall(gas(), impl, 0, calldatasize(), 0, 0)` item: Delegate - on - handler nothing Open NotBuilt
+-- want Proxies.sol ImmutableProxy.forward --
+== ImmutableProxy.forward
+only L48 `target.delegatecall(data)` item: Delegate - on - handler read L48 `target` ClosedSet
+-- want Proxies.sol Batcher.multicall --
+== Batcher.multicall
+only L59 `address(this).delegatecall(data[i])` item: Delegate - on - handler receiver ClosedSet

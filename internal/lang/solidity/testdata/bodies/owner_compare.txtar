@@ -1,0 +1,100 @@
+why: guards (the old index's case owner-compare as input, the guard side; Solidity documentation, "Error handling").
+     A guard is a branch on a comparison whose false (or true) side takes the exceptional exit: require(order.maker ==
+     msg.sender, "not maker") branches on the comparison and raises Error("not maker"); `if (msg.sender != router)
+     revert Unauthorized();` branches and raises the error's record (no parameters: AllSet holds trivially); the
+     modifier's check is the same (its placeholder is order 3c's). A private helper that always reverts (_deny) has
+     no return: every path out of it is the exceptional exit (derive's never-returns pass finds it; the pipeline run
+     in the proof shows its callers' cut). Control: claim has no guard (no branch, no exit). The environment side
+     (order 3e): msg.sender and tx.origin are values from outside, each the call of its own builtin declaration — the
+     caller the EVM authenticates and the transaction's signer are two inputs, never one (the old case's tx.origin
+     guard); _onlySelf compares the caller with this contract's own address (address(this): the receiver converted).
+-- src/contracts/Escrow.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Escrow {
+    struct Order {
+        address maker;
+        uint256 amount;
+    }
+
+    error Unauthorized();
+
+    mapping(uint256 => Order) public orders;
+    address public router;
+
+    modifier onlyRouter() {
+        if (msg.sender != router) {
+            revert Unauthorized();
+        }
+        _;
+    }
+
+    function cancel(uint256 id) external {
+        Order storage order = orders[id];
+        require(order.maker == msg.sender, "not maker");
+        delete orders[id];
+    }
+
+    function settleInline(uint256 id) external {
+        if (msg.sender != router) {
+            revert Unauthorized();
+        }
+        orders[id].amount = 0;
+    }
+
+    function claim(uint256 id) external {
+        Order storage order = orders[id];
+        order.amount = 0;
+    }
+
+    function _deny() private pure {
+        revert Unauthorized();
+    }
+
+    function denied(uint256 id) external {
+        _deny();
+        orders[id].amount = 0;
+    }
+
+    function _onlySelf() private view {
+        if (msg.sender != address(this)) {
+            revert Unauthorized();
+        }
+    }
+
+    function originGuard(uint256 id) external {
+        require(tx.origin == router, "not router");
+        orders[id].amount = 0;
+    }
+}
+-- want Escrow.onlyRouter --
+L16 `msg.sender != router` ops: Operator.Ne branch
+L16 `msg.sender` names solidity:builtin.msg.sender
+L17 `revert Unauthorized();` ops: ConstructObject.Value panic
+L17 `revert Unauthorized();` flag AllSet
+-- want Escrow.cancel --
+L24 `order.maker == msg.sender` ops: Operator.Eq branch
+L24 `require(order.maker == msg.sender, "not maker")` ops: Convert.Value panic
+L25 `orders[id]` ops: ElemWrite.Map
+-- want Escrow.settleInline --
+L29 `msg.sender != router` ops: Operator.Ne branch
+L30 `revert Unauthorized();` ops: ConstructObject.Value panic
+L32 `orders[id].amount` ops: FieldWrite.Copy
+-- want Escrow.claim --
+L36 `Order storage order` ops: Define.Reference
+L37 `order.amount` ops: FieldWrite.Copy
+L38 `}` ops: return
+-- want Escrow._deny --
+L41 `revert Unauthorized();` ops: ConstructObject.Value panic
+-- want Escrow.denied --
+L45 `_deny()` ops: Call.Plain
+L45 `_deny()` prov Resolved Exact
+-- want Escrow._onlySelf --
+L50 `msg.sender != address(this)` ops: Operator.Ne branch
+L50 `msg.sender` names solidity:builtin.msg.sender
+L50 `address(this)` ops: Convert.TypeOnly
+-- want Escrow.originGuard --
+L56 `tx.origin == router` ops: Operator.Eq branch
+L56 `tx.origin` ops: FuncRef.Function Call.Plain
+L56 `tx.origin` names solidity:builtin.tx.origin

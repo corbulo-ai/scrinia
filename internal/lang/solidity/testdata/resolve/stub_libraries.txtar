@@ -1,0 +1,41 @@
+Package stub versions of a Foundry project's libraries (S15; libraries.go). The checkout was made without its
+submodules: foundry.lock alone says which library versions the project was installed with, and an import through a
+library directory reads the stub nearest that version.
+- @openzeppelin/contracts/ is remapped to lib/openzeppelin-contracts/contracts/, locked at tag v4.9.6, a version the
+  artifact holds: the stub stands exact. package.json's 5.7.0 is the npm package's version, not this copy's: not used.
+- forge-std is locked at tag v1.9.3; the artifact holds 1.17.0 of its major line: same-major, Open StubVersion.
+- solady is locked at a commit with no tag: no version is known, the newest stub is read, standing other. solady/src/…
+  names the library here, so package.json's 0.1.26 is not its version.
+- lib/outer/lib/openzeppelin-contracts is another copy, the library outer's own: the lock of this project says nothing
+  of it, so it stands other.
+-- want --
+unit src/A.sol project=. foundry
+file src/A.sol src/A.sol
+import src/A.sol:1 @openzeppelin/contracts/access/Ownable.sol -> @openzeppelin/contracts/access/Ownable.sol stub @openzeppelin/contracts@4.9.6 exact
+import src/A.sol:2 forge-std/src/Test.sol -> forge-std/src/Test.sol stub forge-std@1.17.0 same-major
+import src/A.sol:3 solady/src/utils/LibString.sol -> solady/src/utils/LibString.sol stub solady@0.1.26 other
+import src/A.sol:4 lib/outer/lib/openzeppelin-contracts/contracts/utils/Strings.sol -> @openzeppelin/contracts/utils/Strings.sol stub @openzeppelin/contracts@5.7.0 other
+decl src/A.sol:1 import-member Ownable -> @openzeppelin/contracts/access/Ownable.sol Ownable (Type) exported exact
+decl src/A.sol:2 import-member Test -> forge-std/src/Test.sol Test (Type) exported open:StubVersion
+decl src/A.sol:3 import-member LibString -> solady/src/utils/LibString.sol LibString (Type) exported open:StubVersion
+decl src/A.sol:4 import-member Strings -> @openzeppelin/contracts/utils/Strings.sol Strings (Type) exported open:StubVersion
+arith src/A.sol unstated
+-- foundry.toml --
+[profile.default]
+libs = ["lib"]
+-- remappings.txt --
+@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/
+-- foundry.lock --
+{
+  "lib/openzeppelin-contracts": {"tag": {"name": "v4.9.6", "rev": "dc44c9f1a4c3b10af99492eed84f83ed244203f6"}},
+  "lib/forge-std": {"tag": {"name": "v1.9.3", "rev": "1111111111111111111111111111111111111111"}},
+  "lib/solady": {"rev": "2222222222222222222222222222222222222222"}
+}
+-- package.json --
+{"name": "a", "dependencies": {"@openzeppelin/contracts": "5.7.0", "solady": "0.1.26"}}
+-- src/A.sol --
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Test} from "forge-std/src/Test.sol";
+import {LibString} from "solady/src/utils/LibString.sol";
+import {Strings} from "lib/outer/lib/openzeppelin-contracts/contracts/utils/Strings.sol";
+contract A {}

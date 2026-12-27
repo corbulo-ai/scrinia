@@ -1,0 +1,6 @@
+# What does the project run, with which settings, and which code does it start?
+# words: deploy container docker compose kubernetes service image command start run infrastructure
+# read: `starts` total 0 with complete false is "not known": its gaps are the places to read.
+{ programs { total complete rows(first: 200) { name part place properties { property value isDefault } env { complete rows { name value refersTo place } }
+    starts { total complete gaps { reason place read } rows { function { name place } through } } } }
+  commands(starting: true) { total complete rows(first: 100) { text place starts { rows { function { name } } } startedBy { complete rows { program { name } through } } } } }

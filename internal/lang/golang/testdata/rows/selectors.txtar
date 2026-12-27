@@ -1,0 +1,95 @@
+rows: E10 E11 E13 E15 E16 E23 E24 E22
+ledger: A-101 A-102 A-104 A-105 A-107 A-108 A-110 A-111 A-112 A-129 A-130 A-131 A-132
+why: a promoted field is read through each embedded field in turn (the embedding step is implicit); reading
+     through a pointer may dereference nil. A package-qualified constant is its value (keeping which constant),
+     a variable a global read, a function a function value. Indexing a slice or string may be out of range, an
+     array with a constant index is checked by the compiler, a map lookup never panics. Slicing may be out of
+     range; a three-index slice keeps its capacity bound (the old index did not model it). The address of a
+     local's field is taken through the local's address.
+-- p.go --
+package p
+
+import (
+	"math"
+	"os"
+	"strings"
+)
+
+type In struct{ V int }
+type Out struct{ *In }
+
+func f(o Out, xs []int, a [3]int, s string, m map[int]bool, x any, p *int) int {
+	_ = o.V
+	_ = math.MaxInt8
+	_ = os.Args
+	_ = strings.ToUpper
+	_ = xs[1]
+	_ = a[1]
+	_ = s[0]
+	_ = m[2]
+	_ = xs[1:2]
+	_ = xs[1:2:3]
+	_ = x.(int)
+	_ = *p
+	_ = -*p
+	_ = &a
+	_ = &o.In
+	return 0
+}
+-- want f --
+local o p.Out param AddressTaken
+local xs []int param
+local a [3]int param AddressTaken
+local s string param
+local m map[int]bool param
+local x any param
+local p *int param
+L12 `func f(o Out, xs []int, a [3]int, s string, m map[int]bool, x any, p *int) int` ops: Param.Positional Param.Positional Param.Positional Param.Positional Param.Positional Param.Positional Param.Positional
+L13 `o` ops: Use
+L13 `o.V` ops: FieldRead FieldRead
+L13 `o.V` flag Implicit
+L13 `o.V` may-panic NilDeref
+L14 `math.MaxInt8` ops: Literal
+L15 `os.Args` ops: GlobalRead
+L16 `ToUpper` ops: FuncRef.Function
+L17 `xs` ops: Use
+L17 `1` ops: Literal
+L17 `xs[1]` ops: ElemRead.Index
+L17 `xs[1]` may-panic IndexRange
+L18 `a` ops: Use
+L18 `1` ops: Literal
+L18 `a[1]` ops: ElemRead.Index
+L19 `s` ops: Use
+L19 `0` ops: Literal
+L19 `s[0]` ops: ElemRead.StringIndex
+L19 `s[0]` may-panic IndexRange
+L20 `m` ops: Use
+L20 `2` ops: Literal
+L20 `m[2]` ops: ElemRead.MapIndex
+L21 `xs` ops: Use
+L21 `1` ops: Literal
+L21 `2` ops: Literal
+L21 `xs[1:2]` ops: Slice.Simple
+L21 `xs[1:2]` may-panic SliceRange
+L22 `xs` ops: Use
+L22 `1` ops: Literal
+L22 `2` ops: Literal
+L22 `3` ops: Literal
+L22 `xs[1:2:3]` ops: Slice.Full
+L22 `xs[1:2:3]` may-panic SliceRange
+L23 `x` ops: Use
+L23 `x.(int)` ops: TypeAssert.Panic
+L23 `x.(int)` may-panic FailedAssertion
+L24 `p` ops: Use
+L24 `*p` ops: Load
+L24 `*p` may-panic NilDeref
+L25 `p` ops: Use
+L25 `*p` ops: Load
+L25 `*p` may-panic NilDeref
+L25 `-*p` ops: Operator.Neg
+L26 `a` ops: AddrLocal
+L27 `o` ops: AddrLocal
+L27 `o` flag Implicit
+L27 `o.In` ops: AddrField
+L28 `0` ops: Literal
+L28 `return 0` ops: return

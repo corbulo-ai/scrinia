@@ -1,0 +1,40 @@
+The value-flow run on chanCloseEscape (valueflow_contents_test.go TestValueFlow_chanClosesAndEscapes).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+import (
+	"os"
+	"os/signal"
+)
+
+type client struct {
+	pending chan int
+	sig     chan os.Signal
+}
+
+func newClient() *client {
+	return &client{pending: make(chan int, 1), sig: make(chan os.Signal, 1)}
+}
+
+func (c *client) shutdown() { close(c.pending) }
+
+func (c *client) watch() { signal.Notify(c.sig, os.Interrupt) }
+
+func finish(ch chan int) { close(ch) }
+
+func run() {
+	done := make(chan int, 1)
+	done <- 1
+	finish(done)
+}
+
+func main() {
+	c := newClient()
+	c.watch()
+	c.shutdown()
+	run()
+}

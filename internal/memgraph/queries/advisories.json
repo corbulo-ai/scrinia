@@ -1,0 +1,8 @@
+{
+  "name": "advisories",
+  "ask": "follow", "direction": "backward", "claim": "some-path", "trajectories": "verdict",
+  "start": {"kinds": ["callable", "unit", "generation"], "when": {"advisories": {"ge": 1}}},
+  "rules": [{"use": "advisory-reachable/rules"}],
+  "ends": [{"use": "advisory-reachable/ends"}],
+  "breaks": [{"use": "advisory-reachable/breaks"}]
+}

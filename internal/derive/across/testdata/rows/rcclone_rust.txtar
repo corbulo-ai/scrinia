@@ -1,0 +1,53 @@
+A method called by path with its receiver first (Rc::clone(&a), Arc::clone(&a): model.FuncRefMethodExpr) takes its
+rule's receiver from argument 0 and the rule's argument k from argument k+1, as link binds it: Rc's and Arc's clone
+results alias the allocation below the receiver, so the path call's result is a's Rc::new result, as the method
+call a.clone()'s is. The control clones another Rc: its result is that Rc's allocation, never a's.
+-- Cargo.toml --
+[package]
+name = "rcclone"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+pub fn shared() -> i32 {
+    let a: Rc<Cell<i32>> = Rc::new(Cell::new(1));
+    let b = Rc::clone(&a);
+    b.set(7);
+    a.get()
+}
+
+pub fn method() -> i32 {
+    let a: Rc<Cell<i32>> = Rc::new(Cell::new(1));
+    let b = a.clone();
+    b.set(7);
+    a.get()
+}
+
+pub fn control() -> i32 {
+    let a: Rc<Cell<i32>> = Rc::new(Cell::new(1));
+    let c: Rc<Cell<i32>> = Rc::new(Cell::new(2));
+    let b = Rc::clone(&c);
+    b.set(8);
+    a.get()
+}
+
+pub fn arc() -> i32 {
+    let a: Arc<i32> = Arc::new(1);
+    let b = Arc::clone(&a);
+    *b
+}
+-- want src/lib.rs shared --
+== shared
+only L7 `Rc::clone(&a)` origins: result L6 `Rc::new(Cell::new(1))`
+-- want src/lib.rs method --
+== method
+only L14 `a.clone()` origins: result L13 `Rc::new(Cell::new(1))`
+-- want src/lib.rs control --
+== control
+only L22 `Rc::clone(&c)` origins: result L21 `Rc::new(Cell::new(2))`
+-- want src/lib.rs arc --
+== arc
+only L29 `Arc::clone(&a)` origins: result L28 `Arc::new(1)`

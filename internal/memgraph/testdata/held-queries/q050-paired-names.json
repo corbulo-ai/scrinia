@@ -1,0 +1,1 @@
+{"name": "q050-paired-names", "ask": "reach", "direction": "forward", "start": {"kinds": ["callable"], "when": {"decl": ["example.com/m.Store.Lock", "example.com/m.Store.Unlock"]}}}

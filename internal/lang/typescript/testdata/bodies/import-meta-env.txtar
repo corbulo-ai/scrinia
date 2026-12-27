@@ -1,0 +1,30 @@
+rows: 350
+why: Vite's import.meta.env.X (the project's vite-env.d.ts, a script, declares the global ImportMeta's env of the
+     global interface ImportMetaEnv, merged with vite/client's): the global ImportMeta merges every declaration of
+     its name, so env is found on it, of the script's ImportMetaEnv; a member of a global type is the merged global's
+     (globalThis), so the catalogue's environment-read member rule (globalThis, ImportMetaEnv) keys the read of X,
+     a declared member (VITE_API_URL) and one only the index signature admits (VITE_OTHER) alike.
+-- vite-env.d.ts --
+interface ImportMetaEnv {
+  readonly VITE_API_URL?: string
+  readonly [key: string]: string | undefined
+}
+interface ImportMeta {
+  readonly env: ImportMetaEnv
+}
+-- a.ts --
+export function f() {
+  return import.meta.env.VITE_API_URL;
+}
+export function g() {
+  return import.meta.env.VITE_OTHER;
+}
+-- want f --
+L2 `import.meta.env` ops: FieldRead
+L2 `import.meta.env` type vite-env.d.ts.ImportMetaEnv
+L2 `import.meta.env` names globalThis.ImportMeta.env
+L2 `import.meta.env.VITE_API_URL` ops: FieldRead
+L2 `import.meta.env.VITE_API_URL` names globalThis.ImportMetaEnv.VITE_API_URL
+-- want g --
+L5 `import.meta.env.VITE_OTHER` ops: FieldRead
+L5 `import.meta.env.VITE_OTHER` names globalThis.ImportMetaEnv.VITE_OTHER

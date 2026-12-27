@@ -1,0 +1,2 @@
+{"wrong": "S4: queries/wrong-s4c.json rule \"successor\": aux on family control names a deciding side: it needs edge kinds [CControlDep] alone", "name": "wrong-s4c", "ask": "reach", "direction": "forward",
+  "rules": [{"via": "successor", "family": "control", "adj": "out", "edge": {"kinds": ["CTrue"], "aux": ["CTrue"]}}]}

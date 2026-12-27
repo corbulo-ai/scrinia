@@ -1,0 +1,31 @@
+Why: an impl in a member's body (alloc's Vec::retain_mut declares `impl Drop for PanicGuard` in its body) is its
+     own impl; the members after that body are still the enclosing impl's (decl_traits.go implItem restores the
+     enclosing impl), so a call of one finds it. Before, the nested impl ended the enclosing one's member list: the
+     std shapes lost Vec::len, String::len and every member after such a body. Checked with rustc 1.99.1
+     --edition 2021.
+-- Cargo.toml --
+[package]
+name = "nestedimpl"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct S;
+
+impl S {
+    pub fn first(&self) {
+        struct Guard;
+        impl Drop for Guard {
+            fn drop(&mut self) {}
+        }
+    }
+
+    pub fn second(&self) -> u32 {
+        1
+    }
+}
+
+pub fn call(s: &S) -> u32 {
+    s.second()
+}
+-- want call --
+L17 `second` names nestedimpl/lib.S.second

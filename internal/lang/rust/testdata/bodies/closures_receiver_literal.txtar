@@ -1,0 +1,74 @@
+why: every closure a body holds is translated where it stands. A method call with explicit type arguments
+     (`recv.m::<T>(…)`, Reference "Method-call expressions": the path segment may carry generic args) is a method
+     call: its receiver chain runs first, closures in it included, and the method resolves on the receiver's type
+     as without the turbofish (the type arguments themselves are not applied). A struct literal whose type is
+     another crate's not read here (the `ext` dependency is not in the fixture) is an unresolved value, but its
+     field values, shorthand fields and base still run in source order (Reference "Struct expressions"), closures
+     included. Controls: the same chain without the turbofish, the same literal of the crate's own struct.
+     Checked with rustc 1.99.1 --edition 2021 (with ext stubbed by a struct of the same fields).
+-- Cargo.toml --
+[package]
+name = "recvlit"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+ext = "1"
+-- src/lib.rs --
+pub struct A { pub name: String }
+
+pub struct Own { pub names: Vec<usize>, pub first: usize }
+
+pub fn turbofish(v: &Vec<A>) -> usize {
+    v.iter().map(|a| a.name.len()).collect::<Vec<_>>().len()
+}
+
+pub fn turbofish_args(v: &Vec<A>) -> usize {
+    v.iter().map::<usize, _>(|a| a.name.len()).count()
+}
+
+pub fn plain(v: &Vec<A>) -> Vec<usize> {
+    v.iter().map(|a| a.name.len()).collect()
+}
+
+pub fn foreign_literal(v: &Vec<A>, first: usize, base: ext::Entry) -> ext::Entry {
+    ext::Entry { names: v.iter().map(|a| a.name.len()).collect(), first, ..base }
+}
+
+pub fn own_literal(v: &Vec<A>, first: usize) -> Own {
+    Own { names: v.iter().map(|a| a.name.len()).collect(), first }
+}
+-- want turbofish --
+L6 `|a| a.name.len()` ops: Closure
+L6 `|a| a.name.len()` names recvlit/lib.turbofish#1
+L6 `iter` names core.[T].iter
+L6 `map` names core.iter::traits::iterator::Iterator.map
+L6 `collect` names core.iter::traits::iterator::Iterator.collect
+L6 `v.iter().map(|a| a.name.len()).collect::<Vec<_>>()` ops: Call.Plain
+-- want turbofish.closure1 --
+L6 `a.name.len()` ops: Call.Plain return
+-- want turbofish_args --
+L10 `|a| a.name.len()` names recvlit/lib.turbofish_args#1
+L10 `map` names core.iter::traits::iterator::Iterator.map
+L10 `count` names core.iter::traits::iterator::Iterator.count
+-- want turbofish_args.closure1 --
+L10 `a.name.len()` ops: Call.Plain return
+-- want plain --
+L14 `|a| a.name.len()` names recvlit/lib.plain#1
+L14 `collect` names core.iter::traits::iterator::Iterator.collect
+-- want plain.closure1 --
+L14 `a.name.len()` ops: Call.Plain return
+-- want foreign_literal --
+L18 `ext::Entry { names: v.iter().map(|a| a.name.len()).collect(), first, ..base }` unresolved Callee ext::Entry { names: v.iter().map(|a| a.name.len()).collect(), first, ..base } TypeCheckError
+L18 `|a| a.name.len()` names recvlit/lib.foreign_literal#1
+L18 `collect` names core.iter::traits::iterator::Iterator.collect
+L18 `first` ops: Use
+L18 `base` ops: Use
+-- want foreign_literal.closure1 --
+L18 `a.name.len()` ops: Call.Plain return
+-- want own_literal --
+L22 `Own { names: v.iter().map(|a| a.name.len()).collect(), first }` ops: ConstructObject.Value
+L22 `|a| a.name.len()` names recvlit/lib.own_literal#1
+L22 `collect` names core.iter::traits::iterator::Iterator.collect
+-- want own_literal.closure1 --
+L22 `a.name.len()` ops: Call.Plain return

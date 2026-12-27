@@ -1,0 +1,28 @@
+why: the comparisons rustc derives on an enum compare the variants' discriminants, which the compiler's intrinsic
+     core::intrinsics::discriminant_value gives (a function without a body). A discriminant's type is the repr
+     attribute's integer type, else isize (Reference, "Discriminants"), so == on two of them is the language's
+     operator and Ord::cmp and Hash::hash are the integer's. Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "discr"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Space {
+    Initial = 0,
+    Data = 2,
+}
+
+#[derive(PartialEq)]
+#[repr(u8)]
+pub enum Small {
+    A,
+    B(u32),
+}
+-- want <Space as core::cmp::PartialEq>.eq --
+L1 `#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]` names core.intrinsics::discriminant_value
+L1 `#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]` ops: Param.Receiver Param.Positional FuncRef.Function Use Call.Plain Define.Copy FuncRef.Function Use Call.Plain Define.Copy Use Use Operator.Eq return
+local __self_discr int var
+-- want <Small as core::cmp::PartialEq>.eq --
+local __self_discr uint8 var

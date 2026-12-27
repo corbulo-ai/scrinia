@@ -1,0 +1,24 @@
+A value whose type the checker could not establish (a package that does not type-check) is no aggregate held in place: the body selecting a field of one such value proves nothing about another, so the constant of g.locks++ is no object. The value may be the object or point to it (a copy of it may or may not share its cells): a read through it is Open with MissingType, no write through it is definite, and its origins stay what it may point to.
+-- a.go --
+package m
+
+func f() {
+	g := getg()
+	g.locks++
+}
+
+func h() {
+	g := getg()
+	k := g
+	k.locks++
+	g.locks++
+}
+-- want a.go f --
+== f
+L5 `g.locks` open MissingType
+L5 `g` origins result L4 `getg()`
+object result L4 `getg()` init given
+-- want a.go h --
+== h
+L11 `k.locks` open MissingType
+L12 `g.locks` open MissingType

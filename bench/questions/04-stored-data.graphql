@@ -1,0 +1,1 @@
+{ storeFields { total complete rows(first: 25) { name type writers { total } readers { total } } } }

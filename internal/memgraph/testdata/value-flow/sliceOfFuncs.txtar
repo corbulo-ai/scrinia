@@ -1,0 +1,37 @@
+The value-flow run on sliceOfFuncs (valueflow_contents_test.go TestValueFlow_sliceOfFuncs).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func a() {}
+
+func b() {}
+
+func c() {}
+
+func runAll(fs []func()) {
+	for _, f := range fs {
+		f()
+	}
+}
+
+func first(fs []func()) {
+	fs[0]()
+}
+
+func main() {
+	fs := []func(){a}
+	fs = append(fs, b)
+	runAll(fs)
+	first(fs)
+	other := make([]func(), 1)
+	other[0] = c
+	first2(other)
+}
+
+func first2(fs []func()) {
+	fs[0]()
+}

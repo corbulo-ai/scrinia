@@ -1,0 +1,20 @@
+Repository: https://github.com/tree-sitter/tree-sitter-ruby
+Revision: v0.23.1 (the last upstream grammar change; later commits touch bindings only)
+Local change: parses Ruby 3 syntax v0.23.1 rejects. src/ is regenerated from
+grammar.js with tree-sitter-cli 0.24.4 (`tree-sitter generate`, ABI 14).
+- grammar.js endless_command_method: a statement-level endless method whose
+  body is a command call (`def x = raise NotImplementedError`).
+- grammar.js _hash_pattern_top_body: a top-level hash pattern has no trailing
+  comma, so `in a: 1,` continues on the next line as Ruby does.
+- src/scanner.c: an anonymous block argument `&` followed only by whitespace
+  and the closing `end`, `}` or `)` (`foo a, &` at the end of a line).
+- grammar.js lambda / src/scanner.c: a `{` where a lambda body can start
+  opens that body (an external token), as Ruby lexes tLAMBEG at the
+  lambda's nesting, so a bare parameter default ending in a method call
+  (`-> env, strict: env.nil? { .. }`) does not take the brace as a block.
+  test/corpus/literals.txt covers it.
+- bindings/go/parser_fingerprint.go (tools/semantic-grammars/generate.py)
+  digests src/parser.c and src/scanner.c: CGo does not track sources included
+  from outside the package directory.
+- test/corpus/patterns.txt: `in a: 5,` followed by another `in` is a Ruby
+  syntax error (ruby 3.3 -c); the case now reads `in a: 5`.

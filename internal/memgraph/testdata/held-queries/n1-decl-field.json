@@ -1,0 +1,1 @@
+{"name": "n1-decl-field", "ask": "reach", "direction": "forward", "start": {"kinds": ["decl"], "when": {"decl": ["example.com/m.Store.count"]}}}

@@ -1,0 +1,2 @@
+In the non-test Go code of this repository, find every place that takes a mutex (Lock or RLock) and then may leave the function, on some path, with that mutex still held although nothing gives it back later. Look at all of the code: core/, plugin/ and the other directories, leaving out *_test.go and the directories test/ and plugin/test/. Leave out a function that is meant to return with the lock held for its caller.
+Answer with one line per place and nothing else after the list: file.go:LINE, where LINE is that of the Lock or RLock call.

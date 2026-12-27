@@ -1,0 +1,36 @@
+Imports may be cyclic (solc compiles the source units of a cycle together: checked offline with solc 0.8.28 on
+these files). A strongly connected component of the import graph is one unit (a cycle of build units
+is one unit), named by its first member's path; a unit importing any of its members depends on it. B.sol imports
+the contract A from A.sol, which imports B.sol whole.
+-- want --
+unit src/A.sol project=. default
+unit src/C.sol project=. default
+file src/A.sol src/A.sol
+file src/A.sol src/B.sol
+file src/C.sol src/C.sol
+dep src/C.sol src/A.sol
+import src/A.sol:2 ./B.sol -> src/B.sol relative
+import src/B.sol:2 ./A.sol -> src/A.sol relative
+import src/C.sol:2 ./B.sol -> src/B.sol relative
+decl src/A.sol:2 import-dot * -> src/B.sol exported exact
+decl src/B.sol:2 import-member A -> src/A.sol A (Type) exported exact
+decl src/C.sol:2 import-member A -> src/A.sol A (Type) exported exact
+decl src/C.sol:2 import-member B -> src/B.sol B (Type) exported exact
+pragma src/A.sol:1 solidity ^0.8.0
+pragma src/B.sol:1 solidity ^0.8.0
+pragma src/C.sol:1 solidity ^0.8.0
+arith src/A.sol checked
+arith src/B.sol checked
+arith src/C.sol checked
+-- src/A.sol --
+pragma solidity ^0.8.0;
+import "./B.sol";
+contract A { function b() external pure returns (uint) { return 1; } }
+-- src/B.sol --
+pragma solidity ^0.8.0;
+import {A} from "./A.sol";
+contract B { A internal a; }
+-- src/C.sol --
+pragma solidity ^0.8.0;
+import {A, B} from "./B.sol";
+contract C { A internal a; B internal b; }

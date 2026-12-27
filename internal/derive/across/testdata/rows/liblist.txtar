@@ -1,0 +1,20 @@
+A list element's value (spec 7 S-4): container/list keeps a pushed value in the field Value of an element it makes.
+The push writes that field's cell below the list; the element Front returns is read from the list's links (a declared
+cell); the repository's own read of the field Value is a read of the same cell variable, so it names the push.
+PushBack's and Front's complete rules retain no object (v is an int), so the element is exposed at Front only
+because Front gives it (given).
+-- a.go --
+package m
+
+import "container/list"
+
+func listed(v int) any {
+	l := list.New()
+	l.PushBack(v)
+	return l.Front().Value
+}
+-- want a.go listed --
+== listed
+only L7 `l.PushBack(v)` hop: L7 `v` → memory L7 `l` Copy field deep, built → result 0 Transformed fresh, some input → memory L7 `l` Transformed field deep
+only L8 `l.Front()` hop: below L8 `l` → result 0 Copy field deep
+only L8 `l.Front().Value` reads: L7 `l.PushBack(v)`, call L8 `l.Front()`, call L8 `l.Front()` given

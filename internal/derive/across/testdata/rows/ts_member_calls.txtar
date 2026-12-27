@@ -1,0 +1,72 @@
+A member call on a value of no established type (`x.onDone(r)`, plain JavaScript
+or `any`) is an indirect call through the member's value, read by name; it resolves by that value's flow. Inside one
+function (derive across) the read's origins are split as any callee value's are.
+- fromLiteral: x is a local object literal whose member onDone is an arrow made here: the read's one origin is that
+  arrow (local, one made value: the call calls it).
+- viaParam: x is a parameter: the member's value comes from outside (field); no made value.
+- fromLibrary: x is the result of a call of an import whose module is not in the checkout (a library object): the
+  member's value is a read of that object's member, from outside (field); no made value.
+- protoMethod: x is `new H()` read as `any`: H's method onDone is on its prototype, never written into the object
+  here, so the read's origin is not a value made here; it is never a closed empty set (that would claim the call
+  calls nothing).
+- fromEmpty, toStringOfLiteral: a member no write made the object's own is its prototype's (ECMA-262 OrdinaryGet:
+  Object.prototype's toString; whatever other code put on the prototype), never the zero value: the read's origin is
+  the member read from state (field), never a closed empty set.
+- Control typed: h is typed by its class H: the call names H's method (a method call), no indirect call (resolve:
+  nothing).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true, "allowJs": true}}
+-- m.ts --
+import { make } from "not-in-checkout";
+class H { onDone(v: number): number { return v } }
+export function fromLiteral(r: number): number {
+  const x: any = { onDone: (v: number) => v + 1 };
+  return x.onDone(r);
+}
+export function viaParam(x: any, r: number): void {
+  x.onDone(r);
+}
+export function fromLibrary(r: number): void {
+  const x: any = make();
+  x.onDone(r);
+}
+export function protoMethod(r: number): number {
+  const x = new H() as any;
+  return x.onDone(r);
+}
+export function fromEmpty(r: number): number {
+  const x: any = {};
+  return x.onDone(r);
+}
+export function toStringOfLiteral(): string {
+  const x: any = { a: 1 };
+  return x.toString();
+}
+export function typed(r: number): number {
+  const h = new H();
+  return h.onDone(r);
+}
+-- want m.ts fromLiteral --
+== fromLiteral
+only L5 `x.onDone(r)` resolve: local
+only L5 `x.onDone(r)` calls: closure L4 `(v: number) => v + 1`
+-- want m.ts viaParam --
+== viaParam
+only L8 `x.onDone(r)` resolve: field
+no L8 `x.onDone(r)` calls
+-- want m.ts fromLibrary --
+== fromLibrary
+only L12 `x.onDone(r)` resolve: field
+-- want m.ts protoMethod --
+== protoMethod
+only L16 `x.onDone(r)` resolve: field
+-- want m.ts fromEmpty --
+== fromEmpty
+only L20 `x.onDone(r)` resolve: field
+no L20 `x.onDone(r)` calls
+-- want m.ts toStringOfLiteral --
+== toStringOfLiteral
+only L24 `x.toString()` resolve: field
+-- want m.ts typed --
+== typed
+only L28 `h.onDone(r)` resolve:

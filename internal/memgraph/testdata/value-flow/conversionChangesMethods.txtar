@@ -1,0 +1,31 @@
+The value-flow run on conversionChangesMethods (valueflow_test.go TestValueFlow_conversionChangesMethods).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type Rows interface{ Scan() int }
+type Row interface{ Scan() int }
+
+type baseRows struct{ n int }
+
+func (r *baseRows) Scan() int { return r.n }
+
+type connRow baseRows
+
+func (r *connRow) Scan() int { return 2 }
+
+type Conn struct{ n int }
+
+func (c *Conn) Query() (Rows, error) { return &baseRows{n: c.n}, nil }
+
+func (c *Conn) QueryRow() Row {
+	rows, _ := c.Query()
+	return (*connRow)(rows.(*baseRows))
+}
+
+func use(c *Conn) int { return c.QueryRow().Scan() }
+
+func main() { use(&Conn{}) }

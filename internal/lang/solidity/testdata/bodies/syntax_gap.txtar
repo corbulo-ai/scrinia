@@ -1,0 +1,38 @@
+why: a syntax error inside a body (the parser recovers: an ERROR node) stops nothing else: the statement holding it is
+     an opaque region with the reason ParseRecovery on the syntax gap row, its control, values and calls open; the
+     statements around it and the other bodies of the file are translated (a syntax gap is limited to
+     its statement): in a block nested in an if, only the statement holding the gap.
+-- src/Gap.sol --
+pragma solidity ^0.8.24;
+
+contract Gap {
+    uint256 internal total;
+
+    function broken(uint256 x) external {
+        total = x;
+        total = x +* 2;
+        total += 1;
+    }
+
+    function fine(uint256 x) external {
+        total = x;
+    }
+
+    function nested(uint256 x) external {
+        if (x > 1) {
+            total = x +* 2;
+            total = 3;
+        }
+    }
+}
+-- want Gap.broken --
+L7 `total` ops: Use FieldWrite.Copy
+L8 `total = x +* 2;` ops: OpaqueStmt
+L8 `total = x +* 2;` opaque Region ParseRecovery row 499
+L9 `total += 1` ops: Operator.Add
+-- want Gap.fine --
+L13 `total` ops: Use FieldWrite.Copy
+-- want Gap.nested --
+L17 `x > 1` ops: Operator.Gt branch
+L18 `total = x +* 2;` opaque Region ParseRecovery row 499
+L19 `total` ops: Use FieldWrite.Copy

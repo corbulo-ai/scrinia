@@ -1,0 +1,2 @@
+{"wrong": "context \"caller\" is not start or entered", "name": "wrong-s1-context", "ask": "follow", "direction": "forward", "matchSites": true,
+  "rules": [{"via": "return", "family": "cflow-ret", "adj": "out", "label": "pop", "context": "caller"}]}

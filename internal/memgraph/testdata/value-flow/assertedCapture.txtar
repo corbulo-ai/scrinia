@@ -1,0 +1,23 @@
+The value-flow run on assertedCapture (valueflow_test.go TestValueFlow_assertedCapture).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type Tracer interface{ End() }
+
+type tracer struct{}
+
+func (tracer) End() {}
+
+type Config struct{ Tracer any }
+
+func connect(c *Config) {
+	if tr, ok := c.Tracer.(Tracer); ok {
+		defer func() { tr.End() }()
+	}
+}
+
+func main() { connect(&Config{Tracer: tracer{}}) }

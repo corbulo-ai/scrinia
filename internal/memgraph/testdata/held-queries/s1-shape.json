@@ -1,0 +1,1 @@
+{"name": "s1-shape", "ask": "find", "start": {"kinds": ["callable"], "when": {"shape": ["l1|exported|(string)|(error)"]}}}

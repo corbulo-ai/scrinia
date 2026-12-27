@@ -1,0 +1,28 @@
+why: new A.B[](n) — a memory array of a struct named through its contract (OpenZeppelin d98b8f4's
+     test/metatx/ERC2771Forwarder.t.sol: new ERC2771Forwarder.ForwardRequestData[](batchSize); proof solidity-s16).
+     The grammar parses it as the call of (new A).B[] (an index access without an index over a member of a
+     new_expression); it is solc's array creation (Solidity documentation, "Allocating Memory Arrays"): a fresh
+     memory Forwarder.Request[] of n zero elements, ConstructCollection.MakeSlice, which may fail allocating
+     (Panic 0x41). Before the fix the translation recursed without end (a stack overflow killed the run). Compiled
+     with solc 0.8.28.
+-- src/N.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract Forwarder {
+    struct Request {
+        address to;
+        uint256 value;
+    }
+}
+
+contract Batch {
+    function make(uint256 n) external pure returns (uint256) {
+        Forwarder.Request[] memory rs = new Forwarder.Request[](n);
+        return rs.length;
+    }
+}
+-- want Batch.make --
+L13 `new Forwarder.Request[](n)` ops: ConstructCollection.MakeSlice
+L13 `new Forwarder.Request[](n)` may-panic MakeSize
+L14 `rs.length` ops: Operator.Len

@@ -1,0 +1,68 @@
+Every file of a directory is covered by the first configuration that builds it: the default (linux/amd64) first,
+then the first satisfying configuration of each uncovered file, in path order. android satisfies the linux tag, not
+the other way round, so the _android file needs its own configuration (the artifact holds no android platform, so
+the architecture falls back to amd64).
+want: config <i> <configuration>, then file <path> <config index>
+-- want --
+config 0 linux/amd64
+config 1 linux/amd64,cgo
+config 2 linux/amd64,integration
+config 3 darwin/arm64
+config 4 windows/amd64
+config 5 android/amd64
+config 6 darwin/amd64
+file p/all.go 0
+file p/c.go 1
+file p/integration_test.go 2
+file p/notlinux.go 3
+file p/old.go 0
+file p/plus.go 4
+file p/unix.go 0
+file p/version.go 0
+file p/x_android.go 5
+file p/x_darwin_arm64.go 3
+file p/x_linux.go 0
+file p/x_windows.go 4
+file p/zz_darwin.go 6
+-- p/all.go --
+package p
+-- p/c.go --
+package p
+
+import "C"
+-- p/integration_test.go --
+//go:build integration
+
+package p
+-- p/notlinux.go --
+//go:build !linux && arm64
+
+package p
+-- p/old.go --
+// +build linux,amd64
+
+package p
+-- p/plus.go --
+// +build windows
+
+package p
+-- p/unix.go --
+//go:build unix
+
+package p
+-- p/x_android.go --
+package p
+-- p/x_darwin_arm64.go --
+package p
+-- p/x_linux.go --
+package p
+-- p/x_windows.go --
+package p
+-- p/version.go --
+//go:build go1.21
+
+package p
+-- p/zz_darwin.go --
+//go:build darwin && amd64
+
+package p

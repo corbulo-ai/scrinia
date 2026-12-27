@@ -1,0 +1,46 @@
+rows: 5 6 8
+why: an unbound name resolves to the Standard types the configuration sees: lib
+     es2015 declares Map and Promise but not the DOM's HTMLElement, and no lib declares jest (a test runner's
+     injected global): those two are unresolved MissingDependency (tsc 5.9: TS2304, TS2503). types names node, so
+     @types/node's globals are in scope (NodeJS.Process, and Buffer, which @types/node declares in a global block
+     of declare module "node:buffer"). A Node built-in's members are its declare module's
+     exports (readFile of node:fs; fs is the same module); a name the module does not export is unresolved
+     (TS2305). Checked with tsc 5.9.3 --noEmit and @types/node 25.3.3.
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "lib": ["es2015"], "types": ["node"]}}
+-- a.ts --
+import { readFile } from 'node:fs';
+import { nope } from 'fs';
+export let m: Map<string, number>;
+export let p: Promise<void>;
+export let e: HTMLElement;
+export let j: jest.Mock;
+export let proc: NodeJS.Process;
+export let b: Buffer;
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member readFile -> node:fs.readFile (Resolved, Exact)
+d2 Import.Member nope -> ?node:fs.nope (Resolved, Open, TypeCheckError)
+d3 Variable.Global m : globalThis.Map[string, float64] [Exported] (Syntax, Exact)
+d4 Variable.Global p : globalThis.Promise[void] [Exported] (Syntax, Exact)
+d5 Variable.Global e : ??globalThis.HTMLElement [Exported] (Syntax, Exact)
+d6 Variable.Global j : ??globalThis.jest [Exported] (Syntax, Exact)
+d7 Variable.Global proc : ?globalThis.NodeJS.Process [Exported] (Syntax, Exact)
+d8 Variable.Global b : globalThis.Buffer [Exported] (Syntax, Exact)
+attr Export d3 m ""
+attr Export d4 p ""
+attr Export d5 e ""
+attr Export d6 j ""
+attr Export d7 proc ""
+attr Export d8 b ""
+unresolved Member nope TypeCheckError
+unresolved Type HTMLElement MissingDependency
+unresolved Type jest.Mock MissingDependency
+visibility d3 Public
+visibility d4 Public
+visibility d5 Public
+visibility d6 Public
+visibility d7 Public
+visibility d8 Public
+callable d0 role Init

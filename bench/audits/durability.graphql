@@ -1,0 +1,4 @@
+# Files renamed into place: is the file synced to disk, and the directory it is in?
+{ ops(callee: ["os.Rename"], op: [Call]) { total complete rows(first: 100) { place owner { name }
+    file: syncs(argument: 0) { complete rows { op { place } calledAt { place } } }
+    directory: syncs(argument: 1, directory: true) { complete rows { op { place } calledAt { place } } } } } }

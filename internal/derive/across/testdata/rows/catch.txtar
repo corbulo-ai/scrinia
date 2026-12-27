@@ -1,0 +1,43 @@
+The memory and the caught value at a catcher. At the start of a catch block a variable's node is a
+merge at the catcher ("catcher merge") whose inputs are the node reaching the try's head (the write s.n = 9, not the
+one before it) and every definition of the variable inside the try ("catcher-merge-in"); a write after the
+statement (s.n = 4) is no input. The caught value points to what the try's explicit throws raise (err) and to one
+object given at the catch (whatever a callee or the runtime raised).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}}
+-- a.ts --
+export class S { n = 0; }
+export function state(s: S, f: () => void): number {
+  s.n = 8;
+  s.n = 9;
+  try {
+    s.n = 1;
+    f();
+    s.n = 2;
+  } catch (e) {
+    return s.n;
+  }
+  s.n = 4;
+  return s.n;
+}
+export function caught(err: Error, f: () => void): unknown {
+  try {
+    f();
+    if (!err.message) throw err;
+  } catch (e) {
+    return e;
+  }
+  return null;
+}
+-- want a.ts state --
+== state
+L10 `s.n` reads catcher merge
+catcher-merge-in L4 `s.n`
+catcher-merge-in L6 `s.n`
+catcher-merge-in L8 `s.n`
+no catcher-merge-in L3 `s.n`
+no catcher-merge-in L12 `s.n`
+L13 `s.n` reads L12 `s.n`
+-- want a.ts caught --
+== caught
+only L20 `e` returns: param err, result L19 `catch (e) { …`

@@ -1,0 +1,39 @@
+Calls by callee key: two lock calls (sync.Mutex.Lock), a prefix test (strings.HasPrefix), a call through a function
+parameter (its callee set open: a callee find breaks there) and an interface method call, among other code a find by
+key reads none of.
+-- go.mod --
+module m
+
+go 1.22
+-- m.go --
+package m
+
+import (
+	"strings"
+	"sync"
+)
+
+var mu sync.Mutex
+
+type Doer interface{ Do(s string) string }
+
+func f0(p string) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return strings.HasPrefix(p, "/")
+}
+
+func f1(run func(string) string, d Doer, s string) string {
+	mu.Lock()
+	t := run(s)
+	mu.Unlock()
+	return d.Do(t) + strings.ToUpper(t)
+}
+
+func f2(xs []string) int {
+	n := 0
+	for _, x := range xs {
+		n += len(strings.TrimSpace(x))
+	}
+	return n
+}

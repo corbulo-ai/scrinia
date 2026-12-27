@@ -1,0 +1,6 @@
+# Which calls can wait for ever, and which limit has each?
+# words: timeout wait hang deadline context blocking network retry slow
+# read: `unlimited`: on which ways no limit of the whole wait was found. A limit of a part (Connect) is none of the whole.
+# read: Undecided is not "no limit": its gaps name the values the limit comes from.
+{ ops(wait: [Unlimited, PartLimited, Undecided]) { total complete rows(first: 200) { place owner { name } callee { name }
+    waitLimits { unlimited complete gaps { reason place read } rows { part seconds limit { is } setBy { place } } } } } }

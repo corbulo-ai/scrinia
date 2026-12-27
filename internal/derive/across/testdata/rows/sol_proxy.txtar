@@ -1,0 +1,157 @@
+Delegating calls as wiring: every delegatecall — Solidity's
+a.delegatecall(d) and inline assembly's delegatecall(g, a, …) — is one Delegate item of the catalogue rule
+solidity-proxy (catalog/solidity/proxy): the code at the address in its handler runs on the calling instance's own
+storage; no router (the instance is the function's own). The handler is the address's origins; where it comes from
+is the value's trajectory, never a guess. SlotProxy (EIP-1967): a storage access at the implementation slot's word
+(a constant holding it) is that slot's own cell of the instance, so the fallback's sload reads the field
+eip1967.implementation of the receiver and the constructor and upgradeTo write the address they are given into the
+same cell: a reader follows the cell's writes to the constructor's parameter, which Deploy.run passes the Counter
+it creates. In assembly the address is a plain word, which origins do not track: the item is Open NotBuilt (an empty
+handler set is no answer) and the word's def-use chain leads to the cell read. BeaconProxy stores its beacon in the EIP-1967 beacon slot; the
+implementation is what the beacon's implementation() returns: the call's result (ClosedSet: a callee gives it; the
+call itself is outside code). OtherSlot:
+a slot word that is no EIP-1967 slot is the instance's storage member named by the word (the control: no slot
+cell; lang/solidity testdata/bodies yul_storage states the ops). Diamond: the fallback forwards to the facet its mapping holds for the call's selector
+(msg.sig), which diamondCut writes per selector: the handler is a value read from the mapping. Batcher (control,
+no proxy): it delegates to its own address, the receiver converted. The receiver is `this`, a reference to the
+contract's one storage instance that every member runs on whoever calls it (no caller passes it, even of an external
+function): ClosedSet, state gives it. Compiled with solc 0.8.28.
+-- Proxies.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+bytes32 constant BEACON_SLOT = 0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50;
+
+interface IBeacon {
+    function implementation() external view returns (address);
+}
+
+contract Counter {
+    uint256 public count;
+
+    function bump() external {
+        count += 1;
+    }
+}
+
+contract SlotProxy {
+    bytes32 internal constant IMPLEMENTATION_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
+
+    constructor(address logic) {
+        assembly {
+            sstore(IMPLEMENTATION_SLOT, logic)
+        }
+    }
+
+    function upgradeTo(address next) external {
+        assembly {
+            sstore(IMPLEMENTATION_SLOT, next)
+        }
+    }
+
+    fallback() external payable {
+        assembly {
+            let impl := sload(IMPLEMENTATION_SLOT)
+            calldatacopy(0, 0, calldatasize())
+            let ok := delegatecall(gas(), impl, 0, calldatasize(), 0, 0)
+            returndatacopy(0, 0, returndatasize())
+            switch ok
+            case 0 { revert(0, returndatasize()) }
+            default { return(0, returndatasize()) }
+        }
+    }
+}
+
+contract BeaconProxy {
+    constructor(address beacon) {
+        assembly {
+            sstore(BEACON_SLOT, beacon)
+        }
+    }
+
+    fallback() external payable {
+        address beacon;
+        assembly {
+            beacon := sload(BEACON_SLOT)
+        }
+        address impl = IBeacon(beacon).implementation();
+        (bool ok, ) = impl.delegatecall(msg.data);
+        require(ok);
+    }
+}
+
+contract OtherSlot {
+    bytes32 internal constant TARGET_SLOT = 0x0000000000000000000000000000000000000000000000000000000000000abc;
+
+    fallback() external payable {
+        assembly {
+            let impl := sload(TARGET_SLOT)
+            let ok := delegatecall(gas(), impl, 0, calldatasize(), 0, 0)
+            if iszero(ok) { revert(0, 0) }
+        }
+    }
+}
+
+contract Diamond {
+    mapping(bytes4 => address) internal facets;
+
+    function diamondCut(bytes4[] calldata selectors, address facet) external {
+        for (uint256 i = 0; i < selectors.length; i++) {
+            facets[selectors[i]] = facet;
+        }
+    }
+
+    fallback() external payable {
+        address facet = facets[msg.sig];
+        (bool ok, ) = facet.delegatecall(msg.data);
+        require(ok);
+    }
+}
+
+contract Batcher {
+    function multicall(bytes[] calldata calls) external {
+        for (uint256 i = 0; i < calls.length; i++) {
+            (bool ok, ) = address(this).delegatecall(calls[i]);
+            require(ok);
+        }
+    }
+}
+
+contract Deploy {
+    function run() external returns (address) {
+        Counter impl = new Counter();
+        SlotProxy proxy = new SlotProxy(address(impl));
+        return address(proxy);
+    }
+}
+-- want Proxies.sol SlotProxy.fallback --
+== SlotProxy.fallback
+only L37 `delegatecall(gas(), impl, 0, calldatasize(), 0, 0)` item: Delegate - on - handler nothing Open NotBuilt
+L37 `delegatecall(gas(), impl, 0, calldatasize(), 0, 0)` order after entry
+-- want Proxies.sol SlotProxy.constructor --
+== SlotProxy.constructor
+L23 `sstore(IMPLEMENTATION_SLOT, logic)` after entry
+-- want Proxies.sol SlotProxy.upgradeTo --
+== SlotProxy.upgradeTo
+L29 `sstore(IMPLEMENTATION_SLOT, next)` after entry
+-- want Proxies.sol BeaconProxy.constructor --
+== BeaconProxy.constructor
+L49 `sstore(BEACON_SLOT, beacon)` after entry
+-- want Proxies.sol BeaconProxy.fallback --
+== BeaconProxy.fallback
+only L59 `impl.delegatecall(msg.data)` item: Delegate - on - handler result L58 `IBeacon(beacon).implementation()` ClosedSet
+-- want Proxies.sol OtherSlot.fallback --
+== OtherSlot.fallback
+only L70 `delegatecall(gas(), impl, 0, calldatasize(), 0, 0)` item: Delegate - on - handler nothing Open NotBuilt
+-- want Proxies.sol Diamond.fallback --
+== Diamond.fallback
+only L87 `facet.delegatecall(msg.data)` item: Delegate - on - handler read L86 `facets[msg.sig]` ClosedSet
+-- want Proxies.sol Diamond.diamondCut --
+== Diamond.diamondCut
+L81 `facets[selectors[i]]` stores param facet
+-- want Proxies.sol Batcher.multicall --
+== Batcher.multicall
+only L95 `address(this).delegatecall(calls[i])` item: Delegate - on - handler receiver ClosedSet
+-- want Proxies.sol Deploy.run --
+== Deploy.run
+no L104 `new SlotProxy(address(impl))` item: Delegate - on - handler alloc L103 `new Counter` ClosedSet

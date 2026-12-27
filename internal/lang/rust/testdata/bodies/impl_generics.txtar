@@ -1,0 +1,98 @@
+why: impls for array, slice and reference types and generic bounds (the old index's cases
+     impl-for-array-and-reference-types and generics-trait-bounds as inputs). The probe compares the method's
+     receiver type with the probed type: items: &[u8; 4] by value is &[S; N] with Self = [S; N], so [S; N]'s impl
+     is picked, not &[S; N]'s (rustc 1.99.1 prints 104 102 302 402 for the four calls of this program with
+     distinct returns); [1u8, 2u8] is found by autoref, sl: &[u8] by autoref of &[S], s: &str by autoref of &str.
+     The receivers are language types whose own methods core declares (int_impl!, impl [T], expanded into the
+     std shapes, R14): the probe finds none of that name, so the repository impl is the callee, Exact. A call on a value whose type is a bounded parameter names the
+     bound's method, Typed (link dispatches it over the trait's impls). a.is_greater(&b) on i32 borrows a. Container::new(a) is Container<T>
+     with T bound by the argument a: i32 (R17: a generic call's parameters from its arguments), Container<i32>; bigger is found in impl<T> Container<T> whatever T: Exact. Checked with
+     rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "generic"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub trait Shaped {
+    fn shape(&self) -> usize;
+}
+
+impl<S: Copy, const N: usize> Shaped for [S; N] {
+    fn shape(&self) -> usize {
+        N
+    }
+}
+
+impl<S: Copy, const N: usize> Shaped for &[S; N] {
+    fn shape(&self) -> usize {
+        self.len()
+    }
+}
+
+impl<S: Copy> Shaped for &[S] {
+    fn shape(&self) -> usize {
+        self.len()
+    }
+}
+
+impl Shaped for &str {
+    fn shape(&self) -> usize {
+        self.len()
+    }
+}
+
+pub fn total(items: &[u8; 4], sl: &[u8], s: &str) -> usize {
+    items.shape() + [1u8, 2u8].shape() + sl.shape() + s.shape()
+}
+
+pub trait Comparable {
+    fn is_greater(&self, other: &Self) -> bool;
+}
+
+impl Comparable for i32 {
+    fn is_greater(&self, other: &i32) -> bool {
+        self > other
+    }
+}
+
+pub struct Container<T: Comparable> {
+    pub value: T,
+}
+
+impl<T: Comparable> Container<T> {
+    pub fn new(value: T) -> Self {
+        Container { value }
+    }
+
+    pub fn bigger(&self, other: &T) -> bool {
+        self.value.is_greater(other)
+    }
+}
+
+pub fn compare(a: i32, b: i32) -> bool {
+    let c = Container::new(a);
+    a.is_greater(&b) && c.bigger(&b)
+}
+-- want total --
+L30 `shape`#1 names generic/lib.<[S; N] as Shaped>.shape
+L30 `shape`#2 names generic/lib.<[S; N] as Shaped>.shape
+L30 `shape`#3 names generic/lib.<&[S] as Shaped>.shape
+L30 `shape`#4 names generic/lib.<&str as Shaped>.shape
+no L30 `items.shape()` prov Syntax Open MissingDependency
+L30 `items.shape()` type uint
+L30 `items` ops: Use
+-- want Container.bigger --
+L53 `is_greater` names generic/lib.Comparable.is_greater
+no L53 `self.value.is_greater(other)` prov Syntax Open OpenDispatch
+L53 `self.value` ops: AddrField
+-- want compare --
+L58 `Container::new(a)` type lib.Container[int32]
+L59 `a` ops: AddrLocal
+L59 `is_greater` names generic/lib.<i32 as Comparable>.is_greater
+no L59 `a.is_greater(&b)` prov Syntax Open MissingDependency
+L59 `bigger` names generic/lib.Container.bigger
+no L59 `c.bigger(&b)` prov Syntax Open MissingDependency
+no L59 `c.bigger(&b)` prov Syntax Open OpenDispatch
+no L59 `c.bigger(&b)` prov Syntax Open MissingType
+L59 `c.bigger(&b)` type bool

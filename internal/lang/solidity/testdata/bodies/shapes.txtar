@@ -1,0 +1,130 @@
+why: shapes valid Solidity writes (the file type-checks with solc 0.8.24; its codegen stops at "stack too deep", which
+     is no type error), translated without a failure, a few answers checked (Solidity documentation, "Structs",
+     "Assignment", "Array Slices", "Members of Addresses", "Using For"). L.S(1) constructs a struct declared in a
+     library. abi.decode's result is destructured by position. r = y = 3 assigns 3 to y, and the value of that
+     assignment to r. A storage variable bound to a state array (arr = ids) is a reference: arr.push(1) writes the
+     element at the array's old length through it. pos[who].list.push(u) pushes onto a struct member of a mapping's
+     element. delete pos[who] writes the zero value to the element. data[4:] is a slice of calldata (the same data).
+     this.f.selector is f's selector, a constant; x.add(1) of `using L for uint256` is L.add(x, 1) (order 3d). A
+     library's this is its address at run time (order 3e). Calls with options bind them by form (value, salt), new,
+     emit, try, string.concat, abi.* are calls (order 3d); type(I) is pending; require, assert and revert are
+     exceptional exits.
+-- src/Shapes.sol --
+pragma solidity ^0.8.24;
+
+library L {
+    struct S { uint256 a; }
+    function add(uint256 x, uint256 y) internal pure returns (uint256) { return x + y; }
+    function me() internal view returns (address) { return address(this); }
+}
+
+interface I {
+    function f(uint256) external returns (uint256);
+}
+
+contract Other {
+    constructor() payable {}
+}
+
+contract Shapes {
+    using L for uint256;
+    enum Mode { Off, On }
+    struct Pos { uint256 amount; uint256[] list; }
+    event E(uint256 a, address b);
+    error Bad(uint256 code);
+    mapping(address => Pos) internal pos;
+    uint256[] internal ids;
+    Mode internal mode;
+    I internal target;
+
+    function f(uint256 x) external returns (uint256) { return x; }
+
+    function shapes(bytes calldata data, string memory a, string memory b, address who, bytes32 salt) external payable returns (uint256 r) {
+        L.S memory s = L.S(1);
+        (uint256 u, address v) = abi.decode(data, (uint256, address));
+        Other o = new Other{salt: salt, value: 1}();
+        string memory c = string.concat(a, b);
+        bytes memory d = bytes.concat(bytes(a), bytes(b));
+        bytes4 id = type(I).interfaceId;
+        r = I(who).f(u);
+        payable(msg.sender).transfer(1);
+        pos[who].amount += 1;
+        pos[who].list.push(u);
+        delete pos[who];
+        uint256 y;
+        r = y = 3;
+        uint256[] storage arr = ids;
+        arr.push(1);
+        (bool ok, ) = who.call{value: 1}("");
+        emit E({a: 1, b: who});
+        emit E(2, v);
+        unchecked { r++; }
+        for (uint256 i; ; ) { break; }
+        bool same = keccak256(bytes(a)) == keccak256(bytes(b));
+        uint256 t = block.number + block.timestamp;
+        bytes calldata tail = data[4:];
+        bytes memory sel = abi.encodeWithSelector(this.f.selector, u);
+        if (mode == Mode.On) { r = 0; }
+        Other p = Other(payable(who));
+        address q = address(p);
+        r = u.add(1);
+        require(ok, "m");
+        if (!same) { revert("msg"); }
+        assert(r >= 0);
+        if (r == 7) { revert Bad(7); }
+        r = s.a + t + tail.length + sel.length + d.length + bytes(c).length + uint32(id) + uint160(q) + uint160(address(o));
+        try target.f(1) returns (uint256 z) { r = z; } catch Error(string memory) { r = 1; } catch (bytes memory) { r = 2; }
+        selfdestruct(payable(who));
+    }
+}
+-- want L.me --
+L6 `this` ops: FuncRef.Function Call.Plain
+L6 `this` names solidity:builtin.this
+L6 `address(this)` ops: Convert.TypeOnly
+-- want Shapes.shapes --
+L31 `L.S(1)` ops: ConstructObject.Value FieldWrite.Copy
+L31 `L.S(1)` flag AllSet
+L31 `L.S memory s` ops: Define.Reference
+L32 `abi.decode(data, (uint256, address))` ops: Call.Plain Extract Extract
+L33 `new Other{salt: salt, value: 1}()` ops: Call.Plain
+L33 `new Other{salt: salt, value: 1}()` arg 0 Salt
+L33 `new Other{salt: salt, value: 1}()` arg 1 TransferValue
+L34 `string.concat(a, b)` ops: Call.Plain
+L36 `type(I).interfaceId` ops: Literal Convert.Value
+L37 `I(who)` ops: Convert.TypeOnly
+L37 `I(who).f(u)` ops: Call.Plain
+L37 `I(who).f(u)` prov Syntax Open OutsideCode
+no L37 `I(who).f(u)` opaque Call NotBuilt row 337
+L39 `pos[who]` ops: ElemRead.MapIndex
+L39 `pos[who].amount` ops: FieldRead FieldWrite.Copy
+L40 `pos[who].list` ops: FieldRead
+L40 `pos[who].list.push(u)` ops: Operator.Len ElemWrite.Index
+L41 `delete pos[who]` ops: Zero
+L41 `pos[who]` ops: ElemWrite.Map
+L43 `3` type uint256
+L43 `y` ops: Assign.Copy
+L43 `r` ops: Assign.Copy
+L44 `ids` ops: Use FieldRead
+L44 `uint256[] storage arr` ops: Define.Reference
+L45 `arr` ops: Use
+L45 `arr.push(1)` ops: Operator.Len ElemWrite.Index
+L46 `who.call{value: 1}("")` ops: OpaqueCall.Plain Extract
+L46 `who.call{value: 1}("")` opaque Call OutsideCode row 323
+L46 `who.call{value: 1}("")` arg 1 TransferValue
+L47 `emit E({a: 1, b: who});` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy Literal Convert.Value Call.Plain
+L50 `for (uint256 i; ; ) { break; }` region InfiniteLoop
+L50 `break;` ops: jump.break
+L53 `data[4:]` ops: Slice.Simple
+L53 `data[4:]` type calldata []byte
+L53 `bytes calldata tail` ops: Define.Reference
+L54 `this.f.selector` ops: Literal Convert.Value
+L55 `Mode.On` ops: Literal
+L55 `mode == Mode.On` ops: Operator.Eq branch
+L56 `payable(who)` ops: Convert.TypeOnly
+L56 `Other(payable(who))` ops: Convert.TypeOnly
+L58 `u.add(1)` ops: Call.Plain
+L58 `u.add` names src/Shapes.sol.L.add
+L59 `require(ok, "m")` ops: Convert.Value panic
+L60 `revert("msg");` ops: Convert.Value panic
+L61 `assert(r >= 0)` ops: Literal Convert.Value panic
+L62 `revert Bad(7);` ops: ConstructObject.Value FieldWrite.Copy panic

@@ -1,0 +1,137 @@
+rows: 74 164 220 224 225
+why: the parameters receive their arguments first (ECMA-262 FunctionDeclarationInstantiation), then each
+     parameter is initialised left to right in the parameter scope: a default is evaluated only when the argument
+     is undefined (=== undefined; null does not trigger it) and merges with the argument, so a later default sees
+     the earlier parameters' final values (next = value reads value after its default). A destructured parameter
+     is an unnamed positional one whose pattern destructures the (defaulted) argument. A parameter is
+     uninitialised until its own initialisation, so first = first reads it in its temporal dead zone (it throws:
+     Uninitialized, Exact), as a pattern parameter's own default reads its names (they are bound after it); inside
+     the pattern a name is bound once its element is done, so y = x reads x initialised. A closure in a default
+     captures the parameter and runs later. A rest parameter is variadic.
+-- a.js --
+function produce() { return 42; }
+export function run(value = produce(), next = value, { item } = {}, ...rest) {
+  return next;
+}
+export function self(first = first) { return first; }
+export function later(a = () => b, b = 2) { return a; }
+export function tdz({ x, y = x } = x) { return y; }
+-- want run --
+local value ? param
+local next ? param
+local ~ ? param
+local rest ? param
+local item ? var
+L2 `value = produce()` ops: Param.Optional Literal Operator.Eq Merge.ShortCircuit Assign.Reference branch jump.next
+L2 `value = produce()` prov Syntax Exact
+L2 `value = produce()` type ?
+L2 `value = produce()` type undefined
+L2 `value = produce()` type bool
+L2 `next = value` ops: Param.Optional Literal Operator.Eq Merge.ShortCircuit Assign.Reference branch jump.next
+L2 `next = value` prov Syntax Exact
+L2 `next = value` type ?
+L2 `next = value` type undefined
+L2 `next = value` type bool
+L2 `{ item } = {}` ops: Param.Optional Literal Operator.Eq Merge.ShortCircuit branch jump.next
+L2 `{ item } = {}` prov Syntax Exact
+L2 `{ item } = {}` type ?
+L2 `{ item } = {}` type undefined
+L2 `{ item } = {}` type bool
+L2 `...rest` ops: Param.Rest
+L2 `...rest` prov Syntax Exact
+L2 `...rest` type ?
+L2 `produce` ops: FuncRef.Function
+L2 `produce` prov Syntax Exact
+L2 `produce` type func() ?
+L2 `produce` names a.js.produce
+L2 `produce()` ops: Call.Plain
+L2 `produce()` prov Syntax Exact
+L2 `produce()` type ?
+L2 `value` ops: Use
+L2 `value` prov Syntax Exact
+L2 `value` type ?
+L2 `{}` ops: ConstructObject.Pointer
+L2 `{}` prov Syntax Exact
+L2 `{}` type ?
+L2 `item` ops: FieldRead Define.Reference
+L2 `item` may-panic NilDeref
+L2 `item` prov Syntax Exact
+L2 `item` type ?
+L2 `item` names item
+L3 `next` ops: Use
+L3 `next` prov Syntax Exact
+L3 `next` type ?
+L3 `return next;` ops: return
+-- want self --
+local first ? param
+L5 `first = first` ops: Param.Optional Literal Operator.Eq Merge.ShortCircuit Assign.Reference branch jump.next
+L5 `first = first` prov Syntax Exact
+L5 `first = first` type ?
+L5 `first = first` type undefined
+L5 `first = first` type bool
+L5 `first`#1 ops: Use
+L5 `first`#1 may-panic Uninitialized
+L5 `first`#1 prov Syntax Exact
+L5 `first`#1 type ?
+L5 `first`#2 ops: Use
+L5 `first`#2 prov Syntax Exact
+L5 `first`#2 type ?
+L5 `return first;` ops: return
+-- want later --
+local a ? param
+local b ? param Captured
+L6 `a = () => b` ops: Param.Optional Literal Operator.Eq Merge.ShortCircuit Assign.Reference branch jump.next
+L6 `a = () => b` prov Syntax Exact
+L6 `a = () => b` type ?
+L6 `a = () => b` type undefined
+L6 `a = () => b` type bool
+L6 `b = 2` ops: Param.Optional Literal Operator.Eq Merge.ShortCircuit Assign.Reference branch jump.next
+L6 `b = 2` prov Syntax Exact
+L6 `b = 2` type ?
+L6 `b = 2` type undefined
+L6 `b = 2` type bool
+L6 `() => b` ops: Closure
+L6 `() => b` prov Syntax Exact
+L6 `() => b` type func() ?
+L6 `() => b` names a.js#1
+L6 `2` ops: Literal
+L6 `2` prov Syntax Exact
+L6 `2` type float64
+L6 `a` ops: Use
+L6 `a` prov Syntax Exact
+L6 `a` type ?
+L6 `return a;` ops: return
+-- want tdz --
+local ~ ? param
+local x ? var
+local y ? var
+L7 `{ x, y = x } = x` ops: Param.Optional Literal Operator.Eq Merge.ShortCircuit branch jump.next
+L7 `{ x, y = x } = x` prov Syntax Exact
+L7 `{ x, y = x } = x` type ?
+L7 `{ x, y = x } = x` type undefined
+L7 `{ x, y = x } = x` type bool
+L7 `x`#3 ops: Use
+L7 `x`#3 may-panic Uninitialized
+L7 `x`#3 prov Syntax Exact
+L7 `x`#3 type ?
+L7 `x`#1 ops: FieldRead Define.Reference
+L7 `x`#1 may-panic NilDeref
+L7 `x`#1 prov Syntax Exact
+L7 `x`#1 type ?
+L7 `x`#1 names x
+L7 `y = x` ops: FieldRead Literal Operator.Eq Merge.ShortCircuit branch jump.next
+L7 `y = x` may-panic NilDeref
+L7 `y = x` prov Syntax Exact
+L7 `y = x` type ?
+L7 `y = x` names y
+L7 `y = x` type undefined
+L7 `y = x` type bool
+L7 `x`#2 ops: Use
+L7 `x`#2 prov Syntax Exact
+L7 `x`#2 type ?
+L7 `y`#1 ops: Define.Reference
+L7 `y`#1 prov Syntax Exact
+L7 `y`#2 ops: Use
+L7 `y`#2 prov Syntax Exact
+L7 `y`#2 type ?
+L7 `return y;` ops: return

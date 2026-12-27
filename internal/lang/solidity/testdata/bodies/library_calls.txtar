@@ -1,0 +1,108 @@
+why: library and using-for calls, overloads (Solidity documentation, "Libraries", "Using For", "Function
+     Overloading"; compiled with solc 0.8.28). L.f(…) calls the library's function: an internal one is an internal
+     call (Math.abs: no receiver, resolved Exact); a public or external one runs in the deployed library by DELEGATECALL,
+     the library's code on this contract's storage (Math.double: flag Delegated, still Exact: the code is known). x.f()
+     of a function a using-for directive attaches to x's type calls it with x as its first argument: `using Math for
+     uint256` in the contract (m.double()), `using {half} for uint256` at file level (m.half(): a free function),
+     `using Amounts for Amount global` with the type (a.plus(m)). pick has three overloads of one parameter: each call
+     selects the one its argument converts to implicitly (uint256, address, bytes32) — named with its ordinal and
+     SymOverload (link resolves that declaration alone): Resolved Exact.
+     The old index's case library-call-unindexed: SignedMath is imported from a package that is not in the checkout and that no stub serves:
+     the call has its unresolved record and is opaque with the reason MissingDependency; Math.abs of the repository's
+     own library resolves.
+-- src/Libs.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+type Amount is uint256;
+
+library Math {
+    function abs(int256 n) internal pure returns (uint256) {
+        return uint256(n >= 0 ? n : -n);
+    }
+
+    function double(uint256 x) public pure returns (uint256) {
+        return x * 2;
+    }
+}
+
+library Amounts {
+    function plus(Amount a, uint256 b) internal pure returns (Amount) {
+        return Amount.wrap(Amount.unwrap(a) + b);
+    }
+}
+
+using Amounts for Amount global;
+
+function half(uint256 x) pure returns (uint256) {
+    return x / 2;
+}
+
+using {half} for uint256;
+
+contract Ledger {
+    using Math for uint256;
+
+    function pick(uint256 x) internal pure returns (uint256) { return x; }
+    function pick(address a) internal pure returns (uint256) { return uint160(a); }
+    function pick(bytes32 b) internal pure returns (uint256) { return uint256(b); }
+
+    function run(int256 n, uint256 m, Amount a) external pure returns (uint256 r, Amount s) {
+        r = Math.abs(n);
+        r = Math.double(r);
+        r = m.double();
+        r = m.half();
+        s = a.plus(m);
+        r = pick(m) + pick(address(0)) + pick(bytes32(0));
+    }
+}
+-- src/contracts/Oracle.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@unstubbed/contracts/utils/math/SignedMath.sol";
+import "./libraries/Math.sol";
+
+contract Oracle {
+    function spread(int256 a) external pure returns (uint256) {
+        return SignedMath.abs(a);
+    }
+
+    function own(int256 a) external pure returns (uint256) {
+        return Math.abs(a);
+    }
+}
+-- src/contracts/libraries/Math.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+library Math {
+    function abs(int256 n) internal pure returns (uint256) {
+        return uint256(n >= 0 ? n : -n);
+    }
+}
+-- want Ledger.run --
+L38 `Math.abs(n)` ops: Call.Plain
+L38 `Math.abs` names src/Libs.sol.Math.abs
+L38 `Math.abs(n)` prov Resolved Exact
+no L38 `Math.abs(n)` flag Delegated
+L39 `Math.double(r)` flag Delegated
+L39 `Math.double(r)` prov Resolved Exact
+L40 `m.double()` ops: Call.Plain
+L40 `m.double()` flag Delegated
+L40 `m.double` names src/Libs.sol.Math.double
+L41 `m.half` names src/Libs.sol.half
+L41 `m.half()` prov Resolved Exact
+L42 `a.plus` names src/Libs.sol.Amounts.plus
+L42 `a.plus(m)` prov Resolved Exact
+L43 `pick`#1 names src/Libs.sol.Ledger.pick
+L43 `pick`#2 names src/Libs.sol.Ledger.pick#1
+L43 `pick`#3 names src/Libs.sol.Ledger.pick#2
+L43 `pick(m)` prov Resolved Exact
+-- want Oracle.spread --
+L9 `SignedMath.abs(a)` ops: OpaqueCall.Plain
+L9 `SignedMath.abs(a)` opaque Call MissingDependency row 337
+L9 `SignedMath.abs` unresolved Callee SignedMath.abs MissingDependency
+-- want Oracle.own --
+L13 `Math.abs` names src/contracts/libraries/Math.sol.Math.abs
+L13 `Math.abs(a)` prov Resolved Exact

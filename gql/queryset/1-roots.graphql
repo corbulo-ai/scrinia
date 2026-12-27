@@ -1,0 +1,47 @@
+# The fixed query set, document 1 of 3: every root of the interface that needs no argument of the repository asked,
+# and the overview. A reader that answers it refuses nothing: an entry of errors is a finding. function is asked by
+# a name (it answers the function, its candidates or the nearest names; none is an error).
+{
+  overview { repository commit generation manifest functions languages { key count } entries { kind count functions }
+    routes { total complete gaps { kind reason place at read } rows(first: 10) { method path place } }
+    effects { effect count functions { answer total rows(first: 3) { name } } } panics { panic count functions { answer total rows(first: 3) { name } } }
+    lists { list count complete kinds { key count } gaps { kind reason place at read } } }
+  functions { answer total complete gaps { kind reason place at read } rows(first: 5) { name place kind exported entry fileClass language unit tested reached } }
+  ops(op: [Call]) { answer total complete gaps { kind reason place at read } rows(first: 5) { place op owner { name } callee { name } effect mayPanic mode open } }
+  function(name: "main") { function { name place } candidates { name place } nearest }
+  routes { answer total complete gaps { kind reason place at read } rows(first: 20) { method path place handler { name place } middleware { name } } }
+  fields { answer total complete gaps { kind reason place at read } rows(first: 5) { name place } }
+  types { answer total complete gaps { kind reason place at read } rows(first: 5) { name place kind fields { total } inherits { total } subtypes { total } } }
+  uses(literal: "0") { answer total complete gaps { kind reason place at read } rows(first: 5) { place op literal } }
+  conditions { answer total complete gaps { kind reason place at read } rows(first: 5) { place kind literal when } }
+  units { answer total complete gaps { kind reason place at read }
+    totals { files { total complete gaps { kind reason place at read } rows(first: 50) { language class files lines nonBlank } }
+      counts { complete gaps { kind reason place at read } rows { exported testCases testFiles testFilesWithoutCase } } }
+    rows(first: 5) { name package language exported testCases testFiles } }
+  cycles { answer total complete gaps { kind reason place at read } rows(first: 5) { units count } }
+  regions { answer total complete gaps { kind reason place at read } rows(first: 5) { owner { name place } region hasDefault fallthrough } }
+  loops { answer total complete gaps { kind reason place at read } rows(first: 5) { header { owner { name place } id } region counter { local direction } } }
+  files { answer total complete gaps { kind reason place at read } rows(first: 5) { path class language lines nonBlank digest unit roles } }
+  advisories { answer total complete gaps { kind reason place at read } rows(first: 5) { package function { name } advisories { ids module version absent } } }
+  failures { total rows(first: 5) { step class reason unit } }
+  builds { total complete gaps { kind reason place at read } rows(first: 5) { module manifest profile settings { setting value isDefault further place open } files { total complete rows(first: 5) { file further compiler target open } } } }
+  fileSettings(in: ".") { total complete gaps { kind reason place at read } rows(first: 5) { key is value literal withheld useUnknown example refersTo place scope } }
+  packageScripts { total complete gaps { kind reason place at read } rows(first: 5) { module name text place } }
+  managerSettings { total complete gaps { kind reason place at read } rows(first: 5) { name place } }
+  dependencies { total complete gaps { kind reason place at read } rows(first: 5) { module manifest ecosystem name version versionGap { reason place read } writtenAs requested form revision source registry location integrity groups groupName relation place replacedAt lockedAt } }
+  programs { total complete gaps { kind reason place at read } rows(first: 5) { name part place final properties { property key value literal isDefault refersTo place scope } } }
+  settingChanges { total complete gaps { kind reason place at read } rows(first: 5) { of place by does file from key part was value is gaps { fact reason place read } } }
+  runsWith { total complete gaps { kind reason place at read } rows(first: 5) { of place program file settings { place by key value gaps { read } } gaps { fact reason place read } } }
+  containerCalls { total complete gaps { kind reason place at read } rows(first: 5) { of place does program declared image name runs neededBy files { path use } sets { name value is } gaps { fact reason place read } } }
+  chainCalls { total complete gaps { kind reason place at read } rows(first: 5) { of place does address chain fork block where opened accounts gaps { fact reason place read } } }
+  programAddresses { total complete gaps { kind reason place at read } rows(first: 5) { program package checks decidedBy isDefault declared { address when place read } listed { cluster address agrees when place read } } }
+  entries { total complete gaps { kind reason place at read } testCodeLeftOut rows(first: 5) { kind place basis method path concurrent exact open handler { name place } } }
+  commands { total complete gaps { kind reason place at read } rows(first: 5) { place text sends network networkGap { reason read } starts { total } } }
+  deployments { total complete leftOut gaps { kind reason place at read } rows(first: 5) { basis chain contract address listed outcome arguments { value name type } sender transaction commit sourceOf savedAt script scripts places declaration { name place } candidates { name place } changes { change value role transaction savedAt places } gaps { kind reason place read } } }
+  deploymentDifferences { total complete leftOut onOneChain gaps { kind reason place at read } rows(first: 5) { contract chains { chain contracts addresses } declaration { name place } arguments { position name type comparison values { chain values notKnown } } gaps { kind reason place read } } }
+  similarities { answer total complete gaps { kind reason place at read } rows(first: 5) { basis key count complete functions { total rows(first: 5) { name place } } ops { total } } }
+  syncObjects { answer total complete gaps { kind reason place at read } rows(first: 5) { id name place kind grain events { total rows(first: 5) { place } } } }
+  collections { answer total complete gaps { kind reason place read } rows(first: 5) { id name flags steps fields { total rows(first: 5) { name type default flags allowed constraints steps references { field { qualifiedName } onDelete onUpdate } referencedBy { field { qualifiedName } } writers { total rows(first: 5) { place storeUses { field { name } role keyOp value operand } storeTouches { collection { name } mode lock every } } } readers { total } uses(role: [Key]) { total } } } accesses(mode: [Update]) { total } } }
+  storeFields(named: ["runs.status"]) { total rows(first: 5) { qualifiedName collectionName } }
+  storeCallsUnread { total rows(first: 5) { place storeOpen } }
+}

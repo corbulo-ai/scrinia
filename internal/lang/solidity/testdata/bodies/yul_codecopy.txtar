@@ -1,0 +1,18 @@
+why: codecopy(t, f, s) copies s bytes of the running code from f to memory at t (Solidity documentation, "EVM
+     Dialect"; two projects' OpCodes.sol tests). The grammar lists no codecopy and parses the call as
+     a call of a Yul function; none is defined, so it is the builtin: a call of solidity:builtin yul.codecopy. It
+     failed translation (Yul function codecopy is not defined).
+-- src/Op.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Op {
+    function copy() public pure {
+        assembly {
+            let a := mload(0x40)
+            codecopy(a, 4, 32)
+        }
+    }
+}
+-- want Op.copy --
+L8 `codecopy` names solidity:builtin.yul.codecopy

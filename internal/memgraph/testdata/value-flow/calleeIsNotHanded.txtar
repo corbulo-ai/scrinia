@@ -1,0 +1,28 @@
+The value-flow run on calleeIsNotHanded (valueflow_escape_test.go): a value called through a call whose callee set is open is called, not handed to the code the call may run.
+-- go.mod --
+module m
+
+go 1.23
+-- a.go --
+package m
+
+type getter interface {
+	get() func() int
+	leak() func() int
+}
+
+type impl struct{}
+
+func (impl) get() func() int { return a }
+
+func (impl) leak() func() int { return c }
+
+func a() int { return 1 }
+
+func use(g getter) int { return g.get()() }
+
+func c() int { return 3 }
+
+var Sink func() int
+
+func keep(g getter) { Sink = g.leak() }

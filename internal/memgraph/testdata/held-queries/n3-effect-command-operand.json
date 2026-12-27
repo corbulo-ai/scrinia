@@ -1,0 +1,1 @@
+{"name": "n3-effect-command-operand", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"has": [{"family": "effect-operand", "adj": "in", "edge": {"aux": ["EffectCommand"]}}]}}}

@@ -1,0 +1,31 @@
+rows: 204 212 336
+why: a declared or asserted type is not checked at run time (TypeScript erases it), so it cannot prove that an
+     implicit conversion runs no program code. `${x}` with x: string runs ToString(x); called from JavaScript (or
+     through any) with an object, that runs the object's toString / [Symbol.toPrimitive]: the Convert may run code
+     (Overloadable) and rests on the declared type (Typed, Open, UncheckedType), as `await p` with p: Promise<T>
+     already is in async.txtar. The same holds for `${o as string}` (an assertion), for await x with x: number (a
+     thenable's then runs) and for for (c of s) with s: string (an object's [Symbol.iterator] runs). Controls: a
+     number literal's conversion and await of a literal are primitive by syntax: Exact, no code runs.
+-- a.ts --
+export function tpl(x: string) { return `${x}`; }
+export function tplAs(o) { return `${o as string}`; }
+export async function aw(x: number) { await x; }
+export function it(s: string) { for (const c of s) {} }
+export async function ctl() { await 2; return `${1}`; }
+-- want tpl --
+L1 `x` flag Overloadable
+L1 `x` prov Typed Open UncheckedType
+-- want tplAs --
+L2 `o as string` flag Overloadable
+no L2 `o as string` prov Syntax Exact
+-- want aw --
+L3 `await x` flag Overloadable
+no L3 `await x` prov Syntax Exact
+-- want it --
+L4 `for (const c of s) {}` flag Overloadable
+no L4 `for (const c of s) {}` prov Syntax Exact
+-- want ctl --
+L5 `await 2` prov Syntax Exact
+no L5 `await 2` flag Overloadable
+L5 `1` prov Syntax Exact
+no L5 `1` flag Overloadable

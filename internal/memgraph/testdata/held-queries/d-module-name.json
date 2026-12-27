@@ -1,0 +1,1 @@
+{"name": "d-module-name", "ask": "find", "start": {"kinds": ["module"], "when": {"moduleName": ["golang.org/x/text"], "version": ["v0.14.0"]}}}

@@ -1,0 +1,93 @@
+why: structs (Reference, "Structs"): a named struct's fields by name, a tuple struct's by position named 0, 1, …
+     (Reference: tuple struct fields are named by their index), a unit struct without fields; a union (no model kind:
+     TypeDecl.Defined, its fields as declared). Generic parameters with inline bounds and a where clause on the same
+     parameter join into its constraint; a const generic is a type parameter typed by its declared type. Visibility:
+     pub is Exported, and every pub item of the library root and pub field of such a type is nameable outside
+     (Outside). Doc comments join into one Doc attribute; derive and other attributes are directives as written,
+     and each std derive expands into the impl rustc's builtin derive writes (R15): Point's Debug (fmt) and Clone
+     (clone), every declaration of the impls Expanded, their #[inline] a directive.
+     Prelude names (String, Option, Vec, Clone, Default) and std paths resolve through the std shapes (R11) to
+     their declarations (alloc's String and Vec, core's Option, Clone, Default, Debug), Exact. An array length that is no literal needs const
+     evaluation (R20): the field's type is unresolved, NotBuilt. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "shapes"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::fmt::Debug;
+
+/// A point.
+/// Two lines.
+#[derive(Debug, Clone)]
+pub struct Point {
+    pub x: i64,
+    y: f64,
+}
+
+pub struct Pair(pub u8, String);
+
+pub struct Unit;
+
+pub union Bits {
+    pub i: u32,
+    pub f: f32,
+}
+
+pub struct Wrap<T: Debug + Clone, const N: usize>
+where
+    T: Default,
+{
+    items: [T; N],
+    first: Option<T>,
+    rest: Vec<(T, bool)>,
+}
+-- want decls src/lib.rs --
+file src/lib.rs package shapes class Source cond -
+d0 Import.Plain Debug -> core.fmt::Debug (Resolved, Exact)
+d1 TypeDecl.Struct Point [Exported Outside] (Syntax, Exact)
+d2 Field.Named x recv Point : int64 parent d1 order 0 [Exported Outside] (Syntax, Exact)
+d3 Field.Named y recv Point : float64 parent d1 order 1 (Syntax, Exact)
+d4 TypeDecl.Struct Pair [Exported Outside] (Syntax, Exact)
+d5 Field.Named 0 recv Pair : uint8 parent d4 order 0 [Exported Outside] (Syntax, Exact)
+d6 Field.Named 1 recv Pair : alloc.string::String parent d4 order 1 (Syntax, Exact)
+d7 TypeDecl.Struct Unit [Exported Outside] (Syntax, Exact)
+d8 TypeDecl.Defined Bits [Exported Outside] (Syntax, Exact)
+d9 Field.Named i recv Bits : uint32 parent d8 order 0 [Exported Outside] (Syntax, Exact)
+d10 Field.Named f recv Bits : float32 parent d8 order 1 [Exported Outside] (Syntax, Exact)
+d11 TypeDecl.Struct Wrap [Exported Generic Outside] (Syntax, Exact)
+d12 TypeParam T : interface{core.fmt::Debug; core.clone::Clone; core.default::Default} parent d11 order 0 (Syntax, Exact)
+d13 TypeParam N : uint parent d11 order 1 (Syntax, Exact)
+d14 Field.Named items recv Wrap : ? parent d11 order 0 (Syntax, Exact)
+d15 Field.Named first recv Wrap : core.option::Option[T] parent d11 order 1 (Syntax, Exact)
+d16 Field.Named rest recv Wrap : alloc.vec::Vec[(T, bool)] parent d11 order 2 (Syntax, Exact)
+d17 Base.Implements _ recv Point : core.fmt::Debug order 0 [Expanded] (Syntax, Exact)
+d18 Callable.Method fmt recv <Point as core::fmt::Debug> : func(*core.fmt::Formatter) core.fmt::Result parent d17 [Exported HasBody Outside Expanded] (Syntax, Exact)
+d19 Param.Receiver self : readonly *lib.Point parent d18 order 0 [ReadOnly Expanded] (Syntax, Exact)
+d20 Param.Positional f : *core.fmt::Formatter parent d18 order 0 [ReadOnly Expanded] (Syntax, Exact)
+d21 Result.Unnamed _ : core.fmt::Result parent d18 order 0 [Expanded] (Syntax, Exact)
+d22 Base.Implements _ recv Point : core.clone::Clone order 0 [Expanded] (Syntax, Exact)
+d23 Callable.Method clone recv <Point as core::clone::Clone> : func() lib.Point parent d22 [Exported HasBody Outside Expanded] (Syntax, Exact)
+d24 Param.Receiver self : readonly *lib.Point parent d23 order 0 [ReadOnly Expanded] (Syntax, Exact)
+d25 Result.Unnamed _ : lib.Point parent d23 order 0 [Expanded] (Syntax, Exact)
+attr Doc d1 - "A point.\nTwo lines."
+attr Directive d1 derive "(Debug, Clone)"
+attr Directive d18 inline ""
+attr Directive d23 inline ""
+unresolved Type [T; N] NotBuilt
+visibility d1 Public
+visibility d2 Public
+visibility d3 Private
+visibility d4 Public
+visibility d5 Public
+visibility d6 Private
+visibility d7 Public
+visibility d8 Public
+visibility d9 Public
+visibility d10 Public
+visibility d11 Public
+visibility d14 Private
+visibility d15 Private
+visibility d16 Private
+callable d18
+callable d23

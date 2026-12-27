@@ -1,0 +1,23 @@
+The value-flow run on chanOfChan (valueflow_contents_test.go TestValueFlow_chanOfChan).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func serve(reqs chan chan int) {
+	for r := range reqs {
+		r <- 1
+	}
+}
+
+func main() {
+	reqs := make(chan chan int)
+	go serve(reqs)
+	reply := make(chan int)
+	reqs <- reply
+	<-reply
+	other := make(chan int, 1)
+	other <- 2
+}

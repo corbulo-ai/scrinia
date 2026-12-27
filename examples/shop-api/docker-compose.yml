@@ -1,0 +1,11 @@
+services:
+  api:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      DATABASE_URL: postgres://shop:local-only@db:5432/shop?sslmode=disable
+      FILES_DIR: /var/shop
+      ADMIN_TOKEN: change-me
+    depends_on: [db]
+  db:
+    image: postgres:17

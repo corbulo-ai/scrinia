@@ -1,0 +1,40 @@
+Why: a use declaration in a block may name another use of the block (Reference, "Use declarations": a use path
+     starts at a name in scope, and a block's uses are in scope in the whole block), so a body path is followed
+     through each use it names, as many as the block chains: h20 is h19 is … h0, which is a::helper. Only a use met
+     again on the way (a cycle, which rustc refuses) leaves the path unresolved.
+-- Cargo.toml --
+[package]
+name = "usechain"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub mod a {
+    pub fn helper() {}
+}
+
+pub fn chained() {
+    use a::helper as h0;
+    use h0 as h1;
+    use h1 as h2;
+    use h2 as h3;
+    use h3 as h4;
+    use h4 as h5;
+    use h5 as h6;
+    use h6 as h7;
+    use h7 as h8;
+    use h8 as h9;
+    use h9 as h10;
+    use h10 as h11;
+    use h11 as h12;
+    use h12 as h13;
+    use h13 as h14;
+    use h14 as h15;
+    use h15 as h16;
+    use h16 as h17;
+    use h17 as h18;
+    use h18 as h19;
+    use h19 as h20;
+    h20()
+}
+-- want chained --
+L27 `h20` names usechain/lib.a::helper

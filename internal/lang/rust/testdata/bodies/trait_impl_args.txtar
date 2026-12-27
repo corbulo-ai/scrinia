@@ -1,0 +1,69 @@
+why: a trait impl's members are keyed with the trait's arguments as written (rustc's qualified path
+     <Type as Trait<Args>>::m): String's From<&str> and From<Box<str>> are two impls with two keys, and a
+     program's From<u8> and From<&str> for Wrap too. Type::from(x) picks the impl x's declared type selects; x.into()
+     is core's blanket <T as Into<U>> (U from the declared result), which runs <U as From<T>>. Control: an
+     argument whose type is not known leaves the choice Open MissingType. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "targs"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Wrap(pub u32);
+
+impl From<u8> for Wrap {
+    fn from(v: u8) -> Self {
+        Wrap(v as u32)
+    }
+}
+
+impl From<&str> for Wrap {
+    fn from(s: &str) -> Self {
+        Wrap(s.len() as u32)
+    }
+}
+
+pub fn from_str(s: &str) -> String {
+    String::from(s)
+}
+
+pub fn from_box(b: Box<str>) -> String {
+    String::from(b)
+}
+
+pub fn wrap_byte(v: u8) -> Wrap {
+    Wrap::from(v)
+}
+
+pub fn wrap_text(s: &str) -> Wrap {
+    Wrap::from(s)
+}
+
+pub fn into_wrap(v: u8) -> Wrap {
+    v.into()
+}
+
+pub fn into_string(s: &str) -> String {
+    let out: String = s.into();
+    out
+}
+
+pub fn unknown() -> Wrap {
+    Wrap::from(nope::value())
+}
+-- want from_str --
+L16 `String::from` names alloc.<string::String as core::convert::From<&str>>.from
+no L16 `String::from(s)` prov Syntax Open MissingType
+-- want from_box --
+L20 `String::from` names alloc.<string::String as core::convert::From<boxed::Box<str>>>.from
+no L20 `String::from(b)` prov Syntax Open MissingType
+-- want wrap_byte --
+L24 `Wrap::from` names targs/lib.<Wrap as core::convert::From<u8>>.from
+no L24 `Wrap::from(v)` prov Syntax Open MissingType
+-- want wrap_text --
+L28 `Wrap::from` names targs/lib.<Wrap as core::convert::From<&str>>.from
+no L28 `Wrap::from(s)` prov Syntax Open MissingType
+-- want into_wrap --
+L32 `into` names core.<T as convert::Into<U>>.into
+-- want unknown --
+L41 `Wrap::from(nope::value())` prov Syntax Open MissingType

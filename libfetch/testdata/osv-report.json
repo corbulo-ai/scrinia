@@ -1,0 +1,49 @@
+{
+  "results": [
+    {
+      "source": {"path": "/repo/package-lock.json", "type": "lockfile"},
+      "packages": [
+        {
+          "package": {"name": "a", "version": "1.0.0", "ecosystem": "npm"},
+          "vulnerabilities": [{"id": "MAL-2025-1234", "summary": "Malicious code in a (npm)", "aliases": []}],
+          "groups": [{"ids": ["MAL-2025-1234"], "aliases": [], "max_severity": ""}]
+        },
+        {
+          "package": {"name": "b", "version": "2.0.0", "ecosystem": "npm"},
+          "vulnerabilities": [{"id": "GHSA-xxxx-yyyy-zzzz", "summary": "Embedded malicious code in b", "aliases": ["MAL-2025-9"]}],
+          "groups": [{"ids": ["GHSA-xxxx-yyyy-zzzz"], "aliases": ["MAL-2025-9"], "max_severity": "10"}]
+        },
+        {
+          "package": {"name": "c", "version": "1.0.0", "ecosystem": "npm"},
+          "vulnerabilities": [{"id": "GHSA-aaaa-bbbb-cccc", "summary": "Prototype pollution in c", "aliases": ["CVE-2025-1"]}],
+          "groups": [{"ids": ["GHSA-aaaa-bbbb-cccc"], "aliases": ["CVE-2025-1"], "max_severity": "7.5"}]
+        }
+      ]
+    },
+    {
+      "source": {"path": "/repo/go.mod", "type": "lockfile"},
+      "packages": [
+        {
+          "package": {"name": "example.com/evil", "version": "v1.0.0", "ecosystem": "Go"},
+          "vulnerabilities": [{"id": "MAL-2025-77", "aliases": []}],
+          "groups": [{"ids": ["MAL-2025-77"], "aliases": [], "max_severity": ""}]
+        },
+        {
+          "package": {"name": "example.com/evil2", "version": "2.0.0", "ecosystem": "Go"},
+          "vulnerabilities": [{"id": "MAL-2025-78", "aliases": []}],
+          "groups": [{"ids": ["MAL-2025-78"], "aliases": [], "max_severity": ""}]
+        }
+      ]
+    },
+    {
+      "source": {"path": "/repo/uv.lock", "type": "lockfile"},
+      "packages": [
+        {
+          "package": {"name": "Evil_Pkg", "version": "0.1", "ecosystem": "PyPI"},
+          "vulnerabilities": [{"id": "MAL-2025-5", "aliases": []}],
+          "groups": [{"ids": ["MAL-2025-5"], "aliases": [], "max_severity": ""}]
+        }
+      ]
+    }
+  ]
+}

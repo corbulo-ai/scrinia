@@ -1,0 +1,18 @@
+The value-flow run on fieldOfEmptyName (valueflow_objfields_test.go): a gettext catalog keeps its header under the
+empty-string key (Sentry's catalog['']): a field op whose symbol has no name.
+-- web/package.json --
+{"name": "web", "version": "1.0.0"}
+-- web/tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022"}}
+-- web/a.ts --
+export interface CatalogHeader {
+  lang: string;
+  plural: () => number;
+}
+export interface Catalog {
+  '': CatalogHeader;
+}
+export function setLocale(catalog: Catalog): string {
+  catalog[''].plural();
+  return catalog[''].lang;
+}

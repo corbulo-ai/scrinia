@@ -1,0 +1,44 @@
+why: a name a module both declares and imports from a crate without a surface (the shape of actix-web 4.12.1's
+     lib.rs: `mod route;` beside `pub use actix_web_codegen::route;`, the codegen crate's attribute macro, and
+     `pub use crate::route::Route`). rustc refuses two bindings of one name in one namespace (the Reference,
+     "Use declarations" and "Names: Namespaces"), so the import is in none of the namespaces the module declares
+     the name in: route::Route is this crate's module's Route, and Route::new and to are its members, Exact — not
+     gen's route::Route (Open MissingDependency), which named web::route's result in actix-web's stub and lost
+     every Route::to call of an actix-web app. gen is a dependency the index has no surface of: its import keeps
+     every other namespace (here, its macro).
+-- Cargo.toml --
+[package]
+name = "web"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+gen = "1"
+-- src/lib.rs --
+mod route;
+
+pub use crate::route::Route;
+pub use gen::route;
+
+pub fn make() -> Route {
+    let r = Route::new();
+    r.to(1)
+}
+-- src/route.rs --
+pub struct Route {
+    n: u32,
+}
+
+impl Route {
+    pub fn new() -> Route {
+        Route { n: 0 }
+    }
+
+    pub fn to(self, n: u32) -> Route {
+        Route { n: self.n + n }
+    }
+}
+-- want make --
+L7 `Route::new` names web/lib.route::Route.new
+L8 `to` names web/lib.route::Route.to
+no L7 `Route::new` prov Syntax Open MissingDependency

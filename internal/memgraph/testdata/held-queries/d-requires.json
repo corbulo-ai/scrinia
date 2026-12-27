@@ -1,0 +1,1 @@
+{"name": "d-requires", "ask": "find", "start": {"kinds": ["module"], "when": {"has": [{"family": "requires", "adj": "out", "to": {"moduleName": ["golang.org/x/text"]}}]}}}

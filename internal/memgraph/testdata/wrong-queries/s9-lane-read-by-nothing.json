@@ -1,0 +1,4 @@
+{"wrong": "S9: queries/wrong-s9b.json rule \"operand\": lane object is moved into and read by no rule or end", "name": "wrong-s9b", "ask": "origins", "direction": "backward", "matchSites": true,
+  "lanes": ["value", "object"],
+  "rules": [{"via": "operand", "family": "operand", "adj": "in", "inLanes": ["value"], "lane": "object"}],
+  "ends": [{"name": "literal", "when": {"ops": ["Literal"]}, "inLanes": ["value"]}]}

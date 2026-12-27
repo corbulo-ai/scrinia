@@ -1,0 +1,49 @@
+why: std items declared by macros (R14: the std shapes are generated with expansion): u32's checked_add and u64's
+     pow are core's int_impl! members (inside `impl u32 { … }`), checked_add's Option<Self> typed Option<u32>;
+     AtomicUsize and its fetch_add come from core's atomic_int! (under #[cfg(target_has_atomic_load_store)]);
+     u64::from(x) with x: u16 is the From impl core's impl_from! declares for u64, chosen by the argument's type
+     (the blanket impl<T> From<T> for T does not take u16), Exact. Control: a method u32 does not have (in code
+     rustc skips) stays Open NotBuilt, never a guessed member. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "items"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+pub fn ints(a: u32) -> Option<u32> {
+    a.checked_add(1)
+}
+
+pub fn pow(b: u64) -> u64 {
+    b.pow(2)
+}
+
+pub fn atom(c: &AtomicUsize) -> usize {
+    c.fetch_add(1, Ordering::SeqCst)
+}
+
+pub fn widen(x: u16) -> u64 {
+    u64::from(x)
+}
+
+#[cfg(any())]
+pub fn control(a: u32) -> u32 {
+    a.no_such_method()
+}
+-- want ints --
+L4 `checked_add` names core.u32.checked_add
+no L4 `a.checked_add(1)` prov Syntax Open MissingDependency
+L4 `a.checked_add(1)` type core.option::Option[uint32]
+-- want pow --
+L8 `pow` names core.u64.pow
+-- want atom --
+L12 `fetch_add` names core.sync::atomic::AtomicUsize.fetch_add
+no L12 `c.fetch_add(1, Ordering::SeqCst)` prov Syntax Open MissingDependency
+-- want widen --
+L16 `u64::from` names core.<u64 as convert::From<u16>>.from
+no L16 `u64::from` prov Syntax Open MissingType
+no L16 `u64::from` prov Syntax Open TypeCheckError
+-- want control --
+L21 `a.no_such_method()` prov Syntax Open NotBuilt

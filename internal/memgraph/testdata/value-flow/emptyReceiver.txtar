@@ -1,0 +1,37 @@
+The value-flow run on emptyReceiver (valueflow_empty_test.go TestValueFlow_emptyReceiver): Sentry's SQLishFormatter
+(static/app/utils/sqlish.tsx), whose toSimpleMarkup no repository code the run binds calls.
+-- package.json --
+{"name": "m", "version": "1.0.0"}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true}}
+-- src/sqlish.ts --
+import {Base, parse, simpleMarkup} from 'lib';
+
+export class SQLishFormatter {
+  private formatter: Base;
+
+  constructor() {
+    this.formatter = new Base();
+  }
+
+  toString(sql: string): string {
+    return this._withSentry('string', () => this.formatter.toString(sql), sql);
+  }
+
+  toSimpleMarkup(sql: string): string[] {
+    return this._withSentry(
+      'simpleMarkup',
+      () => simpleMarkup(parse(sql)),
+      sql
+    );
+  }
+
+  private _withSentry<T>(format: string, fn: () => T, sql: string): T {
+    try {
+      const result = fn();
+      return result;
+    } catch (error: any) {
+      return sql as unknown as T;
+    }
+  }
+}

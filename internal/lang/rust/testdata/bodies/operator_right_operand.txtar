@@ -1,0 +1,30 @@
+why: an operator's trait may be implemented for a type of the language with a type of the program on the right
+     (`impl Mul<V> for f32`; Reference, "Operator expressions", "Orphan rules"): s * v runs the program's code, so the
+     operator is open and its result is not the left operand's type. The same for a comparison and a compound
+     assignment. With a right operand of the language's own, through a reference too, it is built in.
+-- Cargo.toml --
+[package]
+name = "ro"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::ops::{Mul, MulAssign};
+#[derive(Clone, Copy)]
+pub struct V(pub f32);
+impl Mul<V> for f32 { type Output = V; fn mul(self, o: V) -> V { V(self * o.0) } }
+impl MulAssign<V> for f32 { fn mul_assign(&mut self, o: V) { *self = *self * o.0; } }
+impl PartialEq<V> for f32 { fn eq(&self, o: &V) -> bool { *self == o.0 } }
+pub fn scale(s: f32, v: V) -> V { s * v }
+pub fn same(s: f32, v: V) -> bool { s == v }
+pub fn grow(mut s: f32, v: V) -> f32 { s *= v; s }
+pub fn own(s: f32, t: &f32) -> f32 { s * t }
+-- want scale --
+L7 `s * v` ops: Operator.Mul
+L7 `s * v` prov Syntax Open OpenDispatch
+-- want same --
+L8 `s == v` prov Syntax Open OpenDispatch
+-- want grow --
+L9 `s *= v` prov Syntax Open OpenDispatch
+-- want own --
+L10 `s * t` ops: Operator.Mul
+L10 `s * t` type float32

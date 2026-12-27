@@ -1,0 +1,1 @@
+{"name": "exit-guarded-callables", "ask": "find", "start": {"kinds": ["callable"], "when": {"has": [{"family": "exit-guard", "adj": "out", "edge": {"kinds": ["CTrue"]}, "to": {"exits": ["Branch"]}}]}}}

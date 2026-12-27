@@ -1,0 +1,199 @@
+Placed names: 16 files pkg/f<i> (i in three digits), each with a function F<i> and a method T<i>.Get, a function
+Get in sub/x, and a test calling F1 (placed_names_test.go).
+-- go.mod --
+module example.com/m
+
+go 1.22
+-- sub/x.go --
+package sub
+
+import "strings"
+
+// Get reports whether s starts with g.
+func Get(s string) bool { return strings.HasPrefix(s, "g") }
+-- pkg/f000.go --
+package pkg
+
+// T0 holds 0.
+type T0 struct{ v int }
+
+// Get answers its value.
+func (t T0) Get() int { return t.v }
+
+// F0 answers T0's value.
+func F0() int { return T0{0}.Get() }
+-- pkg/f001.go --
+package pkg
+
+// T1 holds 1.
+type T1 struct{ v int }
+
+// Get answers its value.
+func (t T1) Get() int { return t.v }
+
+// F1 answers T1's value.
+func F1() int { return T1{1}.Get() }
+-- pkg/f002.go --
+package pkg
+
+// T2 holds 2.
+type T2 struct{ v int }
+
+// Get answers its value.
+func (t T2) Get() int { return t.v }
+
+// F2 answers T2's value.
+func F2() int { return T2{2}.Get() }
+-- pkg/f003.go --
+package pkg
+
+// T3 holds 3.
+type T3 struct{ v int }
+
+// Get answers its value.
+func (t T3) Get() int { return t.v }
+
+// F3 answers T3's value.
+func F3() int { return T3{3}.Get() }
+-- pkg/f004.go --
+package pkg
+
+// T4 holds 4.
+type T4 struct{ v int }
+
+// Get answers its value.
+func (t T4) Get() int { return t.v }
+
+// F4 answers T4's value.
+func F4() int { return T4{4}.Get() }
+-- pkg/f005.go --
+package pkg
+
+// T5 holds 5.
+type T5 struct{ v int }
+
+// Get answers its value.
+func (t T5) Get() int { return t.v }
+
+// F5 answers T5's value.
+func F5() int { return T5{5}.Get() }
+-- pkg/f006.go --
+package pkg
+
+// T6 holds 6.
+type T6 struct{ v int }
+
+// Get answers its value.
+func (t T6) Get() int { return t.v }
+
+// F6 answers T6's value.
+func F6() int { return T6{6}.Get() }
+-- pkg/f007.go --
+package pkg
+
+// T7 holds 7.
+type T7 struct{ v int }
+
+// Get answers its value.
+func (t T7) Get() int { return t.v }
+
+// F7 answers T7's value.
+func F7() int { return T7{7}.Get() }
+-- pkg/f008.go --
+package pkg
+
+// T8 holds 8.
+type T8 struct{ v int }
+
+// Get answers its value.
+func (t T8) Get() int { return t.v }
+
+// F8 answers T8's value.
+func F8() int { return T8{8}.Get() }
+-- pkg/f009.go --
+package pkg
+
+// T9 holds 9.
+type T9 struct{ v int }
+
+// Get answers its value.
+func (t T9) Get() int { return t.v }
+
+// F9 answers T9's value.
+func F9() int { return T9{9}.Get() }
+-- pkg/f010.go --
+package pkg
+
+// T10 holds 10.
+type T10 struct{ v int }
+
+// Get answers its value.
+func (t T10) Get() int { return t.v }
+
+// F10 answers T10's value.
+func F10() int { return T10{10}.Get() }
+-- pkg/f011.go --
+package pkg
+
+// T11 holds 11.
+type T11 struct{ v int }
+
+// Get answers its value.
+func (t T11) Get() int { return t.v }
+
+// F11 answers T11's value.
+func F11() int { return T11{11}.Get() }
+-- pkg/f012.go --
+package pkg
+
+// T12 holds 12.
+type T12 struct{ v int }
+
+// Get answers its value.
+func (t T12) Get() int { return t.v }
+
+// F12 answers T12's value.
+func F12() int { return T12{12}.Get() }
+-- pkg/f013.go --
+package pkg
+
+// T13 holds 13.
+type T13 struct{ v int }
+
+// Get answers its value.
+func (t T13) Get() int { return t.v }
+
+// F13 answers T13's value.
+func F13() int { return T13{13}.Get() }
+-- pkg/f014.go --
+package pkg
+
+// T14 holds 14.
+type T14 struct{ v int }
+
+// Get answers its value.
+func (t T14) Get() int { return t.v }
+
+// F14 answers T14's value.
+func F14() int { return T14{14}.Get() }
+-- pkg/f015.go --
+package pkg
+
+// T15 holds 15.
+type T15 struct{ v int }
+
+// Get answers its value.
+func (t T15) Get() int { return t.v }
+
+// F15 answers T15's value.
+func F15() int { return T15{15}.Get() }
+-- pkg/f_test.go --
+package pkg
+
+import "testing"
+
+func TestF1(t *testing.T) {
+	if F1() != 1 {
+		t.Fatal("not one")
+	}
+}

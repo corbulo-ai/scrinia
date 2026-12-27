@@ -1,0 +1,30 @@
+Transfer row M9. A package variable is one root, read and written strongly; a callee's reads and writes of its whole cell map to the caller's same root.
+-- a.go --
+package m
+
+var count int
+
+func inc() { count++ }
+
+func get() int { return count }
+
+func both() int {
+	count = 5
+	return get()
+}
+
+func twice() int {
+	count = 1
+	inc()
+	return count
+}
+-- want a.go inc --
+== inc
+-- want a.go get --
+== get
+-- want a.go both --
+== both
+-- want a.go twice --
+== twice
+L17 `count` reads L15 `count`
+L17 `count` reads call L16 `inc()`

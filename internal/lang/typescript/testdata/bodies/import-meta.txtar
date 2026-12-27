@@ -1,0 +1,18 @@
+rows: 350
+why: import.meta is the module's import.meta object, never null or undefined, of the global type ImportMeta: its
+     members are named on ImportMeta, resting on that declared type (Typed, Open, UncheckedType); a bundler's
+     declarations add members (vite's env, the catalogue's EnvRead rule).
+-- a.ts --
+export function f() {
+  return import.meta.url;
+}
+-- want f --
+L2 `import.meta` ops: GlobalRead
+L2 `import.meta` prov Syntax Exact
+L2 `import.meta` type globalThis.ImportMeta
+L2 `import.meta` names a.ts.import.meta
+L2 `import.meta.url` ops: FieldRead
+L2 `import.meta.url` prov Typed Open UncheckedType
+L2 `import.meta.url` type string
+L2 `import.meta.url` names globalThis.ImportMeta.url
+L2 `return import.meta.url;` ops: return

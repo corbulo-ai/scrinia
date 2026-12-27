@@ -1,0 +1,2 @@
+This repository has one store interface and three database drivers: store/db/mysql, store/db/postgres and store/db/sqlite. For every method of the type DB in each driver that inserts, updates or deletes rows, list the tables it may change. Follow the helper functions it calls, and count the rows that the database itself deletes through ON DELETE CASCADE. Leave out migrations and methods that only read.
+Answer with one line per driver and method and nothing else after the list: driver Method: table, table

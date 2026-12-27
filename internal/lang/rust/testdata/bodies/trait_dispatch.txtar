@@ -1,0 +1,96 @@
+why: trait objects (the old index's case trait-objects-dynamic-dispatch as input; its vec! and format! left to
+     the macro fixtures). A call on &dyn Processor, or on Box<dyn Processor> through Box's deref, names the trait's
+     method, Typed: which impl runs is the value's (link dispatches it over the trait's impls). Box is the
+     language's own pointer: its deref is a load, and a reborrow &*proc passes the box's pointer (no load, no
+     copy). String + &str's output is alloc's impl's (a String), so the next + resolves too. A concrete
+     receiver resolves Exact: Uppercase's process; Reverser's own default_suffix; Uppercase's default_suffix is
+     the trait's default (no override). Methods of str and String are the std shapes' (R11: str's to_uppercase is
+     alloc's, chars core's; Chars' rev and collect are Iterator's defaults), Exact; String + &str is alloc's impl
+     Add<&str> for String. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "dispatch"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+trait Processor {
+    fn process(&self, data: &str) -> String;
+    fn default_suffix(&self) -> &str {
+        "-default"
+    }
+}
+
+struct Uppercase;
+impl Processor for Uppercase {
+    fn process(&self, data: &str) -> String {
+        data.to_uppercase()
+    }
+}
+
+struct Reverser;
+impl Processor for Reverser {
+    fn process(&self, data: &str) -> String {
+        data.chars().rev().collect()
+    }
+    fn default_suffix(&self) -> &str {
+        "-reversed"
+    }
+}
+
+fn apply_processor(proc: &dyn Processor, input: &str) -> String {
+    let result = proc.process(input);
+    result + proc.default_suffix()
+}
+
+fn pipeline(processors: Vec<Box<dyn Processor>>, data: &str) -> String {
+    let mut result = data.to_string();
+    for proc in processors {
+        result = apply_processor(&*proc, &result);
+        let again = proc.process(&result);
+        result = again;
+    }
+    result
+}
+
+fn concrete(u: Uppercase) -> String {
+    let r = Reverser;
+    u.process("a") + r.default_suffix() + u.default_suffix()
+}
+
+fn main() {
+    let procs: Vec<Box<dyn Processor>> = Vec::new();
+    let output = pipeline(procs, "hello");
+    let _ = (output, concrete(Uppercase));
+}
+-- want <Uppercase as Processor>.process --
+L11 `to_uppercase` names alloc.str.to_uppercase
+no L11 `data.to_uppercase()` prov Syntax Open MissingDependency
+-- want <Reverser as Processor>.process --
+L18 `chars` names core.str.chars
+no L18 `data.chars().rev()` prov Syntax Open MissingType
+-- want apply_processor --
+L26 `proc` ops: Use
+L26 `process` names dispatch/bin/dispatch.Processor.process
+no L26 `proc.process(input)` prov Syntax Open OpenDispatch
+L26 `proc.process(input)` type alloc.string::String
+L27 `default_suffix` names dispatch/bin/dispatch.Processor.default_suffix
+L27 `proc.default_suffix()` type readonly *string
+L27 `result + proc.default_suffix()` names alloc.<string::String as core::ops::arith::Add<&str>>.add
+no L27 `result + proc.default_suffix()` prov Syntax Open MissingDependency
+-- want pipeline --
+L33 `apply_processor` names dispatch/bin/dispatch.apply_processor
+L33 `proc` ops: Use
+L34 `proc` ops: Use
+L34 `process` names dispatch/bin/dispatch.Processor.process
+no L34 `proc.process(&result)` prov Syntax Open OpenDispatch
+-- want concrete --
+L42 `process` names dispatch/bin/dispatch.<Uppercase as Processor>.process
+no L42 `u.process("a")` prov Syntax Open MissingDependency
+no L42 `u.process("a")` prov Syntax Open OpenDispatch
+no L42 `u.process("a")` prov Syntax Open MissingType
+L42 `default_suffix`#1 names dispatch/bin/dispatch.<Reverser as Processor>.default_suffix
+L42 `default_suffix`#2 names dispatch/bin/dispatch.Processor.default_suffix
+no L42 `u.process("a") + r.default_suffix() + u.default_suffix()` prov Syntax Open MissingType
+no L42 `u.default_suffix()` prov Syntax Open MissingDependency
+no L42 `u.default_suffix()` prov Syntax Open OpenDispatch
+no L42 `u.default_suffix()` prov Syntax Open MissingType

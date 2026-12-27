@@ -1,0 +1,1 @@
+{"name": "w3-registered-after", "ask": "find", "start": {"kinds": ["wiring"], "when": {"has": [{"family": "wiring", "adj": "out"}]}}}

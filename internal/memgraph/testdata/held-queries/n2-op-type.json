@@ -1,0 +1,1 @@
+{"name": "n2-op-type", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"opType": ["example.com/m.Color"], "ops": ["Literal"]}}}

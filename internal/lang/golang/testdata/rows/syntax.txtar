@@ -1,0 +1,24 @@
+rows: D14
+ledger: A-006
+why: the parser recovers "1 +" with a missing operand as a bad expression: it becomes an opaque value (syntax
+     gap); everything typed from it has an unresolved type and is Open.
+-- p.go --
+package p
+
+func f() int {
+	x := 1 +
+	return x
+}
+-- want f --
+local x ? var
+L4 `1` ops: Literal
+L5 `` ops: OpaqueValue
+L5 `` prov Syntax Open
+L5 `` opaque SyntaxGap ParseRecovery row 14
+L4 `1 + …` ops: Operator.Add
+L4 `1 + …` prov Typed Open
+L4 `x` ops: Define.Copy
+L4 `x` prov Typed Open
+L5 `x` ops: Use
+L5 `x` prov Typed Open
+L5 `return x` ops: return

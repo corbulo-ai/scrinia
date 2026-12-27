@@ -1,0 +1,151 @@
+rows: 203
+why: an optional link (o?.p, o?.[k], f?.(), o.m?.()) tests its base with base == null; when it holds, the whole
+     chain is skipped and its value is undefined (one Branch per link to a join after the outermost access, where a
+     Merge takes the chain's value or undefined); otherwise the rest of the chain runs on the base, known not
+     nullish (no NilDeref on the access it guards). Parentheses end a chain: (u?.p).q reads q of the chain's value.
+     An optional call of an untyped member tests the member's value, then calls it (an indirect call). ?? is the nullish
+     test, not truthiness.
+-- a.ts --
+interface A { b?: B; }
+interface B { c(): number; d: number; }
+export function f(a: A, u, g?: () => void) {
+  a?.b;
+  a.b?.c();
+  u?.x.y;
+  u?.[0];
+  u.m?.();
+  g?.();
+  (u?.p).q;
+  return u?.k ?? 1;
+}
+-- want f --
+local a a.ts.A param
+local u ? param
+local g func() void param
+L3 `a: A` ops: Param.Positional
+L3 `a: A` prov Syntax Exact
+L3 `a: A` type a.ts.A
+L3 `u` ops: Param.Positional
+L3 `u` prov Syntax Exact
+L3 `u` type ?
+L3 `g?: () => void` ops: Param.Optional
+L3 `g?: () => void` prov Syntax Exact
+L3 `g?: () => void` type func() void
+L4 `a` ops: Use
+L4 `a` prov Syntax Exact
+L4 `a` type a.ts.A
+L4 `a?.b` ops: Literal Operator.LooseEq Literal FieldRead Merge.ShortCircuit branch jump.next jump.next
+L4 `a?.b` prov Syntax Exact
+L4 `a?.b` type nil
+L4 `a?.b` type bool
+L4 `a?.b` type undefined
+L4 `a?.b` prov Typed Open UncheckedType
+L4 `a?.b` type a.ts.B
+L4 `a?.b` names a.ts.A.b
+L4 `a?.b` type a.ts.B | undefined
+L5 `a` ops: Use
+L5 `a` prov Syntax Exact
+L5 `a` type a.ts.A
+L5 `a.b` ops: FieldRead
+L5 `a.b` may-panic NilDeref
+L5 `a.b` prov Typed Open UncheckedType
+L5 `a.b` type a.ts.B
+L5 `a.b` names a.ts.A.b
+L5 `a.b?.c` ops: Literal Operator.LooseEq Literal FuncRef.Method branch jump.next
+L5 `a.b?.c` prov Syntax Exact
+L5 `a.b?.c` type nil
+L5 `a.b?.c` type bool
+L5 `a.b?.c` type undefined
+L5 `a.b?.c` prov Typed Open UncheckedType
+L5 `a.b?.c` type func() float64
+L5 `a.b?.c` names a.ts.B.c
+L5 `a.b?.c()` ops: Call.Plain Merge.ShortCircuit jump.next
+L5 `a.b?.c()` prov Typed Open UncheckedType
+L5 `a.b?.c()` type float64
+L5 `a.b?.c()` prov Syntax Exact
+L5 `a.b?.c()` type float64 | undefined
+L6 `u` ops: Use
+L6 `u` prov Syntax Exact
+L6 `u` type ?
+L6 `u?.x` ops: Literal Operator.LooseEq Literal FieldRead branch jump.next
+L6 `u?.x` prov Syntax Exact
+L6 `u?.x` type nil
+L6 `u?.x` type bool
+L6 `u?.x` type undefined
+L6 `u?.x` type ?
+L6 `u?.x` names x
+L6 `u?.x.y` ops: FieldRead Merge.ShortCircuit jump.next
+L6 `u?.x.y` may-panic NilDeref
+L6 `u?.x.y` prov Syntax Exact
+L6 `u?.x.y` type ?
+L6 `u?.x.y` names y
+L7 `u` ops: Use
+L7 `u` prov Syntax Exact
+L7 `u` type ?
+L7 `u?.[0]` ops: Literal Operator.LooseEq Literal ElemRead.Member Merge.ShortCircuit branch jump.next jump.next
+L7 `u?.[0]` prov Syntax Exact
+L7 `u?.[0]` type nil
+L7 `u?.[0]` type bool
+L7 `u?.[0]` type undefined
+L7 `u?.[0]` type ?
+L7 `0` ops: Literal
+L7 `0` prov Syntax Exact
+L7 `0` type float64
+L8 `u` ops: Use
+L8 `u` prov Syntax Exact
+L8 `u` type ?
+L8 `u.m` ops: FieldRead
+L8 `u.m` may-panic NilDeref
+L8 `u.m` prov Syntax Exact
+L8 `u.m` type ?
+L8 `u.m` names m
+L8 `u.m?.()` ops: Literal Operator.LooseEq Literal Call.Plain Merge.ShortCircuit branch jump.next jump.next
+L8 `u.m?.()` prov Syntax Exact
+L8 `u.m?.()` type nil
+L8 `u.m?.()` type bool
+L8 `u.m?.()` type undefined
+L8 `u.m?.()` type ?
+L9 `g` ops: Use
+L9 `g` prov Syntax Exact
+L9 `g` type func() void
+L9 `g?.()` ops: Literal Operator.LooseEq Literal Call.Plain Merge.ShortCircuit branch jump.next jump.next
+L9 `g?.()` prov Syntax Exact
+L9 `g?.()` type nil
+L9 `g?.()` type bool
+L9 `g?.()` type undefined
+L9 `g?.()` type void
+L9 `g?.()` type void | undefined
+L10 `u` ops: Use
+L10 `u` prov Syntax Exact
+L10 `u` type ?
+L10 `u?.p` ops: Literal Operator.LooseEq Literal FieldRead Merge.ShortCircuit branch jump.next jump.next
+L10 `u?.p` prov Syntax Exact
+L10 `u?.p` type nil
+L10 `u?.p` type bool
+L10 `u?.p` type undefined
+L10 `u?.p` type ?
+L10 `u?.p` names p
+L10 `(u?.p).q` ops: FieldRead
+L10 `(u?.p).q` may-panic NilDeref
+L10 `(u?.p).q` prov Syntax Exact
+L10 `(u?.p).q` type ?
+L10 `(u?.p).q` names q
+L11 `u` ops: Use
+L11 `u` prov Syntax Exact
+L11 `u` type ?
+L11 `u?.k` ops: Literal Operator.LooseEq Literal FieldRead Merge.ShortCircuit branch jump.next jump.next
+L11 `u?.k` prov Syntax Exact
+L11 `u?.k` type nil
+L11 `u?.k` type bool
+L11 `u?.k` type undefined
+L11 `u?.k` type ?
+L11 `u?.k` names k
+L11 `u?.k ?? 1` ops: Literal Operator.LooseEq Merge.ShortCircuit branch jump.next
+L11 `u?.k ?? 1` prov Syntax Exact
+L11 `u?.k ?? 1` type nil
+L11 `u?.k ?? 1` type bool
+L11 `u?.k ?? 1` type ?
+L11 `1` ops: Literal
+L11 `1` prov Syntax Exact
+L11 `1` type float64
+L11 `return u?.k ?? 1;` ops: return

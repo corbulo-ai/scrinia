@@ -1,0 +1,53 @@
+The client calls' roles in TypeScript: axios.get is called through the default export's declared type (link's Open
+UncheckedType row), and its rule's operand roles are stored as its labels are (the URL, the verb's method); fetch's
+method is init.method, GET when no init is passed, and its body init.body (a role on the member: an init that
+states none sends none); axios.request takes url and method from its config; new URL
+resolves argument 0 against the base in argument 1. Their rules do not say the roles are complete (an Unstated row).
+-- package.json --
+{"name": "web", "dependencies": {"axios": "1.13.2"}}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "lib": ["es2022", "dom"], "strict": true}}
+-- c.ts --
+import axios from "axios";
+
+export async function get(u: string) {
+  return axios.get(u);
+}
+
+export async function post(u: string, body: object) {
+  return axios.post(u, body);
+}
+
+export async function plain(u: string) {
+  return fetch(u);
+}
+
+export async function del(u: string) {
+  return fetch(u, { method: "DELETE" });
+}
+
+export async function config(u: string) {
+  return axios.request({ url: u, method: "put" });
+}
+
+export function resolved(p: string, b: string) {
+  return new URL(p, b);
+}
+-- want c.ts get --
+== get
+only L4 `axios.get(u)` role: Network URL L4 `u`, Network Method - GET, Network Unstated -
+-- want c.ts post --
+== post
+only L8 `axios.post(u, body)` role: Network URL L8 `u`, Network Data L8 `body`, Network Method - POST, Network Unstated -
+-- want c.ts plain --
+== plain
+only L12 `fetch(u)` role: Network URL L12 `u`, Network Method - GET, Network Unstated -
+-- want c.ts del --
+== del
+only L16 `fetch(u, { method: "DELETE" })` role: Network URL L16 `u`, Network Method L16 `{ method: "DELETE" }`.method GET, Network Data L16 `{ method: "DELETE" }`.body, Network Unstated -
+-- want c.ts config --
+== config
+only L20 `axios.request({ url: u, method: "put" })` role: Network URL L20 `{ url: u, method: "put" }`.url, Network Method L20 `{ url: u, method: "put" }`.method GET, Network Unstated -
+-- want c.ts resolved --
+== resolved
+only L24 `new URL(p, b)` role: - URL L24 `p`, - Base L24 `b`

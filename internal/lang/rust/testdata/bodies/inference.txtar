@@ -1,0 +1,120 @@
+why: local type inference inside one function (R16: unification over the function's own constraints, never another
+     body). `let mut v = Vec::new(); v.push(x)` is a Vec<u32> (push's T bound by x: u32); `HashMap::new()` then
+     insert(k: String, 1u64) a HashMap<String, u64>; `collect()` into c, passed whole to takes(Vec<u32>), is a
+     Vec<u32>; a closure passed to apply<F: Fn(u32) -> u64> has n: u32 (the bound's signature), and one passed to
+     Option<u32>::map has x: u32, the call's result Option<u64> (U bound by the closure's result); `let n = 7` and
+     `let f = 2.5` used only as format arguments and a cast operand default to i32 and f64; `name.into()` into an
+     annotated String is a String; `Default::default()` into an annotated Config is Config's derived default.
+     b compared with limit: u64 is a u64, and a, compared with b, then takes b's solved type (a second
+     translation with b typed). Control: k passed to black_box<T> (a generic parameter nothing else fixes) stays
+     open, and so does w (rustc: i32, a default this translation cannot prove nothing else constrains). Checked with rustc 1.99.1
+     --edition 2021 (type_name_of_val: n i32, f f64, k i32, a u64, b u64; `let () = v` names Vec<u32>,
+     HashMap<String, u64>).
+-- Cargo.toml --
+[package]
+name = "infer"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::collections::HashMap;
+
+#[derive(Default)]
+pub struct Config {
+    pub port: u16,
+}
+
+pub fn takes(v: Vec<u32>) -> usize {
+    v.len()
+}
+
+pub fn apply<F: Fn(u32) -> u64>(f: F) -> u64 {
+    f(1)
+}
+
+pub fn pushed(x: u32) -> usize {
+    let mut v = Vec::new();
+    v.push(x);
+    v.len()
+}
+
+pub fn mapped(k: String) -> usize {
+    let mut m = HashMap::new();
+    m.insert(k, 1u64);
+    m.len()
+}
+
+pub fn collected(values: &[u32]) -> usize {
+    let c = values.iter().copied().collect();
+    takes(c)
+}
+
+pub fn closure_param() -> u64 {
+    apply(|n| n as u64 + 1)
+}
+
+pub fn option_map(o: Option<u32>) -> Option<u64> {
+    o.map(|x| x as u64)
+}
+
+pub fn defaults() -> u64 {
+    let n = 7;
+    let f = 2.5;
+    println!("{} {}", n, f);
+    n as u64
+}
+
+pub fn converted(name: &str) -> usize {
+    let s: String = name.into();
+    s.len()
+}
+
+pub fn defaulted() -> u16 {
+    let c: Config = Default::default();
+    c.port
+}
+
+pub fn generic_open() -> u64 {
+    let k = 3;
+    let w = std::hint::black_box(k);
+    w as u64
+}
+
+pub fn var_pair(limit: u64) -> bool {
+    let a = 0;
+    let b = 5;
+    let lower = a < b;
+    lower && b < limit
+}
+-- want pushed --
+local v alloc.vec::Vec[uint32] var AddressTaken
+L18 `push` names alloc.vec::Vec.push
+L19 `v.len()` type uint
+-- want mapped --
+local m std.collections::hash::map::HashMap[alloc.string::String, uint64, std.hash::random::RandomState] var AddressTaken
+L24 `insert` names std.collections::hash::map::HashMap.insert
+L24 `m.insert(k, 1u64)` type core.option::Option[uint64]
+-- want collected --
+local c alloc.vec::Vec[uint32] var AddressTaken
+-- want closure_param.closure1 --
+local n uint32 param
+L34 `n as u64 + 1` type uint64
+-- want option_map --
+L38 `o.map(|x| x as u64)` type core.option::Option[uint64]
+-- want option_map.closure1 --
+local x uint32 param
+-- want defaults --
+local n int32 var
+local f float64 var
+L42 `7` type int32
+L43 `2.5` type float64
+-- want converted --
+L49 `name.into()` type alloc.string::String
+-- want defaulted --
+L54 `Default::default()` type lib.Config
+L54 `Default::default` names infer/lib.<Config as core::default::Default>.default
+-- want generic_open --
+local k ? var
+local w ? var
+-- want var_pair --
+local a uint64 var
+local b uint64 var

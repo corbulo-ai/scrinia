@@ -1,0 +1,31 @@
+rows: 47
+why: an instance field's initialiser runs in the constructor (ECMA-262 InitializeInstanceElements; define semantics,
+     target es2022), but it is written where the field is: each initialiser's ops are anchored at its own source,
+     above the constructor (a, L4), below it (b, L6), or in a class with no constructor (c, L9, run by the one the
+     class gets). The constructor's own code stays at its line (L5).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+declare function f(): number;
+declare function g(): number;
+export class Above {
+  a = f();
+  constructor() { g(); }
+  b = g();
+}
+export class Plain {
+  c = f();
+}
+-- want Above.constructor --
+L4 `a = f()` ops: Use FieldWrite.Reference
+L4 `a = f()` names a.ts.Above.a
+L4 `f` ops: FuncRef.Function
+L4 `f()` ops: Call.Plain
+L5 `g()` ops: Call.Plain
+L6 `b = g()` ops: Use FieldWrite.Reference
+L6 `b = g()` names a.ts.Above.b
+L6 `g()` ops: Call.Plain
+-- want Plain.constructor --
+L9 `c = f()` ops: Use FieldWrite.Reference
+L9 `c = f()` names a.ts.Plain.c
+L9 `f()` ops: Call.Plain

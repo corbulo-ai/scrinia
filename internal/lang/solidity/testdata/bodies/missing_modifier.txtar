@@ -1,0 +1,85 @@
+why: a missing modifier and inherited ones (the old index's case missing-modifier as input, reduced; Solidity
+     documentation, "Function Modifiers"). sweep names whenSettled, which no contract of EmissionController's
+     linearisation declares (solc refuses the file): the invocation has its unresolved record (TypeCheckError) and is an
+     opaque call with that reason, the continuation still its argument (the body proper stays reachable as a value).
+     setRate, setCap and transferOwnership invoke the inherited onlyOwner (written across several lines): resolved to
+     Owned's, Exact. setEmissionCap has no modifier (control). Owned declares no constructor: its default one runs its
+     <init>, which states owner's initial zero (Solidity documentation, "Scoping and Declarations": a declared variable
+     has its default value), so the constructor calls it before its code.
+-- src/contracts/access/Owned.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+abstract contract Owned {
+    address public owner;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "owner");
+        _;
+    }
+
+    function transferOwnership(
+        address next
+    )
+        external
+        onlyOwner
+    {
+        owner = next;
+    }
+}
+-- src/contracts/EmissionController.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import {Owned} from "./access/Owned.sol";
+
+abstract contract EmissionController is Owned {
+    mapping(address => uint256) public rates;
+    mapping(address => uint256) public credits;
+    uint256 public cap;
+
+    constructor(address owner_) {
+        owner = owner_;
+    }
+
+    function setRate(
+        address vault,
+        uint256 rate
+    )
+        external
+        onlyOwner
+    {
+        rates[vault] = rate;
+    }
+
+    function setCap(uint256 next) external onlyOwner {
+        cap = next;
+    }
+
+    function setEmissionCap(uint256 next) external {
+        cap = next;
+    }
+
+    function sweep(address to) external whenSettled {
+        credits[to] = 0;
+    }
+}
+-- want Owned.transferOwnership --
+L16 `onlyOwner` ops: Use FuncRef.Method Call.Plain
+L16 `onlyOwner` prov Resolved Exact
+-- want EmissionController.setRate --
+L20 `onlyOwner` names src/contracts/access/Owned.sol.Owned.onlyOwner
+L20 `onlyOwner` prov Resolved Exact
+-- want EmissionController.setRate.closure1 --
+L22 `rates[vault]` ops: ElemWrite.Map
+-- want EmissionController.setEmissionCap --
+L30 `cap` ops: Use FieldWrite.Copy
+-- want EmissionController.sweep --
+L33 `whenSettled` ops: OpaqueCall.Plain
+L33 `whenSettled` opaque Call TypeCheckError row 44
+L33 `whenSettled` unresolved Callee whenSettled TypeCheckError
+L33 `{ …` ops: Closure
+-- want EmissionController.sweep.closure1 --
+L34 `credits[to]` ops: ElemWrite.Map
+-- want EmissionController.constructor --
+L11 `constructor(address owner_) { …` ops: Param.Receiver Use FuncRef.Method Call.Plain

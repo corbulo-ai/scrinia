@@ -1,0 +1,47 @@
+A [patch] entry renamed with `package =`: the entry key `fast` is a label; it replaces crates-io's package
+score-core (its `package`) by the package in score/, named score-core, version 1.2.0. app depends on score-core as
+`scoring = { version = "1.1", package = "score-core" }` (1.2.0 satisfies ^1.1). Answers from the source: app's
+library depends on score/'s library unit, and `use scoring::score` names score-core's score.
+-- want --
+unit score-core/lib lib score/src/lib.rs edition=2021
+unit score-core/lib#test lib-test score/src/lib.rs edition=2021
+unit app/lib lib app/src/lib.rs edition=2021
+unit app/lib#test lib-test app/src/lib.rs edition=2021
+file score-core/lib score/src/lib.rs crate owned
+file score-core/lib#test score/src/lib.rs crate member
+file app/lib app/src/lib.rs crate owned
+file app/lib#test app/src/lib.rs crate member
+dep score-core/lib#test score-core/lib
+dep app/lib score-core/lib
+dep app/lib#test app/lib
+dep app/lib#test score-core/lib
+decl app/src/lib.rs:1 import-plain score -> score-core/lib score exact
+-- Cargo.toml --
+[workspace]
+members = ["score", "app"]
+
+[patch.crates-io]
+fast = { path = "score", package = "score-core" }
+-- score/Cargo.toml --
+[package]
+name = "score-core"
+version = "1.2.0"
+edition = "2021"
+-- score/src/lib.rs --
+pub fn score(n: u32) -> u32 {
+    n * 3
+}
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+scoring = { version = "1.1", package = "score-core" }
+-- app/src/lib.rs --
+use scoring::score;
+
+pub fn run() -> u32 {
+    score(3)
+}

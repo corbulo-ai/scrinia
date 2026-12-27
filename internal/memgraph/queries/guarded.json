@@ -1,0 +1,45 @@
+{
+  "name": "guarded",
+  "ask": "follow", "direction": "backward", "claim": "every-path",
+  "rules": [
+    {"via": "in", "family": "owns", "adj": "in",
+      "from": {"kinds": ["value"], "hasNot": [
+        {"family": "link", "adj": "out", "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}},
+        {"family": "in-block", "adj": "out", "to": {"kinds": ["block"], "has": [{"family": "guard-of", "adj": "out"}]}}]},
+      "to": {"kinds": ["callable"]}},
+    {"via": "called at", "family": "link", "adj": "in", "from": {"kinds": ["callable"], "ownerEntry": "no"},
+      "edge": {"kinds": "@call-edge-kinds", "auxNone": ["Creation"]}, "to": {"kinds": ["value"]}},
+    {"via": "taken as a value at", "family": "link", "adj": "in", "from": {"kinds": ["callable"], "ownerEntry": "no"},
+      "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["value"]}},
+    {"via": "called through the value at", "family": "creation-call", "adj": "out",
+      "from": {"kinds": ["value"], "has": [{"family": "link", "adj": "out", "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}}]},
+      "to": {"kinds": ["value"]}},
+    {"via": "run by the library call at", "family": "callback-call", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"exact": "yes"},
+      "to": {"kinds": ["value"]}},
+    {"via": "implements", "family": "call", "adj": "in", "from": {"kinds": ["callable"], "repo": "yes", "ownerEntry": "no"},
+      "edge": {"kinds": ["KInterface"]}, "to": {"repo": "no"}}
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["value"],
+      "hasNot": [{"family": "link", "adj": "out", "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}}],
+      "has": [{"family": "in-block", "adj": "out", "to": {"kinds": ["block"], "has": [{"family": "guard-of", "adj": "out"}]}}]}},
+    {"name": "escape", "when": {"kinds": ["callable"], "entryKind": ["Main", "Init", "TestEntry", "HTTPRoute"]}}
+  ],
+  "breaks": [
+    {"kind": "open_caller_set", "reason": "OutsideCode", "detail": "code outside the repository may call it, under a guard of its own or none",
+      "when": {"kinds": ["callable"], "entryKind": ["Outside"]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "open_caller_set", "fromNode": true, "when": {"kinds": ["callable"], "repo": "yes", "ownerEntry": "no", "ownerOpen": "yes"},
+      "farKey": "self", "candidates": "@known-callers"},
+    {"kind": "open_caller_set", "reason": "OutsideCode",
+      "detail": "a library call handed the function value runs it after the call returns, or at a time its rule does not state: whether the code it runs from is guarded is not known",
+      "when": {"kinds": ["value"], "has": [{"family": "callback-call", "adj": "out", "edge": {"exact": "no"}}]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "open_caller_set", "reason": "UsedAsValue",
+      "detail": "no stored row names a call of the function value made here: where it runs, under a guard or none, is not known", "alone": true,
+      "when": {"kinds": ["value"], "has": [{"family": "link", "adj": "out", "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}}],
+        "hasNot": [{"family": "callback-call", "adj": "out", "edge": {"exact": "no"}}]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "not_modelled", "reason": "NotBuilt",
+      "detail": "no caller of the callable is stored and it is no entry of the program: where it runs from, under a guard or none, is not known", "alone": true,
+      "when": {"kinds": ["callable"], "not": {"entryKind": ["Main", "Init", "TestEntry", "HTTPRoute", "Outside"]}}, "farKey": "self", "far": "none_stored"},
+    {"kind": "absent", "fromAbsent": true, "when": {"all": ["Absent"]}, "farKey": "self", "far": "none_stored"}
+  ]
+}

@@ -1,0 +1,4 @@
+{
+  "name": "wait-unlimited", "extends": "wait-limits",
+  "set": [{"where": {"via": "made with a limit"}, "stop": true}]
+}

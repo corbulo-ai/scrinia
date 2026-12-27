@@ -1,0 +1,1 @@
+{"name": "n4-pred-covers", "ask": "reach", "direction": "forward", "start": {"kinds": ["block"], "when": {"predCovers": ["CoversAll", "CoversDeclared", "CoversNone"]}}}

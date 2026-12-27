@@ -1,0 +1,19 @@
+why: cfg!(…) is a bool the build's configuration decides (bytes' Buf::get_uint_ne: if cfg!(target_endian = "big")):
+     an opaque value, open BuildModeDependent, that the if branches on. Expanding core's compiler built-in rule made
+     an empty block of it and the branch had no condition (invalid body).
+-- Cargo.toml --
+[package]
+name = "cm"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn big() -> u32 {
+    if cfg!(target_endian = "big") {
+        1
+    } else {
+        2
+    }
+}
+-- want big --
+L2 `cfg!(target_endian = "big")` ops: OpaqueValue branch
+L2 `cfg!(target_endian = "big")` prov Syntax Open BuildModeDependent

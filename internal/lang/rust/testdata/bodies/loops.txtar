@@ -1,0 +1,68 @@
+why: loops (Reference, "Loops and other breakable expressions"): loop, while, while let and for each have a
+     header block and a back edge; break leaves to the exit (loop's breaks carry its value: found is total's
+     type), continue to the header; a label names its loop for break and continue. for iterates through
+     IntoIterator (IterNext Protocol, then IterElem): over &[u32] an element is &u32, over Vec<u8> it is u8, over
+     0..n the integer. while let tests the pattern each round. it.next() is slice::Iter's Iterator impl (core's
+     iterator! macro, expanded into the std shapes, R14): Option<&u8>, so b is &u8 and *b reads it, Exact. Checked with rustc 1.99.1.
+-- Cargo.toml --
+[package]
+name = "loops"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn loops(xs: &[u32], v: Vec<u8>, n: u32) -> u32 {
+    let mut total = 0u32;
+    let found = loop {
+        if total > n {
+            break total;
+        }
+        total += 1;
+    };
+    while total > 10 {
+        total -= 3;
+    }
+    let mut it = v.iter();
+    while let Some(b) = it.next() {
+        total += *b as u32;
+    }
+    'outer: for x in xs {
+        for i in 0..*x {
+            if i == 2 {
+                continue 'outer;
+            }
+            if i > 5 {
+                break 'outer;
+            }
+        }
+    }
+    for byte in v {
+        total += byte as u32;
+    }
+    found + total
+}
+-- want loops --
+local total uint32 var
+local found uint32 var
+local b *uint8 var
+local x *uint32 var
+local i uint32 var
+local byte uint8 var
+L2 `0u32` type uint32
+L3 `loop { …` region InfiniteLoop
+L4 `total > n` ops: Operator.Gt branch
+L5 `break total` ops: jump.break
+L9 `while total > 10 { …` region ForLoop
+L9 `total > 10` ops: Operator.Gt branch
+L9 `10` type uint32
+L13 `Some(b)` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L14 `*b` ops: Load
+no L14 `*b` prov Syntax Open MissingType
+L16 `'outer: for x in xs { …` region RangeLoop label 'outer
+L16 `xs` ops: Use IterNext.Protocol branch
+L16 `x` ops: IterElem Define.Reference
+L17 `*x` type uint32
+L18 `2` type uint32
+L19 `continue 'outer` ops: jump.continue
+L22 `break 'outer` ops: jump.break
+L26 `byte` ops: IterElem Define.Copy
+L29 `found + total` type uint32

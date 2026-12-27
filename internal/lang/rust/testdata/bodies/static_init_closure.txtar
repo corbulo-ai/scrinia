@@ -1,0 +1,20 @@
+why: a closure in a static's initialiser (forest's static EXP_NUM_COEF: Lazy<Vec<BigInt>> = Lazy::new(|| …)) is the
+     file initialiser's closure: init makes it with a Closure op, and its body returns 1 + 2. It was never declared,
+     and the initialiser's body failed (closure at 154 was not declared).
+-- Cargo.toml --
+[package]
+name = "si"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Lazy<T>(fn() -> T);
+impl<T> Lazy<T> {
+    pub const fn new(f: fn() -> T) -> Self {
+        Lazy(f)
+    }
+}
+static TABLE: Lazy<u32> = Lazy::new(|| 1 + 2);
+-- want init:src/lib.rs --
+L7 `|| 1 + 2` ops: Closure
+-- want init:src/lib.rs.closure1 --
+L7 `1 + 2` ops: Operator.Add return

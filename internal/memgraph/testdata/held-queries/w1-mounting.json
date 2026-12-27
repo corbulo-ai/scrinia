@@ -1,0 +1,1 @@
+{"name": "w1-mounting", "ask": "find", "start": {"kinds": ["wiring"], "when": {"has": [{"family": "mounted-by", "adj": "in"}]}}}

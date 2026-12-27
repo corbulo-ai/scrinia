@@ -1,0 +1,29 @@
+why: the EVM's clz (count leading zeros, EIP-7939; a Yul builtin since Solidity 0.8.31): OpenZeppelin d98b8f4's
+     Math.clz writes `result := clz(value)` (proof solidity-s16). The grammar parses it as a call of a Yul function;
+     no Yul function clz is defined there, so it is the builtin: a call of solidity:builtin yul.clz, whose catalogue
+     rule computes its result from its argument. A Yul function clz defined in the block (code for an older
+     compiler) is called instead. Not compiled: solc 0.8.28 has no clz (written from the 0.8.31 documentation).
+-- src/Bits.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.31;
+
+library Bits {
+    function lead(uint256 value) internal pure returns (uint256 result) {
+        assembly ("memory-safe") {
+            result := clz(value)
+        }
+    }
+
+    function own(uint256 value) internal pure returns (uint256 result) {
+        assembly {
+            function clz(v) -> r {
+                r := v
+            }
+            result := clz(value)
+        }
+    }
+}
+-- want Bits.lead --
+L7 `clz` names solidity:builtin.yul.clz
+-- want Bits.own --
+no L16 `clz` names solidity:builtin.yul.clz

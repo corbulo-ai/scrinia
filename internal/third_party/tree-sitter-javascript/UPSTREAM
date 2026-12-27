@@ -1,0 +1,9 @@
+Repository: https://github.com/tree-sitter/tree-sitter-javascript
+Revision: v0.25.0
+Regeneration: src/ is generated from grammar.js with tree-sitter-cli 0.25.10
+(`tree-sitter generate`), which reproduces the committed parser byte for byte
+before any local grammar change.
+Local changes:
+- JSX scanner accepts raw ampersands while preserving grammar-defined character-reference tokens.
+- grammar.js: a raw `&` that starts no character reference is a string fragment of a
+  JSX attribute string (`href="/css?family=Inter&display=swap"`).

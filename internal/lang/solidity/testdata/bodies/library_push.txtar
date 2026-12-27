@@ -1,0 +1,61 @@
+why: push and pop as library functions attached to an array type (Solidity documentation, "Array Members": push
+     and pop are members of dynamic storage arrays and of bytes, "not string"; a memory or calldata array has
+     neither, so on one of those the name can only be a function a using-for directive attaches — "Using For").
+     Builder.fill(1, a) yields address[] memory, so .push(b) on it calls Builder.push with the array as its first
+     argument: a call with a result (the new array), public in a library, so Delegated; tokens is defined from
+     that result. list.pop() on a memory parameter is Builder.pop likewise. Control: held is a storage array, so
+     held.push(a) is the built-in (the element written at the old length), even with Builder attached.
+-- src/Builder.sol --
+pragma solidity ^0.8.17;
+
+library Builder {
+    function fill(uint256 length, address a) external pure returns (address[] memory out) {
+        out = new address[](length);
+        for (uint256 i = 0; i < length; ++i) {
+            out[i] = a;
+        }
+    }
+
+    function push(address[] calldata a, address b) external pure returns (address[] memory out) {
+        out = new address[](a.length + 1);
+        for (uint256 i = 0; i < a.length; ++i) {
+            out[i] = a[i];
+        }
+        out[a.length] = b;
+    }
+
+    function pop(address[] memory a) internal pure returns (address) {
+        return a[a.length - 1];
+    }
+}
+
+contract User {
+    using Builder for address[];
+
+    address[] held;
+
+    function both(address a, address b) external pure returns (uint256) {
+        address[] memory tokens = Builder.fill(1, a).push(b);
+        return tokens.length;
+    }
+
+    function last(address[] memory list) external pure returns (address) {
+        return list.pop();
+    }
+
+    function keep(address a) external {
+        held.push(a);
+    }
+}
+-- want User.both --
+L30 `Builder.fill(1, a).push(b)` ops: Call.Plain
+L30 `Builder.fill(1, a).push(b)` flag Delegated
+L30 `Builder.fill(1, a).push(b)` prov Resolved Exact
+L30 `Builder.fill(1, a).push` names src/Builder.sol.Builder.push
+L30 `address[] memory tokens` ops: Define.Reference
+-- want User.last --
+L35 `list.pop()` ops: Call.Plain
+L35 `list.pop` names src/Builder.sol.Builder.pop
+L35 `list.pop()` prov Resolved Exact
+-- want User.keep --
+L39 `held.push(a)` ops: Operator.Len ElemWrite.Index

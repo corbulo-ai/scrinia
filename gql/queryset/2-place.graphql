@@ -1,0 +1,7 @@
+# The fixed query set, document 2 of 3: the two roots that take a place of the generation asked. __PLACE__ is the
+# place (file:line) of the first function document 1 answers (data.functions.rows[0].place): a place fixed here
+# would be refused on every generation that has no such file, and a refusal counts as an error.
+{
+  at(place: "__PLACE__") { answer total complete gaps { kind reason place at read } rows(first: 5) { place op } }
+  function(name: "__PLACE__") { function { name place } candidates { name place } nearest }
+}

@@ -1,0 +1,58 @@
+why: a public state variable's getter (Solidity documentation, "Getter Functions"; signatures from solc 0.8.28
+     --hashes: owner(), balances(address), allowed(address,uint256), history(uint256), positions(uint256), CAP()). The
+     compiler writes its body; the index synthesizes it, every op implicit and anchored at the variable's
+     declaration: the receiver, one parameter per mapping key and array index, the field of this read, each key or
+     index applied in order (a nested mapping twice), and the value returned — a struct's members but its arrays and
+     mappings (positions returns size and open, not marks); a public constant returns the constant. A value read
+     through s.owner() then reaches the field by the call's ordinary hops. Controls: the internal variable hidden has
+     no getter (no body: TestGetterBodies), and Reader.read's calls on a contract value stay Open OutsideCode.
+-- src/Getters.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+contract Store {
+    struct Pos {
+        uint128 size;
+        bool open;
+        uint256[] marks;
+    }
+
+    address public owner;
+    mapping(address => uint256) public balances;
+    mapping(address => mapping(uint256 => bool)) public allowed;
+    uint256[] public history;
+    mapping(uint256 => Pos) public positions;
+    uint256 public constant CAP = 10;
+    uint256 internal hidden;
+}
+
+contract Reader {
+    function read(Store s, address who) external view returns (address o, uint256 b, uint128 z) {
+        o = s.owner();
+        b = s.balances(who);
+        (z, ) = s.positions(1);
+    }
+}
+-- want Store.owner#1 --
+L11 `address public owner;` ops: Param.Receiver Use FieldRead return
+L11 `address public owner;` names src/Getters.sol.Store.owner
+L11 `address public owner;` flag Implicit
+-- want Store.balances#1 --
+L12 `mapping(address => uint256) public balances;` ops: Param.Receiver Param.Positional Use FieldRead Use ElemRead.MapIndex return
+local ~ address temp
+-- want Store.allowed#1 --
+L13 `mapping(address => mapping(uint256 => bool)) public allowed;` ops: Param.Receiver Param.Positional Param.Positional Use FieldRead Use ElemRead.MapIndex Use ElemRead.MapIndex return
+-- want Store.history#1 --
+L14 `uint256[] public history;` ops: Param.Receiver Param.Positional Use FieldRead Use ElemRead.Index return
+L14 `uint256[] public history;` may-panic IndexRange
+-- want Store.positions#1 --
+L15 `mapping(uint256 => Pos) public positions;` ops: Param.Receiver Param.Positional Use FieldRead Use ElemRead.MapIndex FieldRead FieldRead return
+L15 `mapping(uint256 => Pos) public positions;` names src/Getters.sol.Store.Pos.size
+L15 `mapping(uint256 => Pos) public positions;` names src/Getters.sol.Store.Pos.open
+-- want Store.CAP#1 --
+L16 `uint256 public constant CAP = 10;` ops: Param.Receiver GlobalRead return
+L16 `uint256 public constant CAP = 10;` names src/Getters.sol.Store.CAP
+-- want Reader.read --
+L22 `s.owner()` prov Syntax Open OutsideCode
+L22 `s.owner` names src/Getters.sol.Store.owner#1
+L23 `s.balances(who)` prov Syntax Open OutsideCode

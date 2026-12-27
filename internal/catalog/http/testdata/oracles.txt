@@ -1,0 +1,12 @@
+# The summaries of net/http's HandleFunc: what the call does with its handler.
+# No middleware rule: net/http@go1.25.7 src/net/http/server.go:2683,2847,2870,2881 — ServeMux exports Handler, ServeHTTP,
+# Handle and HandleFunc only; a handler is wrapped by the caller before it is registered.
+# callee|flows|callback (invoked input|later|passed per parameter)|library lines and what they say
+net/http#HandleFunc||arg 1|later|made;external Request|net/http@go1.25.7 src/net/http/server.go:2901-2907: DefaultServeMux registers HandlerFunc(handler) for the pattern; 2321-2323: HandlerFunc.ServeHTTP calls f(w, r) with the server's ResponseWriter and the request the client sent
+net/http.ServeMux#HandleFunc|arg 0 -> recv derived;arg 1 -> recv copy|arg 1|later|made;external Request|net/http@go1.25.7 src/net/http/server.go:2881-2887: mux.register(pattern, HandlerFunc(handler)) keeps both in the mux; 2321-2323: the server calls the handler for each request matching the pattern
+net/http#Handle||arg 1 .ServeHTTP|later|made;external Request|net/http@go1.25.7 src/net/http/server.go:2891-2897: DefaultServeMux.register(pattern, handler); 2909-2913: register panics on a pattern it cannot register; 2847-2862: ServeMux.ServeHTTP finds the handler for the request and calls h.ServeHTTP(w, r)
+net/http.ServeMux#Handle|arg 0 -> recv derived;arg 1 -> recv copy|arg 1 .ServeHTTP|later|made;external Request|net/http@go1.25.7 src/net/http/server.go:2870-2876: mux.register(pattern, handler) keeps both in the mux; 2847-2862: the server calls the handler's ServeHTTP for each request matching the pattern
+net/http#ListenAndServe||arg 1 .ServeHTTP|later|made;external Request|net/http@go1.25.7 src/net/http/server.go:3702-3705 (a Server with Handler handler, run), 3494 (go c.serve per connection), 3331-3341 (serverHandler.ServeHTTP calls Handler.ServeHTTP per request)
+net/http#ListenAndServeTLS||arg 3 .ServeHTTP|later|made;external Request|net/http@go1.25.7 src/net/http/server.go:3712-3715, 3494, 3331-3341
+net/http#Serve||arg 1 .ServeHTTP|later|made;external Request|net/http@go1.25.7 src/net/http/server.go:2969-2972, 3494, 3331-3341
+net/http#ServeTLS||arg 1 .ServeHTTP|later|made;external Request|net/http@go1.25.7 src/net/http/server.go:2986-2989, 3494, 3331-3341

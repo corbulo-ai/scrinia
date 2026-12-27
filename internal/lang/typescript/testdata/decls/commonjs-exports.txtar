@@ -1,0 +1,120 @@
+rows: 20 68 70
+why: a CommonJS module exports the value of module.exports (old case 12): module.exports = { a, b: c, d: 4 }
+     exports the object (export=) and its members a (the function a), b (the value bound to c) and d (a property
+     with no binding: storage named by the export). Assigned once at module level the export is Exact; assigned
+     twice (x) or conditionally (y) it is Open DynamicCode (old case 35). module.exports passed to a call can gain
+     any member: the surface is open. A module parameter shadows the module object, so that assignment exports
+     nothing. Once module.exports is reassigned, exports.lost writes the abandoned object (Node's module wrapper:
+     exports is the original object), and module.exports.extra writes the new one. A surface lists default too:
+     an ES default import of a CommonJS module binds its module value (export=, else module.exports itself). A
+     closure exported (z) carries its ordinal in the module init's function group.
+-- lib.cjs --
+function a() {}
+const c = () => 2;
+module.exports = { a, b: c, d: 4 };
+-- two.cjs --
+exports.x = 1;
+exports.x = 2;
+if (process.env.Y) { exports.y = 3; }
+exports.z = function () {};
+-- dyn.cjs --
+Object.assign(module.exports, { q: 1 });
+exports.r = 1;
+-- shadow.cjs --
+function f(module) { module.exports = 1; }
+exports.s = 1;
+-- reassign.cjs --
+exports.lost = 1;
+module.exports = { kept: 1 };
+module.exports.extra = 2;
+-- use.cjs --
+const { a, b, d } = require('./lib.cjs');
+const two = require('./two.cjs');
+-- want surface lib.cjs --
+a exact lib.cjs.a
+b exact lib.cjs.c
+d exact lib.cjs.export=.d
+default exact lib.cjs.export=
+export= exact lib.cjs.export=
+-- want surface two.cjs --
+default exact namespace two.cjs
+x open DynamicCode
+y open DynamicCode
+z exact two.cjs.z#1
+-- want surface dyn.cjs --
+* open DynamicCode
+default exact namespace dyn.cjs
+r open DynamicCode
+-- want surface shadow.cjs --
+default exact namespace shadow.cjs
+s exact shadow.cjs.s
+-- want surface reassign.cjs --
+default exact reassign.cjs.export=
+export= exact reassign.cjs.export=
+extra exact reassign.cjs.export=.extra
+kept exact reassign.cjs.export=.kept
+-- want decls lib.cjs --
+file lib.cjs package lib.cjs class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function a : func() ? [Exported HasBody] (Syntax, Exact)
+d2 Result.Unnamed _ parent d1 order 0 (Syntax, Exact)
+d3 Variable.Global c [Exported ReadOnly] (Syntax, Exact)
+d4 Callable.Closure c : func() ? parent d0 [Exported HasBody] (Syntax, Exact)
+d5 Variable.Global export= [Exported] (Syntax, Exact)
+d6 Variable.Global d recv export= [Exported] (Syntax, Exact)
+visibility d1 Public
+visibility d3 Public
+visibility d4 Public
+visibility d5 Public
+visibility d6 Public
+callable d0 role Init
+callable d1
+callable d4
+-- want decls two.cjs --
+file two.cjs package two.cjs class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global x [Exported] (Syntax, Exact)
+d2 Variable.Global y [Exported] (Syntax, Exact)
+d3 Callable.Closure z : func() ? parent d0 [Exported HasBody] (Syntax, Exact)
+visibility d1 Public
+visibility d2 Public
+visibility d3 Public
+callable d0 role Init
+callable d3
+-- want decls shadow.cjs --
+file shadow.cjs package shadow.cjs class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function f : func(?) ? [HasBody] (Syntax, Exact)
+d2 Param.Positional module parent d1 order 0 (Syntax, Exact)
+d3 Result.Unnamed _ parent d1 order 0 (Syntax, Exact)
+d4 Variable.Global s [Exported] (Syntax, Exact)
+visibility d1 Private
+visibility d4 Public
+callable d0 role Init
+callable d1
+-- want decls reassign.cjs --
+file reassign.cjs package reassign.cjs class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global export= [Exported] (Syntax, Exact)
+d2 Variable.Global kept recv export= [Exported] (Syntax, Exact)
+d3 Variable.Global extra recv export= [Exported] (Syntax, Exact)
+visibility d1 Public
+visibility d2 Public
+visibility d3 Public
+callable d0 role Init
+-- want decls use.cjs --
+file use.cjs package use.cjs class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member a -> lib.cjs.a (Resolved, Exact)
+d2 Import.Member b -> lib.cjs.c (Resolved, Exact)
+d3 Import.Member d -> lib.cjs.export=.d (Resolved, Exact)
+d4 Import.Plain two -> two.cjs (Resolved, Exact)
+d5 Variable.Global a [ReadOnly] (Syntax, Exact)
+d6 Variable.Global b [ReadOnly] (Syntax, Exact)
+d7 Variable.Global d [ReadOnly] (Syntax, Exact)
+d8 Variable.Global two [ReadOnly] (Syntax, Exact)
+visibility d5 Private
+visibility d6 Private
+visibility d7 Private
+visibility d8 Private
+callable d0 role Init

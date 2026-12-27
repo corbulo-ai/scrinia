@@ -1,0 +1,1 @@
+{"name": "c4-panic-out", "ask": "reach", "direction": "forward", "start": {"kinds": ["callable"], "when": {"has": [{"family": "control", "adj": "in", "edge": {"kinds": ["CPanic"]}, "to": {"exits": ["Panic"]}}]}}}

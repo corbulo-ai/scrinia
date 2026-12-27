@@ -1,0 +1,1 @@
+{"name": "tscallbacks", "version": "0.1.0", "dependencies": {"react": "19.2.0", "@tanstack/react-query": "5.90.21"}, "devDependencies": {"@types/react": "19.2.14"}}

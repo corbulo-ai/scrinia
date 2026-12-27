@@ -1,0 +1,22 @@
+# What the library's source establishes of a result, an input or a value a callback is passed: one line per family of
+# ported facts (the old index's guarantees, libsummary data at 037871225), each read again from the library source.
+# callee|fact (the test's notation)|library lines and what they say
+fmt#Errorf|res 0 != nil|fmt@go1.25.7 src/fmt/errors.go:22-52: every path assigns err a new *errorString, *wrapError or *wrapErrors
+crypto/sha256#Sum256|len(res 0) == 32|crypto/sha256@go1.25.7 src/crypto/sha256/sha256.go:53-62: the result is a [Size]byte, Size 32
+strings#LastIndexByte|res 0 >= -1|strings@go1.25.7 src/strings/strings.go:285-287: the index of the last c in s, or -1
+strings#LastIndexByte|res 0 < len(arg 0)|strings@go1.25.7 src/strings/strings.go:285-287: an index of a byte of s
+strings#Split|len(res 0) >= 1 when len(arg 1) > 0|strings@go1.25.7 src/strings/strings.go:361: with a separator that is not empty genSplit returns at least the one string s
+bytes.Buffer#Next|len(res 0) <= arg 0|bytes@go1.25.7 src/bytes/buffer.go:346-358: n is lowered to the unread length, then data := b.buf[b.off : b.off+n]
+encoding/hex#DecodeString|len(res 0) == len(arg 0)/2 when res 1 == nil|encoding/hex@go1.25.7 src/encoding/hex/hex.go:138-142: dst has DecodedLen(len(s)) = len(s)/2 bytes and dst[:n] is all of it when Decode returns no error
+encoding/hex#DecodeString|len(res 0) <= len(arg 0)/2|encoding/hex@go1.25.7 src/encoding/hex/hex.go:138-142: dst[:n] of a dst of len(s)/2 bytes
+encoding/hex#Encode|len(arg 1) == res 0/2|encoding/hex@go1.25.7 src/encoding/hex/hex.go:45-53: it writes two bytes per byte of src and returns their count
+encoding/asn1.ObjectIdentifier#Equal|len(recv) == len(arg 0) when res 0 == true|encoding/asn1@go1.25.7 src/encoding/asn1/asn1.go:228-230: slices.Equal is false for different lengths
+crypto/x509.CertPool#AppendCertsFromPEM|res 0 == false when len(arg 0) == 0|crypto/x509@go1.25.7 src/crypto/x509/cert_pool.go:219-248: the loop runs while len(pemCerts) > 0 and ok is set only in it
+net/http.Request#BasicAuth|res 0 == "" when res 2 == false|net/http@go1.25.7 src/net/http/request.go:973-1007: every return with ok false returns "", ""
+regexp.Regexp#FindStringSubmatch|len(res 0) == recv.numSubexp+1 when res 0 != nil|regexp@go1.25.7 src/regexp/regexp.go:1038-1051: ret := make([]string, 1+re.numSubexp) on a match, nil otherwise
+github.com/btcsuite/btcd/wire.MsgTx#AddTxIn|len(recv.TxIn) == len(recv.TxIn before)+1|github.com/btcsuite/btcd@v0.24.2 wire/msgtx.go:367-369: msg.TxIn = append(msg.TxIn, ti)
+github.com/btcsuite/btcd/wire#NewMsgTx|len(res 0.TxIn) == 0|github.com/btcsuite/btcd@v0.24.2 wire/msgtx.go:944-950: TxIn: make([]*TxIn, 0, defaultTxInOutAlloc)
+sort#Slice|passed 0.0 >= 0|sort@go1.25.7 src/sort/slice.go:24-30, zsortfunc.go:10-479: less is called with indexes of the range [0, length) the sort was handed
+sort#Slice|passed 0.1 < len(arg 0)|sort@go1.25.7 src/sort/slice.go:24-30, zsortfunc.go:10-479: length := rv.Len(); every index compared is below it
+sort#Search|passed 0.0 < arg 0|sort@go1.25.7 src/sort/search.go:58-73: f(h) with i <= h < j <= n
+github.com/btcsuite/btcd/blockchain#CheckTransactionSanity|len(arg 0.msgTx.TxIn) >= 1 when res 0 == nil|github.com/btcsuite/btcd@v0.24.2 blockchain/validate.go:210-215: a transaction whose message has no inputs returns ErrNoTxInputs

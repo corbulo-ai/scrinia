@@ -1,0 +1,99 @@
+why: Drop on early exits and moves (Reference, "Destructors"; checked by running this program with rustc 1.99.1
+     --edition 2021: it prints drop 1 Ok(2) drop 5 Err("big") drop 10 drop 11 drop 12 11 drop 20 20 drop 30
+     drop 31 31 drop 40 40). `?` returning the error drops the locals still owned before it returns; continue drops the
+     iteration's locals; a method taking self by value moves its receiver (the callee drops its self at its own
+     end); `let _ = value;` drops the temporary at once, `let _ = local;` neither moves nor drops it; a move closure takes the value (dropped with the closure, not by the
+     enclosing body).
+-- Cargo.toml --
+[package]
+name = "moves"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+pub struct Guard {
+    pub id: u32,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        println!("drop {}", self.id);
+    }
+}
+
+impl Guard {
+    pub fn finish(self) -> u32 {
+        self.id
+    }
+}
+
+fn check(id: u32) -> Result<u32, String> {
+    if id > 2 {
+        Err(String::from("big"))
+    } else {
+        Ok(id)
+    }
+}
+
+pub fn early_try(id: u32) -> Result<u32, String> {
+    let g = Guard { id };
+    let v = check(id)?;
+    Ok(v + g.id)
+}
+
+pub fn skipping(n: u32) -> u32 {
+    let mut total = 0u32;
+    for i in 0..n {
+        let g = Guard { id: 10 + i };
+        if i % 2 == 0 {
+            continue;
+        }
+        total += g.id;
+    }
+    total
+}
+
+pub fn consumed() -> u32 {
+    let g = Guard { id: 20 };
+    g.finish()
+}
+
+pub fn discarded() -> u32 {
+    let _ = Guard { id: 30 };
+    let kept = Guard { id: 31 };
+    let _ = kept;
+    kept.id
+}
+
+pub fn captured() -> u32 {
+    let g = Guard { id: 40 };
+    let f = move || g.id;
+    f()
+}
+
+fn main() {
+    println!("{:?}", early_try(1));
+    println!("{:?}", early_try(5));
+    println!("{}", skipping(3));
+    println!("{}", consumed());
+    println!("{}", discarded());
+    println!("{}", captured());
+}
+-- want early_try --
+L27 `check(id)?` names moves/bin/moves.<Guard as core::ops::drop::Drop>.drop
+L27 `check(id)?` flag Implicit
+-- want skipping --
+L36 `continue` names moves/bin/moves.<Guard as core::ops::drop::Drop>.drop
+L36 `continue` ops: AddrLocal FuncRef.Method Call.Plain jump.continue
+-- want consumed --
+L45 `finish` names moves/bin/moves.Guard.finish
+L43 `{ …` ops: jump.next return
+-- want Guard.finish --
+L12 `{ …` names moves/bin/moves.<Guard as core::ops::drop::Drop>.drop
+L12 `{ …` ops: AddrLocal FuncRef.Method Call.Plain return
+-- want discarded --
+L49 `_` names moves/bin/moves.<Guard as core::ops::drop::Drop>.drop
+L48 `{ …` names moves/bin/moves.<Guard as core::ops::drop::Drop>.drop
+L48 `{ …` ops: AddrLocal FuncRef.Method Call.Plain jump.next return
+-- want captured --
+L55 `{ …` ops: jump.next return
+L57 `move || g.id` ops: Closure

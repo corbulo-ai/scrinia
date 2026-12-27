@@ -1,0 +1,12 @@
+{
+  "name": "endpoint-origins", "extends": "origins",
+  "set": [
+    {"where": {"via": "parameter ← argument"}, "context": "entered"},
+    {"where": {"via": "the caller's state at the call"}, "context": "entered"},
+    {"where": {"via": "parameter ← what a library call passes the function it invokes"}, "context": "entered"},
+    {"where": {"via": "parameter ← the cell the library passes"}, "context": "entered"}
+  ],
+  "ends+": [
+    {"name": "hole", "when": {"kinds": ["value"], "sources": ["Param"]}, "context": "start"}
+  ]
+}

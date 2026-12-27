@@ -1,0 +1,41 @@
+A JavaScript object's member is its name: TypeScript types are structural, so one object is written and read through
+several types, each declaring its own member of that name (an object literal's type, an interface, a class). A read
+of member name through any of them reads what a write of name through any other wrote: the literal's own member
+write { name: n } is the value m.name reads (m typed by the literal), and a write through a class-typed reference is
+the value a read through an interface-typed reference to the same object reads. A member of another name is another
+variable (control: id).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}}
+-- a.ts --
+export interface Name { s: string }
+export interface HasName { name: Name }
+export class Person { name: Name; id: Name; constructor(n: Name) { this.name = n; this.id = n; } }
+export function plainLiteral(n: Name): Name {
+  const m = { name: n };
+  return m.name;
+}
+export function overwritten(p: Person, n: Name): Name {
+  const m = { ...p, name: n };
+  return m.name;
+}
+export function viaInterface(c: Person, n: Name, o: Name): Name {
+  c.name = n;
+  c.id = o;
+  const i: HasName = c;
+  return i.name;
+}
+-- want a.ts plainLiteral --
+== plainLiteral
+only L6 `m.name` returns: param n
+L6 `m.name` reads L5 `name: n`
+no L6 `m.name` reads entry
+-- want a.ts overwritten --
+== overwritten
+L10 `m.name` returns param n
+defect [the member write after a copy does not hide the copy's other-code node: an extra read object] only L10 `m.name` returns: param n
+L10 `m.name` reads L9 `name: n`
+-- want a.ts viaInterface --
+== viaInterface
+only L16 `i.name` returns: param n
+L16 `i.name` reads L13 `c.name` definite
+no L16 `i.name` reads L14 `c.id`

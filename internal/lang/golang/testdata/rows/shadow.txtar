@@ -1,0 +1,23 @@
+rows: E04 E17 S07
+ledger: A-088
+why: a predeclared name is only predeclared until a declaration shadows it (Go spec, Declarations and scope): a
+     local len is a variable holding a function, so len(xs) is a call through a function value (which may be nil),
+     not the length operator.
+-- p.go --
+package p
+
+func f(xs []int) int {
+	len := func(x []int) int { return 0 }
+	return len(xs)
+}
+-- want f --
+local xs []int param
+local len func([]int) int var
+L3 `func f(xs []int) int` ops: Param.Positional
+L4 `func(x []int) int { return 0 }` ops: Closure
+L4 `len` ops: Define.Reference
+L5 `len` ops: Use
+L5 `xs` ops: Use
+L5 `len(xs)` ops: Call.Plain
+L5 `len(xs)` may-panic NilDeref
+L5 `return len(xs)` ops: return

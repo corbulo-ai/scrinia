@@ -1,0 +1,46 @@
+A helper builds its URL from its parameter: getInfo(url) sends http.Get(url + "/api/v3/vspinfo"). Its one caller
+passes a package constant base URL, vspdURL = "http://localhost:8800": the helper's url is a hole the call site fills
+with that text, so the request is "http://localhost:8800/api/v3/vspinfo", named at run's getInfo call and sent by the
+helper's Get. The host is not compared: it matches GET /api/v3/vspinfo (Constant), never GET /api/v3/other.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- tool/main.go --
+package tool
+
+import "net/http"
+
+const vspdURL = "http://localhost:8800"
+
+func getInfo(url string) (*http.Response, error) {
+	return http.Get(url + "/api/v3/vspinfo")
+}
+
+func run() {
+	getInfo(vspdURL) // @info
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func vspInfo(w http.ResponseWriter, r *http.Request) {}
+func other(w http.ResponseWriter, r *http.Request)   {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/api/v3/vspinfo", vspInfo)
+	r.Get("/api/v3/other", other)
+	return http.ListenAndServe(":8800", r)
+}
+-- want --
+@info -> api.vspInfo Constant, host Unknown, method Get
+@info -> api.vspInfo sent at tool/main.go:8
+@info sent by tool.getInfo

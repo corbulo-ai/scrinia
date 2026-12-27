@@ -1,0 +1,1 @@
+{"name": "n5-not-test-reached", "ask": "find", "start": {"kinds": ["callable"], "when": {"fileClass": ["Source"], "not": {"testReached": ["yes"]}}}}

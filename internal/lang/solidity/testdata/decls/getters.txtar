@@ -1,0 +1,123 @@
+why: a public state variable has a getter (Solidity documentation, "Getter Functions"): an external view method
+     of the variable's name; each mapping level adds a key parameter and each array level a uint256 index parameter;
+     a struct value returns its members as named results, leaving out mappings and arrays (history); every other
+     value is one unnamed result. The getter (Callable.ImplicitGetter: declared by the language, not written) stands
+     beside its field (ordinal 1 of the same name) and has no body.
+     Layout: trio (address[3]) takes 3 slots, last (Entry) 3. Checked with solc 0.8.28 (ABI and --storage-layout).
+-- src/Getters.sol --
+pragma solidity ^0.8.20;
+
+contract Getters {
+    struct Entry {
+        address owner;
+        uint64 since;
+        string label;
+        uint256[] history;
+    }
+
+    uint256 public count;
+    mapping(address => uint256) public balances;
+    mapping(address => mapping(uint256 => bool)) public allowed;
+    uint256[] public list;
+    address[3] public trio;
+    Entry public last;
+    mapping(bytes32 => Entry) public entries;
+}
+-- want decls src/Getters.sol --
+file src/Getters.sol package  class Source cond -
+d0 TypeDecl.Class Getters [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 TypeDecl.Struct Entry recv Getters parent d0 [Exported] (Syntax, Exact)
+d2 Field.Named owner recv Getters.Entry : address parent d1 order 0 [Exported] (Syntax, Exact)
+d3 Field.Named since recv Getters.Entry : uint64 parent d1 order 1 [Exported] (Syntax, Exact)
+d4 Field.Named label recv Getters.Entry : string parent d1 order 2 [Exported] (Syntax, Exact)
+d5 Field.Named history recv Getters.Entry : []uint256 parent d1 order 3 [Exported] (Syntax, Exact)
+d6 Field.Named count recv Getters : uint256 parent d0 order 0 [Exported] (Syntax, Exact)
+d7 Callable.ImplicitGetter count recv Getters : func() uint256 parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d8 Param.Receiver this : Getters.sol.Getters parent d7 order 0 (Syntax, Exact)
+d9 Result.Unnamed _ : uint256 parent d7 order 0 (Syntax, Exact)
+d10 Field.Named balances recv Getters : map[address]uint256 parent d0 order 1 [Exported] (Syntax, Exact)
+d11 Callable.ImplicitGetter balances recv Getters : func(address) uint256 parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d12 Param.Receiver this : Getters.sol.Getters parent d11 order 0 (Syntax, Exact)
+d13 Param.Positional _ : address parent d11 order 0 (Syntax, Exact)
+d14 Result.Unnamed _ : uint256 parent d11 order 0 (Syntax, Exact)
+d15 Field.Named allowed recv Getters : map[address]map[uint256]bool parent d0 order 2 [Exported] (Syntax, Exact)
+d16 Callable.ImplicitGetter allowed recv Getters : func(address, uint256) bool parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d17 Param.Receiver this : Getters.sol.Getters parent d16 order 0 (Syntax, Exact)
+d18 Param.Positional _ : address parent d16 order 0 (Syntax, Exact)
+d19 Param.Positional _ : uint256 parent d16 order 1 (Syntax, Exact)
+d20 Result.Unnamed _ : bool parent d16 order 0 (Syntax, Exact)
+d21 Field.Named list recv Getters : []uint256 parent d0 order 3 [Exported] (Syntax, Exact)
+d22 Callable.ImplicitGetter list recv Getters : func(uint256) uint256 parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d23 Param.Receiver this : Getters.sol.Getters parent d22 order 0 (Syntax, Exact)
+d24 Param.Positional _ : uint256 parent d22 order 0 (Syntax, Exact)
+d25 Result.Unnamed _ : uint256 parent d22 order 0 (Syntax, Exact)
+d26 Field.Named trio recv Getters : [3]address parent d0 order 4 [Exported] (Syntax, Exact)
+d27 Callable.ImplicitGetter trio recv Getters : func(uint256) address parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d28 Param.Receiver this : Getters.sol.Getters parent d27 order 0 (Syntax, Exact)
+d29 Param.Positional _ : uint256 parent d27 order 0 (Syntax, Exact)
+d30 Result.Unnamed _ : address parent d27 order 0 (Syntax, Exact)
+d31 Field.Named last recv Getters : Getters.sol.Getters.Entry parent d0 order 5 [Exported] (Syntax, Exact)
+d32 Callable.ImplicitGetter last recv Getters : func() (address, uint64, string) parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d33 Param.Receiver this : Getters.sol.Getters parent d32 order 0 (Syntax, Exact)
+d34 Result.Named owner : address parent d32 order 0 (Syntax, Exact)
+d35 Result.Named since : uint64 parent d32 order 1 (Syntax, Exact)
+d36 Result.Named label : string parent d32 order 2 (Syntax, Exact)
+d37 Field.Named entries recv Getters : map[[32]byte]Getters.sol.Getters.Entry parent d0 order 6 [Exported] (Syntax, Exact)
+d38 Callable.ImplicitGetter entries recv Getters : func([32]byte) (address, uint64, string) parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d39 Param.Receiver this : Getters.sol.Getters parent d38 order 0 (Syntax, Exact)
+d40 Param.Positional _ : [32]byte parent d38 order 0 (Syntax, Exact)
+d41 Result.Named owner : address parent d38 order 0 (Syntax, Exact)
+d42 Result.Named since : uint64 parent d38 order 1 (Syntax, Exact)
+d43 Result.Named label : string parent d38 order 2 (Syntax, Exact)
+d44 Callable.Method <init> recv Getters : func() parent d0 [HasBody Synthetic] (Syntax, Exact)
+d45 Param.Receiver this : Getters.sol.Getters parent d44 order 0 (Syntax, Exact)
+d46 Callable.Constructor constructor recv Getters : func() parent d0 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d47 Param.Receiver this : Getters.sol.Getters parent d46 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.20"
+attr Selector d7 count() "06661abd"
+attr Selector d11 balances(address) "27e235e3"
+attr Selector d16 allowed(address,uint256) "739f660d"
+attr Selector d22 list(uint256) "80c9419e"
+attr Selector d27 trio(uint256) "64c90068"
+attr Selector d32 last() "47799da8"
+attr Selector d38 entries(bytes32) "267b6922"
+visibility d6 Public
+visibility d7 External
+visibility d10 Public
+visibility d11 External
+visibility d15 Public
+visibility d16 External
+visibility d21 Public
+visibility d22 External
+visibility d26 Public
+visibility d27 External
+visibility d31 Public
+visibility d32 External
+visibility d37 Public
+visibility d38 External
+visibility d44 Private
+effect d7 View
+effect d11 View
+effect d16 View
+effect d22 View
+effect d27 View
+effect d32 View
+effect d38 View
+effect d44 Mutating
+effect d46 Mutating
+slot d0 Getters.sol.Getters.count Storage 0 offset 0
+slot d0 Getters.sol.Getters.balances Storage 1 offset 0
+slot d0 Getters.sol.Getters.allowed Storage 2 offset 0
+slot d0 Getters.sol.Getters.list Storage 3 offset 0
+slot d0 Getters.sol.Getters.trio Storage 4 offset 0
+slot d0 Getters.sol.Getters.last Storage 7 offset 0
+slot d0 Getters.sol.Getters.entries Storage 10 offset 0
+callable d7
+callable d11
+callable d16
+callable d22
+callable d27
+callable d32
+callable d38
+callable d44
+callable d46

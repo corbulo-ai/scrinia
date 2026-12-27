@@ -1,0 +1,37 @@
+An import naming no file of the checkout resolves to nothing (solc: "Source not found"): never guessed. Each such
+import is a typed unresolved import (MissingDependency) and its declaration is Open with that reason; the target
+names the path as written. A relative path is looked up only where it points; a direct path under the project root
+and in every library directory (here lib/), and no remapping covers @missing/. A member imported from a missing
+file is Open too (its file is missing, not the member). A file whose imports all fail depends on no unit.
+-- want --
+unit src/A.sol project=. foundry
+unit src/B.sol project=. foundry
+file src/A.sol src/A.sol
+file src/B.sol src/B.sol
+dep src/A.sol src/B.sol
+import src/A.sol:2 ./Nope.sol unresolved MissingDependency
+import src/A.sol:3 @missing/X.sol unresolved MissingDependency
+import src/A.sol:4 ./Gone.sol unresolved MissingDependency
+import src/A.sol:5 ./B.sol -> src/B.sol relative
+decl src/A.sol:2 import-dot * -> ./Nope.sol exported open:MissingDependency
+decl src/A.sol:3 import-alias X -> @missing/X.sol exported open:MissingDependency
+decl src/A.sol:4 import-member Y -> ./Gone.sol Y (Unknown) exported open:MissingDependency
+decl src/A.sol:5 import-dot * -> src/B.sol exported exact
+unresolved src/A.sol:2 Import ./Nope.sol MissingDependency
+unresolved src/A.sol:3 Import @missing/X.sol MissingDependency
+unresolved src/A.sol:4 Import ./Gone.sol MissingDependency
+pragma src/A.sol:1 solidity 0.8.24
+arith src/A.sol checked
+arith src/B.sol unstated
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/A.sol --
+pragma solidity 0.8.24;
+import "./Nope.sol";
+import "@missing/X.sol" as X;
+import {Y} from "./Gone.sol";
+import "./B.sol";
+contract A {}
+-- src/B.sol --
+contract B {}

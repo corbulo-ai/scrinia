@@ -1,0 +1,11 @@
+{
+  "name": "store-writers", "ask": "follow", "direction": "forward",
+  "lanes": ["value", "to"],
+  "rules": [
+    {"via": "written by", "family": "store-use", "adj": "in", "from": {"kinds": ["store-field"]}, "edge": {"auxAll": ["Written"]}, "to": {"kinds": ["value"]}, "inLanes": ["value"], "lane": "to", "stop": true},
+    {"via": "written on conflict by", "family": "store-use", "adj": "in", "from": {"kinds": ["store-field"]}, "edge": {"auxAll": ["Upsert"]}, "to": {"kinds": ["value"]}, "inLanes": ["value"], "lane": "to", "stop": true}
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["value"]}, "inLanes": ["to"]}
+  ]
+}

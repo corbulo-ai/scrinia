@@ -1,0 +1,75 @@
+rows: E14 E21 D11 D10 D12
+ledger: A-024 A-028 A-109 A-121 A-021
+why: inside a generic function values have their type parameter's type; whether a value of a type parameter
+     copies or shares is decided by the instantiation, so those stores are Open. A generic call, inferred or
+     explicit, names the generic function instantiated with its type arguments. A constraint's type set is a
+     union of terms; ~T admits every type whose underlying type is T.
+-- p.go --
+package p
+
+type Num interface{ ~int | ~float64 }
+
+func Sum[T Num](xs []T) T {
+	var s T
+	for _, x := range xs {
+		s += x
+	}
+	return s
+}
+
+func f(xs []int) int {
+	a := Sum(xs)
+	b := Sum[int](xs)
+	return a + b
+}
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 TypeDecl.Interface Num : interface{~int | ~float64} [Exported Outside]
+d1 Callable.Function Sum : func([]T) T [Exported HasBody Generic Outside]
+d2 TypeParam T : p.Num parent d1 order 0
+d3 Param.Positional xs : []T parent d1 order 0
+d4 Result.Unnamed _ : T parent d1 order 0
+d5 Callable.Function f : func([]int) int [HasBody]
+d6 Param.Positional xs : []int parent d5 order 0
+d7 Result.Unnamed _ : int parent d5 order 0
+visibility d0 Public
+visibility d1 Public
+visibility d5 Package
+callable d1
+callable d5
+-- want Sum --
+local xs []T param
+local s T var
+local x T var
+L5 `func Sum[T Num](xs []T) T` ops: Param.Positional
+L6 `s` ops: Zero Define.Copy
+L6 `s` prov Typed Open
+L7 `xs` ops: Use
+L7 `for _, x := range xs { …` ops: IterNext.Slice jump.next branch
+L7 `for _, x := range xs { …` region RangeLoop
+L7 `x` ops: IterElem Define.Copy
+L7 `x` prov Typed Open
+L8 `s` ops: Use Assign.Copy
+L8 `s` prov Typed Open
+L8 `x` ops: Use
+L8 `s += x` ops: Operator.Add
+L10 `s` ops: Use
+L7 `{ …` ops: jump.back
+L10 `return s` ops: return
+-- want f --
+local xs []int param
+local a int var
+local b int var
+L13 `func f(xs []int) int` ops: Param.Positional
+L14 `Sum` ops: FuncRef.Function
+L14 `xs` ops: Use
+L14 `Sum(xs)` ops: Call.Plain
+L14 `a` ops: Define.Copy
+L15 `Sum` ops: FuncRef.Function
+L15 `xs` ops: Use
+L15 `Sum[int](xs)` ops: Call.Plain
+L15 `b` ops: Define.Copy
+L16 `a` ops: Use
+L16 `b` ops: Use
+L16 `a + b` ops: Operator.Add
+L16 `return a + b` ops: return

@@ -1,0 +1,34 @@
+{
+  "name": "conditions",
+  "ask": "follow",
+  "direction": "forward",
+  "rules": [
+    {
+      "via": "owns",
+      "family": "owns",
+      "adj": "out",
+      "from": {"kinds": ["callable"], "deriveStatus": ["Complete"]},
+      "to": {"kinds": ["block"], "exits": ["Branch"]}
+    },
+    {
+      "via": "decided by",
+      "family": "pred",
+      "adj": "out",
+      "from": {"kinds": ["block", "pred"]},
+      "to": {"kinds": ["pred"]}
+    }
+  ],
+  "ends": [
+    {"name": "condition", "when": {"kinds": ["pred"], "not": {"pred": ["Not", "And", "Or"]}}}
+  ],
+  "breaks": [
+    {
+      "kind": "absent",
+      "fromAttr": "deriveReason",
+      "detail": "its derived facts are absent: its conditions are not stored",
+      "when": {"kinds": ["callable"], "deriveStatus": ["Absent"]},
+      "farKey": "self",
+      "far": "none_stored"
+    }
+  ]
+}

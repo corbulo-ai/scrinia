@@ -1,0 +1,2 @@
+{"wrong": "use reach/rules except: family layout matches no rule", "name": "wrong-s10b", "ask": "origins", "direction": "backward", "matchSites": true,
+  "rules": [{"use": "reach/rules", "except": {"families": ["layout"]}}]}

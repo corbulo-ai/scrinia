@@ -1,0 +1,29 @@
+The value-flow run on testTable (valueflow_contents_test.go TestValueFlow_testTable).
+-- go.mod --
+module m
+
+go 1.23
+-- lib/lib.go --
+package lib
+
+func Legacy(n int) int { return n }
+
+func store(newTxn func(int) int) int {
+	return newTxn(1)
+}
+-- lib/lib_test.go --
+package lib
+
+import "testing"
+
+type tcase struct {
+	name   string
+	newTxn func(int) int
+}
+
+func TestY(t *testing.T) {
+	tests := []tcase{{name: "a", newTxn: Legacy}}
+	for _, tc := range tests {
+		store(tc.newTxn)
+	}
+}

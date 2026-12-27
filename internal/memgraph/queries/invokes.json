@@ -1,0 +1,17 @@
+{
+  "name": "invokes", "ask": "follow", "direction": "forward",
+  "rules": [
+    {"via": "invokes by name (a request path, a topic, a task or activity name) the function registered under it", "family": "network", "adj": "out", "from": {"kinds": ["value"]}, "to": {"kinds": ["callable"]}}
+  ],
+  "ends": [
+    {"name": "invoked", "when": {"kinds": ["callable"]}}
+  ],
+  "breaks": [
+    {"kind": "dynamic_name", "reason": "DynamicName", "detail": "the name it invokes is no constant: what is registered under it is not known",
+      "when": {"kinds": ["value"], "unmapped": ["dynamic_name"]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "dynamic_name", "reason": "NoPointsTo", "detail": "the request it sends comes from no call its origins reach: the path it requests, and so the route serving it, is not known",
+      "when": {"kinds": ["value"], "unmapped": ["request_unknown"]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "open_dispatch", "reason": "OpenDispatch", "detail": "nothing the program states registers the name or serves the request, but not every registration of the program is known: one under a name or path no constant states, one whose handler did not resolve, a route under a mount not decided, a call whose callee did not resolve that is handed a function, or code not modelled may register it",
+      "when": {"kinds": ["value"], "unmapped": ["registration_open"]}, "farKey": "self", "far": "none_stored"}
+  ]
+}

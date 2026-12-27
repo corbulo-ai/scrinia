@@ -1,0 +1,75 @@
+why: two constructs of Uniswap/v4-core bea7f6d that failed translation (proof solidity-s16): a using-for directive
+     inside a library (Solidity documentation, "Using For": "the directive is only active within the current
+     contract, including within all of its functions" — a library included), so x.toInt() in Ticks calls Cast.toInt
+     with x first, Exact; and an operator of a user-defined value type bound by `using {add as +, eq as ==} for Amount
+     global` (v4-core's BalanceDelta, Currency): a + b and a == b run add and eq, which the index states as an
+     overloadable operator whose callable is not yet dispatched (flag Overloadable, Open NotBuilt, order 3d).
+     A modifier declared in a library and invoked by its function (v4-core's Hooks.noSelfCall): the library's callable
+     by name with no instance (a library has no state; its callables no receiver), Resolved Exact.
+     Compiled with solc 0.8.28.
+-- src/Ops.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+type Amount is uint128;
+
+using {add as +, eq as ==} for Amount global;
+
+function add(Amount a, Amount b) pure returns (Amount) {
+    return Amount.wrap(Amount.unwrap(a) + Amount.unwrap(b));
+}
+
+function eq(Amount a, Amount b) pure returns (bool) {
+    return Amount.unwrap(a) == Amount.unwrap(b);
+}
+
+library Cast {
+    function toInt(uint256 x) internal pure returns (int256) {
+        require(x <= uint256(type(int256).max));
+        return int256(x);
+    }
+}
+
+library Ticks {
+    using Cast for uint256;
+
+    function signed(uint256 x) internal pure returns (int256) {
+        return x.toInt();
+    }
+}
+
+library Guard {
+    modifier positive(uint256 x) {
+        if (x > 0) {
+            _;
+        }
+    }
+
+    function check(uint256 x) internal pure positive(x) returns (uint256) {
+        return x;
+    }
+}
+
+contract Use {
+    function sum(Amount a, Amount b) external pure returns (Amount) {
+        return a + b;
+    }
+
+    function same(Amount a, Amount b) external pure returns (bool) {
+        return a == b;
+    }
+}
+-- want Ticks.signed --
+L27 `x.toInt` names src/Ops.sol.Cast.toInt
+-- want Use.sum --
+L45 `a + b` ops: Operator.Add
+L45 `a + b` flag Overloadable
+L45 `a + b` prov Syntax Open NotBuilt
+-- want Use.same --
+L49 `a == b` ops: Operator.Eq
+L49 `a == b` flag Overloadable
+L49 `a == b` prov Syntax Open NotBuilt
+-- want Guard.check --
+L38 `positive(x)` ops: FuncRef.Function Call.Plain
+L38 `positive(x)` names src/Ops.sol.Guard.positive
+L38 `positive(x)` prov Resolved Exact

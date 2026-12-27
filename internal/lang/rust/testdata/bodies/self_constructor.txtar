@@ -1,0 +1,40 @@
+why: `Self` called in an impl of a tuple struct constructs it (Reference, "Paths", "Self"): a fresh object of the
+     impl's type with each positional field written, as calling the struct by its name does. In an impl of a
+     generic struct the value is of the impl's own type. Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "selfc"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Id(u64);
+
+impl Id {
+    pub fn new(n: u64) -> Self {
+        Self(n)
+    }
+
+    pub fn checked(n: u64) -> Option<Self> {
+        Some(Self(n << 2))
+    }
+}
+
+pub struct Pair<T>(T, u8);
+
+impl<T> Pair<T> {
+    pub fn with(first: T) -> Self {
+        Self(first, 7)
+    }
+}
+-- want Id.new --
+L5 `Self(n)` ops: ConstructObject.Value
+L5 `Self(n)` flag AllSet
+L5 `Self(n)` type lib.Id
+L5 `n` ops: Use FieldWrite.Copy
+L5 `n` names selfc/lib.Id.0
+-- want Id.checked --
+L9 `Self(n << 2)` type lib.Id
+L9 `Self(n << 2)` flag AllSet
+-- want Pair.with --
+L17 `Self(first, 7)` flag AllSet
+L17 `7` names selfc/lib.Pair.1

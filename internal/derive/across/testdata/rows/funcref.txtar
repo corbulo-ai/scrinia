@@ -1,0 +1,50 @@
+Transfer row A7. A function value points to the function; a call through a one-function set applies it exactly. A function a callee returns is that function at the caller (a fresh function row); a method value binds its receiver, a method expression takes it as the first argument. A method value is an object of its own per op (bound, flagged as a closure is); method expressions of one method are one function object, apart from any other form of the method (spec 1 row 32).
+-- a.go --
+package m
+
+func inc(x int) int { return x + 1 }
+
+func f(x int) int {
+	g := inc
+	return g(x)
+}
+
+func get() func(int) int { return inc }
+
+func h(x int) int { return get()(x) }
+
+type C struct{ n int }
+
+func (c *C) val() int { return c.n }
+
+func mv(c *C) int { f := c.val; return f() }
+
+func me(c *C) int { g := (*C).val; return g(c) }
+
+func two(a, b *C) int {
+	f := a.val
+	g := b.val
+	h := (*C).val
+	k := (*C).val
+	return f() + g() + h(a) + k(b)
+}
+-- want a.go f --
+== f
+L7 `g` origins function inc
+-- want a.go get --
+== get
+-- want a.go h --
+== h
+-- want a.go mv --
+== mv
+-- want a.go me --
+== me
+-- want a.go two --
+== two
+only L27 `f` origins: bound L23 `a.val`
+only L27 `g` origins: bound L24 `b.val`
+only L27 `h` origins: function C.val
+only L27 `k` origins: function C.val
+object bound L23 `a.val` single exposed
+object bound L24 `b.val` single exposed
+object function C.val single exposed

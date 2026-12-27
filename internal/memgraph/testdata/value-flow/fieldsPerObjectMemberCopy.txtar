@@ -1,0 +1,21 @@
+The value-flow run on fieldsPerObjectMemberCopy (valueflow_objfields_test.go): a member copy (Rust's struct update)
+fills the copied members' places of the object it makes from the object it copies, the members the literal writes
+left out.
+-- Cargo.toml --
+[package]
+name = "wa"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+struct Hooks { run: fn(i32), done: fn(i32) }
+fn a(_: i32) {}
+fn b(_: i32) {}
+fn c(_: i32) {}
+fn use_it(h: Hooks) { (h.run)(1); }
+fn use_done(h: Hooks) { (h.done)(2); }
+pub fn main() {
+    let base = Hooks { run: a, done: b };
+    let h = Hooks { run: c, ..base };
+    use_done(h);
+    use_it(h);
+}

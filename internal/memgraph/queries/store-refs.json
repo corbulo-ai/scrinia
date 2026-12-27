@@ -1,0 +1,10 @@
+{
+  "name": "store-refs", "ask": "follow", "direction": "forward",
+  "lanes": ["value", "to"],
+  "rules": [
+    {"via": "references", "family": "store-ref", "adj": "out", "from": {"kinds": ["store-field"]}, "to": {"kinds": ["store-field"]}, "inLanes": ["value"], "lane": "to", "stop": true}
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["store-field"]}, "inLanes": ["to"]}
+  ]
+}

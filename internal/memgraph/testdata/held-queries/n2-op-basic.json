@@ -1,0 +1,1 @@
+{"name": "n2-op-basic", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"opBasic": ["Bool"], "ops": ["Operator"]}}}

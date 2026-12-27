@@ -1,0 +1,2 @@
+{ ops(effect: [LockAcquire], without: [LockRelease], op: [Call]) { total complete
+    then(effect: [LockRelease], claim: EveryPath, same: Subject, assume: [OutsideReturns]) { key count rows(first: 500) { place name path } } } }

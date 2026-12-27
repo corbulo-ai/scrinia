@@ -1,0 +1,50 @@
+Member copies: `{...u1, ...u2}` and a rest pattern `{name, ...rest} = u` write every member of the
+destination object from the same member of the source (except the members a rest pattern names). Across states the
+copy as code at the copy op acting on its destination: a read of a destination member after the copy reads that op
+(its other-code node), never only what the fresh object held before it (which was nothing: closed-empty was the old,
+wrong answer); the reader carries the member's key on to the source at the op (u2.name, else — u2 is Partial — the
+earlier copy's u1.name; a member the rest pattern names, rest.name, is not defined by the copy). A write of the member
+after the copy is what a later read reads (copyThenWrite).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}}
+-- a.ts --
+export interface Id { v: number }
+export interface Name { s: string }
+export interface User { id: Id; name: Name }
+export function mergedName(u1: User, u2: Partial<User>): Name | undefined {
+  const m = { ...u1, ...u2 };
+  return m.name;
+}
+export function restId(u: User): Id {
+  const { name, ...rest } = u;
+  return rest.id;
+}
+export function restName(u: User): Name | undefined {
+  const { id, ...rest } = u;
+  const r: Partial<User> = rest;
+  return r.id;
+}
+export function overwritten(u1: User, n: Name): Name {
+  const m = { ...u1, name: n };
+  return m.name;
+}
+export function copyThenWrite(u1: User, n: Name): Name {
+  const m = { ...u1 };
+  m.name = n;
+  return m.name;
+}
+-- want a.ts mergedName --
+== mergedName
+L6 `m.name` reads call L5 `...u2`
+L5 `...u2` after call L5 `...u1`
+-- want a.ts restId --
+== restId
+L10 `rest.id` reads call L9 `...rest`
+L10 `rest.id` open MissingType
+-- want a.ts restName --
+== restName
+L15 `r.id` reads call L13 `...rest`
+-- want a.ts copyThenWrite --
+== copyThenWrite
+only L24 `m.name` returns: param n
+L24 `m.name` reads L23 `m.name` definite

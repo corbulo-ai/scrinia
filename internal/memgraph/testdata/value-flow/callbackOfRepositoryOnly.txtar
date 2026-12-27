@@ -1,0 +1,27 @@
+The value-flow run on callbackOfRepositoryOnly (valueflow_test.go TestValueFlow_callbackOfRepositoryOnly).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+import "sort"
+
+func hello() {}
+
+func each(xs []int, f func(g func())) {
+	for range xs {
+		f(hello)
+	}
+}
+
+func main() {
+	each([]int{1}, func(g func()) { g() })
+	xs := []int{2, 1}
+	sort.Slice(xs, func(i, j int) bool { k := func(g func()) { g() }; k(hello); return xs[i] < xs[j] })
+	var esc func(g func())
+	esc = func(g func()) { g() }
+	sort.Slice(xs, func(i, j int) bool { esc(hello); return false })
+	_ = esc
+}

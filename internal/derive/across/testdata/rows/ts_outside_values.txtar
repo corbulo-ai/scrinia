@@ -1,0 +1,40 @@
+A value that enters from outside the program at a call is not made by the library (audit C07-F8):
+node:crypto's randomUUID() reads a random source and node:os's hostname() the machine, Date.now() the clock and
+Math.random() a random source. None of these results is "built" by the library from nothing (the closed answer
+`built → result`): each is an outside source (Random, Host, Clock) as the Go rules state for crypto/rand, os.Hostname
+and time.Now, or the call is a gap. Control: Math.max(a, b) is a value of its inputs, never built.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}}
+-- a.ts --
+import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
+export function uuid(): string {
+  return randomUUID();
+}
+export function host(): string {
+  return hostname();
+}
+export function stamp(): number {
+  return Date.now();
+}
+export function roll(): number {
+  return Math.random();
+}
+export function larger(a: number, b: number): number {
+  return Math.max(a, b);
+}
+-- want a.ts uuid --
+== uuid
+no L4 `randomUUID()` hop built → result 0 Transformed
+-- want a.ts host --
+== host
+no L7 `hostname()` hop built → result 0 Transformed
+-- want a.ts stamp --
+== stamp
+no L10 `Date.now()` hop built → result 0 Transformed
+-- want a.ts roll --
+== roll
+no L13 `Math.random()` hop built → result 0 Transformed
+-- want a.ts larger --
+== larger
+no L16 `Math.max(a, b)` hop built → result 0 Transformed

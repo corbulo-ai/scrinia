@@ -1,0 +1,62 @@
+Why: a literal's stored value is the value the Rust Reference gives it ("Literal expressions"). A decimal integer
+     literal with a float suffix is a float (RustCrypto RSA generate.rs `pi /= 4f64`: it was stored as the integer
+     0); a hexadecimal literal's f32 is digits, not a suffix. An integer beyond 64 signed bits keeps its exact text
+     (u64::MAX also its bits; a u128 beyond 64 bits only its text): it was stored as 0. A byte literal is a u8 of
+     its escape's value and a char literal the code point of its escape (astria threshold/mod.rs `b == b'\n' ||
+     b == b'\r'`: every byte literal was stored as the letter b, every escaped char as the backslash). A byte or
+     raw string's value is its decoded contents.
+-- Cargo.toml --
+[package]
+name = "lits"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn floats(pi: f64) -> f64 {
+    let a = pi / 4f64;
+    let b = 1_000.5_f32;
+    let c = 0x1f32;
+    a + b as f64 + c as f64
+}
+
+pub fn wide() -> u128 {
+    let m = 18446744073709551615u64;
+    let w = 340282366920938463463374607431768211455u128;
+    w - m as u128
+}
+
+pub fn bytes(b: u8, c: char) -> bool {
+    if b == b'\n' || b == b'\r' || b == b'\x7f' || b == b'b' {
+        return true;
+    }
+    c == '\n' || c == '\'' || c == '\u{1F600}' || c == '\0'
+}
+
+pub fn strings() -> usize {
+    let s = b"a\n";
+    let r = r#"x"y"#;
+    let z = "\0\'";
+    s.len() + r.len() + z.len()
+}
+-- want floats --
+L2 `4f64` lit Float 0x4010000000000000 "4"
+L2 `4f64` type float64
+L3 `1_000.5_f32` lit Float 0x408f440000000000 "1000.5"
+L3 `1_000.5_f32` type float32
+L4 `0x1f32` lit Int 0x1f32 "7986"
+-- want wide --
+L9 `18446744073709551615u64` lit Int 0xffffffffffffffff "18446744073709551615"
+L10 `340282366920938463463374607431768211455u128` lit Int 0x0 "340282366920938463463374607431768211455"
+-- want bytes --
+L15 `b'\n'` lit Int 0xa "10"
+L15 `b'\n'` type uint8
+L15 `b'\r'` lit Int 0xd "13"
+L15 `b'\x7f'` lit Int 0x7f "127"
+L15 `b'b'` lit Int 0x62 "98"
+L18 `'\n'` lit Rune 0xa -
+L18 `'\''` lit Rune 0x27 -
+L18 `'\u{1F600}'` lit Rune 0x1f600 -
+L18 `'\0'` lit Rune 0x0 -
+-- want strings --
+L22 `b"a\n"` lit String 0x0 "a\n"
+L23 `r#"x"y"#` lit String 0x0 "x\"y"
+L24 `"\0\'"` lit String 0x0 "\x00'"

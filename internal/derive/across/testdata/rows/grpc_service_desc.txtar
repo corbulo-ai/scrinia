@@ -1,0 +1,59 @@
+gRPC service tables: a service descriptor literal lists each method's handler under its name
+(MethodDesc{MethodName, Handler}, StreamDesc{StreamName, Handler}) and names the service (ServiceDesc.ServiceName):
+one TableRow item per listed handler, keyed by the name written to the same literal object, Exact for one object and
+one function; one TableRow with no handler for the service name. A row is no entry: RegisterService, which hands the
+descriptor and the implementation over, is the registration (entry RPC), its table the descriptor's objects. A
+handler or a name that is no constant at the write: the row is Open, DynamicName, never every function of the
+signature. The library's declarations come from the shipped stub (google.golang.org/grpc v1.78.0).
+-- a.go --
+package m
+
+import (
+	"context"
+
+	"google.golang.org/grpc"
+)
+
+type HelloRequest struct{}
+
+type HelloReply struct{}
+
+type GreeterServer interface {
+	SayHello(context.Context, *HelloRequest) (*HelloReply, error)
+}
+
+func _Greeter_SayHello_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, i grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(HelloRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	return srv.(GreeterServer).SayHello(ctx, in)
+}
+
+func _Greeter_Chat_Handler(srv interface{}, stream grpc.ServerStream) error { return nil }
+
+var Greeter_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "hello.Greeter",
+	HandlerType: (*GreeterServer)(nil),
+	Methods:     []grpc.MethodDesc{{MethodName: "SayHello", Handler: _Greeter_SayHello_Handler}},
+	Streams:     []grpc.StreamDesc{{StreamName: "Chat", Handler: _Greeter_Chat_Handler, ServerStreams: true}},
+}
+
+func RegisterGreeterServer(s grpc.ServiceRegistrar, srv GreeterServer) {
+	s.RegisterService(&Greeter_ServiceDesc, srv)
+}
+
+func dynamic(name string, h grpc.MethodHandler) grpc.MethodDesc {
+	return grpc.MethodDesc{MethodName: name, Handler: h}
+}
+-- want a.go RegisterGreeterServer --
+== RegisterGreeterServer
+only L35 `s.RegisterService(&Greeter_ServiceDesc, srv)` item: Register - on param s handler param srv table global Greeter_ServiceDesc Open OutsideCode
+-- want a.go dynamic --
+== dynamic
+only L39 `Handler: h` item: TableRow - ? on alloc L39 `grpc.MethodDesc{MethodName: name, Handler: h}` handler param h Open DynamicName
+-- want a.go init:a.go --
+== init:a.go
+only L28 `ServiceName: "hello.Greeter"` item: TableRow - "hello.Greeter" on alloc L27 `grpc.ServiceDesc{ …` handler - Exact
+only L30 `Handler: _Greeter_SayHello_Handler` item: TableRow - "SayHello" on alloc L30 `{MethodName: "SayHello", Handler: _Greeter_SayHello_Handler}` handler function _Greeter_SayHello_Handler is _Greeter_SayHello_Handler Exact
+only L31 `Handler: _Greeter_Chat_Handler` item: TableRow - "Chat" on alloc L31 `{StreamName: "Chat", Handler: _Greeter_Chat_Handler, ServerStreams: true}` handler function _Greeter_Chat_Handler is _Greeter_Chat_Handler Exact

@@ -1,0 +1,2 @@
+{"wrong": "fromAttr writers (carried by decl) on value", "name": "wrong-s3-from-attr", "ask": "origins", "direction": "backward", "matchSites": true,
+  "breaks": [{"kind": "accessor_set", "fromAttr": "writers", "when": {"kinds": ["value"]}, "farKey": "self", "far": "none_stored"}]}

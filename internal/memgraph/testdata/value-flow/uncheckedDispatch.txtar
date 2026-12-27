@@ -1,0 +1,9 @@
+The value-flow run on uncheckedDispatch (valueflow_test.go TestValueFlow_dispatchOnAnUncheckedTypeIsOpen).
+-- package.json --
+{"name": "m", "version": "1.0.0"}
+-- a.ts --
+class Acc {
+  add(v: number): number { return v; }
+}
+function plain(v: number): number { return v; }
+export function run(a: Acc): number { return a.add(5) + plain(6); }

@@ -1,0 +1,91 @@
+rows: 1 14 307 305 40
+why: the module init runs the module's top-level statements in source order (ECMA-262 ModuleEvaluation), after
+     its var bindings are made undefined; imports are bindings, not statements: a imported from ./b reads the
+     declaring module's export. Module bindings are globals of the unit: export let x = 1 writes x, x = f() calls
+     the module's own function and writes x again, export default x + 1 writes the module's default binding, a
+     class declaration defines its binding as the class value where it stands. console is the global of lib type
+     Console.
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+import { a } from './b';
+var v;
+console.log(a);
+export let x = 1;
+function f() { return x; }
+x = f();
+export default x + 1;
+class C {}
+-- b.ts --
+export const a = 1;
+-- want init:a.ts --
+L1 `import { a } from './b'; …` ops: Literal GlobalWrite.Reference return
+L1 `import { a } from './b'; …` prov Syntax Exact
+L1 `import { a } from './b'; …` type undefined
+L1 `import { a } from './b'; …` names a.ts.v
+L3 `console` ops: GlobalRead
+L3 `console` prov Resolved Exact
+L3 `console` type globalThis.Console
+L3 `console` names globalThis.console
+L3 `console.log` ops: FuncRef.Method
+L3 `console.log` prov Typed Open UncheckedType
+L3 `console.log` type func(...any) void
+L3 `console.log` names globalThis.Console.log
+L3 `a` ops: GlobalRead
+L3 `a` prov Resolved Exact
+L3 `a` type ?
+L3 `a` names b.ts.a
+L3 `console.log(a)` ops: Call.Plain
+L3 `console.log(a)` may-panic NilDeref
+L3 `console.log(a)` prov Typed Open UncheckedType
+L3 `console.log(a)` type void
+L4 `1` ops: Literal
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L4 `x` ops: GlobalWrite.Reference
+L4 `x` prov Syntax Exact
+L4 `x` names a.ts.x
+L6 `f` ops: FuncRef.Function
+L6 `f` prov Syntax Exact
+L6 `f` type func() ?
+L6 `f` names a.ts.f
+L6 `f()` ops: Call.Plain
+L6 `f()` prov Syntax Exact
+L6 `f()` type ?
+L6 `x` ops: GlobalWrite.Reference
+L6 `x` prov Syntax Exact
+L6 `x` names a.ts.x
+L7 `x` ops: GlobalRead
+L7 `x` prov Syntax Exact
+L7 `x` type float64
+L7 `x` names a.ts.x
+L7 `1` ops: Literal
+L7 `1` prov Syntax Exact
+L7 `1` type float64
+L7 `x + 1` ops: Operator.Add
+L7 `x + 1` prov Typed Open UncheckedType
+L7 `x + 1` type float64
+L7 `export default x + 1;` ops: GlobalWrite.Reference
+L7 `export default x + 1;` prov Syntax Exact
+L7 `export default x + 1;` names a.ts.default
+L8 `class C {}` ops: FuncRef.Function
+L8 `class C {}` prov Syntax Exact
+L8 `class C {}` type type[a.ts.C]
+L8 `class C {}` names a.ts.C
+L8 `C` ops: GlobalWrite.Reference
+L8 `C` prov Syntax Exact
+L8 `C` names a.ts.C
+-- want init:b.ts --
+L1 `1` ops: Literal
+L1 `1` prov Syntax Exact
+L1 `1` type float64
+L1 `a` ops: GlobalWrite.Reference
+L1 `a` prov Syntax Exact
+L1 `a` names b.ts.a
+L1 `export const a = 1; …` ops: return
+-- want f --
+L5 `x` ops: GlobalRead
+L5 `x` prov Syntax Exact
+L5 `x` type float64
+L5 `x` names a.ts.x
+L5 `return x;` ops: return

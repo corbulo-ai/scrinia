@@ -1,0 +1,16 @@
+The value-flow run on candidateArguments (valueflow_args_test.go TestValueFlow_candidateArgumentRows). After a spread
+argument (m.js:8) every later argument may bind every parameter at or after the spread's position, so the call binds
+each of h's parameters from both a and c: two argument rows of one site, callee and position. The argument at that
+site may be either, so its row holds both, whatever order the run met the two bindings in, never the first alone.
+-- package.json --
+{"name": "app", "type": "module"}
+-- src/m.js --
+const a = () => {};
+const c = () => {};
+function h(f, g) {
+    f();
+    g();
+}
+export function run(fs) {
+    h(...fs, a, c);
+}

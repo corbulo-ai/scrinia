@@ -1,0 +1,77 @@
+why: a method call on a receiver whose self type is not known names no method of another type. Sink is declared
+     inside pin_project! (pin-project-lite, a crate whose macros are not read: the invocation is not expanded), so
+     Self is unknown and `self` is a Pin<&mut ?>. pin_project! gives Sink a project method returning a struct of
+     its fields; the front end cannot know it, so self.project() is an open call of a method named project with
+     an unknown result, and this.done and this.buf are open reads of fields named done and buf. tokio 1.49.0
+     (locked, held) declares `fn project(self: Pin<&mut Self>) -> (…)` on its own sync::batch_semaphore::Acquire,
+     returning a tuple: that method takes a Pin<&mut Acquire>, never a Pin<&mut Sink>, and is not the callee.
+     Read from pin-project-lite 0.2.16's documentation of pin_project! and tokio 1.49.0's
+     src/sync/batch_semaphore.rs.
+-- Cargo.toml --
+[package]
+name = "sink"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+pin-project-lite = "0.2"
+tokio = { version = "1", features = ["full"] }
+-- Cargo.lock --
+version = 3
+
+[[package]]
+name = "pin-project-lite"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "sink"
+version = "0.1.0"
+
+[[package]]
+name = "tokio"
+version = "1.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+-- src/lib.rs --
+use pin_project_lite::pin_project;
+use std::pin::Pin;
+
+pin_project! {
+    pub struct Sink {
+        #[pin]
+        inner: Vec<u8>,
+        buf: Vec<u8>,
+        done: bool,
+    }
+}
+
+impl Sink {
+    pub fn pending(self: Pin<&mut Self>) -> usize {
+        let this = self.project();
+        if *this.done {
+            return 0;
+        }
+        this.buf.len()
+    }
+
+    pub fn finish(self: Pin<&mut Self>) {
+        let this = self.project();
+        *this.done = true;
+    }
+}
+-- want Sink.pending --
+L15 `self.project()` type ?
+L15 `self.project()` ops: Call.Plain
+L15 `self.project()` prov Syntax Open NotBuilt
+L15 `project` names sink/lib.project
+no L15 `project` names tokio.sync::batch_semaphore::Acquire.project
+L15 `project` ops: FuncRef.Method
+L16 `this.done` ops: FieldRead
+L16 `this.done` prov Syntax Open MissingType
+L16 `this.done` names sink/lib.done
+L19 `this.buf.len()` prov Syntax Open MissingType
+-- want Sink.finish --
+L23 `project` names sink/lib.project
+L24 `this.done` ops: FieldRead
+L24 `this.done` names sink/lib.done
+L24 `this.done` prov Syntax Open MissingType

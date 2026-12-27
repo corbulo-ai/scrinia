@@ -1,0 +1,6 @@
+# The summaries of httprouter's registrations, by method name.
+# name|flows|callback (invoked input|later|passed per parameter)|library lines and what they say
+verb|arg 0 -> recv derived;arg 1 -> recv copy|arg 1|later|made;external Request;external Path|github.com/julienschmidt/httprouter@v1.3.0 router.go:202-234 GET, HEAD, OPTIONS, POST, PUT, PATCH, DELETE call r.Handle(method, path, handle); 244-262 Handle panics on a path not starting with "/" and adds the handle to the method's tree; 378-452 ServeHTTP: handle(w, req, ps) at 387 with the path's parameters
+Handle|arg 1 -> recv derived;arg 2 -> recv copy|arg 2|later|made;external Request;external Path|github.com/julienschmidt/httprouter@v1.3.0 router.go:244-262
+Handler|arg 1 -> recv derived;arg 2 -> recv copy|arg 2 .ServeHTTP|later|made;external Request|github.com/julienschmidt/httprouter@v1.3.0 router.go:267-278: r.Handle(method, path, func(w, req, p) { … handler.ServeHTTP(w, req) }), the parameters put in the request's context
+HandlerFunc|arg 1 -> recv derived;arg 2 -> recv copy|arg 2|later|made;external Request|github.com/julienschmidt/httprouter@v1.3.0 router.go:282-284: r.Handler(method, path, handler); the http.HandlerFunc's ServeHTTP calls it with w and req

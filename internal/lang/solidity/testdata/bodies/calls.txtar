@@ -1,0 +1,120 @@
+why: internal calls by name (Solidity documentation, "Internal Function Calls", "Function Overriding", "Function
+     Overloading", "Function Types"). A call names the functions of its name and argument count visible from the
+     calling contract (its own and its bases', by the linearisation), or a free function or, inside a library, the
+     library's. One function (with its overrides: parameters written alike) is the callee: the most derived in the
+     linearisation runs; when it is not virtual nothing can override it below, so the call is resolved Exact (run →
+     Child.hook, an override that is not virtual; a free function double; MathLib.min inside MathLib; Base.save,
+     inherited, with a named argument); a virtual one may be overridden in a contract deriving from the caller's: the
+     call names the one the caller's linearisation gives, Resolved (Base.save → Base.hook), and link dispatches it over
+     the instances' linearisations. A contract's function runs on the
+     same instance (receiver this); a free or library function has none. add(v, h) picks the only add of two
+     parameters (the second declaration: ordinal 1), its symbol marked SymOverload: link resolves that one, Resolved
+     Exact; pick(v) has two candidates of one parameter that differ by
+     type: v (uint256) converts implicitly to pick(uint256) only, the second declaration (ordinal 1), Resolved Exact as
+     add. MathLib.min(…) called through the library's name
+     is the library's internal function: an internal call, resolved Exact (order 3d). A function used as a value (op = double) is that function's value (FuncRef.Function, the
+     free function, Resolved Exact); op(m) calls the function
+     value held by the state variable op (its type gives the result). stored is Base's state variable, a field of
+     the instance named by its declaring contract.
+-- src/Base.sol --
+pragma solidity ^0.8.24;
+
+function double(uint256 x) pure returns (uint256) {
+    return x * 2;
+}
+
+library MathLib {
+    function min(uint256 a, uint256 b) internal pure returns (uint256) {
+        return a < b ? a : b;
+    }
+
+    function clamp(uint256 v) internal pure returns (uint256) {
+        return min(v, 100);
+    }
+}
+
+abstract contract Base {
+    uint256 internal stored;
+
+    function hook(uint256 v) internal virtual returns (uint256) {
+        return v;
+    }
+
+    function save(uint256 v) internal {
+        stored = hook(v);
+    }
+}
+-- src/Child.sol --
+pragma solidity ^0.8.24;
+
+import "./Base.sol";
+
+contract Child is Base {
+    function(uint256) internal pure returns (uint256) internal op;
+
+    function hook(uint256 v) internal override returns (uint256) {
+        return v + 1;
+    }
+
+    function add(uint256 a) internal pure returns (uint256) { return a; }
+    function add(uint256 a, uint256 b) internal pure returns (uint256) { return a + b; }
+    function pick(uint8 a) internal pure returns (uint256) { return a; }
+    function pick(uint256 a) internal pure returns (uint256) { return a; }
+
+    function run(uint256 v) external returns (uint256) {
+        save(double(v));
+        uint256 h = hook(v);
+        uint256 s = add(v, h);
+        uint256 p = pick(v);
+        uint256 m = MathLib.min(v, s);
+        op = double;
+        uint256 f = op(m);
+        save({v: f});
+        return stored + p;
+    }
+}
+-- want Base.save --
+L25 `hook` ops: Use FuncRef.Method
+L25 `hook` names src/Base.sol.Base.hook
+L25 `hook` prov Resolved Exact
+L25 `hook(v)` ops: Call.Plain
+L25 `hook(v)` prov Resolved Exact
+L25 `stored` ops: Use FieldWrite.Copy
+-- want MathLib.clamp --
+L13 `min` ops: FuncRef.Function
+L13 `min` names src/Base.sol.MathLib.min
+L13 `min(v, 100)` ops: Call.Plain
+L13 `min(v, 100)` prov Resolved Exact
+L13 `100` type uint256
+-- want Child.run --
+L18 `save` ops: Use FuncRef.Method
+L18 `save` names src/Base.sol.Base.save
+L18 `save(double(v))` ops: Call.Plain
+L18 `save(double(v))` prov Resolved Exact
+L18 `double` ops: FuncRef.Function
+L18 `double` names src/Base.sol.double
+L18 `double(v)` prov Resolved Exact
+L18 `double(v)` type uint256
+L19 `hook` names src/Child.sol.Child.hook
+L19 `hook(v)` prov Resolved Exact
+L20 `add` names src/Child.sol.Child.add#1
+L20 `add(v, h)` prov Resolved Exact
+L21 `pick(v)` ops: Call.Plain
+L21 `pick` names src/Child.sol.Child.pick#1
+L21 `pick(v)` prov Resolved Exact
+L22 `MathLib.min(v, s)` ops: Call.Plain
+L22 `MathLib.min` names src/Base.sol.MathLib.min
+L22 `MathLib.min(v, s)` prov Resolved Exact
+L23 `double` ops: FuncRef.Function
+L23 `double` names src/Base.sol.double
+L23 `double` prov Resolved Exact
+L23 `op` ops: Use FieldWrite.Copy
+L24 `op` ops: Use FieldRead
+L24 `op(m)` ops: Call.Plain
+L24 `op(m)` type uint256
+L25 `save` names src/Base.sol.Base.save
+L25 `save({v: f})` prov Resolved Exact
+L25 `f` ops: Use
+L26 `stored` ops: Use FieldRead
+L26 `stored` names src/Base.sol.Base.stored
+L26 `stored + p` ops: Operator.Add

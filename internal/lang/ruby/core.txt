@@ -1,0 +1,294 @@
+# Ruby 3.4.6's core, written by core.rb
+value ARGF ARGF.class
+value ARGV Array
+const ArgumentError
+const Array
+const BasicObject
+const Binding
+const Class
+const ClosedQueueError
+const Comparable
+const Complex
+const ConditionVariable Thread::ConditionVariable
+const Data
+const Dir
+value ENV Object
+const EOFError
+const Encoding
+const EncodingError
+const Enumerable
+const Enumerator
+const Errno
+const Exception
+const FalseClass
+const Fiber
+const FiberError
+const File
+const FileTest
+const Float
+const FloatDomainError
+const FrozenError
+const GC
+const Hash
+const IO
+const IOError
+const IndexError
+const Integer
+const Interrupt
+const Kernel
+const KeyError
+const LoadError
+const LocalJumpError
+const Marshal
+const MatchData
+const Math
+const Method
+const Module
+const Mutex Thread::Mutex
+const NameError
+const NilClass
+const NoMatchingPatternError
+const NoMatchingPatternKeyError
+const NoMemoryError
+const NoMethodError
+const NotImplementedError
+const Numeric
+const Object
+const ObjectSpace
+const Proc
+const Process
+const Queue Thread::Queue
+value RUBY_COPYRIGHT String
+value RUBY_DESCRIPTION String
+value RUBY_ENGINE String
+value RUBY_ENGINE_VERSION String
+value RUBY_PATCHLEVEL Integer
+value RUBY_PLATFORM String
+value RUBY_RELEASE_DATE String
+value RUBY_REVISION String
+value RUBY_VERSION String
+const Ractor
+const Random
+const Range
+const RangeError
+const Rational
+const Refinement
+const Regexp
+const RegexpError
+const RubyVM
+const RuntimeError
+value STDERR IO
+value STDIN IO
+value STDOUT IO
+const ScriptError
+const SecurityError
+const Set
+const Signal
+const SignalException
+const SizedQueue Thread::SizedQueue
+const StandardError
+const StopIteration
+const String
+const Struct
+const Symbol
+const SyntaxError
+const SystemCallError
+const SystemExit
+const SystemStackError
+value TOPLEVEL_BINDING Binding
+const Thread
+const ThreadError
+const ThreadGroup
+const Time
+const TracePoint
+const TrueClass
+const TypeError
+const UnboundMethod
+const UncaughtThrowError
+const UnicodeNormalize
+const Warning
+const ZeroDivisionError
+object ! BasicObject
+object != BasicObject
+object !~ Kernel
+object <=> Kernel
+object == BasicObject
+object === Kernel
+object Array Kernel
+object Complex Kernel
+object Float Kernel
+object Hash Kernel
+object Integer Kernel
+object Rational Kernel
+object String Kernel
+object __callee__ Kernel
+object __dir__ Kernel
+object __id__ BasicObject
+object __method__ Kernel
+object __send__ BasicObject
+object ` Kernel
+object abort Kernel
+object at_exit Kernel
+object autoload Kernel
+object autoload? Kernel
+object binding Kernel
+object block_given? Kernel
+object caller Kernel
+object caller_locations Kernel
+object catch Kernel
+object class Kernel
+object clone Kernel
+object define_singleton_method Kernel
+object display Kernel
+object dup Kernel
+object enum_for Kernel
+object eql? Kernel
+object equal? BasicObject
+object eval Kernel
+object exec Kernel
+object exit Kernel
+object exit! Kernel
+object extend Kernel
+object fail Kernel
+object fork Kernel
+object format Kernel
+object freeze Kernel
+object frozen? Kernel
+object gets Kernel
+object global_variables Kernel
+object hash Kernel
+object initialize BasicObject
+object initialize_clone Kernel
+object initialize_copy Kernel
+object initialize_dup Kernel
+object inspect Kernel
+object instance_eval BasicObject
+object instance_exec BasicObject
+object instance_of? Kernel
+object instance_variable_defined? Kernel
+object instance_variable_get Kernel
+object instance_variable_set Kernel
+object instance_variables Kernel
+object is_a? Kernel
+object iterator? Kernel
+object itself Kernel
+object kind_of? Kernel
+object lambda Kernel
+object load Kernel
+object local_variables Kernel
+object loop Kernel
+object method Kernel
+object method_missing BasicObject
+object methods Kernel
+object nil? Kernel
+object object_id Kernel
+object open Kernel
+object p Kernel
+object pp Kernel
+object print Kernel
+object printf Kernel
+object private_methods Kernel
+object proc Kernel
+object protected_methods Kernel
+object public_method Kernel
+object public_methods Kernel
+object public_send Kernel
+object putc Kernel
+object puts Kernel
+object raise Kernel
+object rand Kernel
+object readline Kernel
+object readlines Kernel
+object remove_instance_variable Kernel
+object require Kernel
+object require_relative Kernel
+object respond_to? Kernel
+object respond_to_missing? Kernel
+object select Kernel
+object send Kernel
+object set_trace_func Kernel
+object singleton_class Kernel
+object singleton_method Kernel
+object singleton_method_added BasicObject
+object singleton_method_removed BasicObject
+object singleton_method_undefined BasicObject
+object singleton_methods Kernel
+object sleep Kernel
+object spawn Kernel
+object sprintf Kernel
+object srand Kernel
+object syscall Kernel
+object system Kernel
+object tap Kernel
+object test Kernel
+object then Kernel
+object throw Kernel
+object to_enum Kernel
+object to_s Kernel
+object trace_var Kernel
+object trap Kernel
+object untrace_var Kernel
+object warn Kernel
+object yield_self Kernel
+nil !
+nil !=
+nil !~
+nil &
+nil <=>
+nil ==
+nil ===
+nil =~
+nil ^
+nil __id__
+nil __send__
+nil class
+nil clone
+nil define_singleton_method
+nil display
+nil dup
+nil enum_for
+nil eql?
+nil equal?
+nil extend
+nil freeze
+nil frozen?
+nil hash
+nil inspect
+nil instance_eval
+nil instance_exec
+nil instance_of?
+nil instance_variable_defined?
+nil instance_variable_get
+nil instance_variable_set
+nil instance_variables
+nil is_a?
+nil itself
+nil kind_of?
+nil method
+nil methods
+nil nil?
+nil object_id
+nil private_methods
+nil protected_methods
+nil public_method
+nil public_methods
+nil public_send
+nil rationalize
+nil remove_instance_variable
+nil respond_to?
+nil send
+nil singleton_class
+nil singleton_method
+nil singleton_methods
+nil tap
+nil then
+nil to_a
+nil to_c
+nil to_enum
+nil to_f
+nil to_h
+nil to_i
+nil to_r
+nil to_s
+nil yield_self
+nil |

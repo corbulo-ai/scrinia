@@ -1,0 +1,109 @@
+why: operators, places and references (Reference, "Operator expressions", "Place expressions"). Arithmetic and
+     comparisons on primitives are built-in Operators typed by the operand (an unsuffixed literal takes the other
+     operand's type); on any other type the operator is a call of its trait's method with the place's address as
+     receiver: Money's own AddAssign impl here, resolved Exact.
+     ! on bool is Not, on an integer BitNot. && is control: the right side runs in its own block, the value
+     merged. `as` converts to the written type. A compound assignment reads the place, combines, writes back; an
+     element place of an array field is reached through the field's address (the write lands in acc's array, not
+     in a copy), as &mut acc.hits[2] is the element's address in it. &
+     of a field or element is its address; * reads or stores through a reference; through a raw pointer the access
+     is unsafe (Open UnsafeAccess). a..b is a std Range object (Open: no std artifact yet) whose start and end are
+     field writes the read of .start names alike. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "ops"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::ops::AddAssign;
+
+#[derive(Clone, Copy)]
+pub struct Money(pub i64);
+
+impl AddAssign for Money {
+    fn add_assign(&mut self, other: Money) {
+        self.0 += other.0;
+    }
+}
+
+pub struct Account {
+    pub cash: Money,
+    pub hits: [u32; 3],
+}
+
+pub fn ops(a: i32, b: i32, flag: bool, acc: &mut Account, raw: *const u8) -> i64 {
+    let sum = a + b * 2;
+    let neg = -a;
+    let not = !flag;
+    let bits = !b;
+    let wide = sum as i64;
+    let both = flag && a > b;
+    let either = flag || b < 0;
+    acc.cash += Money(5);
+    acc.hits[1] += 1;
+    let r = &acc.hits;
+    let first = r[0];
+    let p = &mut acc.hits[2];
+    *p = 7;
+    let byte = unsafe { *raw };
+    let span = 1..4;
+    wide + neg as i64 + bits as i64 + first as i64 + byte as i64 + (not || both || either) as i64 + span.start as i64
+}
+-- want ops --
+local sum int32 var
+local neg int32 var
+local not bool var
+local bits int32 var
+local wide int64 var
+local both bool var
+local first uint32 var
+local p *uint32 var
+local byte uint8 var
+L18 `b * 2` ops: Operator.Mul
+L18 `b * 2` type int32
+L18 `2` type int32
+L18 `a + b * 2` ops: Operator.Add
+L19 `-a` ops: Operator.Neg
+L20 `!flag` ops: Operator.Not
+L21 `!b` ops: Operator.BitNot
+L22 `sum as i64` ops: Convert.Value
+L22 `sum as i64` type int64
+L23 `flag && a > b` ops: Merge.ShortCircuit branch jump.next
+L23 `flag && a > b` type bool
+L25 `acc.cash` ops: AddrField
+L25 `acc.cash` names ops/lib.Account.cash
+L25 `acc.cash += Money(5)` ops: FuncRef.Method Call.Plain
+L25 `acc.cash += Money(5)` names ops/lib.<Money as core::ops::arith::AddAssign>.add_assign
+L25 `Money(5)` ops: ConstructObject.Value
+L25 `Money(5)` flag AllSet
+L25 `5` ops: Literal FieldWrite.Copy
+L25 `5` type int64
+L26 `acc.hits` ops: AddrField
+L26 `acc.hits` type *[3]uint32
+no L26 `acc.hits` ops: FieldRead
+L29 `acc.hits` ops: AddrField
+L26 `acc.hits[1]` ops: ElemRead.Index ElemWrite.Index
+L26 `acc.hits[1]` type uint32
+L26 `1`#1 type uint
+L26 `1`#2 type uint32
+L27 `&acc.hits` ops: AddrField
+L27 `&acc.hits` type readonly *[3]uint32
+L28 `r[0]` ops: ElemRead.Index
+L28 `r[0]` type uint32
+L29 `&mut acc.hits[2]` ops: AddrElem
+L30 `*p` ops: Store.Copy
+L30 `7` type uint32
+L31 `*raw` ops: Load
+L31 `*raw` prov Syntax Open UnsafeAccess
+L32 `1..4` ops: ConstructObject.Value
+L32 `1` ops: Literal FieldWrite.Copy
+L32 `1` names core.ops::range::Range.start
+L33 `span.start` names core.ops::range::Range.start
+no L18 `a + b * 2` ops: FuncRef.Method Call.Plain
+-- want <Money as core::ops::arith::AddAssign>.add_assign --
+local self *lib.Money receiver
+local other lib.Money param
+L8 `self.0` ops: FieldRead FieldWrite.Copy
+L8 `self.0` names ops/lib.Money.0
+L8 `other.0` type int64
+L8 `self.0 += other.0` type int64

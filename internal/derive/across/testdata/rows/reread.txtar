@@ -1,0 +1,22 @@
+A loop that re-reads one cell through a changing base (the worklist's termination): the base is the parameter on entry and what the read gave on the way round, so the read's base set has two members and the read names its own object (many: in a loop, given: read from state). The first pass shared an object for the then single-member base; it circulated through the cell's contents, so the solve starts over and only the read's own object is left (TestAcrossRereadOneObject counts the rows).
+-- a.go --
+package m
+
+type N struct{ next *N }
+
+func chase(p *N, k int) *N {
+	for i := 0; i < k; i++ {
+		p = p.next
+		p.next = p
+	}
+	return p
+}
+-- want a.go chase --
+== chase
+only L7 `p`#2 origins: param p, read L7 `p.next`
+only L8 `p`#1 origins: read L7 `p.next`
+object read L7 `p.next` many given
+object param p single given
+L7 `p.next` reads merge
+L8 `p.next` after merge
+L7 `p.next` closed

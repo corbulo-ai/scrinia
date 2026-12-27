@@ -1,0 +1,19 @@
+The value-flow run on fieldsPerObjectAnon (valueflow_objfields_test.go): a field of an anonymous struct type is keyed by
+the object holding it, as a declared field is.
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func fa() int { return 1 }
+func fb() int { return 2 }
+
+func runA(c struct{ f func() int }) int { return c.f() }
+func runB(c struct{ f func() int }) int { return c.f() }
+
+func main() {
+	runA(struct{ f func() int }{fa})
+	runB(struct{ f func() int }{fb})
+}

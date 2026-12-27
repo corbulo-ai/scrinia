@@ -1,0 +1,135 @@
+why: upgrade annotations and storage gaps. OpenZeppelin's NatSpec tags are typed attributes of
+     the declaration their doc comment documents (Solidity documentation, "NatSpec Format": /// lines or one /** */
+     block right before it): @custom:oz-upgrades-from names the contract this one is a declared upgrade of — resolved in
+     the file's scope (a contract name, or source:Name), Exact; a reference naming no contract (Missing) keeps no ref,
+     never a guess. @custom:oz-upgrades-unsafe-allow[-reachable] lists the upgrade-safety checks the declaration is
+     exempt from, one attribute per check (a block comment's tag text runs over its continuation line). A state
+     variable named __gap of a fixed-size uint256 array reserves its slot count (OpenZeppelin's storage-gap convention);
+     an address[3] __gap and a uint256[4] named gap reserve nothing. Controls: BoxV1 and BoxV2 carry no annotation, so
+     no upgrade relation is stored for them whatever their names say. Nothing is compared: layouts are the slot rows.
+     Compiled with solc 0.8.28 (--userdoc --devdoc accept every tag).
+-- src/Box.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract BoxV1 {
+    uint256 internal value;
+}
+
+/// @title The second box
+/// @custom:oz-upgrades-from BoxV1
+contract Box {
+    uint256 internal value;
+    /// @custom:oz-upgrades-unsafe-allow state-variable-immutable
+    address private immutable self;
+
+    /**
+     * @custom:oz-upgrades-unsafe-allow constructor
+     *   selfdestruct
+     */
+    constructor() {
+        self = address(this);
+    }
+
+    /// @custom:oz-upgrades-unsafe-allow-reachable delegatecall
+    function run() internal {}
+}
+
+/// @custom:oz-upgrades-from src/Box.sol:BoxV1
+contract BoxV3 {
+    uint256[2] internal __gap;
+}
+
+/// @custom:oz-upgrades-from Missing
+contract Orphan {
+    address[3] internal __gap;
+}
+
+contract BoxV2 {
+    uint256[4] internal gap;
+}
+-- want decls src/Box.sol --
+file src/Box.sol package  class Source cond -
+d0 TypeDecl.Class BoxV1 [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 Field.Named value recv BoxV1 : uint256 parent d0 order 0 [Exported] (Syntax, Exact)
+d2 Callable.Method <init> recv BoxV1 : func() parent d0 [HasBody Synthetic] (Syntax, Exact)
+d3 Param.Receiver this : Box.sol.BoxV1 parent d2 order 0 (Syntax, Exact)
+d4 Callable.Constructor constructor recv BoxV1 : func() parent d0 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d5 Param.Receiver this : Box.sol.BoxV1 parent d4 order 0 (Syntax, Exact)
+d6 TypeDecl.Class Box [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d7 Field.Named value recv Box : uint256 parent d6 order 0 [Exported] (Syntax, Exact)
+d8 Field.Named self recv Box : address parent d6 order 1 [ReadOnly] (Syntax, Exact)
+d9 Callable.Constructor constructor recv Box : func() parent d6 [Exported HasBody Outside] (Syntax, Exact)
+d10 Param.Receiver this : Box.sol.Box parent d9 order 0 (Syntax, Exact)
+d11 Callable.Method run recv Box : func() parent d6 [Exported HasBody] (Syntax, Exact)
+d12 Param.Receiver this : Box.sol.Box parent d11 order 0 (Syntax, Exact)
+d13 Callable.Method <init> recv Box : func() parent d6 [HasBody Synthetic] (Syntax, Exact)
+d14 Param.Receiver this : Box.sol.Box parent d13 order 0 (Syntax, Exact)
+d15 TypeDecl.Class BoxV3 [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d16 Field.Named __gap recv BoxV3 : [2]uint256 parent d15 order 0 [Exported] (Syntax, Exact)
+d17 Callable.Method <init> recv BoxV3 : func() parent d15 [HasBody Synthetic] (Syntax, Exact)
+d18 Param.Receiver this : Box.sol.BoxV3 parent d17 order 0 (Syntax, Exact)
+d19 Callable.Constructor constructor recv BoxV3 : func() parent d15 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d20 Param.Receiver this : Box.sol.BoxV3 parent d19 order 0 (Syntax, Exact)
+d21 TypeDecl.Class Orphan [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d22 Field.Named __gap recv Orphan : [3]address parent d21 order 0 [Exported] (Syntax, Exact)
+d23 Callable.Method <init> recv Orphan : func() parent d21 [HasBody Synthetic] (Syntax, Exact)
+d24 Param.Receiver this : Box.sol.Orphan parent d23 order 0 (Syntax, Exact)
+d25 Callable.Constructor constructor recv Orphan : func() parent d21 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d26 Param.Receiver this : Box.sol.Orphan parent d25 order 0 (Syntax, Exact)
+d27 TypeDecl.Class BoxV2 [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d28 Field.Named gap recv BoxV2 : [4]uint256 parent d27 order 0 [Exported] (Syntax, Exact)
+d29 Callable.Method <init> recv BoxV2 : func() parent d27 [HasBody Synthetic] (Syntax, Exact)
+d30 Param.Receiver this : Box.sol.BoxV2 parent d29 order 0 (Syntax, Exact)
+d31 Callable.Constructor constructor recv BoxV2 : func() parent d27 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d32 Param.Receiver this : Box.sol.BoxV2 parent d31 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.24"
+attr UpgradesFrom d6 BoxV1 "" ref Box.sol.BoxV1
+attr UpgradesUnsafeAllow d8 state-variable-immutable ""
+attr Doc d9 - "@custom:oz-upgrades-unsafe-allow constructor\nselfdestruct"
+attr UpgradesUnsafeAllow d9 constructor ""
+attr UpgradesUnsafeAllow d9 selfdestruct ""
+attr Doc d11 - "@custom:oz-upgrades-unsafe-allow-reachable delegatecall"
+attr UpgradesUnsafeAllow d11 delegatecall "reachable"
+attr UpgradesFrom d15 src/Box.sol:BoxV1 "" ref Box.sol.BoxV1
+attr StorageGap d16 uint256 "2"
+attr UpgradesFrom d21 Missing ""
+visibility d1 Internal
+visibility d2 Private
+visibility d7 Internal
+visibility d8 Private
+visibility d11 Internal
+visibility d13 Private
+visibility d16 Internal
+visibility d17 Private
+visibility d22 Internal
+visibility d23 Private
+visibility d28 Internal
+visibility d29 Private
+effect d2 Mutating
+effect d4 Mutating
+effect d9 Mutating
+effect d11 Mutating
+effect d13 Mutating
+effect d17 Mutating
+effect d19 Mutating
+effect d23 Mutating
+effect d25 Mutating
+effect d29 Mutating
+effect d31 Mutating
+slot d0 Box.sol.BoxV1.value Storage 0 offset 0
+slot d6 Box.sol.Box.value Storage 0 offset 0
+slot d15 Box.sol.BoxV3.__gap Storage 0 offset 0
+slot d21 Box.sol.Orphan.__gap Storage 0 offset 0
+slot d27 Box.sol.BoxV2.gap Storage 0 offset 0
+callable d2
+callable d4
+callable d9
+callable d11
+callable d13
+callable d17
+callable d19
+callable d23
+callable d25
+callable d29
+callable d31

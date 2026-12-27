@@ -1,0 +1,134 @@
+why: may-panic marks and calls that never return (the old index's cases unguarded-index, byte-input-panics and
+     panic-boundary-test-spans as inputs). Indexing an array, slice or Vec panics out of range (IndexRange) on a
+     read, a write and a borrow; an array indexed by a literal below its length cannot (rustc refuses a constant
+     past it). Slicing panics on a bound past the length (SliceRange) unless it is `..`. Integer / and % panic on
+     a zero divisor (DivideByZero), not when the divisor is a non-zero literal. A raw pointer read may meet null
+     (NilDeref, besides the unsafe access). `as` never panics. A call of the crate's function declared `-> !`
+     ends its block (C18); panic! ends its block with a panic; loop {} without a break never exits;
+     std::process::exit is std's, declared `-> !` in the std shapes (R11): its call ends the block. Arithmetic overflow
+     (debug builds) and signed MIN / -1 have no kind in the model (not marked). Checked with rustc 1.99.1
+     --edition 2021.
+-- Cargo.toml --
+[package]
+name = "panics"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn first_unchecked(items: &[u64]) -> u64 {
+    items[0]
+}
+
+pub fn window(bytes: &[u8], start: usize) -> &[u8] {
+    &bytes[start..start + 4]
+}
+
+pub fn whole(bytes: &[u8]) -> &[u8] {
+    &bytes[..]
+}
+
+pub fn fixed_head() -> u8 {
+    let header: [u8; 4] = [7; 4];
+    header[2]
+}
+
+pub fn ratio(numerator: u64, denominator: u64) -> u64 {
+    if denominator == 0 {
+        panic!("zero denominator");
+    }
+    numerator / denominator
+}
+
+pub fn seventh(n: i32) -> i32 {
+    n % 7
+}
+
+pub fn raw(p: *const u8) -> u8 {
+    unsafe { *p }
+}
+
+pub fn narrow(x: u64) -> u8 {
+    x as u8
+}
+
+pub fn vec_at(v: &Vec<u8>, i: usize) -> u8 {
+    v[i]
+}
+
+pub fn store(v: &mut [u8], i: usize) {
+    v[i] = 1;
+}
+
+pub fn halve(total: &mut u32, parts: u32) {
+    *total /= parts;
+}
+
+pub fn fail(msg: &str) -> ! {
+    panic!("{msg}")
+}
+
+pub fn spin() -> ! {
+    loop {}
+}
+
+pub fn guard(x: u8) -> u8 {
+    if x == 0 {
+        fail("zero");
+    }
+    x
+}
+
+pub fn idle(x: u8) -> u8 {
+    if x > 9 {
+        spin()
+    }
+    x
+}
+
+pub fn quit() {
+    std::process::exit(1)
+}
+-- want first_unchecked --
+L2 `items[0]` ops: ElemRead.Index
+L2 `items[0]` may-panic IndexRange
+-- want window --
+L6 `bytes[start..start + 4]` ops: Slice.Simple
+L6 `bytes[start..start + 4]` may-panic SliceRange
+L6 `bytes[start..start + 4]` type *[]uint8
+-- want whole --
+L10 `bytes[..]` ops: Slice.Simple
+no L10 `bytes[..]` may-panic SliceRange
+-- want fixed_head --
+L15 `header[2]` ops: ElemRead.Index
+no L15 `header[2]` may-panic IndexRange
+-- want ratio --
+L20 `panic!("zero denominator")` ops: panic
+L22 `numerator / denominator` ops: Operator.Quo
+L22 `numerator / denominator` may-panic DivideByZero
+-- want seventh --
+L26 `n % 7` ops: Operator.Rem
+no L26 `n % 7` may-panic DivideByZero
+-- want raw --
+L30 `*p` ops: Load
+L30 `*p` may-panic NilDeref
+-- want narrow --
+L34 `x as u8` ops: Convert.Value
+no L34 `x as u8` may-panic IndexRange
+-- want vec_at --
+L38 `v[i]` may-panic IndexRange
+-- want store --
+L42 `v[i]` ops: ElemWrite.Index
+L42 `v[i]` may-panic IndexRange
+-- want halve --
+L46 `*total /= parts` ops: Operator.Quo
+L46 `*total /= parts` may-panic DivideByZero
+-- want guard --
+L59 `fail("zero")` ops: Call.Plain noreturn
+L59 `fail` names panics/lib.fail
+-- want idle --
+L66 `spin()` ops: Call.Plain noreturn
+-- want spin --
+L54 `loop {}` ops: jump.next
+-- want quit --
+no L72 `std::process::exit(1)` prov Syntax Open MissingDependency
+L72 `std::process::exit(1)` ops: Call.Plain noreturn
+L72 `std::process::exit` names std.process::exit

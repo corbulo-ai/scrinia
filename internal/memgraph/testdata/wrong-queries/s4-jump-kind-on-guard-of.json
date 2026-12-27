@@ -1,0 +1,2 @@
+{"wrong": "S4: queries/wrong-s4e.json rule \"guarded by\": edge kind CNext is not held by family guard-of", "name": "wrong-s4e", "ask": "reach", "direction": "forward",
+  "rules": [{"via": "guarded by", "family": "guard-of", "adj": "out", "edge": {"kinds": ["CNext"]}}]}

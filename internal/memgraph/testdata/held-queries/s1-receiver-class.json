@@ -1,0 +1,1 @@
+{"name": "s1-receiver-class", "ask": "find", "start": {"kinds": ["class"], "when": {"basis": ["receiver-signature"], "complete": ["yes"], "count": {"ge": 3}}}}

@@ -1,0 +1,108 @@
+why: getters and type(T) members (Solidity documentation, "Getter Functions", "Type Information"; compiled with solc
+     0.8.28, interface identifiers read from solc --ir: IVault 0x3b10947e, IBase 0x5001f3b5). v.owner() on a contract
+     value calls the getter the public state variable declares (FuncRef.Method naming that implicit callable, the
+     ordinal after the variable of its name; its parameters are the mapping keys and array indexes, its results the
+     value, or a struct's members but arrays and mappings): the code at v's address is outside code, Open OutsideCode
+     as every call on a contract value. type(T).min/max of an integer or enum, type(C).name and type(I).interfaceId are
+     constants (interfaceId: the XOR of the selectors of the functions I itself declares, without inherited ones, an
+     integer converted to bytes4 as a selector is). type(C).creationCode and runtimeCode are the compiler's output,
+     not in the checkout: opaque, GeneratedCodeAbsent. this.total() names Reader's own function (a control: no getter).
+-- src/Meta.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+interface IBase {
+    function base() external;
+}
+
+interface IVault is IBase {
+    function deposit(uint256 amount) external;
+    function owner() external view returns (address);
+}
+
+contract Vault {
+    struct Pos {
+        uint128 size;
+        bool open;
+        uint256[] marks;
+    }
+
+    enum Phase { Idle, Live, Done }
+
+    address public owner;
+    mapping(address => mapping(uint256 => uint256)) public balances;
+    uint256[] public history;
+    mapping(uint256 => Pos) public positions;
+    uint256 public constant CAP = 10;
+
+    function total() public view returns (uint256) {
+        return history.length;
+    }
+}
+
+contract Reader {
+    function read(Vault v, address who) external view returns (address o, uint256 b, uint256 h, uint128 s, bool open, uint256 c) {
+        o = v.owner();
+        b = v.balances(who, 1);
+        h = v.history(0);
+        (s, open) = v.positions(2);
+        c = v.CAP();
+    }
+
+    function self() external view returns (uint256) {
+        return this.total();
+    }
+
+    function total() public pure returns (uint256) {
+        return 1;
+    }
+
+    function meta() external pure returns (uint8 a, int16 b, uint256 c, Vault.Phase d, Vault.Phase e, string memory n, bytes4 i, bytes4 j) {
+        a = type(uint8).max;
+        b = type(int16).min;
+        c = type(uint256).max;
+        d = type(Vault.Phase).min;
+        e = type(Vault.Phase).max;
+        n = type(Vault).name;
+        i = type(IVault).interfaceId;
+        j = type(IBase).interfaceId;
+    }
+
+    function code() external pure returns (bytes memory c, bytes memory r) {
+        c = type(Vault).creationCode;
+        r = type(Vault).runtimeCode;
+    }
+}
+-- want Reader.read --
+L35 `v.owner()` ops: Call.Plain
+L35 `v.owner()` prov Syntax Open OutsideCode
+L35 `v.owner()` type address
+L35 `v.owner` ops: FuncRef.Method
+L35 `v.owner` names src/Meta.sol.Vault.owner#1
+L36 `v.balances` names src/Meta.sol.Vault.balances#1
+L36 `v.balances(who, 1)` type uint256
+L37 `v.history` names src/Meta.sol.Vault.history#1
+L38 `v.positions` names src/Meta.sol.Vault.positions#1
+L38 `v.positions(2)` type (uint128, bool)
+L39 `v.CAP` names src/Meta.sol.Vault.CAP#1
+L39 `v.CAP()` type uint256
+-- want Reader.self --
+L43 `this.total` names src/Meta.sol.Reader.total
+L43 `this.total()` prov Resolved Exact
+-- want Reader.meta --
+L51 `type(uint8).max` ops: Literal
+L51 `type(uint8).max` type uint8
+L52 `type(int16).min` ops: Literal
+L52 `type(int16).min` type int16
+L53 `type(uint256).max` ops: Literal
+L54 `type(Vault.Phase).min` ops: Literal
+L55 `type(Vault.Phase).max` ops: Literal
+L56 `type(Vault).name` ops: Literal
+L56 `type(Vault).name` type memory string
+L57 `type(IVault).interfaceId` ops: Literal Convert.Value
+L57 `type(IVault).interfaceId` type [4]byte
+L58 `type(IBase).interfaceId` ops: Literal Convert.Value
+-- want Reader.code --
+L62 `type(Vault).creationCode` opaque Value GeneratedCodeAbsent row 141
+L62 `type(Vault).creationCode` type memory []byte
+L63 `type(Vault).runtimeCode` opaque Value GeneratedCodeAbsent row 141

@@ -1,0 +1,58 @@
+rows: 47 75 166
+why: with assign semantics (useDefineForClassFields off: target es2017, checked against tsc --target es2017) a
+     field is an assignment in the constructor (tsc: this.q = q; this.v = 3): after super() returns, a private
+     field is defined first (#p: undefined), then the parameter properties and the fields with initialisers are
+     assigned in order; a field without an initialiser (b) is not touched. An assignment may run a setter: A
+     extends Base, whose set v (or any accessor a base declares) would run, so each is Overloadable; a private
+     name never runs one. B extends nothing and declares no accessor x or y: plain writes, at entry.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2017", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+class Base { set v(n: number) {} }
+export class A extends Base {
+  #p = 1;
+  b: number;
+  v = 3;
+  constructor(public q: number, private r: number) { super(); }
+}
+export class B { x = 1; constructor(readonly y: number) {} }
+-- want A.constructor --
+local this a.ts.A receiver
+local q float64 param
+local r float64 param
+L6 `constructor(public q: number, private r: number) { super(); }` ops: Param.Receiver
+L6 `constructor(public q: number, private r: number) { super(); }` prov Syntax Exact
+L6 `constructor(public q: number, private r: number) { super(); }` type a.ts.A
+L6 `public q: number` ops: Param.Positional Use Use FieldWrite.Reference
+L6 `public q: number` prov Syntax Exact
+L6 `public q: number` type float64
+L6 `public q: number` type a.ts.A
+L6 `public q: number` flag Overloadable
+L6 `public q: number` names a.ts.A.q
+L6 `private r: number` ops: Param.Positional Use Use FieldWrite.Reference
+L6 `private r: number` prov Syntax Exact
+L6 `private r: number` type float64
+L6 `private r: number` type a.ts.A
+L6 `private r: number` flag Overloadable
+L6 `private r: number` names a.ts.A.r
+L6 `super` ops: Use FuncRef.Super
+L6 `super` prov Syntax Exact
+L6 `super` type a.ts.A
+L6 `super` type ?
+L6 `super` names a.ts.A.constructor
+L6 `super()` ops: Call.Plain
+L6 `super()` prov Syntax Exact
+L6 `super()` type ()
+L6 `{ super(); }` ops: return
+-- want B.constructor --
+local this a.ts.B receiver
+local y float64 param
+L8 `constructor(readonly y: number) {}` ops: Param.Receiver
+L8 `constructor(readonly y: number) {}` prov Syntax Exact
+L8 `constructor(readonly y: number) {}` type a.ts.B
+L8 `readonly y: number` ops: Param.Positional Use Use FieldWrite.Reference
+L8 `readonly y: number` prov Syntax Exact
+L8 `readonly y: number` type float64
+L8 `readonly y: number` type a.ts.B
+L8 `readonly y: number` names a.ts.B.y
+L8 `{}` ops: return

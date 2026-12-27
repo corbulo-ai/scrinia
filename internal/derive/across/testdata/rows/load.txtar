@@ -1,0 +1,14 @@
+Transfer row M7. A load reads the dereferenced cell.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f(p *int) int { return *p }
+
+func g(pp **T) int { return (*pp).n }
+-- want a.go f --
+== f
+L5 `*p` reads entry
+-- want a.go g --
+== g

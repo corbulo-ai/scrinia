@@ -1,0 +1,69 @@
+A pointer may point inside another object by a path the body does not show: a store through a pointer into a part is a possible definition for a whole read of any aggregate (inner), and a whole write of an aggregate for a field read through another pointer (nested) and a load of a whole (load). A copy is another object: a value local that is never exposed has variables of its own, so a write of the copy's part is no definition of the original's (copied). None of these reads is Exact; a whole read with nothing between it and a definite whole write is (direct).
+-- a.go --
+package m
+
+type A struct{ v int }
+
+type S struct{ a A }
+
+func inner(s *S, x A) A {
+	s.a = x
+	p := &s.a.v
+	*p = 1
+	return s.a
+}
+
+func nested(u *S, q *A) int {
+	q.v = 1
+	*u = S{}
+	return q.v
+}
+
+func load(q *A, r *int, y A) A {
+	*q = y
+	*r = 2
+	return *q
+}
+
+func copied(v A) int {
+	w := v
+	w.v = 2
+	return v.v
+}
+
+func direct(s *S, x A) A {
+	s.a = x
+	return s.a
+}
+-- want a.go inner --
+== inner
+L11 `s.a` reads L8 `s.a`
+L11 `s.a` reads L10 `*p`
+L11 `s.a` reads L8 `s.a` definite
+no L11 `s.a` reads L10 `*p` definite
+L11 `s.a` closed
+no L11 `s.a` exact
+-- want a.go nested --
+== nested
+L17 `q.v` reads L15 `q.v`
+L17 `q.v` reads L16 `*u`
+L17 `q.v` reads L15 `q.v` definite
+L17 `q.v` closed
+no L17 `q.v` exact
+-- want a.go load --
+== load
+L23 `*q` reads L21 `*q`
+L23 `*q` reads L22 `*r`
+L23 `*q` reads L21 `*q` definite
+L23 `*q` closed
+no L23 `*q` exact
+-- want a.go copied --
+== copied
+no L29 `v.v` reads L28 `w.v`
+L29 `v.v` reads L26 `func copied(v A) int`
+L29 `v.v` closed
+no L29 `v.v` exact
+-- want a.go direct --
+== direct
+L34 `s.a` reads L33 `s.a` definite
+L34 `s.a` exact

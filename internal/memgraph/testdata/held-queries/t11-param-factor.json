@@ -1,0 +1,1 @@
+{"name": "t11-param-factor", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"local": ["factor"], "ops": ["Param"]}}}

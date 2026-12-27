@@ -1,0 +1,2 @@
+{"wrong": "S3: queries/wrong-s3c.json end literal: pred (carried by block, pred) on value", "name": "wrong-s3c", "ask": "origins", "direction": "backward", "matchSites": true,
+  "ends": [{"name": "literal", "when": {"kinds": ["value"], "pred": ["IsNil"]}}]}

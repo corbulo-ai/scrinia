@@ -1,0 +1,63 @@
+why: a macro of another crate (R14; the Reference, "Macros By Example": "Scoping, Exporting, and Importing",
+     "Hygiene" for $crate): util's #[macro_export] macros are named by path (util::make_get!) or by a use import
+     (use util::twice; — edition 2018 on), travel in util's surface, and their $crate is util wherever they expand.
+     util::make_get!(get) declares app's get, whose body calls util's base (Exact: $crate names util's root);
+     twice!(a) is util::base() * a with the caller's a. Checked with cargo 1.99.1 (it runs and prints 56).
+-- Cargo.toml --
+[workspace]
+members = ["util", "app"]
+resolver = "2"
+-- util/Cargo.toml --
+[package]
+name = "util"
+version = "0.1.0"
+edition = "2021"
+-- util/src/lib.rs --
+pub fn base() -> u32 {
+    7
+}
+
+#[macro_export]
+macro_rules! make_get {
+    ($name:ident) => {
+        pub fn $name() -> u32 {
+            $crate::base() + 1
+        }
+    };
+}
+
+#[macro_export]
+macro_rules! twice {
+    ($e:expr) => {
+        $crate::base() * $e
+    };
+}
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+util = { path = "../util" }
+-- app/src/main.rs --
+use util::twice;
+
+util::make_get!(get);
+
+fn main() {
+    let a = get();
+    let b = twice!(a);
+    println!("{b}");
+}
+-- want get --
+L3 `util::make_get!(get)` ops: FuncRef.Function Call.Plain Literal Operator.Add return
+L3 `util::make_get!(get)` names util/lib.base
+L3 `util::make_get!(get)` flag Expanded
+no L3 `util::make_get!(get)` prov Syntax Open MissingDependency
+-- want main --
+L6 `get` names app/bin/app.get
+L7 `twice!(a)` ops: FuncRef.Function Call.Plain Operator.Mul
+L7 `twice!(a)` flag Expanded
+L7 `twice!(a)` names util/lib.base
+L7 `a` ops: Use

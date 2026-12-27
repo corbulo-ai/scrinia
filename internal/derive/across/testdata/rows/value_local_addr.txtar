@@ -1,0 +1,24 @@
+F3: a value-typed local written through its address by a callee, then read: its storage is one object, so the read before the write reads the call (other code may have written it), the write is a definite definition of the later read and nothing comes between them (Exact); derive's AddressEscaped opens on the local's uses are closed by these rows.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func set(t *T, v int) { t.n = v }
+
+func f(v int) int {
+	var s T
+	p := &s
+	set(p, v)
+	s.n = s.n + 1
+	return s.n
+}
+-- want a.go f --
+== f
+L11 `s.n`#2 reads call L10 `set(p, v)`
+L11 `s.n`#2 closed
+L12 `s.n` reads L11 `s.n`#1 definite
+L12 `s.n` exact
+L12 `s` closed-was AddressEscaped
+L11 `s`#2 closed-was AddressEscaped
+object storage s single exposed

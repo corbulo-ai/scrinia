@@ -1,0 +1,25 @@
+Transfer row A1. An allocation op points to its own object, which stands for one run-time object outside a loop.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f(v int) int {
+	t := &T{n: v}
+	return t.n
+}
+
+func g() []int { return make([]int, 3) }
+
+func h() *T { return new(T) }
+-- want a.go f --
+== f
+L7 `t` origins alloc L6 `T{n: v}`
+L7 `t.n` reads L6 `n: v` definite
+L7 `t.n` exact
+-- want a.go g --
+== g
+only L10 `make([]int, 3)` returns: alloc L10 `make([]int, 3)`
+-- want a.go h --
+== h
+only L12 `new(T)` returns: alloc L12 `new(T)`

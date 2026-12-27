@@ -1,0 +1,89 @@
+rows: 62 14
+why: a namespace with values is an object built where it is declared, as tsc emits it ((function (N) { … })(N
+     || (N = {})), checked against tsc --target es2022): the object its name holds — a function H declared
+     before it, whose object the namespace extends — else a fresh one written to the binding. Its statements
+     run in order (a member that is not exported, priv, is a global of the unit and no member); an exported
+     variable is the object's member only (N.a = 1, M.b = priv: namespace-members.txtar); each other exported value
+     declaration is then written to the object as its member (the function N.g, the nested namespace N.M).
+     namespace A.B fills A, then A's member B (A.B || (A.B = {})). A namespace of types only (T) has no
+     run-time object.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+export namespace N {
+  export const a = 1;
+  export function g() { return a; }
+  const priv = 2;
+  export namespace M { export let b = priv; }
+}
+export function H() {}
+export namespace H { export const h = 1; }
+export namespace T { export type X = number; }
+namespace A.B { export const c = 3; }
+-- want init:a.ts --
+L1 `namespace N { …` ops: GlobalRead Convert.Coerce ConstructObject.Pointer GlobalWrite.Reference Merge.ShortCircuit branch jump.next
+L1 `namespace N { …` prov Syntax Exact
+L1 `namespace N { …` type ?
+L1 `namespace N { …` names a.ts.N
+L2 `1` ops: Literal
+L2 `1` prov Syntax Exact
+L2 `1` type float64
+L2 `a` ops: GlobalRead FieldWrite.Reference
+L2 `a` prov Syntax Exact
+L2 `a` names a.ts.N
+L2 `a` names a.ts.N.a
+L2 `a` type ?
+L3 `g` ops: FuncRef.Function FieldWrite.Reference
+L3 `g` prov Syntax Exact
+L3 `g` type func() ?
+L3 `g` names a.ts.N.g
+L4 `2` ops: Literal
+L4 `2` prov Syntax Exact
+L4 `2` type float64
+L4 `priv` ops: GlobalWrite.Reference
+L4 `priv` prov Syntax Exact
+L4 `priv` names a.ts.N.priv
+L5 `namespace M { export let b = priv; }` ops: GlobalRead Convert.Coerce ConstructObject.Pointer GlobalWrite.Reference Merge.ShortCircuit branch jump.next
+L5 `namespace M { export let b = priv; }` prov Syntax Exact
+L5 `namespace M { export let b = priv; }` type ?
+L5 `namespace M { export let b = priv; }` names a.ts.N.M
+L5 `priv` ops: GlobalRead
+L5 `priv` prov Syntax Exact
+L5 `priv` type float64
+L5 `priv` names a.ts.N.priv
+L5 `b` ops: GlobalRead FieldWrite.Reference
+L5 `b` prov Syntax Exact
+L5 `b` names a.ts.N.M
+L5 `b` names a.ts.N.M.b
+L5 `b` type ?
+L5 `M` ops: GlobalRead FieldWrite.Reference
+L5 `M` prov Syntax Exact
+L5 `M` type ?
+L5 `M` names a.ts.N.M
+L8 `namespace H { export const h = 1; }` ops: GlobalRead Convert.Coerce ConstructObject.Pointer GlobalWrite.Reference Merge.ShortCircuit branch jump.next
+L8 `namespace H { export const h = 1; }` prov Syntax Exact
+L8 `namespace H { export const h = 1; }` type func() ?
+L8 `namespace H { export const h = 1; }` names a.ts.H
+L8 `namespace H { export const h = 1; }` type ?
+L8 `1` ops: Literal
+L8 `1` prov Syntax Exact
+L8 `1` type float64
+L8 `h` ops: GlobalRead FieldWrite.Reference
+L8 `h` prov Syntax Exact
+L8 `h` names a.ts.H
+L8 `h` names a.ts.H.h
+L8 `h` type func() ?
+L10 `namespace A.B { export const c = 3; }` ops: GlobalRead Convert.Coerce ConstructObject.Pointer GlobalWrite.Reference Merge.ShortCircuit FieldRead Convert.Coerce ConstructObject.Pointer FieldWrite.Reference Merge.ShortCircuit GlobalWrite.Reference branch jump.next branch jump.next
+L10 `namespace A.B { export const c = 3; }` prov Syntax Exact
+L10 `namespace A.B { export const c = 3; }` type ?
+L10 `namespace A.B { export const c = 3; }` names a.ts.A
+L10 `namespace A.B { export const c = 3; }` names a.ts.A.B
+L10 `3` ops: Literal
+L10 `3` prov Syntax Exact
+L10 `3` type float64
+L10 `c` ops: GlobalRead FieldWrite.Reference
+L10 `c` prov Syntax Exact
+L10 `c` names a.ts.A.B
+L10 `c` names a.ts.A.B.c
+L10 `c` type ?
+L1 `export namespace N { …` ops: return

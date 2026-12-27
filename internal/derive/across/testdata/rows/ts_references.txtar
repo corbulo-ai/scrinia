@@ -1,0 +1,126 @@
+JavaScript objects are references: a variable of an object type holds the object's address, never the object.
+A write through one reference to an object is seen by a read through any other reference to it, whatever static
+type the body gives either reference: an untyped local (`?` in the body: the local's own type is not stated), a
+type parameter, an interface, an anonymous object type, a type from an import nothing provides. Within one function
+a write through p = o is the value a later o.item reads (param a); when a callee writes through its parameter, a
+read through either reference after the call reads the call (the callee's write), never only what p or o held
+before it. An untyped JavaScript function's values are of unknown type: such a read is Open (control).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true, "allowJs": true}}
+-- a.ts --
+export interface Item { name: string }
+export interface Box { item: Item }
+export function untypedLocal(o: Box, a: Item): Item {
+  const p = o;
+  p.item = a;
+  return o.item;
+}
+export function typeParam<T extends Box>(o: T, a: Item): Item {
+  const p: T = o;
+  p.item = a;
+  return o.item;
+}
+export function typeParamLocal<T extends Box>(o: T, a: Item): Item {
+  const p = o;
+  p.item = a;
+  return o.item;
+}
+function setItem<T extends Box>(p: T, a: Item): void {
+  p.item = a;
+}
+export function viaCall<T extends Box>(o: T, a: Item): Item {
+  setItem(o, a);
+  return o.item;
+}
+export function viaCallDeclared(o: Box, a: Item): Item {
+  setBox(o, a);
+  return o.item;
+}
+function setBox(p: Box, a: Item): void {
+  p.item = a;
+}
+export function declared(o: Box, a: Item): Item {
+  const p: Box = o;
+  p.item = a;
+  return o.item;
+}
+export function untypedViaCall(o: Box, a: Item): Item {
+  const p = o;
+  setBox(p, a);
+  return o.item;
+}
+export function untypedReadAfterCall(o: Box, a: Item): Item {
+  const p = o;
+  setBox(o, a);
+  return p.item;
+}
+export function typeParamReadAfterCall<T extends Box>(o: T, a: Item): Item {
+  const p: T = o;
+  setItem(o, a);
+  return p.item;
+}
+function setAnon(p: { item: Item }, a: Item): void {
+  p.item = a;
+}
+export function anonReadAfterCall(o: { item: Item }, a: Item): Item {
+  const p: { item: Item } = o;
+  setAnon(o, a);
+  return p.item;
+}
+export function missingReadAfterCall(o: Gone, a: Item): Item {
+  const p: Gone = o;
+  setGone(o, a);
+  return p.item;
+}
+import { Gone, setGone } from "gone";
+-- b.js --
+function setJs(p, a) {
+  p.item = a;
+}
+export function jsReadAfterCall(o, a) {
+  const p = o;
+  setJs(o, a);
+  return p.item;
+}
+-- want a.ts untypedLocal --
+== untypedLocal
+only L6 `o.item` returns: param a
+no L6 `o.item` reads entry
+-- want a.ts typeParam --
+== typeParam
+only L11 `o.item` returns: param a
+no L11 `o.item` reads entry
+-- want a.ts typeParamLocal --
+== typeParamLocal
+no L16 `o.item` reads entry
+L16 `o.item` returns param a
+defect [untyped local of a type-parameter value: its write is not definite] only L16 `o.item` returns: param a
+-- want a.ts viaCall --
+== viaCall
+L23 `o.item` reads call L22 `setItem(o, a)`
+-- want a.ts viaCallDeclared --
+== viaCallDeclared
+L27 `o.item` reads call L26 `setBox(o, a)`
+-- want a.ts declared --
+== declared
+only L35 `o.item` returns: param a
+no L35 `o.item` reads entry
+-- want a.ts untypedViaCall --
+== untypedViaCall
+L40 `o.item` reads call L39 `setBox(p, a)`
+-- want a.ts untypedReadAfterCall --
+== untypedReadAfterCall
+L45 `p.item` reads call L44 `setBox(o, a)`
+-- want a.ts typeParamReadAfterCall --
+== typeParamReadAfterCall
+L50 `p.item` reads call L49 `setItem(o, a)`
+-- want a.ts anonReadAfterCall --
+== anonReadAfterCall
+L58 `p.item` reads call L57 `setAnon(o, a)`
+-- want a.ts missingReadAfterCall --
+== missingReadAfterCall
+L63 `p.item` reads call L62 `setGone(o, a)`
+-- want b.js jsReadAfterCall --
+== jsReadAfterCall
+L7 `p.item` reads call L6 `setJs(o, a)`
+L7 `p.item` open MissingType

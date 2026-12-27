@@ -1,0 +1,8 @@
+# What does this line do, what decides whether it runs, and who reaches it?
+# words: line place understand review finding
+# read: `guards` with a distance above 0 stand in a caller and hold only for the calls they name.
+# read: a verdict is Holds, Refuted or Unresolved. Unresolved is "not known": its gaps say what to read.
+{ at(place: "store/store.go:33") { total complete rows { place op effect callee { name place } mayPanic
+    assess { reachable { result witness gaps { reason place read } }
+      guards { total complete rows { place kind when distance source calls { when call { place } } } }
+      origins { complete rows { kind inputs at { place } } } recovered { result witness } } } } }

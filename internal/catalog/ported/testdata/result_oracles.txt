@@ -1,0 +1,45 @@
+# The results the old tables left unstated in rules they marked complete, each read again from the library source:
+# where the value comes from (an input, the library itself, a source outside the program), or "gap" where the rule
+# is no longer said to be the whole boundary.
+# callee|what the rule now states|library lines and what they say
+bytes.Buffer#Write|res 0 from arg 0 derived; res 1 nil always|bytes@go1.25.7 src/bytes/buffer.go:181-188: return copy(b.buf[m:], p), nil
+bytes.Reader#Seek|res 1 from arg 0, arg 1, recv derived|bytes@go1.25.7 src/bytes/reader.go:116-134: a new error for an invalid whence or a negative position (offset, whence and the reader's position decide), else nil
+crypto/rand#Read|res 1 nil always|crypto/rand@go1.25.7 src/crypto/rand/rand.go:60-73: "It never returns an error"; a failing reader is fatal
+encoding/hex#Encode|res 0 from arg 1 derived|encoding/hex@go1.25.7 src/encoding/hex/hex.go:45-53: returns len(src) * 2
+flag#Arg|res 0 external Args|flag@go1.25.7 src/flag/flag.go:730-732: CommandLine.Arg(i), the i'th command-line argument left after the flags
+io#ReadFull|res 0 from arg 0, arg 1 derived|io@go1.25.7 src/io/io.go:327-355: ReadAtLeast(r, buf, len(buf)) counts what r.Read returned into buf
+os#Executable|res 0, res 1 external Host|os@go1.25.7 src/os/executable.go:18-20: the path of the executable that started the process, from the operating system
+os#Getenv|res 0 external Env|os@go1.25.7 src/os/env.go:101-105: syscall.Getenv(key)
+os#Getwd|res 0, res 1 external Host|os@go1.25.7 src/os/getwd.go:26-70: $PWD when it names the current directory, else the operating system's answer
+os#Hostname|res 0, res 1 external Host|os@go1.25.7 src/os/sys.go:8-10: the host name reported by the kernel
+os#LookupEnv|res 0, res 1 external Env|os@go1.25.7 src/os/env.go:112-115: syscall.Getenv(key)
+os#ReadFile|res 0 external File|os@go1.25.7 src/os/file.go:867-905: the bytes read from the named file
+os#Readlink|res 0 external File|os@go1.25.7 src/os/file.go:449-451: the destination of the named symbolic link
+os#UserHomeDir|res 0, res 1 external Env|os@go1.25.7 src/os/file.go:608-633: Getenv("HOME") (USERPROFILE, home), an error when it is not set
+path/filepath#Abs|res 1 external Host|path/filepath@go1.25.7 src/path/filepath/path.go:161-163: unixAbs returns os.Getwd's error for a relative path
+runtime#Caller|res 0, res 1, res 2, res 3 from arg 0 derived|runtime@go1.25.7 src/runtime/extern.go:315-326: the frame skip levels up the calling goroutine's stack
+runtime#GOMAXPROCS|gap|runtime@go1.25.7 src/runtime/debug.go:70-94: the previous setting, which the environment, the machine or an earlier call set
+runtime#NumCPU|res 0 external Host|runtime@go1.25.7 src/runtime/debug.go:154-156: the logical CPUs the process may use, asked of the operating system at start
+runtime#Version|res 0 made|runtime@go1.25.7 src/runtime/extern.go:379-381: the build's version string
+syscall#Kill|res 0 from arg 0, arg 1 derived; res 0 external Host|syscall@go1.25.7 src/syscall/zsyscall_linux_arm64.go:610-616: the errno of the kill system call for pid and sig
+time#Now|res 0 external Clock|time@go1.25.7 src/time/time.go:1343-1360: the wall and monotonic clock readings
+cosmossdk.io/math#LegacyOneDec|res 0 made|cosmossdk.io/math@v1.5.3 legacy_dec.go:71: LegacyDec{precisionInt()}
+cosmossdk.io/math#LegacyZeroDec|res 0 made|cosmossdk.io/math@v1.5.3 legacy_dec.go:70: LegacyDec{new(big.Int).Set(zeroInt)}
+cosmossdk.io/math#ZeroInt|res 0 made|cosmossdk.io/math@v1.5.3 int.go:192: Int{big.NewInt(0)}
+github.com/cometbft/cometbft/types#DefaultEvidenceParams|res 0 made|github.com/cometbft/cometbft@v0.38.23 types/params.go:105-111: a literal EvidenceParams
+github.com/cometbft/cometbft/types#DefaultValidatorParams|res 0 made|github.com/cometbft/cometbft@v0.38.23 types/params.go:115-119: a literal ValidatorParams
+github.com/cosmos/cosmos-sdk/x/auth/ante#NewSetUpContextDecorator|res 0 made|github.com/cosmos/cosmos-sdk@v0.53.8 x/auth/ante/setup.go:26-28: SetUpContextDecorator{}
+github.com/cosmos/cosmos-sdk/baseapp.BaseApp#Info|res 1 nil always|github.com/cosmos/cosmos-sdk@v0.53.8 baseapp/abci.go:137-147: returns the response and nil
+github.com/cosmos/cosmos-sdk/client.Context#GetNode|res 1 from recv derived|github.com/cosmos/cosmos-sdk@v0.53.8 client/query.go:22-28: a new error when ctx.Client is nil, else nil
+github.com/cometbft/cometbft/crypto/ed25519#GenPrivKey|res 0 external Random|github.com/cometbft/cometbft@v0.38.23 crypto/ed25519/ed25519.go:124-126: genPrivKey(crypto.CReader())
+golang.org/x/sys/unix#Getpagesize|res 0 external Host|golang.org/x/sys@v0.49.0 unix/pagesize_unix.go:13-15: syscall.Getpagesize()
+github.com/bgentry/speakeasy#FAsk|res 0, res 1 external Stdin|github.com/bgentry/speakeasy@v0.2.0 speakeasy.go:19-30: password, err = getPassword(), read from the terminal
+github.com/fsouza/go-dockerclient#NewAuthConfigurationsFromDockerCfg|res 0, res 1 external File; res 0, res 1 external Env|github.com/fsouza/go-dockerclient@v1.12.3 auth.go:138-144: the configuration files under $DOCKER_CONFIG and $HOME
+github.com/cosmos/cosmos-sdk/runtime/services#NewReflectionService|gap|github.com/cosmos/cosmos-sdk@v0.53.8 runtime/services/reflection.go:18-25: the program's registered proto files and the error of merging them
+cosmossdk.io/client/v2/helpers#GetNodeHomeDirectory|gap|the library source is not at hand
+github.com/cockroachdb/pebble/v2.DB#NewIter|gap|the library source is not at hand
+github.com/cometbft/cometbft/types#RawBytesMessageSignBytes|gap|the library source is not at hand
+github.com/martinboehm/bchutil#DecodeAddress|gap|the library source is not at hand
+github.com/martinboehm/bchutil#PayToAddrScript|gap|the library source is not at hand
+github.com/pirk/ecashutil#DecodeAddress|gap|the library source is not at hand
+github.com/pirk/ecashutil#PayToAddrScript|gap|the library source is not at hand

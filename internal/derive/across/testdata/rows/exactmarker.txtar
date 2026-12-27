@@ -1,0 +1,30 @@
+A read is exact when its own row is a definite write and no write of another variable it uses lies between that
+write and the read. A load through a pointer uses the whole-write marker, which every whole write of an aggregate
+defines and which names no object. In Go the store *p = 7 uses the marker too, so the load is exact when the marker's
+node reaching it is the one reaching the store: in before, q's whole write precedes the store, so *p reads the 7
+exactly; in between, q's whole write lies between the store and the load, which the marker cannot tell from a
+write of p's cell: not exact (the Rust fixture has the shape where the defining write does not use the marker).
+-- a.go --
+package m
+
+type T struct{ a, b int }
+
+func before(p *int, q *T) int {
+	*q = T{1, 2}
+	*p = 7
+	return *p
+}
+
+func between(p *int, q *T) int {
+	*p = 7
+	*q = T{1, 2}
+	return *p
+}
+-- want a.go before --
+== before
+L8 `*p` exact
+L8 `*p` reads L7 `*p` definite
+-- want a.go between --
+== between
+L14 `*p` closed
+L14 `*p` reads L12 `*p` definite

@@ -1,0 +1,23 @@
+why: with no Cargo.lock a registry dependency reads the stub of its requirement's own major line (the
+     version is assumed, Open StubVersion). axum = "0.7" reads axum 0.7.9, though 0.8.9 is held too: Router::new
+     is 0.7.9's, and without_v07_checks, which axum added in 0.8.0 (axum CHANGELOG 0.8.0, routing/mod.rs), is no
+     method of it (Open NotBuilt). Before, the highest stub of any line was read (0.8.9), and the 0.8 method was
+     named under a 0.7 requirement. The 0.8 control is stub_requirement_line_08.txtar.
+-- Cargo.toml --
+[package]
+name = "ax"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.7"
+-- src/lib.rs --
+use axum::Router;
+
+pub fn app() -> Router {
+    Router::new().without_v07_checks()
+}
+-- want app --
+L4 `Router::new` names axum.routing::Router.new
+L4 `Router::new` prov Typed Open StubVersion
+L4 `without_v07_checks` prov Syntax Open NotBuilt

@@ -1,0 +1,3 @@
+{"wrong": "S5: queries/wrong-s5.json start.when: a sub-query where the graph form of Holds reads the predicate", "name": "wrong-s5", "ask": "origins", "direction": "backward", "matchSites": true,
+  "start": {"kinds": ["value"], "when": {"sources": ["Call"], "sub": {"query": "callee-query", "closed": "no"}}},
+  "rules": [{"via": "operand", "family": "operand", "adj": "in"}]}

@@ -1,0 +1,196 @@
+why: every declaration kind (Solidity documentation, "Structure of a Contract", "Layout of a Solidity Source File"),
+     in source order, a type's members after it, a callable's receiver, parameters and results after it.
+     File level: a struct (TypeDecl.Struct, fields), an enum (TypeDecl.Enum, variants valued by ordinal), an error
+     (TypeDecl.Error) and an event (TypeDecl.Event, anonymous flagged), records whose fields are the parameters (indexed
+     flagged), a user-defined value type (TypeDecl.Defined over its underlying type), a constant (Variable.Constant,
+     its literal value), a free function (Callable.Function), and `using {add as +} for Price global` (a using-for
+     row: the function add implements + on Price, globally). An interface is TypeDecl.Interface, its functions
+     InterfaceMethods; a library a Namespace whose functions name it; a contract TypeDecl.Class, an abstract one
+     flagged Abstract. Contract members: state variables are fields of the instance (immutable ReadOnly), a public one
+     has its getter (Callable.ImplicitGetter of the same name, external, view, no body), a modifier is
+     Callable.Modifier, the constructor Callable.Constructor, receive and fallback Callable.Receive and
+     Callable.Fallback; every member callable has the receiver this. uint256 is a basic uint of 256 bits, address a
+     builtin named type, bytes32 [32]byte, a mapping a map, an external function type a func type. Visibility:
+     private is not Exported (no other contract names it), internal, public and external are (a derived contract in
+     another unit may name them); external and public functions, receive, fallback, the constructor (the creation
+     transaction's entry) and getters of a deployable contract are Outside, and so are an abstract contract's that a
+     deployable contract inherits (Owned's owner getter is Vault's); an abstract contract, an interface and a library
+     deploy nothing here. Bases are Extends rows in precedence order (most specific first: the written
+     `Owned, IVault` reversed; solc linearises Vault, IVault, Owned). Each contract states its whole layout, inherited
+     variables included (solc: Owned holds owner 0; Vault holds owner 0, total 1, spots 2, hook 3). A parameter's
+     written data location (memory) is part of its type (and of its callable's function type). Visibility, state
+     effects (a function without a mutability keyword may write: Mutating), virtual / abstract (flags) and override
+     (rows naming the overridden base; none named: no base) are typed rows. Checked with solc 0.8.24 (ABI, AST
+     linearizedBaseContracts, --storage-layout).
+-- src/Kinds.sol --
+pragma solidity ^0.8.24;
+
+struct Point { uint256 x; uint256 y; }
+enum Color { Red, Green }
+error Unauthorized(address who);
+event Moved(address indexed who, uint256 by) anonymous;
+type Price is uint128;
+uint256 constant MAX = 0x10;
+function add(Price a, Price b) pure returns (Price) { return Price.wrap(Price.unwrap(a) + Price.unwrap(b)); }
+using {add as +} for Price global;
+
+interface IVault {
+    function deposit(uint256 amount) external payable returns (bool ok);
+}
+
+library Math {
+    function min(uint256 a, uint256 b) internal pure returns (uint256) { return a < b ? a : b; }
+}
+
+abstract contract Owned {
+    address public owner;
+    modifier onlyOwner() virtual { _; }
+    function check() internal view virtual returns (bool);
+}
+
+contract Vault is Owned, IVault {
+    using Math for uint256;
+    uint256 private total;
+    bytes32 internal immutable salt;
+    mapping(address => Point) internal spots;
+    function(uint256) external returns (bool) internal hook;
+
+    constructor(bytes32 s) payable { salt = s; }
+    receive() external payable {}
+    fallback() external {}
+    function deposit(uint256 amount) external payable override returns (bool ok) { total += amount; ok = true; }
+    function check() internal view override returns (bool) { return true; }
+    function bump(Color c, string memory note) private onlyOwner {}
+}
+-- want decls src/Kinds.sol --
+file src/Kinds.sol package  class Source cond -
+d0 TypeDecl.Struct Point [Exported] (Syntax, Exact)
+d1 Field.Named x recv Point : uint256 parent d0 order 0 [Exported] (Syntax, Exact)
+d2 Field.Named y recv Point : uint256 parent d0 order 1 [Exported] (Syntax, Exact)
+d3 TypeDecl.Enum Color [Exported] (Syntax, Exact)
+d4 Variant Red recv Color parent d3 value 0 [Exported] (Syntax, Exact)
+d5 Variant Green recv Color parent d3 value 1 [Exported] (Syntax, Exact)
+d6 TypeDecl.Error Unauthorized [Exported] (Syntax, Exact)
+d7 Field.Named who recv Unauthorized : address parent d6 order 0 [Exported] (Syntax, Exact)
+d8 TypeDecl.Event Moved [Exported Anonymous] (Syntax, Exact)
+d9 Field.Named who recv Moved : address parent d8 order 0 [Exported Indexed] (Syntax, Exact)
+d10 Field.Named by recv Moved : uint256 parent d8 order 1 [Exported] (Syntax, Exact)
+d11 TypeDecl.Defined Price : uint128 [Exported] (Syntax, Exact)
+d12 Variable.Constant MAX : uint256 value 16 [Exported ReadOnly] (Syntax, Exact)
+d13 Callable.Function add : func(Kinds.sol.Price, Kinds.sol.Price) Kinds.sol.Price [Exported HasBody] (Syntax, Exact)
+d14 Param.Positional a : Kinds.sol.Price parent d13 order 0 (Syntax, Exact)
+d15 Param.Positional b : Kinds.sol.Price parent d13 order 1 (Syntax, Exact)
+d16 Result.Unnamed _ : Kinds.sol.Price parent d13 order 0 (Syntax, Exact)
+d17 TypeDecl.Interface IVault [Exported Outside Nominal] (Syntax, Exact)
+d18 Callable.InterfaceMethod deposit recv IVault : func(uint256) bool parent d17 [Exported] (Syntax, Exact)
+d19 Param.Positional amount : uint256 parent d18 order 0 (Syntax, Exact)
+d20 Result.Named ok : bool parent d18 order 0 (Syntax, Exact)
+d21 Namespace Math [Exported] (Syntax, Exact)
+d22 Callable.Function min recv Math : func(uint256, uint256) uint256 parent d21 [Exported HasBody] (Syntax, Exact)
+d23 Param.Positional a : uint256 parent d22 order 0 (Syntax, Exact)
+d24 Param.Positional b : uint256 parent d22 order 1 (Syntax, Exact)
+d25 Result.Unnamed _ : uint256 parent d22 order 0 (Syntax, Exact)
+d26 TypeDecl.Class Owned [Exported Outside Abstract Nominal NominalMembers] (Syntax, Exact)
+d27 Field.Named owner recv Owned : address parent d26 order 0 [Exported] (Syntax, Exact)
+d28 Callable.ImplicitGetter owner recv Owned : func() address parent d26 [Exported HasBody Outside] (Syntax, Exact)
+d29 Param.Receiver this : Kinds.sol.Owned parent d28 order 0 (Syntax, Exact)
+d30 Result.Unnamed _ : address parent d28 order 0 (Syntax, Exact)
+d31 Callable.Modifier onlyOwner recv Owned : func(func()) parent d26 [Exported HasBody Virtual] (Syntax, Exact)
+d32 Param.Receiver this : Kinds.sol.Owned parent d31 order 0 (Syntax, Exact)
+d33 Param.Positional _ : func() parent d31 order 0 (Syntax, Exact)
+d34 Callable.Method check recv Owned : func() bool parent d26 [Exported Virtual] (Syntax, Exact)
+d35 Param.Receiver this : Kinds.sol.Owned parent d34 order 0 (Syntax, Exact)
+d36 Result.Unnamed _ : bool parent d34 order 0 (Syntax, Exact)
+d37 Callable.Method <init> recv Owned : func() parent d26 [HasBody Synthetic] (Syntax, Exact)
+d38 Param.Receiver this : Kinds.sol.Owned parent d37 order 0 (Syntax, Exact)
+d39 Callable.Constructor constructor recv Owned : func() parent d26 [Exported HasBody Synthetic] (Syntax, Exact)
+d40 Param.Receiver this : Kinds.sol.Owned parent d39 order 0 (Syntax, Exact)
+d41 TypeDecl.Class Vault [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d42 Base.Extends _ : Kinds.sol.IVault parent d41 order 0 (Syntax, Exact)
+d43 Base.Extends _ : Kinds.sol.Owned parent d41 order 1 (Syntax, Exact)
+d44 Field.Named total recv Vault : uint256 parent d41 order 0 (Syntax, Exact)
+d45 Field.Named salt recv Vault : [32]byte parent d41 order 1 [Exported ReadOnly] (Syntax, Exact)
+d46 Field.Named spots recv Vault : map[address]Kinds.sol.Point parent d41 order 2 [Exported] (Syntax, Exact)
+d47 Field.Named hook recv Vault : func(uint256) bool parent d41 order 3 [Exported] (Syntax, Exact)
+d48 Callable.Constructor constructor recv Vault : func([32]byte) parent d41 [Exported HasBody Outside] (Syntax, Exact)
+d49 Param.Receiver this : Kinds.sol.Vault parent d48 order 0 (Syntax, Exact)
+d50 Param.Positional s : [32]byte parent d48 order 0 (Syntax, Exact)
+d51 Callable.Receive receive recv Vault : func() parent d41 [Exported HasBody Outside] (Syntax, Exact)
+d52 Param.Receiver this : Kinds.sol.Vault parent d51 order 0 (Syntax, Exact)
+d53 Callable.Fallback fallback recv Vault : func() parent d41 [Exported HasBody Outside] (Syntax, Exact)
+d54 Param.Receiver this : Kinds.sol.Vault parent d53 order 0 (Syntax, Exact)
+d55 Callable.Method deposit recv Vault : func(uint256) bool parent d41 [Exported HasBody Outside] (Syntax, Exact)
+d56 Param.Receiver this : Kinds.sol.Vault parent d55 order 0 (Syntax, Exact)
+d57 Param.Positional amount : uint256 parent d55 order 0 (Syntax, Exact)
+d58 Result.Named ok : bool parent d55 order 0 (Syntax, Exact)
+d59 Callable.Method check recv Vault : func() bool parent d41 [Exported HasBody] (Syntax, Exact)
+d60 Param.Receiver this : Kinds.sol.Vault parent d59 order 0 (Syntax, Exact)
+d61 Result.Unnamed _ : bool parent d59 order 0 (Syntax, Exact)
+d62 Callable.Method bump recv Vault : func(Kinds.sol.Color, memory string) parent d41 [HasBody] (Syntax, Exact)
+d63 Param.Receiver this : Kinds.sol.Vault parent d62 order 0 (Syntax, Exact)
+d64 Param.Positional c : Kinds.sol.Color parent d62 order 0 (Syntax, Exact)
+d65 Param.Positional note : memory string parent d62 order 1 (Syntax, Exact)
+d66 Callable.Closure _ recv Vault.bump : func() parent d62 [HasBody] (Syntax, Exact)
+d67 Callable.Method <init> recv Vault : func() parent d41 [HasBody Synthetic] (Syntax, Exact)
+d68 Param.Receiver this : Kinds.sol.Vault parent d67 order 0 (Syntax, Exact)
+d69 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+attr Directive file solidity "^0.8.24"
+attr Selector d6 Unauthorized(address) "8e4a23d6"
+attr Selector d18 deposit(uint256) "b6b55f25"
+attr Selector d28 owner() "8da5cb5b"
+attr Selector d55 deposit(uint256) "b6b55f25"
+visibility d13 Internal
+visibility d18 External
+visibility d22 Internal
+visibility d27 Public
+visibility d28 External
+visibility d34 Internal
+visibility d37 Private
+visibility d44 Private
+visibility d45 Internal
+visibility d46 Internal
+visibility d47 Internal
+visibility d51 External
+visibility d53 External
+visibility d55 External
+visibility d59 Internal
+visibility d62 Private
+visibility d67 Private
+effect d13 Pure
+effect d18 Payable
+effect d22 Pure
+effect d28 View
+effect d34 View
+effect d37 Mutating
+effect d39 Mutating
+effect d48 Payable
+effect d51 Payable
+effect d53 Mutating
+effect d55 Payable
+effect d59 View
+effect d62 Mutating
+effect d67 Mutating
+override d55 -> -
+override d59 -> -
+slot d26 Kinds.sol.Owned.owner Storage 0 offset 0
+slot d41 Kinds.sol.Owned.owner Storage 0 offset 0
+slot d41 Kinds.sol.Vault.total Storage 1 offset 0
+slot d41 Kinds.sol.Vault.spots Storage 2 offset 0
+slot d41 Kinds.sol.Vault.hook Storage 3 offset 0
+using file Kinds.sol.add as Add for Kinds.sol.Price global
+using d41 Kinds.sol.Math for uint256
+callable d13
+callable d22
+callable d28
+callable d31
+callable d37
+callable d39
+callable d48
+callable d51
+callable d53
+callable d55
+callable d59
+callable d62
+callable d66
+callable d67
+callable d69 role Init

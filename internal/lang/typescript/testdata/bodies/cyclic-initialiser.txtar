@@ -1,0 +1,27 @@
+rows: 160 201
+why: a binding referenced in its own initialiser has no static type (TypeScript: an implicit any, TS7022/TS7023 under
+     noImplicitAny). o holds an object whose method returns o: typing o's initialiser types the method's result,
+     which reads o again; the revisit stops the typing: f records o unresolved with reason TypeCheckError, and in
+     the method o is the object whose get returns an unresolved type (never typed by going round the cycle). The
+     shape of jquery's Deferred (its promise object's methods return promise). Control: p's method returns a
+     number, nothing cycles, p has no unresolved row and p.get() is a number.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022"}}
+-- a.ts --
+export function f() {
+  const o = { get: function () { return o; } };
+  return o;
+}
+export function g() {
+  const p = { get: function () { return 1; } };
+  return p.get();
+}
+-- want f --
+L2 `o` unresolved Type o TypeCheckError
+-- want o.get --
+L2 `o` type interface{get func() ?}
+-- want g --
+only L6 `p` unresolved:
+L7 `p.get()` type float64
+-- want p.get --
+L6 `1` type float64

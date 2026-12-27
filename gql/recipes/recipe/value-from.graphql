@@ -1,0 +1,6 @@
+# Where does this value come from? Can someone outside decide it?
+# words: origin source input untrusted taint argument value trace user controlled injection
+# read: `kind` says what it is, `inputs` which part of a request, a file or the environment. `path` is the way.
+# trap: what callers pass to an Exported function is no input. With `threat`, only such inputs are listed.
+{ ops(callee: ["os.RemoveAll"], op: [Call]) { total complete rows(first: 50) { place owner { name }
+    origins(argument: 0, path: true) { total complete gaps { reason place read } rows { kind inputs entry at { place } config { key } path { rows { place via } } } } } } }

@@ -1,0 +1,45 @@
+A value of a named type from a package nothing provides (gone.T) may be a pointer, a map or a slice: its
+definition is unseen, so an assignment of it may hand over the address of the same object rather than a copy. A
+write through p = o is then seen by a read through o, and a callee's write through its parameter by a read through
+p after the call. Such a read never answers closed with only what o held at entry: it reads the write (param a) or
+the call, or it is Open. Control: In is a struct declared here, so p is a copy and o.a reads the entry only.
+-- a.go --
+package m
+
+import "example.com/gone"
+
+type In struct{ a int }
+
+func local(o gone.T, a int) int {
+	p := o
+	p.X = a
+	return o.X
+}
+
+func set(p gone.T, a int) {
+	p.X = a
+}
+
+func readAfterCall(o gone.T, a int) int {
+	p := o
+	set(o, a)
+	return p.X
+}
+
+func control(o In, a int) int {
+	p := o
+	p.a = a
+	return o.a
+}
+-- want a.go local --
+== local
+L10 `o.X` returns open MissingType
+no L10 `o.X` reads entry
+-- want a.go readAfterCall --
+== readAfterCall
+L20 `p.X` returns open MissingType
+no L20 `p.X` reads entry
+-- want a.go control --
+== control
+L26 `o.a` reads entry
+no L26 `o.a` returns param a

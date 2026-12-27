@@ -1,0 +1,67 @@
+rows: 198
+why: every place a call's signature is chosen among several selects it as a call of an overloaded function does
+     (overload-by-argument.txtar): by the number and the primitive types of the arguments, and where several remain
+     the result is what their results agree on, never the first's. A value whose type has several call signatures
+     (an interface's, an intersection of function types) is called as an overloaded function: conv(1) runs
+     (a: number): number, conv("s") (a: string): string, conv(u) is not established; both(1) and both("s") likewise.
+     A binding's declared type, read from its initialiser, selects the same way among the callee value's call
+     signatures (n is a number, k not established). ReturnType of a type with several call signatures is the last
+     signature's result (TypeScript infers from the last overload): ReturnType<Conv> is number. A callback passed
+     where its parameter's type has several call signatures of its arity (the parameters it writes) is typed only
+     where they agree (the contextual signature of several is their intersection when their parameters are
+     identical, else none): take's Conv gives a nothing; same's two signatures both take a string; one's single
+     function type gives a string.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022"}}
+-- a.ts --
+import { conv, both, take, same, one, Mk } from './b';
+export function f(u) {
+  const n = conv(1);
+  const s = conv("s");
+  const k = conv(u);
+  const b1 = both(1);
+  const b2 = both("s");
+  take((a) => a);
+  same((a) => a);
+  one((a) => a);
+}
+export function g(q: ReturnType<Mk>) {
+  return q.n;
+}
+-- b.ts --
+export interface Conv {
+  (a: string): string;
+  (a: number): number;
+}
+export interface Same {
+  (a: string): string;
+  (a: string): number;
+}
+export declare const conv: Conv;
+export declare const both: ((a: string) => string) & ((a: number) => number);
+export interface Mk {
+  (a: string): { s: string };
+  (a: number): { n: number };
+}
+export declare function one(cb: (a: string) => void): void;
+export declare function take(cb: Conv): void;
+export declare function same(cb: Same): void;
+-- want f --
+L3 `conv(1)` type float64
+L4 `conv("s")` type string
+L5 `conv(u)` type ?
+L6 `both(1)` type float64
+L7 `both("s")` type string
+local n float64 var
+local s string var
+local k ? var
+local b1 float64 var
+local b2 string var
+-- want g --
+L13 `q.n` type float64
+-- want f.func1 --
+local a ? param
+-- want f.func2 --
+local a string param
+-- want f.func3 --
+local a string param

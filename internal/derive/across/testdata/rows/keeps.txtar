@@ -1,0 +1,45 @@
+Exposure: an operand of a call is handed to other code unless every callee is a library callee whose
+complete rule states no retention, callback or event; then only what its rule retains is (a flow into memory below
+an input). container/list's PushBack keeps v below l (v is handed on: exposed) and nothing of l itself, whose writes
+its rule states: l stays unexposed, a private object with variables of its own. The controls: sync.Map's Store is complete but states an event (a
+synchronisation the index does not model), so m is exposed; fmt.Println's rule is not complete, so q is.
+-- a.go --
+package m
+
+import (
+	"container/list"
+	"fmt"
+	"sync"
+)
+
+type T struct{ n int }
+
+func keeps() any {
+	var l list.List
+	v := &T{}
+	l.PushBack(v)
+	return l.Front().Value
+}
+
+func event() any {
+	var m sync.Map
+	m.Store("k", 1)
+	x, _ := m.Load("k")
+	return x
+}
+
+func handed() int {
+	q := &T{}
+	fmt.Println(q)
+	return q.n
+}
+-- want a.go keeps --
+== keeps
+object storage l single private
+object alloc L13 `T{}` single exposed
+-- want a.go event --
+== event
+object storage m single exposed
+-- want a.go handed --
+== handed
+object alloc L26 `T{}` single exposed

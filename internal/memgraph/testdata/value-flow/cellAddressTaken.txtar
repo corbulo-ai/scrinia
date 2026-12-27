@@ -1,0 +1,23 @@
+The value-flow run on cellAddressTaken (valueflow_cells_test.go TestValueFlow_cellAddressTaken).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func hello() {}
+
+func world() {}
+
+func store(p *func()) { *p = world }
+
+func taken() {
+	var f func()
+	g := func() { f() }
+	f = hello
+	store(&f)
+	g()
+}
+
+func main() { taken() }

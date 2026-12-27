@@ -1,0 +1,56 @@
+# How long library calls wait, read from go1.25.7, golang.org/x/sync v0.19.0 and CPython 3.10.
+# callee|roles (role position)|library lines and what they say
+context#Background|LimitNone|context@go1.25.7 src/context/context.go: backgroundCtx embeds emptyCtx, whose Deadline returns no time and whose Done is nil
+context#TODO|LimitNone|context@go1.25.7 src/context/context.go: todoCtx embeds emptyCtx
+context#WithoutCancel|LimitNone|context@go1.25.7 src/context/context.go:585-603: the child returns no Deadline, and its Done is nil, whatever the parent has
+context#WithTimeout|LimitKept arg 0; LimitMade arg 1|context@go1.25.7 src/context/context.go:703-705: WithDeadline(parent, time.Now().Add(timeout))
+context#WithTimeoutCause|LimitKept arg 0; LimitMade arg 1|context@go1.25.7 src/context/context.go:710-712: WithDeadlineCause(parent, time.Now().Add(timeout), cause)
+context#WithDeadline|LimitKept arg 0; LimitMade arg 1|context@go1.25.7 src/context/context.go:625-627: WithDeadlineCause(parent, d, nil)
+context#WithDeadlineCause|LimitKept arg 0; LimitMade arg 1|context@go1.25.7 src/context/context.go:632-657: no later than d and no later than the parent's deadline; one that has passed cancels at once
+context#WithCancel|LimitKept arg 0|context@go1.25.7 src/context/context.go:240-243: the child embeds the parent, whose Deadline is the child's
+context#WithCancelCause|LimitKept arg 0|context@go1.25.7 src/context/context.go:268-271: the same, with a cause
+context#WithValue|LimitKept arg 0|context@go1.25.7 src/context/context.go:727-738: valueCtx embeds the parent
+os/signal#NotifyContext|LimitKept arg 0|os/signal@go1.25.7 src/os/signal/signal.go:278-279: context.WithCancel(parent)
+net#DialTimeout|Wait arg 2; WaitZeroUnlimited arg 2|net@go1.25.7 src/net/dial.go:484-487: a Dialer with Timeout: timeout, dialled; 122-138: the zero Timeout is no timeout
+net.Dialer#DialContext|WaitWithin arg 0; WaitOwner recv|net@go1.25.7 src/net/dial.go:525-538: the earlier of the context's deadline and the Dialer's Timeout or Deadline
+net.Dialer#Dial|WaitOwner recv|net@go1.25.7 src/net/dial.go:503-505: DialContext(context.Background(), …)
+net#Dial|WaitUnlimited|net@go1.25.7 src/net/dial.go:469-472: a zero Dialer, dialled under context.Background()
+net#DialTCP|WaitUnlimited|net@go1.25.7 src/net/tcpsock.go:317-339: dialled under context.Background()
+net#DialUDP|WaitUnlimited|net@go1.25.7 src/net/udpsock.go:287: dialled under context.Background()
+net#DialIP|WaitUnlimited|net@go1.25.7 src/net/iprawsock.go:208-213: dialled under context.Background()
+net#DialUnix|WaitUnlimited|net@go1.25.7 src/net/unixsock.go:203-210: dialled under context.Background()
+py:asyncio#wait_for|Wait arg 1; WaitSeconds arg 1; WaitNoneUnlimited arg 1|CPython 3.10 Lib/asyncio/tasks.py:392-460: timeout is a number of seconds; None awaits with no limit; zero or below ends at once unless the future is done
+net#LookupHost|WaitUnlimited|net@go1.25.7 src/net/lookup.go:187: DefaultResolver under context.Background()
+net#LookupIP|WaitUnlimited|net@go1.25.7 src/net/lookup.go:206: DefaultResolver under context.Background()
+net#LookupPort|WaitUnlimited|net@go1.25.7 src/net/lookup.go:408: DefaultResolver under context.Background()
+net#LookupCNAME|WaitUnlimited|net@go1.25.7 src/net/lookup.go:452: DefaultResolver under context.Background()
+net#LookupSRV|WaitUnlimited|net@go1.25.7 src/net/lookup.go:494: DefaultResolver under context.Background()
+net#LookupMX|WaitUnlimited|net@go1.25.7 src/net/lookup.go:545: DefaultResolver under context.Background()
+net#LookupNS|WaitUnlimited|net@go1.25.7 src/net/lookup.go:590: DefaultResolver under context.Background()
+net#LookupTXT|WaitUnlimited|net@go1.25.7 src/net/lookup.go:628: DefaultResolver under context.Background()
+net#LookupAddr|WaitUnlimited|net@go1.25.7 src/net/lookup.go:652: DefaultResolver under context.Background()
+net.Resolver#LookupHost|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:193: looks up under ctx
+net.Resolver#LookupIP|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:228: looks up under ctx
+net.Resolver#LookupPort|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:415: looks up under ctx
+net.Resolver#LookupCNAME|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:469: looks up under ctx
+net.Resolver#LookupSRV|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:512: looks up under ctx
+net.Resolver#LookupMX|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:555: looks up under ctx
+net.Resolver#LookupNS|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:600: looks up under ctx
+net.Resolver#LookupTXT|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:636: looks up under ctx
+net.Resolver#LookupAddr|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:662: looks up under ctx
+net.Resolver#LookupIPAddr|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:220: looks up under ctx
+net.Resolver#LookupNetIP|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:258: looks up under ctx
+os/exec.Cmd#Start|WaitNothing|os/exec@go1.25.7 src/os/exec/exec.go:726-779: os.StartProcess, then goroutines that copy and watch the context; it returns with the program running
+os#StartProcess|WaitNothing|os@go1.25.7 src/os/exec_posix.go:26-75: syscall.StartProcess forks and executes, and the process is returned running
+os/exec.Cmd#Wait|WaitWithin recv; WaitUnlimited; WaitAfter recv; WaitBy recv; WaitCopied recv; WaitCopied recv; WaitCopied recv|os/exec@go1.25.7 src/os/exec/exec.go:914-1003: waits for the process, then for the goroutines that copy (546-550, 595-599), one per Stdin, Stdout and Stderr that is neither nil nor an *os.File (525-541, 574-582); 788-830: when the context is done Cancel is called and, WaitDelay later where that is above zero, the process is killed and the pipes are closed
+os/exec.Cmd#Run|WaitWithin recv; WaitUnlimited; WaitAfter recv; WaitBy recv; WaitCopied recv; WaitCopied recv; WaitCopied recv|os/exec@go1.25.7 src/os/exec/exec.go:622-627: Start, then Wait
+os/exec.Cmd#Output|WaitWithin recv; WaitUnlimited; WaitAfter recv; WaitBy recv; WaitCopied|os/exec@go1.25.7 src/os/exec/exec.go:1006-1020: Stdout is a bytes.Buffer of its own, then Run
+os/exec.Cmd#CombinedOutput|WaitWithin recv; WaitUnlimited; WaitAfter recv; WaitBy recv; WaitCopied|os/exec@go1.25.7 src/os/exec/exec.go:1029-1040: Stdout and Stderr are a bytes.Buffer of its own, then Run
+py:subprocess#run|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:461-528: communicate(input, timeout=timeout); when it is over the program is killed and waited for, and its pipes are not read again (505-518; Windows reads them again)
+py:subprocess#call|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:337-351: p.wait(timeout=timeout); when it is over the program is killed, and __exit__ waits for it
+py:subprocess#check_call|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:354-370: call(*popenargs, **kwargs)
+py:subprocess#check_output|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:373-422: run(..., timeout=timeout)
+py:subprocess#getoutput|WaitUnlimited|CPython 3.10 Lib/subprocess.py:635-645: getstatusoutput(cmd)
+py:subprocess#getstatusoutput|WaitUnlimited|CPython 3.10 Lib/subprocess.py:604-632: check_output with no timeout
+py:subprocess.Popen#wait|WaitUnlimited; Wait arg 0; WaitSeconds arg 0; WaitNoneUnlimited arg 0|CPython 3.10 Lib/subprocess.py:1204-1224, 1927-1951: None waits for the program with no limit, else TimeoutExpired after timeout seconds
+py:subprocess.Popen#communicate|WaitUnlimited; Wait arg 1; WaitSeconds arg 1; WaitNoneUnlimited arg 1|CPython 3.10 Lib/subprocess.py:1110-1178, 1968-2047: None reads the pipes to their end with no limit, else TimeoutExpired after timeout seconds

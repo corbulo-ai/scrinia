@@ -1,0 +1,34 @@
+A testing call is named by the type that declares the method (go/types): t.Cleanup and t.Fatal are testing.common's
+methods, promoted into T, B and F; F declares its own Fail. Each call matches its catalogue rule by that name: Cleanup
+registers test teardown, Fatal, Error and Fail are assertions, so each has a row with its label (roles unstated).
+Fatal also never returns: it calls c.FailNow(), which ends in runtime.Goexit() (go1.25.7 src/testing/testing.go:1209-1212,
+1013), so t.Fatal carries NoReturn as well (stated by the re-read testing.common records, H11e).
+Control: a type of the program with its own Cleanup and Fatal methods matches no testing rule and has no row.
+-- a.go --
+package m
+
+import "testing"
+
+// rec has methods named like testing's, of its own.
+type rec struct{}
+
+func (rec) Cleanup(func()) {}
+
+func (rec) Fatal(...any) {}
+
+func check(t *testing.T, b *testing.B, f *testing.F, r rec) {
+	t.Cleanup(func() {})
+	b.Error("y")
+	f.Fail()
+	r.Cleanup(func() {})
+	r.Fatal("z")
+	t.Fatal("x") // last: the test's goroutine ends here, nothing after it runs
+}
+-- want a.go check --
+== check
+only L13 `t.Cleanup(func() {})` role: TestTeardown Unstated -
+only L14 `b.Error("y")` role: Assert Unstated -
+only L15 `f.Fail()` role: Assert Unstated -
+no L16 `r.Cleanup(func() {})` role TestTeardown Unstated -
+no L17 `r.Fatal("z")` role Assert Unstated -
+only L18 `t.Fatal("x")` role: Assert Unstated -, NoReturn Unstated -

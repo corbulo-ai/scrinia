@@ -1,0 +1,30 @@
+A function's return exits store the origins of each returned value that may hold a pointer: a caller's result object continues into the callee at these rows. pick returns one of the two objects it creates; same returns its parameter; pair returns a created object in its second slot.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func pick(c bool) *T {
+	a := &T{}
+	b := &T{n: 1}
+	if c {
+		return a
+	}
+	return b
+}
+
+func same(p *T) *T { return p }
+
+func pair(n int) (int, *T) {
+	return n, &T{n: n}
+}
+-- want a.go pick --
+== pick
+only L9 `a` returns: alloc L6 `T{}`
+only L11 `b` returns: alloc L7 `T{n: 1}`
+-- want a.go same --
+== same
+only L14 `p` returns: param p
+-- want a.go pair --
+== pair
+only L17 `T{n: n}` returns: #1 alloc L17 `T{n: n}`

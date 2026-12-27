@@ -1,0 +1,9 @@
+# The registrations and table members of google.golang.org/grpc: which argument holds the descriptor and the service
+# implementation, the entry kind, how the server runs a handler; which member lists a handler under which key.
+# Read at v1.78.0.
+# callee|wiring|library lines and what they say
+google.golang.org/grpc.Server#RegisterService|table arg 0 handler arg 1 entry RPC runs Concurrent|google.golang.org/grpc@v1.78.0 server.go:753-762: RegisterService checks ss implements sd.HandlerType and registers; 764-789: register keeps ss as the serviceImpl and each sd.Methods[i] under its MethodName, each sd.Streams[i] under its StreamName, the service under sd.ServiceName; 1056-1074: each incoming stream is handled by f on a worker or go f(); 1428: a unary call runs md.Handler(info.serviceImpl, ctx, df, interceptor); 1714: a streaming call runs sd.Handler(server, ss)
+google.golang.org/grpc.ServiceRegistrar#RegisterService|table arg 0 handler arg 1 entry RPC runs Concurrent|google.golang.org/grpc@v1.78.0 server.go:740-747: ServiceRegistrar is RegisterService(desc *ServiceDesc, impl any), implemented by *Server (753-762) as above
+member:google.golang.org/grpc.MethodDesc#Handler|row key MethodName|server.go:99-102: MethodDesc{MethodName, Handler MethodHandler}; 780-783: register keys each method by MethodName
+member:google.golang.org/grpc.StreamDesc#Handler|row key StreamName|stream.go:66-71: StreamDesc{StreamName, Handler StreamHandler, ...}; server.go:784-787 keys each stream by StreamName
+member:google.golang.org/grpc.ServiceDesc#ServiceName|name|server.go:105-113: ServiceDesc{ServiceName, HandlerType, Methods, Streams, Metadata}; 788: the service is kept under ServiceName

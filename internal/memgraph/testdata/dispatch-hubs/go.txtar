@@ -1,0 +1,25 @@
+Calls through a dispatch node: several results taken by extraction, a variadic parameter bound by elements and by a
+spread, a receiver.
+-- main.go --
+package main
+
+type I interface{ M(a, b int, rest ...int) (int, error) }
+
+type A struct{ k int }
+
+func (x A) M(a, b int, rest ...int) (int, error) { return a + b + x.k, nil }
+
+type B struct{}
+
+func (B) M(a, b int, rest ...int) (int, error) { return len(rest), nil }
+
+func use(v I, xs []int) int {
+	n, err := v.M(1, 1, 2, 3)
+	m, _ := v.M(4, 5, xs...)
+	if err != nil {
+		return 0
+	}
+	return n + m
+}
+
+func main() { use(A{k: 1}, nil); use(B{}, []int{1}) }

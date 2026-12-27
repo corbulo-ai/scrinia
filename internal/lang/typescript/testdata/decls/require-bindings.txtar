@@ -1,0 +1,58 @@
+rows: 313 312
+why: a module-level require of a literal in a CommonJS module, with require the module function (not bound in
+     the module), is an import (old case 34): the whole module, destructured members, or one member read off
+     it. Each binding is also a const variable (as tsc declares one in a JavaScript file): the binding's storage,
+     which the module init writes with the require's value and reads read. A require inside a function runs when the function does: it is a call (its op comes with the body), not
+     a declaration. Where require is a binding of the module (b.js), require('./m') calls that binding: no import.
+-- package.json --
+{"type": "commonjs"}
+-- m.js --
+exports.p = 1;
+exports.q = 2;
+-- a.js --
+const m = require('./m');
+const { p, q: qq } = require('./m');
+const r = require('./m').p;
+function load() { return require('./m'); }
+-- b.js --
+const require = (x) => x;
+const s = require('./m');
+-- want decls a.js --
+file a.js package a.js class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Plain m -> m.js (Resolved, Exact)
+d2 Import.Member p -> m.js.p (Resolved, Exact)
+d3 Import.Member qq -> m.js.q (Resolved, Exact)
+d4 Import.Member r -> m.js.p (Resolved, Exact)
+d5 Variable.Global m [ReadOnly] (Syntax, Exact)
+d6 Variable.Global p [ReadOnly] (Syntax, Exact)
+d7 Variable.Global qq [ReadOnly] (Syntax, Exact)
+d8 Variable.Global r [ReadOnly] (Syntax, Exact)
+d9 Callable.Function load : func() ? [HasBody] (Syntax, Exact)
+d10 Result.Unnamed _ parent d9 order 0 (Syntax, Exact)
+visibility d5 Private
+visibility d6 Private
+visibility d7 Private
+visibility d8 Private
+visibility d9 Private
+callable d0 role Init
+callable d9
+-- want decls b.js --
+file b.js package b.js class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global require [ReadOnly] (Syntax, Exact)
+d2 Callable.Closure require : func(?) ? parent d0 [HasBody] (Syntax, Exact)
+d3 Variable.Global s [ReadOnly] (Syntax, Exact)
+visibility d1 Private
+visibility d2 Private
+visibility d3 Private
+callable d0 role Init
+callable d2
+-- want decls m.js --
+file m.js package m.js class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global p [Exported] (Syntax, Exact)
+d2 Variable.Global q [Exported] (Syntax, Exact)
+visibility d1 Public
+visibility d2 Public
+callable d0 role Init

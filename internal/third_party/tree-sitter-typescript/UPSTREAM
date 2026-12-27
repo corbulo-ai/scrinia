@@ -1,0 +1,40 @@
+Repository: https://github.com/tree-sitter/tree-sitter-typescript
+Revision: f975a621f4e7f532fe322e13c4f79495e0a7b2e7 (v0.23.2, the last upstream grammar change)
+Regeneration: typescript/src and tsx/src are generated from common/define-grammar.js
+with tree-sitter-cli 0.24.4 (`tree-sitter generate` in each dialect directory) against
+the npm package tree-sitter-javascript@0.23.1, which reproduces the committed parsers
+byte for byte before any local grammar change.
+Local changes:
+- common/scanner.h accepts raw JSX ampersands while preserving valid html_character_reference tokens.
+- common/scanner.h inserts a semicolon before a member named `in` (`in: string`) and
+  treats a NUL byte inside a template string as content.
+- common/scanner.h inserts a semicolon before a '<' on the next line after a type (where
+  no binary operator can follow): a type's arguments never follow a line break, so a
+  generic call signature after a member with no `;` starts the next member
+  (`interface I {\n (a: string): A\n <T>(b: T): T\n}`); in an expression the '<' stays a
+  binary `<`. bindings/go TestGenericSignatureOnTheNextLine.
+- common/define-grammar.js: new expressions and generic calls (new_expression,
+  call_expression type arguments, instantiation conflicts, heritage type arguments).
+- common/define-grammar.js: a generic tagged template (`sql<Row>`...``), an import
+  type indexed by a lookup (`import('./m').T['k']`), any expression inside a
+  parenthesized decorator (`@((t) => wrap(t))`), an `as` assertion as an array
+  destructuring target (`[, x as T] = y`), and a raw `&` in a JSX attribute string.
+- test/corpus/declarations.txt: `@(super.decorate)` now parses `super` as `super`.
+- common/define-grammar.js: explicit resource management and type-only wildcard
+  re-exports. A `using_declaration` (`using x = f()`, `await using x = f()`) and a
+  `using`/`await using` loop binding (`for (await using x of xs)`), as
+  tree-sitter-javascript 0.25 defines them; the upstream `optional('using')` head of
+  assignment_expression is gone, and `using` is a reserved identifier, so it stays an
+  identifier where the next token decides (`using(x)`, `using[0]`, `using = 1`).
+  `export type * from 'm'` and `export type * as ns from 'm'` parse. Regenerated with
+  tree-sitter-cli 0.24.4 against tree-sitter-javascript@0.23.1 as above;
+  bindings/go/parser_fingerprint.go rewritten from the new parser digests.
+- test/corpus/declarations.txt: using declarations, `using` as an identifier, and
+  type-only wildcard re-exports.
+- common/define-grammar.js and common/scanner.h: a JSX attribute string's text is never an
+  HTML comment. The hidden external _jsx_string_context is valid only inside a JSX string
+  and never produced; with it valid the scanner scans no html_comment, so `<!--` or `-->`
+  at a JSX string's start is string text (`html="<!--[if mso | IE]>…<![endif]-->"`), where
+  before the comment ran to the end of the line and the parser could recover no program.
+  Regenerated as above; bindings/go/parser_fingerprint.go rewritten from the new parser
+  digests. bindings/go TestHTMLCommentTextInAJSXAttributeString.

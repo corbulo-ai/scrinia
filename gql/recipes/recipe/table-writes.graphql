@@ -1,0 +1,8 @@
+# Which tables does this function change, through everything it calls, cascades included?
+# words: database sql table store write delete insert update cascade request persistence
+# read: `storeImplied` is what the database does by itself (ON DELETE CASCADE, a trigger). `path` is the way to the statement.
+# trap: `collections` can say complete though a statement built at run time was not read: `storeOpen` of its operations tells.
+{ function(name: "server.cancelOrder") { function { name place
+    collections(mode: [Insert, Update, Delete]) { complete gaps { reason place read } rows { name } }
+    storeOperations(path: true) { total complete rows(first: 200) { place storeOpen storeImplied
+      storeTouches { collection { name } mode every implied lock } storeTransactions { rows { place } } path { rows { place } } } } } } }

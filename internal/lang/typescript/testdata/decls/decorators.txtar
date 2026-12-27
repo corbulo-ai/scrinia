@@ -1,0 +1,52 @@
+rows: 49 75
+why: a decorator is code evaluated where its declaration is defined, in order (old cases 24-26): on a class, a
+     constructor parameter and a method (two on one line). The declaration side records, per decorator, its
+     target declaration, its expression and the declaration its callee resolves to (through the import, a
+     namespace import included); the attribute itself names the call op of the module init that evaluates it,
+     so it is written with the module init's body. A constructor parameter with a modifier is also a field.
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "experimentalDecorators": true}}
+-- deco.ts --
+export function Controller(p: string) { return (t: any) => t; }
+export function Get(p?: string) { return (t: any, k: string) => {}; }
+export function Inject() { return (t: any, k: any, i: number) => {}; }
+-- c.ts --
+import { Controller, Get, Inject } from './deco';
+import * as d from './deco';
+@Controller('users')
+export class UsersController {
+  constructor(@Inject() private readonly svc: string) {}
+  @Get(':id') @d.Get() find() {}
+}
+-- want decls c.ts --
+file c.ts package c.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member Controller -> deco.ts.Controller (Resolved, Exact)
+d2 Import.Member Get -> deco.ts.Get (Resolved, Exact)
+d3 Import.Member Inject -> deco.ts.Inject (Resolved, Exact)
+d4 Import.Plain d -> deco.ts (Resolved, Exact)
+d5 TypeDecl.Class UsersController [Exported] (Syntax, Exact)
+d6 Callable.Constructor constructor recv UsersController : func(string) parent d5 [Exported HasBody] (Syntax, Exact)
+d7 Param.Receiver this : c.ts.UsersController parent d6 order 0 (Syntax, Exact)
+d8 Param.Positional svc : string parent d6 order 0 (Syntax, Exact)
+d9 Field.Named svc recv UsersController : string parent d5 order 0 [ReadOnly] (Syntax, Exact)
+d10 Callable.Method find recv UsersController : func() ? parent d5 [Exported HasBody Virtual] (Syntax, Exact)
+d11 Param.Receiver this : c.ts.UsersController parent d10 order 0 (Syntax, Exact)
+d12 Result.Unnamed _ parent d10 order 0 (Syntax, Exact)
+attr Decorator d5 Controller('users') "" evaluated d0 op 20 ref deco.ts.Controller
+attr Decorator d8 Inject() "" evaluated d0 op 22 ref deco.ts.Inject
+attr Decorator d10 Get(':id') "" evaluated d0 op 3 ref deco.ts.Get
+attr Decorator d10 d.Get() "" evaluated d0 op 5 ref deco.ts.Get
+attr Export d5 UsersController ""
+visibility d5 Public
+visibility d6 Public
+visibility d9 Private
+visibility d10 Public
+callable d0 role Init
+callable d6
+callable d10
+-- want decorators c.ts --
+decorator d5 Controller('users') ref deco.ts.Controller
+decorator d8 Inject() ref deco.ts.Inject
+decorator d10 Get(':id') ref deco.ts.Get
+decorator d10 d.Get() ref deco.ts.Get

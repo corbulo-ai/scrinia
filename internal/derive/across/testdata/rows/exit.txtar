@@ -1,0 +1,25 @@
+Transfer row X. Summary extraction reads the memory state at normal exits: a process exit or a panic leaves no normal exit, so the write after them is a must-write.
+-- a.go --
+package m
+
+import "os"
+
+type T struct{ n int }
+
+func f(t *T, c bool) {
+	if c {
+		os.Exit(1)
+	}
+	t.n = 1
+}
+
+func g(t *T, c bool) {
+	if c {
+		panic("no")
+	}
+	t.n = 1
+}
+-- want a.go f --
+== f
+-- want a.go g --
+== g

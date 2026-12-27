@@ -1,0 +1,141 @@
+why: match on an enum (the old index's case enum-switch as input, its drain's panic argument made to compile;
+     answers from the source and the Reference, "Match expressions"). Each arm tests the scrutinee for its variant
+     (TypeAssert Test on the variant's type), then binds it as that variant (CaseBind) and reads the payload fields
+     its pattern names (Status.Open.0, Status.Closing.at: the payload field nodes); a guard is a further branch;
+     an or-pattern tries its alternatives in turn; the last arm without a guard is not tested (rustc proves the
+     match exhaustive). The arms' values merge at the end. matches! is its pattern's test (a bool); panic! ends
+     its arm with a panic whose message formats other.is_live() (Status's own method, other borrowed: autoref).
+     == on Status is PartialEq::eq(&a, &b) (Reference,
+     "Comparison Operators"): the place self.status is borrowed (its field address), the value Status::Closed
+     through a temporary; eq is the derived impl's, which the PartialEq derive now declares (R15): Exact.
+-- Cargo.toml --
+[package]
+name = "channels"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub mod channel;
+-- src/channel.rs --
+#[derive(Default, Clone, Copy, PartialEq)]
+pub enum Status {
+    #[default]
+    Pending,
+    Open(u64),
+    Closing { at: u64 },
+    Closed,
+}
+
+pub struct Channel {
+    pub status: Status,
+    pub balance: u64,
+}
+
+impl Status {
+    pub fn is_live(&self) -> bool {
+        matches!(self, Status::Open(_) | Status::Closing { .. })
+    }
+}
+
+impl Channel {
+    pub fn is_closed(&self) -> bool {
+        self.status == Status::Closed
+    }
+
+    // Every status, Closing only when it is due.
+    pub fn fee(&self, now: u64) -> u64 {
+        match self.status {
+            Status::Pending => 0,
+            Status::Open(rate) => rate,
+            Status::Closing { at } if at <= now => 2,
+            Status::Closing { .. } => 1,
+            Status::Closed => return 3,
+        }
+    }
+
+    // The catch-all swallows Closed and Pending.
+    pub fn settle(&mut self) {
+        match self.status {
+            Status::Open(_) => self.balance = 0,
+            Status::Closing { .. } => self.status = Status::Closed,
+            _ => {}
+        }
+    }
+
+    // The catch-all rejects every other status.
+    pub fn close(&mut self) -> Result<(), String> {
+        match self.status {
+            Status::Open(_) | Status::Closing { .. } => {
+                self.status = Status::Closed;
+                Ok(())
+            }
+            _ => Err(String::from("not open")),
+        }
+    }
+
+    pub fn drain(&mut self) {
+        if self.is_closed() {
+            return;
+        }
+        match self.status {
+            Status::Open(_) | Status::Closing { .. } => self.balance = 0,
+            other => panic!("unexpected {}", other.is_live()),
+        }
+    }
+}
+-- want channel::Channel.fee --
+L28 `self.status` ops: FieldRead
+L28 `self.status` type lib.channel::Status
+L28 `self.status` names channels/lib.channel::Channel.status
+L28 `match self.status { …` ops: Merge.ShortCircuit
+L28 `match self.status { …` type uint64
+L29 `Status::Pending` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L29 `Status::Pending` type lib.channel::Status::Pending
+L29 `0` type uint64
+L30 `Status::Open(rate)` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L30 `rate`#1 ops: FieldRead Define.Copy
+L30 `rate`#1 type uint64
+L30 `rate`#1 names channels/lib.channel::Status.Open.0
+L30 `rate`#2 ops: Use jump.next
+L31 `Status::Closing { at }` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L31 `at`#1 ops: FieldRead Define.Copy
+L31 `at`#1 names channels/lib.channel::Status.Closing.at
+L31 `at <= now` ops: Operator.Le branch
+L32 `Status::Closing { .. }` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L33 `Status::Closed` ops: TypeAssert.CaseBind
+L33 `return 3` ops: return
+L33 `3` type uint64
+-- want channel::Channel.settle --
+L40 `Status::Open(_)` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L40 `self.balance` ops: FieldWrite.Copy
+L40 `0` type uint64
+L41 `self.status` ops: FieldWrite.Copy
+L41 `Status::Closed` ops: ConstructObject.Value
+L41 `Status::Closed` type lib.channel::Status::Closed
+no L40 `Status::Open(_)` ops: Merge.ShortCircuit
+-- want channel::Channel.close --
+L49 `Status::Open(_)` ops: TypeAssert.Test TypeAssert.CaseBind branch jump.next
+L49 `Status::Closing { .. }` ops: TypeAssert.Test TypeAssert.CaseBind branch jump.next
+L50 `self.status` ops: FieldWrite.Copy
+L51 `Ok(())` ops: ConstructObject.Value
+L51 `Ok(())` type core.result::Result[(), alloc.string::String]::Ok
+no L53 `String::from` prov Syntax Open MissingDependency
+L53 `String::from("not open")` ops: Call.Plain FieldWrite.Reference
+-- want channel::Channel.drain --
+L58 `self.is_closed()` ops: Call.Plain branch
+L59 `return` ops: return
+L63 `other`#1 ops: Define.Copy
+L63 `other`#2 ops: AddrLocal
+L63 `is_live` names channels/lib.channel::Status.is_live
+L63 `panic!("unexpected {}", other.is_live())` ops: panic
+L63 `"unexpected {}"` names alloc.fmt::format
+-- want channel::Status.is_live --
+L17 `matches!(self, Status::Open(_) | Status::Closing { .. })` type bool
+L17 `Status::Open(_)` ops: TypeAssert.Test TypeAssert.CaseBind branch jump.next
+L17 `self` ops: Use
+-- want channel::Channel.is_closed --
+L23 `self.status == Status::Closed` ops: FuncRef.Method Call.Plain
+no L23 `self.status == Status::Closed` prov Syntax Open NotBuilt
+L23 `self.status == Status::Closed` names channels/lib.<channel::Status as core::cmp::PartialEq>.eq
+L23 `Status::Closed` ops: ConstructObject.Value Define.Copy AddrLocal
+L23 `self.status` ops: AddrField
+no L23 `self.status` ops: FieldRead

@@ -1,0 +1,58 @@
+rows: E25 E27
+ledger: A-134 A-135 A-100
+why: integer division and remainder by a divisor that is not a constant may divide by zero, a shift by a signed
+     count that is not a constant may shift negatively (A13); float division never panics; + on strings
+     concatenates; a constant expression is a constant; parentheses are transparent.
+-- p.go --
+package p
+
+func f(a, b int, u uint, s string, x float64) {
+	_ = a / b
+	_ = a % 2
+	_ = a << b
+	_ = a << u
+	_ = a >> 2
+	_ = s + "x"
+	_ = a == b
+	_ = x / 0.5
+	_ = 2 * 3
+	_ = (a + b)
+}
+-- want f --
+local a int param
+local b int param
+local u uint param
+local s string param
+local x float64 param
+L3 `func f(a, b int, u uint, s string, x float64)` ops: Param.Positional Param.Positional Param.Positional Param.Positional Param.Positional
+L4 `a` ops: Use
+L4 `b` ops: Use
+L4 `a / b` ops: Operator.Quo
+L4 `a / b` may-panic DivideByZero
+L5 `a` ops: Use
+L5 `2` ops: Literal
+L5 `a % 2` ops: Operator.Rem
+L6 `a` ops: Use
+L6 `b` ops: Use
+L6 `a << b` ops: Operator.Shl
+L6 `a << b` may-panic NegativeShift
+L7 `a` ops: Use
+L7 `u` ops: Use
+L7 `a << u` ops: Operator.Shl
+L8 `a` ops: Use
+L8 `2` ops: Literal
+L8 `a >> 2` ops: Operator.Shr
+L9 `s` ops: Use
+L9 `"x"` ops: Literal
+L9 `s + "x"` ops: Operator.Add
+L10 `a` ops: Use
+L10 `b` ops: Use
+L10 `a == b` ops: Operator.Eq
+L11 `x` ops: Use
+L11 `0.5` ops: Literal
+L11 `x / 0.5` ops: Operator.Quo
+L12 `2 * 3` ops: Literal
+L13 `a` ops: Use
+L13 `b` ops: Use
+L13 `a + b` ops: Operator.Add
+L3 `{ …` ops: return

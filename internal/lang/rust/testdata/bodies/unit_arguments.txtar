@@ -1,0 +1,40 @@
+why: a unit argument is a value in its position (Reference "Call expressions": the arguments are evaluated in order
+     and bound to the parameters in order; `()` is the unit value). It used to be dropped, so the arguments after it
+     moved down one place: in `pair((), n)` n was bound to the unit parameter. Each argument is now at its own
+     index, `()` an empty tuple constructed where it is written. plain is the control: two non-unit arguments.
+-- Cargo.toml --
+[package]
+name = "unitargs"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+fn pair(_u: (), n: u32) -> u32 {
+    n
+}
+
+fn both(a: u32, b: u32) -> u32 {
+    a + b
+}
+
+pub fn first_unit(n: u32) -> u32 {
+    pair((), n)
+}
+
+pub fn pushed(v: &mut Vec<()>) {
+    v.push(());
+}
+
+pub fn plain(n: u32) -> u32 {
+    both(n, 1)
+}
+-- want first_unit --
+L10 `pair((), n)` ops: Call.Plain
+L10 `pair((), n)` argument 0 L10 `()`
+L10 `pair((), n)` argument 1 L10 `n`
+L10 `()` ops: ConstructCollection.ArrayLiteral
+-- want pushed --
+L14 `v.push(())` argument 0 L14 `()`
+L14 `()` ops: ConstructCollection.ArrayLiteral
+-- want plain --
+L18 `both(n, 1)` argument 0 L18 `n`
+L18 `both(n, 1)` argument 1 L18 `1`

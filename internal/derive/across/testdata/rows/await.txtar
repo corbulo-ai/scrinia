@@ -1,0 +1,25 @@
+What an await gives back and what a generator is resumed with: the settled value is the promise's
+fulfilled value, so the await's origins are what its read of the promise's elements gives (here a read object: what
+the async callee's resolve wrote), never the operand's own origins (a promise is not the value it settles to); a
+yield's result is what the consumer's next(v) passes:
+one given object at the yield. They are read where the value goes: v as the argument of the promise resolve the
+async return makes, r as the generator's returned value.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}}
+-- a.ts --
+export interface Box { n: number }
+export async function load(b: Box): Promise<Box> { return b; }
+export async function use(b: Box): Promise<Box> {
+  const v = await load(b);
+  return v;
+}
+export function* gen(first: Box): Generator<Box, Box, Box> {
+  const r = yield first;
+  return r;
+}
+-- want a.ts use --
+== use
+only L5 `v` origins: read L4 `await load(b)`
+-- want a.ts gen --
+== gen
+only L9 `r` returns: result L8 `yield first`

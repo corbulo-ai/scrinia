@@ -1,0 +1,44 @@
+rows: E01
+ledger: A-144
+why: a value of a struct, array or basic type (named or not) is never nil; a pointer, map, slice, channel,
+     function or interface value may be, and so may an unsafe.Pointer.
+-- p.go --
+package p
+
+import "unsafe"
+
+type S struct{ n int }
+type A [2]int
+type N int
+type P *S
+type F func()
+
+func f(s S, a A, n N, i int, str string, p *S, m map[int]int, xs []int, c chan int, fn F, e any, u unsafe.Pointer, q P) {
+	_ = s
+	_ = a
+	_ = n
+	_ = i
+	_ = str
+	_ = p
+	_ = m
+	_ = xs
+	_ = c
+	_ = fn
+	_ = e
+	_ = u
+	_ = q
+}
+-- want f --
+L12 `s` type-flag NoNil
+L13 `a` type-flag NoNil
+L14 `n` type-flag NoNil
+L15 `i` type-flag NoNil
+L16 `str` type-flag NoNil
+no L17 `p` type-flag NoNil
+no L18 `m` type-flag NoNil
+no L19 `xs` type-flag NoNil
+no L20 `c` type-flag NoNil
+no L21 `fn` type-flag NoNil
+no L22 `e` type-flag NoNil
+no L23 `u` type-flag NoNil
+no L24 `q` type-flag NoNil

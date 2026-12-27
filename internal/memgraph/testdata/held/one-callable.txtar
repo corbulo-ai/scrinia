@@ -1,0 +1,9 @@
+One callable F and nothing else: a held node a test hangs answers on.
+-- go.mod --
+module m
+
+go 1.22
+-- a.go --
+package m
+
+func F() {}

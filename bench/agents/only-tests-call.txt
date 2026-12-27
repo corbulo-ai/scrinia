@@ -1,0 +1,2 @@
+In the non-test Go code under plugin/ of this repository, find every exported function and exported method that no non-test code of the repository calls or refers to, directly or through an interface, and that at least one test (a *_test.go file, or code under test/ or plugin/test/) does call. Leave out code under plugin/test/ itself, and leave out methods that an interface of a library requires.
+Answer with one line per function and nothing else after the list: file.go:LINE Name

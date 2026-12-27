@@ -1,0 +1,28 @@
+echo wiring (spec 5 row 48): a route, a group, middleware of the three scopes: Echo.Use is in front of every route
+whatever the order (All), a group's middleware in front of the group's registrations (Made), a route's own middleware
+in front of that route (Call). A group's prefix and a path join as written.
+-- a.go --
+package m
+
+import "github.com/labstack/echo/v4"
+
+func h(c echo.Context) error { return nil }
+
+func mw(next echo.HandlerFunc) echo.HandlerFunc { return next }
+
+func routes() *echo.Echo {
+	e := echo.New()
+	e.Use(mw)
+	e.GET("/a", h)
+	g := e.Group("/api", mw)
+	g.Add("POST", "/b", h, mw)
+	return e
+}
+-- want a.go routes --
+== routes
+only L10 `echo.New()` item: Router - on - handler - Exact makes result #0
+only L11 `e.Use(mw)` item: Use - on result L10 `echo.New()` handler function mw is mw Exact scope All
+only L12 `e.GET("/a", h)` item: Route Get "/a" on result L10 `echo.New()` handler function h is h Exact Concat
+only L13 `e.Group("/api", mw)` item: Group - "/api" on result L10 `echo.New()` handler - Exact Concat makes result #0, Use - on result L10 `echo.New()` handler function mw is mw Exact scope Made
+only L14 `g.Add("POST", "/b", h, mw)` item: Route Post "/b" on result L13 `e.Group("/api", mw)` handler function h is h Exact Concat, Use - on result L13 `e.Group("/api", mw)` handler function mw is mw Exact scope Call
+only L12 `e.GET("/a", h)` invokes: L12 `h` later

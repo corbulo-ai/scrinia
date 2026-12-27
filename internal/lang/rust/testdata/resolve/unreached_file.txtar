@@ -1,0 +1,35 @@
+A .rs file of a package that no target's module tree declares is no part of any crate: Cargo compiles a crate from
+its root and the modules it declares only. src/orphan.rs and scratch/loose.rs are in the package's directory but no
+`mod` names them; each is counted with its reason, never dropped silently. src/bin/cli.rs is a binary target by
+auto-discovery (src/bin/*.rs), depending on the library. src/used.rs is reached from the library root only.
+-- want --
+unit demo/lib lib src/lib.rs edition=2021
+unit demo/lib#test lib-test src/lib.rs edition=2021
+unit demo/bin/cli bin src/bin/cli.rs edition=2021
+file demo/lib src/lib.rs crate owned
+file demo/lib src/used.rs crate::used owned
+file demo/lib#test src/lib.rs crate member
+file demo/lib#test src/used.rs crate::used member
+file demo/bin/cli src/bin/cli.rs crate owned
+dep demo/lib#test demo/lib
+dep demo/bin/cli demo/lib
+decl src/lib.rs:1 namespace used exact
+decl src/bin/cli.rs:1 import-plain used -> demo/lib used exact
+unreached src/orphan.rs no-module
+unreached scratch/loose.rs no-module
+-- Cargo.toml --
+[package]
+name = "demo"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub mod used;
+-- src/used.rs --
+pub fn u() {}
+-- src/orphan.rs --
+pub fn o() {}
+-- scratch/loose.rs --
+pub fn l() {}
+-- src/bin/cli.rs --
+use demo::used;
+fn main() {}

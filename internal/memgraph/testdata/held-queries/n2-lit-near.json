@@ -1,0 +1,1 @@
+{"name": "n2-lit-near", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"lit": ["4", "toke", "\"token\""]}}}

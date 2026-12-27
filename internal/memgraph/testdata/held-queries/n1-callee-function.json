@@ -1,0 +1,1 @@
+{"name": "n1-callee-function", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"callee": ["example.com/m.Save"]}}}

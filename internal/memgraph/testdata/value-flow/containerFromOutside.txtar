@@ -1,0 +1,39 @@
+The value-flow run on containerFromOutside (valueflow_contents_test.go TestValueFlow_containerFromOutside).
+-- go.mod --
+module m
+
+go 1.23
+-- lib/lib.go --
+package lib
+
+import (
+	"sync"
+	"time"
+)
+
+func hello() {}
+
+// Run is called by code outside the repository: its slice is theirs.
+func Run(fs []func()) {
+	for _, f := range fs {
+		f()
+	}
+}
+
+// Wait receives from a channel the library makes.
+func Wait() {
+	<-time.After(time.Second)
+}
+
+var kept sync.Map
+
+// Kept hands its slice to a library, which may write into it, then reads it.
+func Kept() {
+	fs := []func(){hello}
+	kept.Store("k", fs)
+	use(fs)
+}
+
+func use(fs []func()) {
+	fs[0]()
+}

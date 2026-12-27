@@ -1,0 +1,61 @@
+why: `..=end` is std::ops::RangeToInclusive (Reference "Range expressions"). The grammar has no prefix `..=` form:
+     it reads the range `..` and an assignment of end to it, so the range had no value (a slice's index, a format
+     argument outside the body) and `upto` returned nothing. Rust's lexer reads `..=` as one token and a range is no
+     place, so a bare `..` written before `=` is that range. A slice by an inclusive range reads end + 1 (the
+     literal is implicit; an Operator carries no Implicit flag in the model, which rejected the body of `middle`).
+     A format string's `name = expr` stays a named argument. exclusive is the control: `..end` adds nothing.
+-- Cargo.toml --
+[package]
+name = "rangeto"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn head(b: &[u8], end: usize) -> &[u8] {
+    &b[..=end]
+}
+
+pub fn head_mut(b: &mut [u8], end: usize) -> &mut [u8] {
+    &mut b[..=end]
+}
+
+pub fn upto(end: usize) -> std::ops::RangeToInclusive<usize> {
+    ..=end
+}
+
+pub fn middle(b: &[u8], lo: usize, hi: usize) -> &[u8] {
+    &b[lo..=hi]
+}
+
+pub fn shown() {
+    println!("{:?}", ..=9);
+}
+
+pub fn named(w: usize) {
+    println!("{x}", x = w);
+}
+
+pub fn exclusive(b: &[u8], end: usize) -> &[u8] {
+    &b[..end]
+}
+-- want head --
+L2 `b[..=end]` ops: Slice.Simple
+L2 `end` ops: Use Literal Operator.Add
+L2 `end` flag Implicit
+L2 `b[..=end]` derived-from L2 `b`
+-- want head_mut --
+L6 `b[..=end]` ops: Slice.Simple
+L6 `end` ops: Use Literal Operator.Add
+-- want upto --
+L10 `..=end` ops: ConstructObject.Value
+L10 `end` ops: Use FieldWrite.Copy
+-- want middle --
+L14 `b[lo..=hi]` ops: Slice.Simple
+L14 `lo` ops: Use
+L14 `hi` ops: Use Literal Operator.Add
+-- want shown --
+L18 `..=9` ops: ConstructObject.Value
+-- want named --
+L22 `w` ops: Use
+-- want exclusive --
+L26 `b[..end]` ops: Slice.Simple
+L26 `end` ops: Use

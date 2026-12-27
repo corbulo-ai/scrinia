@@ -1,0 +1,166 @@
+rows: 22 24 25 139 165 201 206
+why: a closure captures the bindings of its enclosing callables it uses, by reference, in order of first use; a
+     for (let …) binding a closure in the body captures is fresh per iteration (ECMA-262
+     CreatePerIterationEnvironment): the body works on its own copy, copied back before the update. A closure that
+     writes a captured binding marks it written. A function expression has its own this (its receiver); an arrow
+     captures the enclosing callable's this. A const bound to an array literal is an Array, so fs.push names
+     Array's push (the dispatch rests on that type: Open); a const bound to an arrow holds that closure, so calling
+     it needs no nil check. Anonymous closures are numbered in their function group (the Ord derive reads).
+-- a.js --
+export function f(xs) {
+  const fs = [];
+  for (let i = 0; i < 3; i++) {
+    fs.push(() => i);
+  }
+  let n = 0;
+  const inc = () => { n++; };
+  inc();
+  return function () { return n + this.k; };
+}
+class C {
+  v = 1;
+  m() { return () => this.v; }
+}
+-- want f --
+local xs ? param
+local fs []? var
+local i float64 var
+local i float64 var Captured
+local n float64 var Captured CapturedWritten
+local inc func() void var
+L1 `xs` ops: Param.Positional
+L1 `xs` prov Syntax Exact
+L1 `xs` type ?
+L2 `[]` ops: ConstructCollection.SliceLiteral
+L2 `[]` prov Syntax Exact
+L2 `[]` type []?
+L2 `fs` ops: Define.Reference
+L2 `fs` prov Syntax Exact
+L3 `0` ops: Literal
+L3 `0` prov Syntax Exact
+L3 `0` type float64
+L3 `i`#1 ops: Define.Reference
+L3 `i`#1 prov Syntax Exact
+L3 `i`#2 ops: Use
+L3 `i`#2 prov Syntax Exact
+L3 `i`#2 type float64
+L3 `3` ops: Literal
+L3 `3` prov Syntax Exact
+L3 `3` type float64
+L3 `i < 3` ops: Operator.Lt branch
+L3 `i < 3` prov Typed Open UncheckedType
+L3 `i < 3` type bool
+L3 `for (let i = 0; i < 3; i++) { …` ops: Use Define.Reference Use Assign.Reference jump.next jump.next jump.back
+L3 `for (let i = 0; i < 3; i++) { …` prov Syntax Exact
+L3 `for (let i = 0; i < 3; i++) { …` type float64
+L4 `fs` ops: Use
+L4 `fs` prov Syntax Exact
+L4 `fs` type []?
+L4 `fs.push` ops: FuncRef.Method
+L4 `fs.push` prov Typed Open UncheckedType
+L4 `fs.push` type func(...?) float64
+L4 `fs.push` names globalThis.Array.push
+L4 `() => i` ops: Closure
+L4 `() => i` prov Syntax Exact
+L4 `() => i` type func() ?
+L4 `() => i` names a.js#1
+L4 `fs.push(() => i)` ops: Call.Plain
+L4 `fs.push(() => i)` may-panic NilDeref
+L4 `fs.push(() => i)` prov Typed Open UncheckedType
+L4 `fs.push(() => i)` type float64
+L3 `i`#3 ops: Use Assign.Reference
+L3 `i`#3 prov Syntax Exact
+L3 `i`#3 type float64
+L3 `i++` ops: Literal Operator.Add
+L3 `i++` prov Syntax Exact
+L3 `i++` type float64
+L6 `0` ops: Literal
+L6 `0` prov Syntax Exact
+L6 `0` type float64
+L6 `n` ops: Define.Reference
+L6 `n` prov Syntax Exact
+L7 `() => { n++; }` ops: Closure
+L7 `() => { n++; }` prov Syntax Exact
+L7 `() => { n++; }` type func() ?
+L7 `() => { n++; }` names a.js.inc#2
+L7 `inc` ops: Define.Reference
+L7 `inc` prov Syntax Exact
+L8 `inc` ops: Use
+L8 `inc` prov Syntax Exact
+L8 `inc` type func() void
+L8 `inc()` ops: Call.Plain
+L8 `inc()` prov Syntax Exact
+L8 `inc()` type void
+L9 `function () { return n + this.k; }` ops: Closure
+L9 `function () { return n + this.k; }` prov Syntax Exact
+L9 `function () { return n + this.k; }` type func() ?
+L9 `function () { return n + this.k; }` names a.js#3
+L9 `return function () { return n + this.k; };` ops: return
+L3 `for (let i = 0; i < 3; i++) { …` region ForLoop
+-- want f.func1 --
+local i float64 capture
+L4 `() => i` ops: CaptureIn.ByReference
+L4 `() => i` prov Syntax Exact
+L4 `() => i` type float64
+L4 `i` ops: Use return
+L4 `i` prov Syntax Exact
+L4 `i` type float64
+-- want f.inc --
+local n float64 capture
+L7 `() => { n++; }` ops: CaptureIn.ByReference
+L7 `() => { n++; }` prov Syntax Exact
+L7 `() => { n++; }` type float64
+L7 `n` ops: Use Assign.Reference
+L7 `n` prov Syntax Exact
+L7 `n` type float64
+L7 `n++` ops: Literal Operator.Add
+L7 `n++` prov Syntax Exact
+L7 `n++` type float64
+L7 `{ n++; }` ops: Literal return
+L7 `{ n++; }` prov Syntax Exact
+L7 `{ n++; }` type undefined
+-- want f.func3 --
+local n float64 capture
+local this ? receiver
+L9 `function () { return n + this.k; }` ops: CaptureIn.ByReference Param.Receiver
+L9 `function () { return n + this.k; }` prov Syntax Exact
+L9 `function () { return n + this.k; }` type float64
+L9 `function () { return n + this.k; }` type ?
+L9 `n` ops: Use
+L9 `n` prov Syntax Exact
+L9 `n` type float64
+L9 `this` ops: Use
+L9 `this` prov Syntax Exact
+L9 `this` type ?
+L9 `this.k` ops: FieldRead
+L9 `this.k` may-panic NilDeref
+L9 `this.k` prov Syntax Exact
+L9 `this.k` type ?
+L9 `this.k` names k
+L9 `n + this.k` ops: Operator.Add
+L9 `n + this.k` prov Typed Open UncheckedType
+L9 `n + this.k` type ?
+L9 `return n + this.k;` ops: return
+-- want C.m --
+local this a.js.C receiver Captured
+L13 `m() { return () => this.v; }` ops: Param.Receiver
+L13 `m() { return () => this.v; }` prov Syntax Exact
+L13 `m() { return () => this.v; }` type a.js.C
+L13 `() => this.v` ops: Closure
+L13 `() => this.v` prov Syntax Exact
+L13 `() => this.v` type func() ?
+L13 `() => this.v` names a.js#1
+L13 `return () => this.v;` ops: return
+-- want C.m.func1 --
+local this a.js.C capture
+L13 `() => this.v` ops: CaptureIn.ByReference
+L13 `() => this.v` prov Syntax Exact
+L13 `() => this.v` type a.js.C
+L13 `this` ops: Use
+L13 `this` prov Syntax Exact
+L13 `this` type a.js.C
+L13 `this.v` ops: FieldRead return
+L13 `this.v` may-panic NilDeref
+L13 `this.v` prov Typed Open UncheckedType
+L13 `this.v` type ?
+L13 `this.v` names a.js.C.v

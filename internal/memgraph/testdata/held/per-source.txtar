@@ -1,0 +1,57 @@
+Lock calls whose paths reach other lock calls: two locks one after the other in A, released between them, the second
+held across a call of B, which locks again; a lock in a loop (L: each pass locks again); a recursive lock (R: the
+call into R locks again before the release); a lock held across a call through a helper (C → helper → B); and an
+unlock between every other pair.
+-- go.mod --
+module m
+
+go 1.22
+-- m.go --
+package m
+
+import "sync"
+
+type S struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (s *S) A() {
+	s.mu.Lock()
+	s.n++
+	s.mu.Unlock()
+	s.mu.Lock()
+	s.B()
+	s.mu.Unlock()
+}
+
+func (s *S) B() {
+	s.mu.Lock()
+	s.n = 2
+	s.mu.Unlock()
+}
+
+func (s *S) L() {
+	for i := 0; i < 3; i++ {
+		s.mu.Lock()
+		s.n++
+	}
+}
+
+func (s *S) R(k int) {
+	s.mu.Lock()
+	if k > 0 {
+		s.R(k - 1)
+	}
+	s.mu.Unlock()
+}
+
+func (s *S) C() {
+	s.mu.Lock()
+	s.helper()
+	s.mu.Unlock()
+}
+
+func (s *S) helper() {
+	s.B()
+}

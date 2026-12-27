@@ -1,0 +1,28 @@
+The value-flow run on propertyAcrossLanguages (valueflow_objfields_test.go TestValueFlow_literalPropertyStaysInItsLanguage).
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- m.go --
+package m
+
+type t struct{ handler func() }
+
+func hi() {}
+
+func call(x map[int]*t) { x[0].handler() }
+
+func Run() { call(map[int]*t{0: {handler: hi}}) }
+-- package.json --
+{"name": "app"}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}, "include": ["src"]}
+-- src/m.ts --
+interface H {
+    handler: () => void;
+}
+const use = (h: H) => {
+    h.handler();
+};
+const quiet = () => {};
+export const wrap = () => use({handler: quiet});

@@ -1,0 +1,2 @@
+{"wrong": "S6: queries/wrong-s6.json rule \"operand\": a push or pop on operand, which binds no call", "name": "wrong-s6", "ask": "origins", "direction": "backward", "matchSites": true,
+  "rules": [{"via": "operand", "family": "operand", "adj": "in", "label": "push"}]}

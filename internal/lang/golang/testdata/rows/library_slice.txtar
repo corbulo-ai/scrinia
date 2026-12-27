@@ -1,0 +1,38 @@
+rows: D12
+ledger: A-033
+why: a package of a held dependency version is declared from its source: every declaration, no body
+     (no library code enters the graph). Copy and Log are declared BodyNotImported (their code is the dependency's,
+     answered at the repository's calls by their summaries); no body, no opaque region, no callable row.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require example.com/lib v1.0.0
+-- a/a.go --
+package a
+
+import "example.com/lib"
+
+func Use(s string) string { lib.Log(s); return lib.Copy(s) }
+-- held/go/example.com/lib/@v/v1.0.0/VERIFIED --
+h1:fixture=
+-- held/go/example.com/lib/@v/v1.0.0/go.mod --
+module example.com/lib
+
+go 1.21
+-- held/go/example.com/lib/@v/v1.0.0/lib.go --
+package lib
+
+func Copy(s string) string { return s }
+
+func Log(msg string) { _ = msg }
+-- want decls @lib/go/example.com/lib@v1.0.0/lib.go --
+file @lib/go/example.com/lib@v1.0.0/lib.go package lib class Vendored cond -
+d0 Callable.Function Copy : func(string) string [Exported Outside BodyNotImported]
+d1 Param.Positional s : string parent d0 order 0
+d2 Result.Unnamed _ : string parent d0 order 0
+d3 Callable.Function Log : func(string) [Exported Outside BodyNotImported]
+d4 Param.Positional msg : string parent d3 order 0
+visibility d0 Public
+visibility d3 Public

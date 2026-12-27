@@ -1,0 +1,50 @@
+rows: S15 S13
+ledger: A-071 A-072 A-069
+why: a switch evaluates its tag once and tests the cases in source order, each expression of a case in turn;
+     the last failing test goes to the default clause (or out). Clause bodies are reserved in clause order
+     before the test blocks; a clause falling out of the switch reaches the after block; fallthrough jumps to
+     the next clause's body (not a continue, which the old index stored). A tagless switch tests each case's
+     boolean expression.
+-- p.go --
+package p
+
+func f(x int) int {
+	switch x {
+	case 1, 2:
+		return 10
+	case 3:
+		x = 4
+		fallthrough
+	default:
+		x++
+	}
+	switch {
+	case x > 5:
+		return 1
+	}
+	return x
+}
+-- want f --
+local x int param
+L3 `func f(x int) int` ops: Param.Positional
+L4 `x` ops: Use
+L5 `1` ops: Literal Operator.Eq branch
+L5 `2` ops: Literal Operator.Eq branch
+L7 `3` ops: Literal Operator.Eq branch
+L6 `10` ops: Literal
+L8 `4` ops: Literal
+L8 `x` ops: Assign.Copy
+L11 `x` ops: Use Assign.Copy
+L11 `x++` ops: Literal Operator.Add
+L14 `x` ops: Use
+L14 `5` ops: Literal
+L14 `x > 5` ops: Operator.Gt branch
+L15 `1` ops: Literal
+L17 `x` ops: Use
+L6 `return 10` ops: return
+L9 `fallthrough` ops: jump.fallthrough
+L10 `default: …` ops: jump.next
+L15 `return 1` ops: return
+L17 `return x` ops: return
+L4 `switch x { …` region Switch
+L13 `switch { …` region Switch

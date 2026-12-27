@@ -1,0 +1,48 @@
+Exposure goes up from an interior object to its parents: the address of a field held in place two levels down (deep), or of a field (direct), handed to a call exposes the local's storage from that call, so the storage is not private and a read of its field after the call reads the call; a copy of an interior value handed over (copied) exposes nothing.
+-- a.go --
+package m
+
+type C struct{ n int }
+
+type B struct{ C }
+
+type A struct {
+	B
+	x int
+}
+
+func f(c *C) {}
+
+func g(p *int) {}
+
+func h(c C) {}
+
+func deep() int {
+	var a A
+	f(&a.B.C)
+	return a.B.C.n
+}
+
+func direct() int {
+	var a A
+	g(&a.x)
+	return a.x
+}
+
+func copied() int {
+	var a A
+	h(a.B.C)
+	return a.B.C.n
+}
+-- want a.go deep --
+== deep
+object storage a single exposed
+L21 `a.B.C.n` reads call L20 `f(&a.B.C)`
+-- want a.go direct --
+== direct
+object storage a single exposed
+L27 `a.x` reads call L26 `g(&a.x)`
+-- want a.go copied --
+== copied
+object storage a single private
+no L33 `a.B.C.n` reads call L32 `h(a.B.C)`

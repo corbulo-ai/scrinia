@@ -1,0 +1,53 @@
+why: a match gives its value where every arm that ends gives one. An arm that is a block with no last expression has type () or does not
+     end (Reference "Block expressions"); beside an arm of another type it does not end, whatever the macro in it is (eyre's bail!, whose
+     definition is not held). So the cast converts the first arm's value, and nothing arrives from the second. first is the same with that
+     arm first, where the type is not known yet: its value is open there. boxed is the arm beside a struct of this crate. unit and
+     named are the controls: the T of Some and the alias Done stand for (), so the arms end and control goes on from them.
+-- Cargo.toml --
+[package]
+name = "arms"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+eyre = "0.6"
+-- src/lib.rs --
+pub fn cast(a: u32) -> u64 {
+    match a { 0 => a + 1, _ => { eyre::bail!("no"); } } as u64
+}
+
+pub fn first(a: u32) -> u64 {
+    match a { 0 => { eyre::bail!("no"); } _ => a + 1 } as u64
+}
+
+pub struct Kept(u32);
+
+type Done = ();
+
+fn step(_: u32) {}
+
+pub fn boxed(a: u32) -> Kept {
+    match a { 0 => Kept(a), _ => { eyre::bail!("no"); } }
+}
+
+pub fn unit(a: bool) -> Option<()> {
+    Some(match a { true => { step(1); } false => { step(2); } })
+}
+
+pub fn named(a: bool) -> Done {
+    match a { true => { step(3); } false => { step(4); } }
+}
+-- want cast --
+L2 `a + 1` ops: Operator.Add jump.next
+L2 `{ eyre::bail!("no"); }` ops: noreturn
+L2 `match a { 0 => a + 1, _ => { eyre::bail!("no"); } } as u64` ops: Convert.Value
+-- want first --
+L6 `a + 1` ops: Operator.Add jump.next
+L6 `match a { 0 => { eyre::bail!("no"); } _ => a + 1 } as u64` ops: Convert.Value
+-- want boxed --
+L16 `{ eyre::bail!("no"); }` ops: noreturn
+-- want unit --
+L20 `{ step(1); }` ops: jump.next
+L20 `{ step(2); }` ops: jump.next
+-- want named --
+L24 `{ step(3); }` ops: jump.next
+L24 `{ step(4); }` ops: jump.next

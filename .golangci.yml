@@ -1,0 +1,52 @@
+version: "2"
+
+run:
+  timeout: 10m
+
+linters:
+  default: standard
+  enable:
+    - gocritic
+    - revive
+    - misspell
+    - unconvert
+    - unparam
+    - nilerr
+    - errorlint
+    - bodyclose
+
+  settings:
+    gocritic:
+      enabled-tags: [diagnostic, style, performance]
+      # copy-cost hints for passing or ranging over large structs: style advice, not defects
+      disabled-checks: [hugeParam, rangeValCopy]
+    errcheck:
+      # a write to the terminal that fails has nobody to be told
+      exclude-functions: [fmt.Fprint, fmt.Fprintf, fmt.Fprintln]
+    misspell:
+      ignore-rules: [mirrord] # a project's name
+    revive:
+      rules:
+        - name: blank-imports
+        - name: context-as-argument
+        - name: context-keys-type
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: exported
+        - name: increment-decrement
+        - name: var-naming
+          arguments: [[], [], [{skip-package-name-checks: true}]]
+        - name: range
+        - name: receiver-naming
+        - name: indent-error-flow
+        - name: unexported-return
+        - name: superfluous-else
+
+  exclusions:
+    paths:
+      - internal/third_party
+      - internal/heldfixture/libs
+    rules:
+      - path: _test\.go
+        linters: [unparam, gocritic]

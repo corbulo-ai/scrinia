@@ -1,0 +1,29 @@
+The value-flow run on rangeOverFunction (valueflow_test.go TestValueFlow_rangeOverFunction).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type matcher struct{ callback func() }
+
+func iter[T any](xs []T) func(yield func(T, int) bool) {
+	return func(yield func(T, int) bool) {
+		for i, x := range xs {
+			if !yield(x, i) {
+				return
+			}
+		}
+	}
+}
+
+func hello() {}
+
+func loop(ms []*matcher) {
+	for p := range iter(ms) {
+		p.callback()
+	}
+}
+
+func main() { loop([]*matcher{{callback: hello}}) }

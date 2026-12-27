@@ -1,0 +1,93 @@
+why: a macro in a body may declare items (a logging macro's call-site static). They are items of the block the
+     expansion is spliced into (Reference, "Macros By Example" and "Hygiene": items are not hygienic): its own code,
+     and the initialisers and types of its other items, name them; two expansions in one body declare two items. A
+     `use Tr as _` of a block brings Tr into scope for the block's method calls and binds no name (Reference, "Use
+     declarations", "Underscore imports"). The module's struct Kind is not the block's.
+     Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "mitems"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Site {
+    n: u64,
+}
+
+impl Site {
+    pub fn count(&self) -> u64 {
+        self.n
+    }
+}
+
+pub struct Kind;
+
+pub mod marks {
+    pub trait Mark {
+        fn mark(&self) -> u64;
+    }
+
+    impl Mark for crate::Site {
+        fn mark(&self) -> u64 {
+            7
+        }
+    }
+}
+
+macro_rules! place {
+    ($n:expr) => {{
+        use $crate::marks::Mark as _;
+        static HERE: $crate::Site = $crate::Site { n: $n };
+        HERE.count() + HERE.mark()
+    }};
+}
+
+macro_rules! nested {
+    () => {{
+        struct Kind {
+            n: u64,
+        }
+        impl Kind {
+            fn get(&self) -> u64 {
+                self.n
+            }
+        }
+        static INNER: Kind = Kind { n: 3 };
+        INNER.get() + place!(4)
+    }};
+}
+
+pub fn once() -> u64 {
+    place!(1)
+}
+
+pub fn twice() -> u64 {
+    place!(1) + place!(2)
+}
+
+pub fn deep() -> u64 {
+    nested!()
+}
+
+pub fn imported(s: &Site) -> u64 {
+    use crate::marks::Mark;
+    s.mark()
+}
+-- want once --
+L49 `place!(1)` names mitems/lib.once::HERE
+L49 `place!(1)` names mitems/lib.Site.count
+L49 `place!(1)` names mitems/lib.<Site as marks::Mark>.mark
+-- want twice --
+L53 `place!(1)` names mitems/lib.twice::HERE
+no L53 `place!(1)` names mitems/lib.twice::HERE#2
+L53 `place!(2)` names mitems/lib.twice::HERE#2
+no L53 `place!(2)` names mitems/lib.twice::HERE
+-- want deep --
+L57 `nested!()` names mitems/lib.deep::Kind.get
+L57 `nested!()` names mitems/lib.deep::HERE
+-- want imported --
+L62 `mark` names mitems/lib.<Site as marks::Mark>.mark
+-- want init:src/lib.rs --
+L49 `place!(1)` names mitems/lib.once::HERE
+L49 `place!(1)` type lib.Site
+L57 `nested!()` type lib.deep::Kind

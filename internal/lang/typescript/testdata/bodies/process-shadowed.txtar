@@ -1,0 +1,30 @@
+rows: 160 198 201
+why: a parameter named process shadows the global (phase B binds the name to the parameter), so process.exit is a
+     method of an untyped value: the callee is the member's value read by name, called indirectly; it
+     is not the never-returning exit (the old indexer cut the path here without a shadowing check).
+-- a.ts --
+export function quit(process, code: number) {
+  process.exit(code);
+}
+-- want quit --
+local process ? param
+local code float64 param
+L1 `process` ops: Param.Positional
+L1 `process` prov Syntax Exact
+L1 `process` type ?
+L1 `code: number` ops: Param.Positional
+L1 `code: number` prov Syntax Exact
+L1 `code: number` type float64
+L2 `process` ops: Use
+L2 `process` prov Syntax Exact
+L2 `process` type ?
+L2 `code` ops: Use
+L2 `code` prov Syntax Exact
+L2 `code` type float64
+L2 `process.exit` ops: FieldRead
+L2 `process.exit` prov Syntax Exact
+L2 `process.exit` type ?
+L2 `process.exit(code)` ops: Call.Plain
+L1 `{ …` ops: Literal return
+L1 `{ …` prov Syntax Exact
+L1 `{ …` type undefined

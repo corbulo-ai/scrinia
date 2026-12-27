@@ -1,0 +1,42 @@
+why: a virtual modifier overridden (Solidity documentation, "Modifier Overriding": "Modifiers are inheritable
+     properties of contracts and may be overridden by derived contracts ... marked virtual"). An invocation runs the
+     most derived modifier of the name the instance has: in Base.ping it names Base.counted, which is virtual — a
+     Child instance runs Child.counted — so the call names Base.counted, Resolved, and link dispatches it like a
+     virtual function (its node holds both); in Child.pong the most derived of Child's linearisation is Child.counted, an override that is not virtual:
+     nothing below can replace it, resolved Exact.
+-- src/Virtual.sol --
+pragma solidity ^0.8.24;
+
+abstract contract Base {
+    uint256 internal hits;
+
+    modifier counted() virtual {
+        hits += 1;
+        _;
+    }
+
+    function ping() external counted {
+        hits += 10;
+    }
+}
+
+contract Child is Base {
+    modifier counted() override {
+        hits += 2;
+        _;
+    }
+
+    function pong() external counted {
+        hits += 20;
+    }
+}
+-- want Base.ping --
+L11 `counted` ops: Use FuncRef.Method Call.Plain
+L11 `counted` names src/Virtual.sol.Base.counted
+L11 `counted` prov Resolved Exact
+-- want Child.pong --
+L22 `counted` ops: Use FuncRef.Method Call.Plain
+L22 `counted` names src/Virtual.sol.Child.counted
+L22 `counted` prov Resolved Exact
+-- want Child.counted --
+L19 `_` ops: Use Call.Plain

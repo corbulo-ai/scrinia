@@ -1,0 +1,97 @@
+why: calls by path and initialisers. A function, an associated function (Type::new) and a module's function
+     (util::clamp) of the crate resolve Exact to their declarations and type the call by the declared result; a
+     method called by path (Gauge::read(&g)) is the method taking its receiver first; a method-call expression
+     (a.read()) finds Gauge's read(&self) by autoref: a is borrowed, the callee Exact. A const read is a
+     GlobalRead; a static mut written is a GlobalWrite. A struct literal with ..base copies the base's other fields.
+     The file's const and static values and discriminants are the body of its initialiser callable (role Init):
+     each value stored to its item; a discriminant only evaluated. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "calls"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub const LIMIT: u32 = 10;
+pub static mut COUNTER: u32 = 0;
+
+pub enum Level {
+    Low = 1,
+    High = LIMIT as isize,
+}
+
+pub struct Gauge {
+    pub v: u32,
+    pub w: u32,
+}
+
+impl Gauge {
+    pub fn new(v: u32) -> Gauge {
+        Gauge { v, w: 0 }
+    }
+    pub fn read(&self) -> u32 {
+        self.v
+    }
+}
+
+mod util {
+    pub fn clamp(x: u32) -> u32 {
+        if x > crate::LIMIT { crate::LIMIT } else { x }
+    }
+}
+
+pub fn use_all(g: Gauge) -> u32 {
+    let a = Gauge::new(3);
+    let b = util::clamp(a.read());
+    let c = Gauge::read(&g);
+    let d = Gauge { v: b, ..g };
+    unsafe {
+        COUNTER += 1;
+    }
+    b + c + d.v + LIMIT
+}
+-- want init:src/lib.rs --
+L1 `10` ops: Literal GlobalWrite.Copy
+L1 `10` names calls/lib.LIMIT
+L1 `10` type uint32
+L2 `0` ops: Literal GlobalWrite.Copy
+L2 `0` names calls/lib.COUNTER
+L5 `1` ops: Literal
+L6 `LIMIT as isize` ops: Convert.Value
+L6 `LIMIT` ops: GlobalRead
+L6 `LIMIT` names calls/lib.LIMIT
+-- want Gauge.new --
+L16 `Gauge { v, w: 0 }` ops: ConstructObject.Value
+L16 `Gauge { v, w: 0 }` flag AllSet
+L16 `v` ops: Use FieldWrite.Copy
+L16 `w: 0` ops: FieldWrite.Copy
+L16 `0` type uint32
+-- want util::clamp --
+L25 `if x > crate::LIMIT { crate::LIMIT } else { x }` ops: Merge.ShortCircuit
+L25 `if x > crate::LIMIT { crate::LIMIT } else { x }` type uint32
+L25 `x > crate::LIMIT` ops: Operator.Gt branch
+L25 `crate::LIMIT`#1 ops: GlobalRead
+L25 `crate::LIMIT`#2 ops: GlobalRead
+-- want use_all --
+local a lib.Gauge var AddressTaken
+local b uint32 var
+local c uint32 var
+local d lib.Gauge var
+L30 `Gauge::new` ops: FuncRef.Function
+L30 `Gauge::new` names calls/lib.Gauge.new
+L30 `Gauge::new(3)` type lib.Gauge
+L30 `3` type uint32
+L31 `util::clamp` names calls/lib.util::clamp
+no L31 `a.read()` prov Syntax Open MissingDependency
+no L31 `a.read()` prov Syntax Open OpenDispatch
+no L31 `a.read()` prov Syntax Open MissingType
+L31 `read` names calls/lib.Gauge.read
+L31 `a` ops: AddrLocal
+L31 `read` ops: FuncRef.Method
+L32 `Gauge::read` ops: FuncRef.MethodExpr
+L32 `Gauge::read(&g)` type uint32
+L32 `&g` ops: AddrLocal
+L33 `v: b` ops: FieldWrite.Copy
+L33 `..g` ops: CopyMembers.Except
+L35 `COUNTER` ops: GlobalRead GlobalWrite.Copy
+L35 `COUNTER` names calls/lib.COUNTER
+L37 `d.v` type uint32

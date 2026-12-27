@@ -1,0 +1,16 @@
+Transfer row P1. A pointer parameter points to what it refers to at entry; a value-typed struct parameter is the cell root itself.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func ptr(p *T) int { return p.n }
+
+func val(s T) int { return s.n }
+-- want a.go ptr --
+== ptr
+L5 `p` origins param p
+L5 `p.n` reads entry
+L5 `p.n` closed
+-- want a.go val --
+== val

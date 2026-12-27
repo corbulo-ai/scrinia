@@ -1,0 +1,22 @@
+An object literal of unknown type given to a library function. One that hands it on (a promise is resolved with it): code
+that has the result reads below it through types nobody knows, so the call's read row is Open (MissingType); that the
+literal is made at the call says which object it is, no more. One that only reads options of it for its own use
+(execSync): what the read finds was written there, whatever the types, so the row is not Open.
+-- package.json --
+{"name": "literal-given", "version": "1.0.0"}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}}
+-- a.ts --
+import { execSync } from "node:child_process";
+export function handedOn(x: any) {
+  Promise.resolve({ x });
+}
+export function onlyRead() {
+  execSync("git gc", { timeout: 5000 });
+}
+-- want a.ts handedOn --
+== handedOn
+L3 `Promise.resolve({ x })` open MissingType
+-- want a.ts onlyRead --
+== onlyRead
+no L6 `execSync("git gc", { timeout: 5000 })` open MissingType

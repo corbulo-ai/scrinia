@@ -1,0 +1,21 @@
+# fmt's print and scan families, read from fmt@go1.25.7 src/fmt/print.go and scan.go: per callee what reaches a
+# result or the operands' pointees, what it calls on an argument, where a value enters, its effect.
+# callee|flows|calls and inputs|lines
+fmt#Fprint||arg 0 Write(derived arg 1) -> res 0, res 1|print.go:260-266 p.doPrint(a); n, err = w.Write(p.buf); return
+fmt#Fprintln||arg 0 Write(derived arg 1) -> res 0, res 1|print.go:302-308 p.doPrintln(a); n, err = w.Write(p.buf); return
+fmt#Fprintf||arg 0 Write(derived arg 2) -> res 0, res 1|print.go:222-228 p.doPrintf(format, a); n, err = w.Write(p.buf); return
+fmt#Print||effect Log|print.go:271-273 return Fprint(os.Stdout, a...)
+fmt#Println||effect Log|print.go:313-315 return Fprintln(os.Stdout, a...)
+fmt#Printf||effect Log|print.go:232-234 return Fprintf(os.Stdout, format, a...)
+fmt#Sprintln|arg 0 -> res 0 derived||print.go:319-325 p.doPrintln(a); s := string(p.buf); return s
+fmt#Append|arg 0 -> res 0 derived;arg 1 -> res 0 derived;arg 1 -> arg 0 derived||print.go:287-293 p.doPrint(a); b = append(b, p.buf...); return b
+fmt#Appendln|arg 0 -> res 0 derived;arg 1 -> res 0 derived;arg 1 -> arg 0 derived||print.go:330-336 p.doPrintln(a); b = append(b, p.buf...); return b
+fmt#Scan||below arg 0 Stdin|scan.go:63-65 return Fscan(os.Stdin, a...)
+fmt#Scanln||below arg 0 Stdin|scan.go:69-71 return Fscanln(os.Stdin, a...)
+fmt#Scanf|arg 0 -> below arg 1 derived|below arg 1 Stdin|scan.go:80-82 return Fscanf(os.Stdin, format, a...)
+fmt#Sscan|arg 0 -> below arg 1 derived||scan.go:99-101 return Fscan((*stringReader)(&str), a...)
+fmt#Sscanln|arg 0 -> below arg 1 derived||scan.go:105-107 return Fscanln((*stringReader)(&str), a...)
+fmt#Sscanf|arg 0 -> below arg 2 derived;arg 1 -> below arg 2 derived||scan.go:113-115 return Fscanf((*stringReader)(&str), format, a...)
+fmt#Fscan|arg 0 -> below arg 1 derived|arg 0 Read(made) each|scan.go:121-126 s, old := newScanState(r, true, false); n, err = s.doScan(a)
+fmt#Fscanln|arg 0 -> below arg 1 derived|arg 0 Read(made) each|scan.go:130-135 s, old := newScanState(r, false, true); n, err = s.doScan(a)
+fmt#Fscanf|arg 0 -> below arg 2 derived;arg 1 -> below arg 2 derived|arg 0 Read(made) each|scan.go:141-146 s, old := newScanState(r, false, false); n, err = s.doScanf(format, a)

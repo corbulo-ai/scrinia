@@ -1,0 +1,51 @@
+A client URL made by 24 branch reassignments, each branch appending a slash and a value: every branch reads the
+previous text, so the ways the text is made share their parts (a diamond per branch). The ways collapse to one text
+("/orders" then 24 value segments); reading them must cost one walk per part, not one per path (2^24). The Express
+server serves that text as a 24-parameter template (getOrder), never /orders/:id (other).
+-- package.json --
+{"name": "shop", "dependencies": {"express": "4.17.1"}, "devDependencies": {"@types/express": "4.17.21", "@types/node": "25.3.3"}}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "lib": ["es2022", "dom"], "strict": true}}
+-- web/client.ts --
+export async function order(a: string, b: string, c0: boolean, c1: boolean, c2: boolean, c3: boolean, c4: boolean, c5: boolean, c6: boolean, c7: boolean, c8: boolean, c9: boolean, c10: boolean, c11: boolean, c12: boolean, c13: boolean, c14: boolean, c15: boolean, c16: boolean, c17: boolean, c18: boolean, c19: boolean, c20: boolean, c21: boolean, c22: boolean, c23: boolean) {
+  let u = "/orders";
+  if (c0) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c1) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c2) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c3) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c4) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c5) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c6) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c7) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c8) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c9) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c10) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c11) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c12) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c13) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c14) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c15) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c16) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c17) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c18) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c19) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c20) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c21) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c22) { u = u + "/" + a; } else { u = u + "/" + b; }
+  if (c23) { u = u + "/" + a; } else { u = u + "/" + b; }
+  return fetch(u); // @fetch
+}
+-- api/server.ts --
+import express, { Request, Response } from "express";
+
+function getOrder(_req: Request, res: Response) { res.json({}); }
+function other(_req: Request, res: Response) { res.json({}); }
+
+export function serve() {
+  const app = express();
+  app.get("/orders/:p0/:p1/:p2/:p3/:p4/:p5/:p6/:p7/:p8/:p9/:p10/:p11/:p12/:p13/:p14/:p15/:p16/:p17/:p18/:p19/:p20/:p21/:p22/:p23", getOrder);
+  app.get("/orders/:id", other);
+  app.listen(3000);
+}
+-- want --
+@fetch -> api/server.ts.getOrder Template, host Unknown, method Get

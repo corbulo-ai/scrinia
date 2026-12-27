@@ -1,0 +1,109 @@
+rows: 198 199 200
+why: a type, a lookup, an inference or an expression is followed as deep as the code writes it: each chain here is
+     longer than a bound the typer once had (aliases and call signatures 16, a type's nesting and an expression's
+     32, a utility of a utility and a promise of a promise 8), and its member call still names the declaring type's
+     member. Only a cycle (an alias of itself, a value whose type is a query of itself) stops a chain.
+-- a.ts --
+import { A20, F20, deep, tq, first, wrap, r, p, Svc } from './b';
+class C { m() { return 1; } }
+type L0 = C;
+type L1 = L0;
+type L2 = L1;
+type L3 = L2;
+type L4 = L3;
+type L5 = L4;
+type L6 = L5;
+type L7 = L6;
+type L8 = L7;
+type L9 = L8;
+type L10 = L9;
+type L11 = L10;
+type L12 = L11;
+type L13 = L12;
+type L14 = L13;
+type L15 = L14;
+type L16 = L15;
+type L17 = L16;
+type L18 = L17;
+type L19 = L18;
+type L20 = L19;
+const v = ((((((((((((((((((((((((((((((((((((((((new C()))))))))))))))))))))))))))))))))))))))));
+export function aliases(x: A20) { x.run(); }
+export function local(x: L20) { x.m(); }
+export function sig(g: F20) { g(1).run(); }
+export function nested() { deep[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0].run(); }
+export function query() { tq[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0].run(); }
+export function infer(xs: Svc[][][][][][][][][][][][][][][][][][][][]) { first(xs).run(); }
+export function substd(s: Svc) { wrap(s)[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0].run(); }
+export function utility() { r.run(); }
+export async function awaits() { (await p).run(); }
+export function parens() { v.m(); }
+-- b.ts --
+export interface Svc { run(): string; }
+export type A0 = Svc;
+export type A1 = A0;
+export type A2 = A1;
+export type A3 = A2;
+export type A4 = A3;
+export type A5 = A4;
+export type A6 = A5;
+export type A7 = A6;
+export type A8 = A7;
+export type A9 = A8;
+export type A10 = A9;
+export type A11 = A10;
+export type A12 = A11;
+export type A13 = A12;
+export type A14 = A13;
+export type A15 = A14;
+export type A16 = A15;
+export type A17 = A16;
+export type A18 = A17;
+export type A19 = A18;
+export type A20 = A19;
+export type F0 = (n: number) => Svc;
+export type F1 = F0;
+export type F2 = F1;
+export type F3 = F2;
+export type F4 = F3;
+export type F5 = F4;
+export type F6 = F5;
+export type F7 = F6;
+export type F8 = F7;
+export type F9 = F8;
+export type F10 = F9;
+export type F11 = F10;
+export type F12 = F11;
+export type F13 = F12;
+export type F14 = F13;
+export type F15 = F14;
+export type F16 = F15;
+export type F17 = F16;
+export type F18 = F17;
+export type F19 = F18;
+export type F20 = F19;
+export declare const deep: Svc[][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][];
+export declare const w: Svc;
+export declare const tq: (typeof w)[][][][][][][][][][][][][][][][][][][][];
+export declare function first<T>(x: T[][][][][][][][][][][][][][][][][][][][]): T;
+export declare function wrap<T>(x: T): T[][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][];
+export declare const r: Readonly<Readonly<Readonly<Readonly<Readonly<Readonly<Readonly<Readonly<Readonly<Readonly<Readonly<Readonly<Svc>>>>>>>>>>>>;
+export declare const p: Promise<Promise<Promise<Promise<Promise<Promise<Promise<Promise<Promise<Promise<Promise<Promise<Svc>>>>>>>>>>>>;
+-- want aliases --
+L25 `x.run` names b.ts.Svc.run
+-- want local --
+L26 `x.m` names a.ts.C.m
+-- want sig --
+L27 `g(1).run` names b.ts.Svc.run
+-- want nested --
+L28 `deep[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0].run` names b.ts.Svc.run
+-- want infer --
+L30 `first(xs).run` names b.ts.Svc.run
+-- want substd --
+L31 `wrap(s)[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0].run` names b.ts.Svc.run
+-- want utility --
+L32 `r.run` names b.ts.Svc.run
+-- want awaits --
+L33 `(await p).run` names b.ts.Svc.run
+-- want parens --
+L34 `v.m` names a.ts.C.m

@@ -1,0 +1,83 @@
+why: try/catch (Solidity documentation, "try/catch"; compiled with solc 0.8.28). Only the external call (or the
+     creation) is protected: its call op alone is in the region's protected block (entered and left by jumps at the
+     call), not the evaluation of its receiver and arguments, nor the success block — a revert there (Stale) is this
+     function's exceptional exit. On success the declared returns are bound to the call's results (Extract per slot;
+     an unnamed one only extracted). A failure goes to the handler: its first op is the raised value (Catch). Clauses
+     are tried in order: catch Error(string) takes a value of the builtin Error type (TypeAssert.Test, then
+     TypeAssert.CaseBind) and binds its message (Convert); catch Panic(uint256) its code; catch (bytes memory d) takes
+     any value, as raw data; a bare catch any value. With no clause taking every value (narrow), a value no clause takes
+     is raised again: the handler's last block is the exceptional exit. new Child(seed) in a try: the creation is the
+     protected call; returns (Child c) binds the new instance.
+-- src/Try.sol --
+pragma solidity ^0.8.28;
+
+interface IFeed {
+    function price(uint256 id) external returns (uint256 value, bool fresh);
+}
+
+contract Child {
+    constructor(uint256 seed) {}
+}
+
+contract Reader {
+    error Stale(uint256 id);
+
+    uint256 public last;
+    string public reason;
+
+    function read(IFeed feed, uint256 id) external returns (uint256) {
+        try feed.price(id) returns (uint256 value, bool fresh) {
+            if (!fresh) revert Stale(id);
+            last = value;
+        } catch Error(string memory why) {
+            reason = why;
+        } catch Panic(uint256 code) {
+            last = code;
+        } catch (bytes memory data) {
+            last = data.length;
+        }
+        return last;
+    }
+
+    function spawn(uint256 seed) external returns (address) {
+        try new Child(seed) returns (Child c) {
+            return address(c);
+        } catch {
+            return address(0);
+        }
+    }
+
+    function narrow(IFeed feed) external {
+        try feed.price(1) returns (uint256 v, bool) {
+            last = v;
+        } catch Error(string memory) {
+            last = 0;
+        }
+    }
+}
+-- want Reader.read --
+L18 `feed.price(id)` ops: Call.Plain jump.next jump.next
+L18 `feed.price(id)` prov Syntax Open OutsideCode
+L18 `uint256 value` ops: Extract Define.Copy
+L18 `bool fresh` ops: Extract Define.Copy
+L18 `try feed.price(id) returns (uint256 value, bool fresh) { …` ops: Catch jump.next
+L18 `try feed.price(id) returns (uint256 value, bool fresh) { …` region Try handler
+L19 `revert Stale(id);` ops: ConstructObject.Value FieldWrite.Copy panic
+L21 `catch Error(string memory why) { …` ops: TypeAssert.Test TypeAssert.CaseBind branch jump.next
+L21 `string memory why` ops: Convert.Value Define.Reference
+L23 `catch Panic(uint256 code) { …` ops: TypeAssert.Test TypeAssert.CaseBind branch jump.next
+L23 `uint256 code` ops: Convert.Value Define.Copy
+L25 `catch (bytes memory data) { …` ops: jump.next
+L25 `bytes memory data` ops: Define.Reference
+L28 `return last;` ops: return
+-- want Reader.spawn --
+L32 `new Child` ops: ConstructObject.New FuncRef.Method
+L32 `new Child(seed)` ops: Call.Plain jump.next jump.next
+L32 `new Child(seed)` prov Resolved Exact
+L32 `Child c` ops: Define.Copy
+L32 `try new Child(seed) returns (Child c) { …` ops: Catch
+L35 `return address(0);` ops: return
+-- want Reader.narrow --
+L40 `try feed.price(1) returns (uint256 v, bool) { …` ops: Catch jump.next panic
+L40 `bool` ops: Extract
+L42 `string memory` ops: Convert.Value

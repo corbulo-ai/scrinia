@@ -1,0 +1,104 @@
+The registration order and middleware (spec 5 row 48): a function's wiring calls are one chain (each names the
+wiring call before it, a merge where paths meet, or the entry), and a middleware item states which registrations it
+is in front of. Which middleware run before a route's handler is read off the chain: from the route item back, the
+middleware items on the route's router (scope Later: those before it), then through the item that made the router.
+A function that registers on a router it is handed (routes) has no maker row: its callers' calls continue the chain.
+At a call that hands a router on (handed: routes(r)) a Pass item holds the router's objects and the operand it is,
+at its place in the caller's order: the handler in routes runs after a only; b is registered after the pass.
+-- a.go --
+package m
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func h(w http.ResponseWriter, r *http.Request) {}
+
+func a(next http.Handler) http.Handler { return next }
+
+func b(next http.Handler) http.Handler { return next }
+
+func two(r chi.Router) {
+	r.Use(a)
+	r.Use(b)
+	r.Get("/x", h)
+}
+
+func inline(r chi.Router) {
+	r.With(a).Get("/y", h)
+}
+
+func group(r chi.Router) {
+	r.Use(a)
+	r.Group(func(r chi.Router) { r.Use(b); r.Get("/z", h) })
+}
+
+func late(r chi.Router) {
+	r.Get("/x", h)
+	r.Use(a)
+}
+
+func branch(r chi.Router, on bool) {
+	if on {
+		r.Use(a)
+	}
+	r.Get("/w", h)
+}
+
+func routes(r chi.Router) {
+	r.Get("/p", h)
+}
+
+func handed() {
+	r := chi.NewRouter()
+	r.Use(a)
+	routes(r)
+	r.Use(b)
+}
+-- want a.go two --
+== two
+only L16 `r.Use(a)` item: Use - on param r handler function a is a Exact scope Later
+only L16 `r.Use(a)` order: after entry
+only L17 `r.Use(b)` item: Use - on param r handler function b is b Exact scope Later
+only L17 `r.Use(b)` order: after L16 `r.Use(a)`
+only L18 `r.Get("/x", h)` order: after L17 `r.Use(b)`
+only L16 `r.Use(a)` invokes: L16 `a` later
+only L16 `r.Use(a)` passes: L16 `a` #0 below L16 `r` Derived deep later
+-- want a.go inline --
+== inline
+only L22 `r.With(a)` item: With - on param r handler function a is a Exact scope Made makes result #0
+only L22 `r.With(a)` order: after entry
+only L22 `r.With(a).Get("/y", h)` item: Route Get "/y" on result L22 `r.With(a)` handler function h is h Exact Concat
+only L22 `r.With(a).Get("/y", h)` order: after L22 `r.With(a)`
+-- want a.go group --
+== group
+only L26 `r.Use(a)` order: after entry
+only L27 `r.Group(func(r chi.Router) { r.Use(b); r.Get("/z", h) })` item: Group - on param r handler closure L27 `func(r chi.Router) { r.Use(b); r.Get("/z", h) }` is closure #1 Exact makes callback-param #0 and result #0
+only L27 `r.Group(func(r chi.Router) { r.Use(b); r.Get("/z", h) })` order: after L26 `r.Use(a)`
+== group.func1
+only L27 `r.Use(b)` item: Use - on param r handler function b is b Exact scope Later
+only L27 `r.Use(b)` order: after entry
+only L27 `r.Get("/z", h)` order: after L27 `r.Use(b)`
+-- want a.go late --
+== late
+only L31 `r.Get("/x", h)` order: after entry
+only L32 `r.Use(a)` item: Use - on param r handler function a is a Exact scope Later
+only L32 `r.Use(a)` order: after L31 `r.Get("/x", h)`
+-- want a.go branch --
+== branch
+only L37 `r.Use(a)` order: after entry
+only L39 `r.Get("/w", h)` order: after merge of L37 `r.Use(a)` or entry
+-- want a.go routes --
+== routes
+only L43 `r.Get("/p", h)` item: Route Get "/p" on param r handler function h is h Exact Concat
+only L43 `r.Get("/p", h)` order: after entry
+-- want a.go handed --
+== handed
+only L47 `chi.NewRouter()` order: after entry
+only L48 `r.Use(a)` order: after L47 `chi.NewRouter()`
+only L49 `routes(r)` item: Pass - on result L47 `chi.NewRouter()` as operand 3 handler - Exact
+only L49 `routes(r)` order: after L48 `r.Use(a)`
+only L50 `r.Use(b)` item: Use - on result L47 `chi.NewRouter()` handler function b is b Exact scope Later
+only L50 `r.Use(b)` order: after L49 `routes(r)`

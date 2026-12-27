@@ -1,0 +1,3 @@
+# Which files, network calls, programs and store calls are decided by the environment or a flag, and by which way.
+{ ops(effect: [Network, File, ProcExec, Store], op: [Call]) { total complete
+    cohorts(along: Origins, target: {effect: [EnvRead]}) { key count exact rows(first: 100) { place name source reached path } } } }

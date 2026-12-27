@@ -1,0 +1,63 @@
+A router made in a method and returned as http.Handler, served through the interface by a test and by a closure, and
+handlers registered on a mux through the interface and by their concrete type. Metrics, Gzip and Epoch implement
+http.Handler too: the mux is none of them, whichever of the program's values a question starts from.
+-- go.mod --
+module m
+
+go 1.25
+-- node.go --
+package m
+
+import "net/http"
+
+type Metrics struct{ served uint64 }
+
+func (s *Metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.served++ }
+
+type Gzip struct {
+	next http.Handler
+	name string
+}
+
+func (g *Gzip) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if g.name != "" {
+		g.next.ServeHTTP(w, r)
+	}
+}
+
+type Epoch uint64
+
+func (e Epoch) ServeHTTP(w http.ResponseWriter, r *http.Request) { w.WriteHeader(int(e) + 1) }
+
+type node struct{ epoch uint64 }
+
+func (n *node) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/state", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(int(n.epoch)) })
+	return mux
+}
+
+func metrics() http.Handler { return &Metrics{} }
+
+func Serve() error {
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", metrics())
+	mux.Handle("/gzip", &Gzip{next: metrics(), name: "gzip"})
+	mux.Handle("/epoch", Epoch(3))
+	return http.ListenAndServe(":8080", mux)
+}
+-- node_test.go --
+package m
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestState(t *testing.T) {
+	inner := (&node{epoch: 2}).handler()
+	inner.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/state", nil))
+	outer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { inner.ServeHTTP(w, r) })
+	outer.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/state", nil))
+}

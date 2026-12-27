@@ -1,0 +1,1 @@
+{"name": "c4-cleanup", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"has": [{"family": "control", "adj": "in", "edge": {"kinds": ["CCleanup"]}, "to": {"kinds": ["block"]}}]}}}

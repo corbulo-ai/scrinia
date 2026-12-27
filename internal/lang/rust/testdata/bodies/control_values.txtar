@@ -1,0 +1,66 @@
+why: control expressions as values (the old index's case control-expression-values as input; answers from the
+     source). A match arm may continue or break the enclosing loop; a literal pattern compares the scrutinee's
+     pointee with the literal (value is &u32); a binding arm with a guard binds, then branches on the guard; the
+     last arm binds without a test. A match whose arms yield values is the merge of them: typed u32 when the
+     function's result fixes the arm literal's type (last), or the scrutinee's type does (first: values.first() is
+     core's [T]::first, an Option<&u32>, so head is a u32). `let mut total = 0` is a u32 (R16: compared with and
+     assigned from limit, returned as the u32 result).
+-- Cargo.toml --
+[package]
+name = "control"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn tally(values: &[u32], limit: u32) -> u32 {
+    let mut total = 0;
+    for value in values {
+        match value {
+            0 => continue,
+            v if *v > limit => break,
+            v => total += v,
+        }
+    }
+    while total > limit {
+        total -= limit;
+    }
+    total
+}
+
+pub fn first(values: &[u32]) -> u32 {
+    let head = match values.first() {
+        Some(value) => *value,
+        None => 0,
+    };
+    head
+}
+
+pub fn last(values: &[u32]) -> u32 {
+    match values.last() {
+        Some(value) => *value,
+        None => 0,
+    }
+}
+-- want tally --
+local value *uint32 var
+L5 `0` ops: Load Literal Operator.Eq branch
+L5 `0` type uint32
+L5 `continue` ops: jump.continue
+L6 `v`#1 ops: Define.Reference
+L6 `*v > limit` ops: Operator.Gt branch
+L6 `break` ops: jump.break
+L7 `v`#1 ops: Define.Reference
+L7 `v`#2 ops: Use
+no L7 `total += v` prov Syntax Open MissingType
+L7 `total += v` type uint32
+local total uint32 var
+L10 `total > limit` ops: Operator.Gt branch
+-- want first --
+local head uint32 var
+L17 `match values.first() { …` ops: Merge.ShortCircuit
+L18 `Some(value)` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L19 `None` ops: TypeAssert.CaseBind
+L19 `0` type uint32
+-- want last --
+L25 `match values.last() { …` ops: Merge.ShortCircuit
+L25 `match values.last() { …` type uint32
+L27 `0` type uint32

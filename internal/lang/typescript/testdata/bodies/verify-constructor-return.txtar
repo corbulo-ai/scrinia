@@ -1,0 +1,18 @@
+rows: 196 199
+why: ECMA-262 [[Construct]] (§10.2.2): when a class constructor returns an object, new yields that object instead
+     of the one it allocated. C's constructor returns inst once inst is set (a singleton), so the value of new C()
+     is either the fresh object or inst: it is not exactly the ConstructObject, and the constructor's return
+     carries a value (inst: read here as GlobalRead; TestVerifyConstructorReturnValue checks the return exit's
+     value). Control: D's constructor returns nothing, so new D() is exactly the fresh object.
+-- a.ts --
+let inst: C | undefined;
+class C { constructor() { if (inst) return inst; inst = this; } }
+class D { constructor() { } }
+export function mk() { return new C(); }
+export function mkD() { return new D(); }
+-- want C.constructor --
+L2 `inst`#2 ops: GlobalRead
+-- want mk --
+L4 `new C()` prov Syntax ClosedSet
+-- want mkD --
+L5 `new D()` prov Syntax Exact

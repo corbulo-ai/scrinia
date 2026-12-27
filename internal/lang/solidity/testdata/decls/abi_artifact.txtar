@@ -1,0 +1,358 @@
+why: ABI files (S12; Solidity documentation, "Contract ABI Specification"; Hardhat's artifact format hh-sol-artifact-1).
+     A Hardhat artifact (artifacts/<source>/<Name>.json, class Generated: the compiler's output) is translated into
+     one TypeDecl.Interface named by its contractName (Exported Outside Nominal: the deployed contract the ABI
+     describes may be code anywhere), its entries in the ABI's order: the constructor, receive and fallback as their
+     callable kinds, functions as Callable.InterfaceMethod (no body; visibility External; state effect from
+     stateMutability), events and errors as TypeDecl.Event / TypeDecl.Error records (indexed, anonymous flagged). The
+     artifact names its source (sourceName): internalType names are resolved in Token's scope (struct Token.Info,
+     enum Token.State, contract IERC20, Price, address payable), and the source contract Token states that it
+     implements the ABI interface (Base.Implements after its Extends rows, Resolved Exact): link's nominal node of an
+     ABI member reaches Token's function of that name and parameter types. Every function and error has its selector,
+     every non-anonymous event its topic (attributes Selector / EventTopic: key the canonical signature, value the
+     hash), on the source declarations and on the ABI's alike; the anonymous Logged has none, receive, fallback and
+     the constructor have none, the internal inner none. The ABI is solc 0.8.28 --combined-json abi on Token.sol; every
+     hash is solc 0.8.28 --hashes: balanceOf(address) 70a08231, move((uint256,address),address,address,uint128)
+     bdde976b, move(uint256) 87cb15f7, Denied(address,uint8) 1b933ef7, transfer(address,uint256) a9059cbb, Moved
+     aa6c456f…d199. solc orders the ABI's entries by kind and name, so its move(uint256) is the ABI's first move.
+-- contracts/Token.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+type Price is uint128;
+
+interface IERC20 {
+    function transfer(address to, uint256 value) external returns (bool);
+}
+
+contract Token {
+    struct Info {
+        uint256 amount;
+        address owner;
+    }
+
+    enum State {
+        Off,
+        On
+    }
+
+    event Moved(address indexed from, Info info, uint256[] ids);
+    event Logged(uint256 x) anonymous;
+    error Denied(address who, State s);
+
+    mapping(address => uint256) public balanceOf;
+
+    constructor(uint256 supply) {}
+
+    function move(Info calldata i, IERC20 t, address payable to, Price p) external payable returns (State) {}
+
+    function move(uint256 a) public {}
+
+    function inner() internal {}
+
+    receive() external payable {}
+
+    fallback() external {}
+}
+-- artifacts/contracts/Token.sol/Token.json --
+{
+  "_format": "hh-sol-artifact-1",
+  "contractName": "Token",
+  "sourceName": "contracts/Token.sol",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "supply",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "who",
+          "type": "address"
+        },
+        {
+          "internalType": "enum Token.State",
+          "name": "s",
+          "type": "uint8"
+        }
+      ],
+      "name": "Denied",
+      "type": "error"
+    },
+    {
+      "anonymous": true,
+      "inputs": [
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "x",
+          "type": "uint256"
+        }
+      ],
+      "name": "Logged",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "from",
+          "type": "address"
+        },
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            }
+          ],
+          "indexed": false,
+          "internalType": "struct Token.Info",
+          "name": "info",
+          "type": "tuple"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256[]",
+          "name": "ids",
+          "type": "uint256[]"
+        }
+      ],
+      "name": "Moved",
+      "type": "event"
+    },
+    {
+      "stateMutability": "nonpayable",
+      "type": "fallback"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "balanceOf",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "a",
+          "type": "uint256"
+        }
+      ],
+      "name": "move",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "amount",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "owner",
+              "type": "address"
+            }
+          ],
+          "internalType": "struct Token.Info",
+          "name": "i",
+          "type": "tuple"
+        },
+        {
+          "internalType": "contract IERC20",
+          "name": "t",
+          "type": "address"
+        },
+        {
+          "internalType": "address payable",
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "internalType": "Price",
+          "name": "p",
+          "type": "uint128"
+        }
+      ],
+      "name": "move",
+      "outputs": [
+        {
+          "internalType": "enum Token.State",
+          "name": "",
+          "type": "uint8"
+        }
+      ],
+      "stateMutability": "payable",
+      "type": "function"
+    },
+    {
+      "stateMutability": "payable",
+      "type": "receive"
+    }
+  ],
+  "bytecode": "0x",
+  "deployedBytecode": "0x",
+  "linkReferences": {},
+  "deployedLinkReferences": {}
+}
+-- want decls contracts/Token.sol --
+file contracts/Token.sol package  class Source cond -
+d0 TypeDecl.Defined Price : uint128 [Exported] (Syntax, Exact)
+d1 TypeDecl.Interface IERC20 [Exported Outside Nominal] (Syntax, Exact)
+d2 Callable.InterfaceMethod transfer recv IERC20 : func(address, uint256) bool parent d1 [Exported] (Syntax, Exact)
+d3 Param.Positional to : address parent d2 order 0 (Syntax, Exact)
+d4 Param.Positional value : uint256 parent d2 order 1 (Syntax, Exact)
+d5 Result.Unnamed _ : bool parent d2 order 0 (Syntax, Exact)
+d6 TypeDecl.Class Token [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d7 Base.Implements _ : Token.json.Token parent d6 order 0 (Resolved, Exact)
+d8 TypeDecl.Struct Info recv Token parent d6 [Exported] (Syntax, Exact)
+d9 Field.Named amount recv Token.Info : uint256 parent d8 order 0 [Exported] (Syntax, Exact)
+d10 Field.Named owner recv Token.Info : address parent d8 order 1 [Exported] (Syntax, Exact)
+d11 TypeDecl.Enum State recv Token parent d6 [Exported] (Syntax, Exact)
+d12 Variant Off recv Token.State parent d11 value 0 [Exported] (Syntax, Exact)
+d13 Variant On recv Token.State parent d11 value 1 [Exported] (Syntax, Exact)
+d14 TypeDecl.Event Moved recv Token parent d6 [Exported] (Syntax, Exact)
+d15 Field.Named from recv Token.Moved : address parent d14 order 0 [Exported Indexed] (Syntax, Exact)
+d16 Field.Named info recv Token.Moved : Token.sol.Token.Info parent d14 order 1 [Exported] (Syntax, Exact)
+d17 Field.Named ids recv Token.Moved : []uint256 parent d14 order 2 [Exported] (Syntax, Exact)
+d18 TypeDecl.Event Logged recv Token parent d6 [Exported Anonymous] (Syntax, Exact)
+d19 Field.Named x recv Token.Logged : uint256 parent d18 order 0 [Exported] (Syntax, Exact)
+d20 TypeDecl.Error Denied recv Token parent d6 [Exported] (Syntax, Exact)
+d21 Field.Named who recv Token.Denied : address parent d20 order 0 [Exported] (Syntax, Exact)
+d22 Field.Named s recv Token.Denied : Token.sol.Token.State parent d20 order 1 [Exported] (Syntax, Exact)
+d23 Field.Named balanceOf recv Token : map[address]uint256 parent d6 order 0 [Exported] (Syntax, Exact)
+d24 Callable.ImplicitGetter balanceOf recv Token : func(address) uint256 parent d6 [Exported HasBody Outside] (Syntax, Exact)
+d25 Param.Receiver this : Token.sol.Token parent d24 order 0 (Syntax, Exact)
+d26 Param.Positional _ : address parent d24 order 0 (Syntax, Exact)
+d27 Result.Unnamed _ : uint256 parent d24 order 0 (Syntax, Exact)
+d28 Callable.Constructor constructor recv Token : func(uint256) parent d6 [Exported HasBody Outside] (Syntax, Exact)
+d29 Param.Receiver this : Token.sol.Token parent d28 order 0 (Syntax, Exact)
+d30 Param.Positional supply : uint256 parent d28 order 0 (Syntax, Exact)
+d31 Callable.Method move recv Token : func(calldata Token.sol.Token.Info, Token.sol.IERC20, address payable, Token.sol.Price) Token.sol.Token.State parent d6 [Exported HasBody Outside] (Syntax, Exact)
+d32 Param.Receiver this : Token.sol.Token parent d31 order 0 (Syntax, Exact)
+d33 Param.Positional i : calldata Token.sol.Token.Info parent d31 order 0 (Syntax, Exact)
+d34 Param.Positional t : Token.sol.IERC20 parent d31 order 1 (Syntax, Exact)
+d35 Param.Positional to : address payable parent d31 order 2 (Syntax, Exact)
+d36 Param.Positional p : Token.sol.Price parent d31 order 3 (Syntax, Exact)
+d37 Result.Unnamed _ : Token.sol.Token.State parent d31 order 0 (Syntax, Exact)
+d38 Callable.Method move recv Token : func(uint256) parent d6 [Exported HasBody Outside] (Syntax, Exact)
+d39 Param.Receiver this : Token.sol.Token parent d38 order 0 (Syntax, Exact)
+d40 Param.Positional a : uint256 parent d38 order 0 (Syntax, Exact)
+d41 Callable.Method inner recv Token : func() parent d6 [Exported HasBody] (Syntax, Exact)
+d42 Param.Receiver this : Token.sol.Token parent d41 order 0 (Syntax, Exact)
+d43 Callable.Receive receive recv Token : func() parent d6 [Exported HasBody Outside] (Syntax, Exact)
+d44 Param.Receiver this : Token.sol.Token parent d43 order 0 (Syntax, Exact)
+d45 Callable.Fallback fallback recv Token : func() parent d6 [Exported HasBody Outside] (Syntax, Exact)
+d46 Param.Receiver this : Token.sol.Token parent d45 order 0 (Syntax, Exact)
+d47 Callable.Method <init> recv Token : func() parent d6 [HasBody Synthetic] (Syntax, Exact)
+d48 Param.Receiver this : Token.sol.Token parent d47 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.24"
+attr Selector d2 transfer(address,uint256) "a9059cbb"
+attr EventTopic d14 Moved(address,(uint256,address),uint256[]) "aa6c456f7358cf773391a61f84bba9dc0fab1436c0b2e6b6f95304095cb6d199"
+attr Selector d20 Denied(address,uint8) "1b933ef7"
+attr Selector d24 balanceOf(address) "70a08231"
+attr Selector d31 move((uint256,address),address,address,uint128) "bdde976b"
+attr Selector d38 move(uint256) "87cb15f7"
+visibility d2 External
+visibility d23 Public
+visibility d24 External
+visibility d31 External
+visibility d38 Public
+visibility d41 Internal
+visibility d43 External
+visibility d45 External
+visibility d47 Private
+effect d2 Mutating
+effect d24 View
+effect d28 Mutating
+effect d31 Payable
+effect d38 Mutating
+effect d41 Mutating
+effect d43 Payable
+effect d45 Mutating
+effect d47 Mutating
+slot d6 Token.sol.Token.balanceOf Storage 0 offset 0
+callable d24
+callable d28
+callable d31
+callable d38
+callable d41
+callable d43
+callable d45
+callable d47
+-- want decls artifacts/contracts/Token.sol/Token.json --
+file artifacts/contracts/Token.sol/Token.json package  class Generated cond -
+d0 TypeDecl.Interface Token [Exported Outside Nominal] (Syntax, Exact)
+d1 Callable.Constructor constructor recv Token : func(uint256) parent d0 [Exported] (Syntax, Exact)
+d2 Param.Positional supply : uint256 parent d1 order 0 (Syntax, Exact)
+d3 TypeDecl.Error Denied recv Token parent d0 [Exported] (Syntax, Exact)
+d4 Field.Named who recv Token.Denied : address parent d3 order 0 [Exported] (Syntax, Exact)
+d5 Field.Named s recv Token.Denied : Token.sol.Token.State parent d3 order 1 [Exported] (Syntax, Exact)
+d6 TypeDecl.Event Logged recv Token parent d0 [Exported Anonymous] (Syntax, Exact)
+d7 Field.Named x recv Token.Logged : uint256 parent d6 order 0 [Exported] (Syntax, Exact)
+d8 TypeDecl.Event Moved recv Token parent d0 [Exported] (Syntax, Exact)
+d9 Field.Named from recv Token.Moved : address parent d8 order 0 [Exported Indexed] (Syntax, Exact)
+d10 Field.Named info recv Token.Moved : Token.sol.Token.Info parent d8 order 1 [Exported] (Syntax, Exact)
+d11 Field.Named ids recv Token.Moved : []uint256 parent d8 order 2 [Exported] (Syntax, Exact)
+d12 Callable.Fallback fallback recv Token : func() parent d0 [Exported] (Syntax, Exact)
+d13 Callable.InterfaceMethod balanceOf recv Token : func(address) uint256 parent d0 [Exported] (Syntax, Exact)
+d14 Param.Positional _ : address parent d13 order 0 (Syntax, Exact)
+d15 Result.Unnamed _ : uint256 parent d13 order 0 (Syntax, Exact)
+d16 Callable.InterfaceMethod move recv Token : func(uint256) parent d0 [Exported] (Syntax, Exact)
+d17 Param.Positional a : uint256 parent d16 order 0 (Syntax, Exact)
+d18 Callable.InterfaceMethod move recv Token : func(Token.sol.Token.Info, Token.sol.IERC20, address payable, Token.sol.Price) Token.sol.Token.State parent d0 [Exported] (Syntax, Exact)
+d19 Param.Positional i : Token.sol.Token.Info parent d18 order 0 (Syntax, Exact)
+d20 Param.Positional t : Token.sol.IERC20 parent d18 order 1 (Syntax, Exact)
+d21 Param.Positional to : address payable parent d18 order 2 (Syntax, Exact)
+d22 Param.Positional p : Token.sol.Price parent d18 order 3 (Syntax, Exact)
+d23 Result.Unnamed _ : Token.sol.Token.State parent d18 order 0 (Syntax, Exact)
+d24 Callable.Receive receive recv Token : func() parent d0 [Exported] (Syntax, Exact)
+attr Selector d3 Denied(address,uint8) "1b933ef7"
+attr EventTopic d8 Moved(address,(uint256,address),uint256[]) "aa6c456f7358cf773391a61f84bba9dc0fab1436c0b2e6b6f95304095cb6d199"
+attr Selector d13 balanceOf(address) "70a08231"
+attr Selector d16 move(uint256) "87cb15f7"
+attr Selector d18 move((uint256,address),address,address,uint128) "bdde976b"
+visibility d12 External
+visibility d13 External
+visibility d16 External
+visibility d18 External
+visibility d24 External
+effect d1 Mutating
+effect d12 Mutating
+effect d13 View
+effect d16 Mutating
+effect d18 Payable
+effect d24 Payable

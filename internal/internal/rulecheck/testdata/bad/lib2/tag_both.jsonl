@@ -1,0 +1,1 @@
+{"tag": {"key": "lib2", "role": "name", "config": "env", "format": "json"}, "module": "example.com/lib2", "versions": {"min": "v1.0.0", "max": "v1.0.0"}, "sources": ["example.com/lib2@v1.0.0 e.go:60-61: a lib2 tag names the setting Lookup reads"]}

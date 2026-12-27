@@ -1,0 +1,1 @@
+{"name": "g2-asserts", "ask": "find", "start": {"kinds": ["callable"], "when": {"asserts": {"ge": 1}}}}

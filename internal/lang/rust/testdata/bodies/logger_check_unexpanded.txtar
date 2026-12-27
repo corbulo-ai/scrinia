@@ -1,0 +1,26 @@
+why: a condition whose expression yields no value the index holds. tracing is a path dependency the checkout does
+     not hold (no stub, no source), so tracing's enabled! is not expanded: the opaque call that names the macro
+     (logger_unexpanded), which yields no value. enabled! is a bool (tracing's documentation: whether a span or
+     event at that level would be recorded), so the if still branches on it: the condition is an open value
+     (NotBuilt) of type bool and both sides are reached. Read from tracing 0.1's documentation of enabled!.
+-- Cargo.toml --
+[package]
+name = "keys"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tracing = { path = "../tracing" }
+-- src/lib.rs --
+pub fn verbose() -> u32 {
+    if tracing::enabled!(tracing::Level::DEBUG) {
+        return 1;
+    }
+    0
+}
+-- want verbose --
+L2 `tracing::enabled!(tracing::Level::DEBUG)` names tracing.enabled!
+L2 `tracing::enabled!(tracing::Level::DEBUG)` ops: OpaqueValue OpaqueCall.Plain OpaqueValue branch jump.next branch
+L2 `tracing::enabled!(tracing::Level::DEBUG)` prov Syntax Open NotBuilt
+L3 `return 1` ops: return
+L5 `0` ops: Literal

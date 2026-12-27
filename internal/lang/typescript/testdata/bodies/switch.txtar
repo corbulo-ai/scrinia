@@ -1,0 +1,122 @@
+rows: 135 136 137 138
+why: switch evaluates its discriminant once and tests the cases in source order with strict equality (===), skipping
+     default; no case matching goes to default wherever it stands. Bodies are laid out in source order and fall
+     through to the next one unless they break, also from default and also in TSX (the old indexer had no
+     fallthrough in .tsx).
+-- a.ts --
+export function sw(x: number) {
+  let r = 0;
+  switch (x) {
+    case 1:
+      r = 1;
+    case 2:
+      r = 2;
+      break;
+    default:
+      r = 3;
+    case 3:
+      r = 4;
+  }
+  return r;
+}
+-- b.tsx --
+export function swx(x: number) {
+  let r = 0;
+  switch (x) {
+    case 1:
+      r = 1;
+    default:
+      r = 2;
+  }
+  return r;
+}
+-- want sw --
+local x float64 param
+local r float64 var
+L1 `x: number` ops: Param.Positional
+L1 `x: number` prov Syntax Exact
+L1 `x: number` type float64
+L2 `0` ops: Literal
+L2 `0` prov Syntax Exact
+L2 `0` type float64
+L2 `r` ops: Define.Reference
+L2 `r` prov Syntax Exact
+L3 `x` ops: Use
+L3 `x` prov Syntax Exact
+L3 `x` type float64
+L4 `1` ops: Literal Operator.Eq branch
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L4 `1` type bool
+L6 `2` ops: Literal Operator.Eq branch
+L6 `2` prov Syntax Exact
+L6 `2` type float64
+L6 `2` type bool
+L11 `3` ops: Literal Operator.Eq branch
+L11 `3` prov Syntax Exact
+L11 `3` type float64
+L11 `3` type bool
+L5 `1` ops: Literal
+L5 `1` prov Syntax Exact
+L5 `1` type float64
+L5 `r` ops: Assign.Reference
+L5 `r` prov Syntax Exact
+L7 `2` ops: Literal
+L7 `2` prov Syntax Exact
+L7 `2` type float64
+L7 `r` ops: Assign.Reference
+L7 `r` prov Syntax Exact
+L10 `3` ops: Literal
+L10 `3` prov Syntax Exact
+L10 `3` type float64
+L10 `r` ops: Assign.Reference
+L10 `r` prov Syntax Exact
+L12 `4` ops: Literal
+L12 `4` prov Syntax Exact
+L12 `4` type float64
+L12 `r` ops: Assign.Reference
+L12 `r` prov Syntax Exact
+L14 `r` ops: Use
+L14 `r` prov Syntax Exact
+L14 `r` type float64
+L4 `case 1: …` ops: jump.fallthrough
+L8 `break;` ops: jump.break
+L9 `default: …` ops: jump.fallthrough
+L11 `case 3: …` ops: jump.next
+L14 `return r;` ops: return
+L3 `switch (x) { …` region Switch
+-- want swx --
+local x float64 param
+local r float64 var
+L1 `x: number` ops: Param.Positional
+L1 `x: number` prov Syntax Exact
+L1 `x: number` type float64
+L2 `0` ops: Literal
+L2 `0` prov Syntax Exact
+L2 `0` type float64
+L2 `r` ops: Define.Reference
+L2 `r` prov Syntax Exact
+L3 `x` ops: Use
+L3 `x` prov Syntax Exact
+L3 `x` type float64
+L4 `1` ops: Literal Operator.Eq branch
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L4 `1` type bool
+L5 `1` ops: Literal
+L5 `1` prov Syntax Exact
+L5 `1` type float64
+L5 `r` ops: Assign.Reference
+L5 `r` prov Syntax Exact
+L7 `2` ops: Literal
+L7 `2` prov Syntax Exact
+L7 `2` type float64
+L7 `r` ops: Assign.Reference
+L7 `r` prov Syntax Exact
+L9 `r` ops: Use
+L9 `r` prov Syntax Exact
+L9 `r` type float64
+L4 `case 1: …` ops: jump.fallthrough
+L6 `default: …` ops: jump.next
+L9 `return r;` ops: return
+L3 `switch (x) { …` region Switch

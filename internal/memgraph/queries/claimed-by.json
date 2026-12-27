@@ -1,0 +1,26 @@
+{
+  "name": "claimed-by", "extends": "reach",
+  "lanes+": ["claimed"],
+  "defs": {
+    "claims": {"aux": [
+      "EffectExpected", "EffectClaimEqual", "EffectClaimDiffers", "EffectClaimAbsent", "EffectClaimPresent",
+      "EffectClaimTrue", "EffectClaimFalse", "EffectClaimEmpty", "EffectClaimNotEmpty", "EffectClaimContains",
+      "EffectClaimLacks", "EffectClaimLength", "EffectClaimAbove", "EffectClaimAtLeast", "EffectClaimBelow",
+      "EffectClaimAtMost", "EffectClaimApproximately", "EffectClaimFails", "EffectClaimSucceeds",
+      "EffectClaimFailsWith", "EffectClaimFailsText", "EffectClaimRaises", "EffectClaimNotRaises",
+      "EffectClaimRaisesKind"]},
+    "unclaimed": {"labels": ["Assert"], "hasNot": [{"family": "lib-flow", "adj": "in"}, {"family": "effect-operand", "adj": "out", "edge": "@claims"}]}
+  },
+  "rules+": [
+    {"via": "claimed by the assertion", "family": "effect-operand", "adj": "in", "edge": "@claims",
+      "inLanes": ["value"], "lane": "claimed", "stop": true}
+  ],
+  "ends+": [
+    {"name": "target", "inLanes": ["claimed"], "when": {"kinds": ["value"]}}
+  ],
+  "breaks+": [
+    {"kind": "not_modelled", "reason": "NotBuilt", "fromFar": true, "detail": "given to an assertion: what it claims is not known",
+      "when": {"has": [{"family": "operand", "adj": "out", "edge": {"aux": ["RoleArg", "RoleReceiver"]}, "to": "@unclaimed"}]},
+      "farKey": [{"via": "the assertion", "family": "operand", "adj": "out", "edge": {"aux": ["RoleArg", "RoleReceiver"]}, "to": "@unclaimed"}], "far": "none_stored"}
+  ]
+}

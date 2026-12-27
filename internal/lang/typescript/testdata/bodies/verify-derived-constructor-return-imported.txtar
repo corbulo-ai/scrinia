@@ -1,0 +1,30 @@
+rows: 196 199
+why: ECMA-262 [[Construct]] (§10.2.2) and SuperCall (§13.3.7.1, BindThisValue), as in
+     verify-derived-constructor-return.txtar, across modules: D of b.ts declares no constructor, so new D() runs the
+     default derived constructor, whose super(...args) runs Base's, which returns inst once inst is set; new D() is
+     the fresh object or inst: not exactly the ConstructObject. Control: F extends G, whose constructor returns
+     nothing, so new F() is exactly the fresh object. L of a.ts extends the imported D: its super() runs D's default
+     constructor, so new L() may be inst too. E extends the lib class Error, whose constructor binds a fresh object
+     (OrdinaryCreateFromConstructor): Exact.
+-- b.ts --
+let inst: Base | undefined;
+export class Base { constructor() { if (inst) return inst; inst = this; } }
+export class D extends Base {}
+export class G { constructor() { } }
+export class F extends G {}
+export class E extends Error {}
+-- a.ts --
+import { D, E, F } from "./b";
+export const mk = () => new D();
+export function mkF() { return new F(); }
+class L extends D { constructor() { super(); } }
+export function mkL() { return new L(); }
+export function mkE() { return new E(); }
+-- want mk --
+L2 `new D()` prov Syntax Open NotBuilt
+-- want mkF --
+L3 `new F()` prov Syntax Exact
+-- want mkL --
+L5 `new L()` prov Syntax Open NotBuilt
+-- want mkE --
+L6 `new E()` prov Syntax Exact

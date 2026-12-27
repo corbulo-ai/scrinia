@@ -1,0 +1,2 @@
+{"wrong": "set: where via \"no such step\" matches no rule", "name": "wrong-s10c", "extends": "reach",
+  "set": [{"where": {"via": "no such step"}, "stop": true}]}

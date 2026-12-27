@@ -1,0 +1,42 @@
+Spec 36 §3.3 F3 at repository scope: web's GetUser sends GET base + "/users/" + id; api serves GET /users/{id}
+(getUser), POST /users/{id} (setUser) and GET /accounts/{id} (getAccount) on a served chi router. The call matches
+getUser by template (id at the parameter); never setUser (another method) nor getAccount (another path). The host is
+base, which nothing states: unknown.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- web/client.go --
+package web
+
+import "net/http"
+
+func GetUser(base, id string) (*http.Response, error) {
+	return http.Get(base + "/users/" + id) // @call
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getUser(w http.ResponseWriter, r *http.Request)    {}
+func setUser(w http.ResponseWriter, r *http.Request)    {}
+func getAccount(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Route("/users", func(r chi.Router) {
+		r.Get("/{id}", getUser)
+		r.Post("/{id}", setUser)
+	})
+	r.Get("/accounts/{id}", getAccount)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@call -> api.getUser Template, host Unknown, method Get

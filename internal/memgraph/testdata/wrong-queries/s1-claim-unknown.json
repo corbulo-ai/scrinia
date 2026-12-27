@@ -1,0 +1,3 @@
+{"wrong": "claim \"all-paths\" is not some-path or every-path", "name": "wrong-s1-claim", "ask": "follow", "direction": "forward",
+  "claim": "all-paths", "rules": [{"via": "control flow", "family": "cflow", "adj": "out"}],
+  "ends": [{"name": "escape", "when": {"kinds": ["block"], "exits": ["Return"]}}]}

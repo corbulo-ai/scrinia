@@ -1,0 +1,70 @@
+why: an operand whose type is ! (return, break, a call that never returns) leaves control nowhere (Reference
+     "Never type", "Expressions": operands are evaluated left to right). The operands after it never run and the
+     operation never happens, so neither is translated: `1 + return 3` returns 3 and adds nothing; `g(return 1, 2)`
+     calls nothing (no op is anchored at the call, the addition or 2); `a || break` leaves the loop when a is false; otherwise the || yields a itself (no merge: one edge reaches the join), on which the if branches; `S + break 1 == 1` (anyhow's
+     test) breaks with true. The statement after a diverged one starts an unreachable block as before. These bodies
+     used to fail ("no open block"). plain is the control: operands that return values.
+-- Cargo.toml --
+[package]
+name = "diverge"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+fn g(a: u32, b: u32) -> u32 {
+    a + b
+}
+
+pub fn added() -> u32 {
+    1 + return 3
+}
+
+pub fn called() -> u32 {
+    g(return 1, 2)
+}
+
+pub fn either(a: bool) -> u32 {
+    let mut n = 0;
+    loop {
+        if a || break {
+            n += 1;
+        }
+    }
+    n
+}
+
+pub fn compared() -> bool {
+    loop {
+        let _ = 1 + break 1 == 1;
+    }
+}
+
+pub fn plain(a: u32) -> u32 {
+    g(a, 2) + 1
+}
+
+pub fn iterated(a: u32) -> u32 {
+    for i in 0..g(return 1, a) {
+        g(i, a);
+    }
+    2
+}
+-- want added --
+L6 `1` ops: Literal
+L6 `3` ops: Literal
+L6 `return 3` ops: return
+-- want called --
+L10 `1` ops: Literal
+L10 `return 1` ops: return
+-- want either --
+L16 `a || break` ops: branch branch
+L16 `a` ops: Use
+L16 `break` ops: jump.break
+-- want compared --
+L25 `1 == 1` ops: Operator.Eq
+L25 `break 1 == 1` ops: jump.break
+-- want plain --
+L30 `g(a, 2) + 1` ops: Operator.Add
+L30 `g(a, 2)` ops: Call.Plain
+-- want iterated --
+L34 `1` ops: Literal
+L34 `return 1` ops: return

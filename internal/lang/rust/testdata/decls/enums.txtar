@@ -1,0 +1,62 @@
+why: enums (Reference, "Enumerations"): every variant is a Variant row of its enum with its discriminant: written
+     literals (Red = 1, Blue = 10), and otherwise one more than the previous variant's (the first: 0), for variants
+     with fields too (Reference, "Implicit discriminants"). A variant with fields owns them (owner-approved model
+     relaxation: a Field's parent may be a Variant): tuple fields named 0, 1, …, struct fields by name; their owner
+     is <Enum>.<Variant>, so two variants' fields are distinct. Variants and their fields are as visible as the enum.
+     Box is the prelude's, declared by alloc as boxed::Box (std shapes, R11). Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "enums"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[repr(u8)]
+pub enum Color {
+    Red = 1,
+    Green,
+    Blue = 10,
+}
+
+pub enum Shape {
+    Empty,
+    Circle(f64),
+    Rect { w: u32, h: u32 },
+    Pair(i32, i32),
+}
+
+enum Hidden {
+    A,
+    B(Box<Hidden>),
+}
+-- want decls src/lib.rs --
+file src/lib.rs package enums class Source cond -
+d0 TypeDecl.Enum Color [Exported Outside] (Syntax, Exact)
+d1 Variant Red recv Color parent d0 value 1 [Exported Outside] (Syntax, Exact)
+d2 Variant Green recv Color parent d0 value 2 [Exported Outside] (Syntax, Exact)
+d3 Variant Blue recv Color parent d0 value 10 [Exported Outside] (Syntax, Exact)
+d4 TypeDecl.Enum Shape [Exported Outside] (Syntax, Exact)
+d5 Variant Empty recv Shape parent d4 value 0 [Exported Outside] (Syntax, Exact)
+d6 Variant Circle recv Shape parent d4 value 1 [Exported Outside] (Syntax, Exact)
+d7 Field.Named 0 recv Shape.Circle : float64 parent d6 order 0 [Exported Outside] (Syntax, Exact)
+d8 Variant Rect recv Shape parent d4 value 2 [Exported Outside] (Syntax, Exact)
+d9 Field.Named w recv Shape.Rect : uint32 parent d8 order 0 [Exported Outside] (Syntax, Exact)
+d10 Field.Named h recv Shape.Rect : uint32 parent d8 order 1 [Exported Outside] (Syntax, Exact)
+d11 Variant Pair recv Shape parent d4 value 3 [Exported Outside] (Syntax, Exact)
+d12 Field.Named 0 recv Shape.Pair : int32 parent d11 order 0 [Exported Outside] (Syntax, Exact)
+d13 Field.Named 1 recv Shape.Pair : int32 parent d11 order 1 [Exported Outside] (Syntax, Exact)
+d14 TypeDecl.Enum Hidden (Syntax, Exact)
+d15 Variant A recv Hidden parent d14 value 0 (Syntax, Exact)
+d16 Variant B recv Hidden parent d14 value 1 (Syntax, Exact)
+d17 Field.Named 0 recv Hidden.B : alloc.boxed::Box[lib.Hidden] parent d16 order 0 (Syntax, Exact)
+d18 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+attr Directive d0 repr "(u8)"
+visibility d0 Public
+visibility d4 Public
+visibility d7 Public
+visibility d9 Public
+visibility d10 Public
+visibility d12 Public
+visibility d13 Public
+visibility d14 Private
+visibility d17 Private
+callable d18 role Init

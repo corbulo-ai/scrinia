@@ -1,0 +1,13 @@
+rows: 68 70
+why: CommonJS exports stored into another object. registry.mod = exports puts the exports object where any holder
+     of registry can add a member, so the surface is open (Open DynamicCode), as dyn.cjs's Object.assign case is in
+     commonjs-exports.txtar; k, written once at module level, is still listed, Open because the surface is open.
+     The control is plain.cjs in verify-cjs-alias-escape.txtar.
+-- store.cjs --
+const registry = {};
+registry.mod = exports;
+exports.k = 1;
+-- want surface store.cjs --
+* open DynamicCode
+default exact namespace store.cjs
+k open DynamicCode

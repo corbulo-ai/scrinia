@@ -1,0 +1,15 @@
+{
+  "name": "endpoint-calls", "ask": "follow", "direction": "backward", "matchSites": true,
+  "rules": [
+    {"via": "a client call that may send a request the handler serves", "family": "network", "adj": "in", "from": {"kinds": ["callable"]}, "label": "push"},
+    {"via": "the call that sends the client call's request (a wrapper's): the one the handler's row names", "family": "network-sent", "adj": "out", "from": {"kinds": ["value"]}, "label": "pop"}
+  ],
+  "ends": [
+    {"name": "client_call", "when": {"kinds": ["value"], "has": [{"family": "network", "adj": "out"}]}},
+    {"name": "sending_call", "when": {"kinds": ["value"], "has": [{"family": "network-sent", "adj": "in"}]}}
+  ],
+  "breaks": [
+    {"kind": "open_caller_set", "reason": "OutsideCode", "detail": "requests from programs outside the generation may reach the handler",
+      "when": {"kinds": ["callable"]}, "farKey": "self", "far": "none_stored"}
+  ]
+}

@@ -1,0 +1,2 @@
+{"wrong": "auxNone: \"ByObject\" is no aux bit of family invoke", "name": "wrong-s4a", "ask": "origins", "direction": "backward", "matchSites": true,
+  "rules": [{"via": "argument", "family": "invoke", "adj": "in", "edge": {"auxNone": ["ByObject"]}}]}

@@ -1,0 +1,52 @@
+why: calls on a state variable inherited through a base whose own base is a missing dependency (a package
+     no stub serves: forge-std itself resolves to its stub, S15) (Uniswap/v4-core
+     bea7f6d's tests: Deployers is Test, forge-std absent in a shallow clone; proof solidity-s16). Router is declared
+     here, so router.go(…) is an external call on a contract value — Open OutsideCode — whether or not the layout
+     above Base is known; its options bind by their forms (value: TransferValue) and a try protects it. T's
+     linearisation is not known with a base missing, but the part of the hierarchy that is known (T, Base) declares
+     router: solc refuses a second declaration of the name anywhere in the hierarchy, so it is the one. Control:
+     c() uses vm, a name only the missing Test can declare: an unresolved name, Open MissingDependency (the missing
+     base), never TypeCheckError — and vm.warp(1) on it is an opaque call naming warp, Open MissingDependency.
+-- src/T.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import "unstubbed-std/Test.sol";
+
+contract Router {
+    function go(uint256 x) external payable returns (uint256) {
+        return x;
+    }
+}
+
+contract Base is Test {
+    Router internal router;
+}
+
+contract T is Base {
+    function a() external {
+        router.go{value: 1}(2);
+    }
+
+    function b() external returns (uint256 r) {
+        try router.go(3) returns (uint256 v) {
+            r = v;
+        } catch {
+            r = 0;
+        }
+    }
+
+    function c() external {
+        vm.warp(1);
+    }
+}
+-- want T.a --
+L18 `router.go{value: 1}(2)` arg 1 TransferValue
+-- want T.b --
+L22 `router.go(3)` prov Syntax Open OutsideCode
+L22 `router.go` names src/T.sol.Router.go
+-- want T.c --
+L30 `vm.warp(1)` ops: OpaqueCall.Plain
+L30 `vm.warp(1)` prov Syntax Open MissingDependency
+L30 `vm.warp(1)` opaque Call MissingDependency row 337
+L30 `vm.warp` unresolved Callee vm.warp MissingDependency

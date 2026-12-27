@@ -1,0 +1,42 @@
+rows: S02 D11 D14
+ledger: A-013 A-014 A-025 A-082
+why: a type declared in a function is a declaration whose parent is the function; a local constant is its
+     value; var without a value is its zero value; var with a value defines it.
+-- p.go --
+package p
+
+func f() int {
+	type pair struct{ a, b int }
+	const k = 2
+	var x int
+	var y = k
+	p := pair{a: x, b: y}
+	return p.a
+}
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 Callable.Function f : func() int [HasBody]
+d1 Result.Unnamed _ : int parent d0 order 0
+d2 TypeDecl.Struct pair : struct{a int; b int} parent d0
+d3 Field.Named a : int parent d2 order 0
+d4 Field.Named b : int parent d2 order 1
+visibility d0 Package
+visibility d3 Package
+visibility d4 Package
+callable d0
+-- want f --
+local x int var
+local y int var
+local p p.f.pair var
+L6 `x` ops: Zero Define.Copy
+L7 `k` ops: Literal
+L7 `y` ops: Define.Copy
+L8 `pair{a: x, b: y}` ops: ConstructObject.Value
+L8 `x` ops: Use
+L8 `a: x` ops: FieldWrite.Copy
+L8 `y` ops: Use
+L8 `b: y` ops: FieldWrite.Copy
+L8 `p` ops: Define.Copy
+L9 `p` ops: Use
+L9 `p.a` ops: FieldRead
+L9 `return p.a` ops: return

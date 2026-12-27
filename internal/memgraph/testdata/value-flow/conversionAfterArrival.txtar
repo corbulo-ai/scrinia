@@ -1,0 +1,28 @@
+The value-flow run on conversionAfterArrival (valueflow_order_test.go TestValueFlow_conversionAfterArrival).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+import "fmt"
+
+type A struct{ n int }
+
+type B A
+
+func (b *B) String() string { return "b" }
+
+func view(a *A) fmt.Stringer { return (*B)(a) }
+
+func show(s fmt.Stringer) string { return s.String() }
+
+func early(s fmt.Stringer) string { return s.String() }
+
+func main() {
+	a := &A{}
+	var s fmt.Stringer = view(a)
+	_ = early(s)
+	_ = show(view(&A{}))
+}

@@ -1,0 +1,26 @@
+why: `&mut S` and `&raw mut S` of a static mut are the address of the static itself (Reference, "Borrow operators"; a
+     static is a place, "Static items"), so a write through it writes the static; a const borrowed so is a new
+     temporary ("Constant items"). Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "smb"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub static mut COUNT: i32 = 1;
+pub const LIMIT: i32 = 2;
+mod inner { pub static mut DEEP: i32 = 3; }
+pub fn borrowed(f: fn(&mut i32)) { f(unsafe { &mut *&raw mut COUNT }); }
+pub fn raw(f: fn(*mut i32)) { f(&raw mut COUNT); }
+pub fn by_path(f: fn(*mut i32)) { f(&raw mut inner::DEEP); }
+pub fn of_const(f: fn(&mut i32)) { f(&mut LIMIT); }
+-- want borrowed --
+L4 `&raw mut COUNT` ops: AddrGlobal
+-- want raw --
+L5 `&raw mut COUNT` ops: AddrGlobal
+L5 `&raw mut COUNT` names smb/lib.COUNT
+-- want by_path --
+L6 `&raw mut inner::DEEP` ops: AddrGlobal
+-- want of_const --
+L7 `&mut LIMIT` ops: AddrLocal
+L7 `LIMIT` ops: GlobalRead Define.Copy

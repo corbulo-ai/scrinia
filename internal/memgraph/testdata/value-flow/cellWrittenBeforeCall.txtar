@@ -1,0 +1,18 @@
+The value-flow run on cellWrittenBeforeCall (valueflow_cells_test.go TestValueFlow_cellWrittenBeforeCall).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func hello() {}
+
+func before() {
+	var f func()
+	g := func() { f() }
+	f = hello
+	g()
+}
+
+func main() { before() }

@@ -1,0 +1,141 @@
+why: traits and impls in another file than the type (Reference, "Traits", "Implementations", "Associated Items");
+     Shape's #[derive(Clone)] expands into rustc's impl Clone (R15: its clone, Expanded).
+     A trait is an interface type; its supertrait is a Requires base (a bound on implementers, Reference
+     "Supertraits"); its methods are interface methods (one with a default body has a body), an associated type
+     and const are members of the trait (named Trait::Name). An impl's methods are methods of the self type
+     wherever the impl is (Recv names the type by its path in the crate); an associated function without a self
+     parameter is Static; the receiver forms self, &mut self and self: Box<Self>
+     are receiver parameters typed by Self (a reference is a pointer). A trait impl states one Implements base
+     naming the self type by Recv and the trait as its type, in the impl's file, not the type's; its members are
+     owned by <model::Shape as Area> (rustc's qualified path), apart from the type's inherent members. Self in a trait is
+     its own type parameter Self; in an impl it is the self type. A binding without mut is read-only. Shape is
+     nameable outside through `pub use model::Shape` although model is private, so it and its pub members are
+     Outside. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "traits"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+mod model;
+mod impls;
+pub use model::Shape;
+
+pub trait Area: Clone {
+    type Unit;
+    const SIDES: u32;
+    fn area(&self) -> f64;
+    fn describe(&self) -> String {
+        String::new()
+    }
+    fn make() -> Self
+    where
+        Self: Sized;
+}
+-- src/model.rs --
+#[derive(Clone)]
+pub struct Shape {
+    pub w: f64,
+}
+-- src/impls.rs --
+use crate::model::Shape;
+use crate::Area;
+
+impl Shape {
+    pub fn new(w: f64) -> Shape {
+        Shape { w }
+    }
+    pub fn scale(&mut self, k: f64) {
+        self.w *= k;
+    }
+    fn consume(self) -> f64 {
+        self.w
+    }
+    pub fn boxed(self: Box<Self>) -> f64 {
+        self.w
+    }
+}
+
+impl Area for Shape {
+    type Unit = f64;
+    const SIDES: u32 = 4;
+    fn area(&self) -> f64 {
+        self.w * self.w
+    }
+    fn make() -> Self {
+        Shape { w: 1.0 }
+    }
+}
+-- want decls src/lib.rs --
+file src/lib.rs package traits class Source cond -
+d0 Namespace model (Syntax, Exact)
+d1 Namespace impls (Syntax, Exact)
+d2 Import.ReExport Shape -> lib.model::Shape [Exported Outside] (Resolved, Exact)
+d3 TypeDecl.Interface Area [Exported Outside Nominal] (Syntax, Exact)
+d4 Base.Requires _ : core.clone::Clone parent d3 order 0 (Syntax, Exact)
+d5 TypeDecl.Defined Area::Unit recv Area parent d3 [Exported Outside] (Syntax, Exact)
+d6 Variable.Constant Area::SIDES recv Area : uint32 parent d3 [Exported Outside ReadOnly] (Syntax, Exact)
+d7 Callable.InterfaceMethod area recv Area : func() float64 parent d3 [Exported Outside] (Syntax, Exact)
+d8 Param.Receiver self : readonly *Self parent d7 order 0 [ReadOnly] (Syntax, Exact)
+d9 Result.Unnamed _ : float64 parent d7 order 0 (Syntax, Exact)
+d10 Callable.InterfaceMethod describe recv Area : func() alloc.string::String parent d3 [Exported HasBody Outside] (Syntax, Exact)
+d11 Param.Receiver self : readonly *Self parent d10 order 0 [ReadOnly] (Syntax, Exact)
+d12 Result.Unnamed _ : alloc.string::String parent d10 order 0 (Syntax, Exact)
+d13 Callable.InterfaceMethod make recv Area : func() Self parent d3 [Exported Outside Static] (Syntax, Exact)
+d14 Result.Unnamed _ : Self parent d13 order 0 (Syntax, Exact)
+visibility d3 Public
+visibility d5 Public
+visibility d6 Public
+visibility d7 Public
+visibility d10 Public
+visibility d13 Public
+callable d10
+-- want decls src/model.rs --
+file src/model.rs package traits class Source cond -
+d0 TypeDecl.Struct model::Shape [Exported Outside] (Syntax, Exact)
+d1 Field.Named w recv model::Shape : float64 parent d0 order 0 [Exported Outside] (Syntax, Exact)
+d2 Base.Implements _ recv model::Shape : core.clone::Clone order 0 [Expanded] (Syntax, Exact)
+d3 Callable.Method clone recv <model::Shape as core::clone::Clone> : func() lib.model::Shape parent d2 [Exported HasBody Outside Expanded] (Syntax, Exact)
+d4 Param.Receiver self : readonly *lib.model::Shape parent d3 order 0 [ReadOnly Expanded] (Syntax, Exact)
+d5 Result.Unnamed _ : lib.model::Shape parent d3 order 0 [Expanded] (Syntax, Exact)
+attr Directive d0 derive "(Clone)"
+attr Directive d3 inline ""
+visibility d0 Public
+visibility d1 Public
+callable d3
+-- want decls src/impls.rs --
+file src/impls.rs package traits class Source cond -
+d0 Import.Plain Shape recv impls -> lib.model::Shape (Resolved, Exact)
+d1 Import.Plain Area recv impls -> lib.Area (Resolved, Exact)
+d2 Callable.Method new recv model::Shape : func(float64) lib.model::Shape [Exported HasBody Outside Static] (Syntax, Exact)
+d3 Param.Positional w : float64 parent d2 order 0 [ReadOnly] (Syntax, Exact)
+d4 Result.Unnamed _ : lib.model::Shape parent d2 order 0 (Syntax, Exact)
+d5 Callable.Method scale recv model::Shape : func(float64) [Exported HasBody Outside] (Syntax, Exact)
+d6 Param.Receiver self : *lib.model::Shape parent d5 order 0 [ReadOnly] (Syntax, Exact)
+d7 Param.Positional k : float64 parent d5 order 0 [ReadOnly] (Syntax, Exact)
+d8 Callable.Method consume recv model::Shape : func() float64 [HasBody] (Syntax, Exact)
+d9 Param.Receiver self : lib.model::Shape parent d8 order 0 [ReadOnly] (Syntax, Exact)
+d10 Result.Unnamed _ : float64 parent d8 order 0 (Syntax, Exact)
+d11 Callable.Method boxed recv model::Shape : func() float64 [Exported HasBody Outside] (Syntax, Exact)
+d12 Param.Receiver self : alloc.boxed::Box[lib.model::Shape] parent d11 order 0 [ReadOnly] (Syntax, Exact)
+d13 Result.Unnamed _ : float64 parent d11 order 0 (Syntax, Exact)
+d14 Base.Implements _ recv model::Shape : lib.Area order 0 (Syntax, Exact)
+d15 TypeDecl.Alias <model::Shape as Area>::Unit recv <model::Shape as Area> : float64 parent d14 [Exported Outside] (Syntax, Exact)
+d16 Variable.Constant <model::Shape as Area>::SIDES recv <model::Shape as Area> : uint32 parent d14 value 4 [Exported Outside ReadOnly] (Syntax, Exact)
+d17 Callable.Method area recv <model::Shape as Area> : func() float64 parent d14 [Exported HasBody Outside] (Syntax, Exact)
+d18 Param.Receiver self : readonly *lib.model::Shape parent d17 order 0 [ReadOnly] (Syntax, Exact)
+d19 Result.Unnamed _ : float64 parent d17 order 0 (Syntax, Exact)
+d20 Callable.Method make recv <model::Shape as Area> : func() lib.model::Shape parent d14 [Exported HasBody Outside Static] (Syntax, Exact)
+d21 Result.Unnamed _ : lib.model::Shape parent d20 order 0 (Syntax, Exact)
+d22 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+visibility d2 Public
+visibility d5 Public
+visibility d8 Private
+visibility d11 Public
+callable d2
+callable d5
+callable d8
+callable d11
+callable d17
+callable d20
+callable d22 role Init

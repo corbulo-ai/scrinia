@@ -1,0 +1,61 @@
+Nine mutually exclusive custom tags need nine configurations besides the default: there is no cap on
+configurations, so every file is covered (each configuration added selects a file no earlier one does).
+-- want --
+config 0 linux/amd64
+config 1 linux/amd64,t1
+config 2 linux/amd64,t2
+config 3 linux/amd64,t3
+config 4 linux/amd64,t4
+config 5 linux/amd64,t5
+config 6 linux/amd64,t6
+config 7 linux/amd64,t7
+config 8 linux/amd64,t8
+config 9 linux/amd64,t9
+file p/base.go 0
+file p/t1.go 1
+file p/t2.go 2
+file p/t3.go 3
+file p/t4.go 4
+file p/t5.go 5
+file p/t6.go 6
+file p/t7.go 7
+file p/t8.go 8
+file p/t9.go 9
+-- p/base.go --
+package p
+-- p/t1.go --
+//go:build t1 && !t2 && !t3 && !t4 && !t5 && !t6 && !t7 && !t8 && !t9
+
+package p
+-- p/t2.go --
+//go:build t2 && !t1
+
+package p
+-- p/t3.go --
+//go:build t3 && !t1 && !t2
+
+package p
+-- p/t4.go --
+//go:build t4 && !t1 && !t2 && !t3
+
+package p
+-- p/t5.go --
+//go:build t5 && !t1 && !t2 && !t3 && !t4
+
+package p
+-- p/t6.go --
+//go:build t6 && !t1 && !t2 && !t3 && !t4 && !t5
+
+package p
+-- p/t7.go --
+//go:build t7 && !t1 && !t2 && !t3 && !t4 && !t5 && !t6
+
+package p
+-- p/t8.go --
+//go:build t8 && !t1 && !t2 && !t3 && !t4 && !t5 && !t6 && !t7
+
+package p
+-- p/t9.go --
+//go:build t9 && !t1 && !t2 && !t3 && !t4 && !t5 && !t6 && !t7 && !t8
+
+package p

@@ -1,0 +1,14 @@
+rows: D13
+ledger: A-033
+why: a function declared without a body is implemented elsewhere (assembly, linkname): its declaration stays,
+     without a body, and the file records the missing body.
+-- p.go --
+package p
+
+func asm() int
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 Callable.Function asm : func() int
+d1 Result.Unnamed _ : int parent d0 order 0
+opaque o0 Region DeclarationWithoutBody row 13
+visibility d0 Package

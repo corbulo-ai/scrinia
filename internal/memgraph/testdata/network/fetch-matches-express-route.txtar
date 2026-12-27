@@ -1,0 +1,25 @@
+Spec 36 §6 fetch-matches-express-route: fetch(`/orders/${id}`) (GET: no init) and an Express server that serves GET
+/orders/:id (getOrder) and POST /orders/:id (setOrder). The call matches getOrder by template (id at the :id
+parameter); never setOrder (another method). The URL is a path with no host: unknown.
+-- package.json --
+{"name": "shop", "dependencies": {"express": "4.17.1"}, "devDependencies": {"@types/express": "4.17.21", "@types/node": "25.3.3"}}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "lib": ["es2022", "dom"], "strict": true}}
+-- web/client.ts --
+export async function order(id: string) {
+  return fetch(`/orders/${id}`); // @fetch
+}
+-- api/server.ts --
+import express, { Request, Response } from "express";
+
+function getOrder(_req: Request, res: Response) { res.json({}); }
+function setOrder(_req: Request, res: Response) { res.json({}); }
+
+export function serve() {
+  const app = express();
+  app.get("/orders/:id", getOrder);
+  app.post("/orders/:id", setOrder);
+  app.listen(3000);
+}
+-- want --
+@fetch -> api/server.ts.getOrder Template, host Unknown, method Get

@@ -1,0 +1,105 @@
+# The roles of the operands of effect callees, read from go1.25.7.
+# callee|roles (role position; … marks a variadic parameter)|library lines and what they say
+os#ReadFile|Path arg 0|os@go1.25.7 src/os/file.go:867-869: f, err := Open(name)
+os#WriteFile|Path arg 0; Data arg 1; Mode arg 2|os@go1.25.7 src/os/file.go:935-944: OpenFile(name, O_WRONLY|O_CREATE|O_TRUNC, perm); f.Write(data); f.Close(): no Sync, and the file may be new
+io/ioutil#WriteFile|Path arg 0; Data arg 1; Mode arg 2|io/ioutil@go1.25.7 src/io/ioutil/ioutil.go: return os.WriteFile(filename, data, perm)
+os#Create|Path arg 0|os@go1.25.7 src/os/file.go:399-401: OpenFile(name, O_RDWR|O_CREATE|O_TRUNC, 0666)
+os.File#Write|Data arg 0; WritesThrough recv|os@go1.25.7 src/os/file.go:211-234: f.write(b), which src/os/file_posix.go:45-49 hands to the descriptor: on the disk when it returns only where the file was opened with O_SYNC (open(2))
+os.File#WriteString|Data arg 0; WritesThrough recv|os@go1.25.7 src/os/file.go:319-322: f.Write of the string's bytes
+os.File#WriteAt|Data arg 0; WritesThrough recv|os@go1.25.7 src/os/file.go:239-262: f.pwrite(b, off)
+os.File#Sync|Syncs recv|os@go1.25.7 src/os/file_posix.go:162-170: f.pfd.Fsync(): the file's contents, never the entry in its directory (fsync(2))
+os#Open|Path arg 0|os@go1.25.7 src/os/file.go:389-391: OpenFile(name, O_RDONLY, 0)
+os#OpenFile|Path arg 0; Mode arg 2|os@go1.25.7 src/os/file.go:410-413: openFileNolog(name, flag, perm): perm is the mode of a created file; flag selects how it is opened
+os#Chmod|Path arg 0; Mode arg 1|os@go1.25.7 src/os/file.go:647: chmod(name, mode); src/os/file_posix.go:76: syscall.Chmod of the path with the mode's permission bits
+os.File#Chmod|Mode arg 0|os@go1.25.7 src/os/file.go:651: f.chmod(mode); src/os/file_posix.go:88: the open file's mode set to mode (the receiver is the file)
+os#Mkdir|Path arg 0; Mode arg 1|os@go1.25.7 src/os/file.go:327-331: syscall.Mkdir(longName, syscallMode(perm)): perm is the new directory's permission bits (before umask)
+os#MkdirAll|Path arg 0; Mode arg 1|os@go1.25.7 src/os/path.go:19,55: Mkdir(path, perm) for the path and each missing parent
+syscall#Chmod|Path arg 0; Mode arg 1|syscall@go1.25.7 src/syscall/syscall_linux.go:113-115: Fchmodat(_AT_FDCWD, path, mode, 0)
+syscall#Fchmod|Mode arg 1|syscall@go1.25.7 src/syscall/zsyscall_linux_amd64.go:406-408: Syscall(SYS_FCHMOD, fd, mode): argument 0 is a descriptor, not a path
+syscall#Fchmodat|Path arg 1; Mode arg 2|syscall@go1.25.7 src/syscall/syscall_linux.go:246-262: fchmodat(dirfd, path, mode) (fchmodat2 with flags)
+syscall#Mkdir|Path arg 0; Mode arg 1|syscall@go1.25.7 src/syscall/syscall_linux.go:271-273: Mkdirat(_AT_FDCWD, path, mode)
+syscall#Mkdirat|Path arg 1; Mode arg 2|syscall@go1.25.7 src/syscall/zsyscall_linux_amd64.go:659-668: SYS_MKDIRAT on dirfd, path, mode
+syscall#Mknod|Path arg 0; Mode arg 1|syscall@go1.25.7 src/syscall/syscall_linux.go:275-277: Mknodat(_AT_FDCWD, path, mode, dev)
+syscall#Mknodat|Path arg 1; Mode arg 2|syscall@go1.25.7 src/syscall/zsyscall_linux_amd64.go:674-683: SYS_MKNODAT on dirfd, path, mode, dev
+syscall#Creat|Path arg 0; Mode arg 1|syscall@go1.25.7 src/syscall/syscall_linux.go:121-123: Open(path, O_CREAT|O_WRONLY|O_TRUNC, mode)
+syscall#Open|Path arg 0; Mode arg 2|syscall@go1.25.7 src/syscall/syscall_linux.go:279-281: openat(_AT_FDCWD, path, mode|O_LARGEFILE, perm): argument 1 (named mode) is the open flags, argument 2 (perm) the created file's mode
+syscall#Openat|Path arg 1; Mode arg 3|syscall@go1.25.7 src/syscall/syscall_linux.go:285-287: openat(dirfd, path, flags|O_LARGEFILE, mode)
+os#Remove|Path arg 0|os@go1.25.7 src/os/file_unix.go:356-359: syscall.Unlink(name)
+os#Rename|Path arg 0; Path arg 1|os@go1.25.7 src/os/file.go:440-442: rename(oldpath, newpath)
+os/exec#Command|WaitNothing; LimitNone; MadeUnset os/exec.Cmd.Stdin; MadeUnset os/exec.Cmd.Stdout; MadeUnset os/exec.Cmd.Stderr; MadeUnset os/exec.Cmd.WaitDelay; MadeUnset os/exec.Cmd.Cancel; Command arg 0; CommandArg arg 1…|os/exec@go1.25.7 src/os/exec/exec.go:398-402: &Cmd{Path: name, Args: append([]string{name}, arg...)}: no context, and no other field an importer sees but Err
+os/exec#CommandContext|WaitNothing; LimitKept arg 0; MadeUnset os/exec.Cmd.Stdin; MadeUnset os/exec.Cmd.Stdout; MadeUnset os/exec.Cmd.Stderr; MadeUnset os/exec.Cmd.WaitDelay; MadeOwn os/exec.Cmd.Cancel; Command arg 1; CommandArg arg 2…|os/exec@go1.25.7 src/os/exec/exec.go:478-489: cmd := Command(name, arg...); cmd.ctx = ctx; cmd.Cancel = a function that kills the process
+net/http#Get|URL arg 0; Method GET; WaitUnlimited; WaitOwner net/http.DefaultClient; WaitOwner net/http.DefaultTransport; WaitConnect 30|net/http@go1.25.7 src/net/http/client.go:452-454: DefaultClient.Get(url); 479-480: Client.Get is NewRequest("GET", url, nil); client.go:109: DefaultClient is &Client{} (no Timeout); transport.go:45-56: DefaultTransport dials with a Timeout of 30 s
+net/http#Post|URL arg 0; Data arg 2; Method POST; WaitUnlimited; WaitOwner net/http.DefaultClient; WaitOwner net/http.DefaultTransport; WaitConnect 30|net/http@go1.25.7 src/net/http/client.go:843-845: DefaultClient.Post(url, contentType, body); 861-862: Client.Post is NewRequest("POST", url, body); client.go:109: DefaultClient is &Client{} (no Timeout); transport.go:45-56: DefaultTransport dials with a Timeout of 30 s
+net/http#NewRequest|Method arg 0; URL arg 1; Data arg 2; LimitNone|net/http@go1.25.7 src/net/http/request.go:862-864: NewRequestWithContext(context.Background(), method, url, body)
+net/http#NewRequestWithContext|Method arg 1; URL arg 2; Data arg 3; LimitKept arg 0|net/http@go1.25.7 src/net/http/request.go:889-899: method is the request's Method (validMethod checked); u, err := urlpkg.Parse(url); body becomes the request's Body; request.go:881-885: ctx controls the entire lifetime of the request
+net/http.Request#WithContext|LimitKept arg 0|net/http@go1.25.7 src/net/http/request.go:368-376: a copy of the request whose ctx is ctx
+net/http.Request#Clone|LimitKept arg 0|net/http@go1.25.7 src/net/http/request.go:386-392: a copy of the request whose ctx is ctx
+fmt#Sprintf|Format arg 0|fmt@go1.25.7 src/fmt/print.go:237-239: p.doPrintf(format, a)
+fmt#Fprintf|Format arg 1|fmt@go1.25.7 src/fmt/print.go:222-225: p.doPrintf(format, a); w.Write(p.buf)
+fmt#Errorf|Format arg 0|fmt@go1.25.7 src/fmt/errors.go:22-25: p.doPrintf(format, a)
+database/sql.DB#Query|Query arg 0; QueryParam arg 1…|database/sql@go1.25.7 src/database/sql/sql.go:1754-1756: db.QueryContext(context.Background(), query, args...)
+database/sql.DB#QueryContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:1737-1741: db.query(ctx, query, args, strategy)
+database/sql.DB#QueryRow|Query arg 0; QueryParam arg 1…|database/sql@go1.25.7 src/database/sql/sql.go:1855-1857: db.QueryRowContext(context.Background(), query, args...)
+database/sql.DB#QueryRowContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:1841-1844: rows, err := db.QueryContext(ctx, query, args...)
+database/sql.DB#Exec|Query arg 0; QueryParam arg 1…|database/sql@go1.25.7 src/database/sql/sql.go:1684-1686: db.ExecContext(context.Background(), query, args...)
+database/sql.DB#ExecContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:1667-1675: db.exec(ctx, query, args, strategy), retried
+text/template.Template#Parse|TemplateText arg 0|text/template@go1.25.7 src/text/template/template.go:205-208: parse.Parse(t.name, text, …)
+text/template.Template#Execute|TemplateData arg 1|text/template@go1.25.7 src/text/template/exec.go:206-208: t.execute(wr, data)
+html/template.Template#Parse|TemplateText arg 0|html/template@go1.25.7 src/html/template/template.go:186-192: t.text.Parse(text)
+html/template.Template#Execute|TemplateData arg 1|html/template@go1.25.7 src/html/template/template.go:120-125: t.escape(), then t.text.Execute(wr, data)
+net/http#Head|URL arg 0; Method HEAD; WaitUnlimited; WaitOwner net/http.DefaultClient; WaitOwner net/http.DefaultTransport; WaitConnect 30|net/http@go1.25.7 src/net/http/client.go:922-924: DefaultClient.Head(url); 938-939: Client.Head is NewRequest("HEAD", url, nil); client.go:109: DefaultClient is &Client{} (no Timeout); transport.go:45-56: DefaultTransport dials with a Timeout of 30 s
+net/http#PostForm|URL arg 0; Data arg 1; Method POST; WaitUnlimited; WaitOwner net/http.DefaultClient; WaitOwner net/http.DefaultTransport; WaitConnect 30|net/http@go1.25.7 src/net/http/client.go:886-888: DefaultClient.PostForm(url, data); 904-906: c.Post(url, form content type, the encoded data); client.go:109: DefaultClient is &Client{} (no Timeout); transport.go:45-56: DefaultTransport dials with a Timeout of 30 s
+net/http.Client#Get|URL arg 0; Method GET; WaitOwner recv; Wait recv net/http.Client.Timeout; WaitZeroUnlimited recv net/http.Client.Timeout; WaitNegativeUnlimited recv net/http.Client.Timeout; WaitBy recv net/http.Client.Transport; WaitOwner net/http.DefaultTransport; WaitConnect 30; WaitUnlimited of net/http.DefaultClient; WaitOwner net/http.DefaultClient of net/http.DefaultClient|net/http@go1.25.7 src/net/http/client.go:479-484: NewRequest("GET", url, nil); c.Do(req); client.go:90-105: Timeout limits the whole call; 192-197: only a Timeout above zero sets a deadline; 199-204: a nil Transport is DefaultTransport; transport.go:45-56: which waits 30 s to connect; client.go:109: DefaultClient is &Client{}
+net/http.Client#Head|URL arg 0; Method HEAD; WaitOwner recv; Wait recv net/http.Client.Timeout; WaitZeroUnlimited recv net/http.Client.Timeout; WaitNegativeUnlimited recv net/http.Client.Timeout; WaitBy recv net/http.Client.Transport; WaitOwner net/http.DefaultTransport; WaitConnect 30; WaitUnlimited of net/http.DefaultClient; WaitOwner net/http.DefaultClient of net/http.DefaultClient|net/http@go1.25.7 src/net/http/client.go:938-943: NewRequest("HEAD", url, nil); c.Do(req); client.go:90-105: Timeout limits the whole call; 192-197: only a Timeout above zero sets a deadline; 199-204: a nil Transport is DefaultTransport; transport.go:45-56: which waits 30 s to connect; client.go:109: DefaultClient is &Client{}
+net/http.Client#Post|URL arg 0; Data arg 2; Method POST; WaitOwner recv; Wait recv net/http.Client.Timeout; WaitZeroUnlimited recv net/http.Client.Timeout; WaitNegativeUnlimited recv net/http.Client.Timeout; WaitBy recv net/http.Client.Transport; WaitOwner net/http.DefaultTransport; WaitConnect 30; WaitUnlimited of net/http.DefaultClient; WaitOwner net/http.DefaultClient of net/http.DefaultClient|net/http@go1.25.7 src/net/http/client.go:861-867: NewRequest("POST", url, body); Content-Type set; c.Do(req); client.go:90-105: Timeout limits the whole call; 192-197: only a Timeout above zero sets a deadline; 199-204: a nil Transport is DefaultTransport; transport.go:45-56: which waits 30 s to connect; client.go:109: DefaultClient is &Client{}
+net/http.Client#PostForm|URL arg 0; Data arg 1; Method POST; WaitOwner recv; Wait recv net/http.Client.Timeout; WaitZeroUnlimited recv net/http.Client.Timeout; WaitNegativeUnlimited recv net/http.Client.Timeout; WaitBy recv net/http.Client.Transport; WaitOwner net/http.DefaultTransport; WaitConnect 30; WaitUnlimited of net/http.DefaultClient; WaitOwner net/http.DefaultClient of net/http.DefaultClient|net/http@go1.25.7 src/net/http/client.go:904-906: c.Post(url, "application/x-www-form-urlencoded", strings.NewReader(data.Encode())); client.go:90-105: Timeout limits the whole call; 192-197: only a Timeout above zero sets a deadline; 199-204: a nil Transport is DefaultTransport; transport.go:45-56: which waits 30 s to connect; client.go:109: DefaultClient is &Client{}
+net/http.Client#Do|Request arg 0; WaitWithin arg 0; WaitOwner recv; Wait recv net/http.Client.Timeout; WaitZeroUnlimited recv net/http.Client.Timeout; WaitNegativeUnlimited recv net/http.Client.Timeout; WaitBy recv net/http.Client.Transport; WaitOwner net/http.DefaultTransport; WaitConnect 30; WaitUnlimited of net/http.DefaultClient; WaitOwner net/http.DefaultClient of net/http.DefaultClient|net/http@go1.25.7 src/net/http/client.go:586-588: c.do(req): the request sent is req, its method and URL as made; request.go:881-885: the context controls the entire lifetime of the request; client.go:90-105: Timeout limits the whole call; 192-197: only a Timeout above zero sets a deadline; 199-204: a nil Transport is DefaultTransport; transport.go:45-56: which waits 30 s to connect; client.go:109: DefaultClient is &Client{}
+fmt#Sprint|TextPart arg 0…|fmt@go1.25.7 src/fmt/print.go:277-279: p.doPrint(a); 1200-1210: each operand in order, a space between two operands when neither is a string
+path#Join|PathElement arg 0…|path@go1.25.7 src/path/path.go:155-171: the non-empty elements joined with "/", then Clean
+net/url#JoinPath|Base arg 0; PathElement arg 1…|net/url@go1.25.7 src/net/url/url.go:1362-1369: Parse(base), then url.JoinPath(elem...).String()
+net/url.URL#JoinPath|Base recv; PathElement arg 0…|net/url@go1.25.7 src/net/url/url.go:1286-1300: path.Join of the receiver's escaped path and the elements, keeping a trailing slash
+strings#Join|Separator arg 1|strings@go1.25.7 src/strings/strings.go:487-516: elems[0], then sep and the next element for each further element
+database/sql.Tx#Query|Query arg 0; QueryParam arg 1…|database/sql@go1.25.7 src/database/sql/sql.go:2542-2544: tx.QueryContext(context.Background(), query, args...)
+database/sql.Tx#QueryContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:2529-2537: tx.grabConn(ctx); tx.db.queryDC(ctx, tx.ctx, dc, release, query, args)
+database/sql.Tx#QueryRow|Query arg 0; QueryParam arg 1…|database/sql@go1.25.7 src/database/sql/sql.go:2566-2568: tx.QueryRowContext(context.Background(), query, args...)
+database/sql.Tx#QueryRowContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:2552-2555: rows, err := tx.QueryContext(ctx, query, args...)
+database/sql.Tx#Exec|Query arg 0; QueryParam arg 1…|database/sql@go1.25.7 src/database/sql/sql.go:2524-2526: tx.ExecContext(context.Background(), query, args...)
+database/sql.Tx#ExecContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:2511-2519: tx.grabConn(ctx); tx.db.execDC(ctx, dc, release, query, args)
+database/sql.Conn#QueryContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:2032-2040: c.grabConn(ctx); c.db.queryDC(ctx, nil, dc, release, query, args)
+database/sql.Conn#QueryRowContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:2046-2049: rows, err := c.QueryContext(ctx, query, args...)
+database/sql.Conn#ExecContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:2022-2030: c.grabConn(ctx); c.db.execDC(ctx, dc, release, query, args)
+github.com/jackc/pgx/v5/pgxpool.Pool#Exec|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 pgxpool/pool.go:717-726: c.Exec(ctx, sql, arguments...) on an acquired connection
+github.com/jackc/pgx/v5/pgxpool.Pool#Query|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 pgxpool/pool.go:737-752: c.Query(ctx, sql, args...) on an acquired connection
+github.com/jackc/pgx/v5/pgxpool.Pool#QueryRow|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 pgxpool/pool.go:764-771: c.QueryRow(ctx, sql, args...) on an acquired connection
+github.com/jackc/pgx/v5/pgxpool.Conn#Exec|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 pgxpool/conn.go:86-88: c.Conn().Exec(ctx, sql, arguments...)
+github.com/jackc/pgx/v5/pgxpool.Conn#Query|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 pgxpool/conn.go:90-92: c.Conn().Query(ctx, sql, args...)
+github.com/jackc/pgx/v5/pgxpool.Conn#QueryRow|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 pgxpool/conn.go:94-96: c.Conn().QueryRow(ctx, sql, args...)
+github.com/jackc/pgx/v5.Conn#Exec|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 conn.go:470-483: c.exec(ctx, sql, arguments...)
+github.com/jackc/pgx/v5.Conn#Query|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 conn.go:749: the rows of sql run with args
+github.com/jackc/pgx/v5.Conn#QueryRow|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 conn.go:928-932: c.Query(ctx, sql, args...)
+github.com/jackc/pgx/v5.Tx#Exec|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 tx.go:145 (Tx interface), 226-242: tx.conn.Exec(ctx, sql, arguments...)
+github.com/jackc/pgx/v5.Tx#Query|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 tx.go:146, 244-253: tx.conn.Query(ctx, sql, args...)
+github.com/jackc/pgx/v5.Tx#QueryRow|Query arg 1; QueryParam arg 2…|github.com/jackc/pgx/v5@v5.8.0 tx.go:147, 255-258: tx.Query(ctx, sql, args...)
+github.com/jackc/pgx/v5.Conn#CopyFrom|Table arg 1; Fields arg 2; Data arg 3|github.com/jackc/pgx/v5@v5.9.2 copy_from.go:265-276: copyFrom{tableName, columnNames, rowSrc}.run: the rows copied into the table's columns
+github.com/jackc/pgx/v5.Tx#CopyFrom|Table arg 1; Fields arg 2; Data arg 3|github.com/jackc/pgx/v5@v5.9.2 tx.go:139, 261: the transaction's connection's CopyFrom(ctx, tableName, columnNames, rowSrc)
+github.com/jackc/pgx/v5/pgxpool.Pool#CopyFrom|Table arg 1; Fields arg 2; Data arg 3|github.com/jackc/pgx/v5@v5.9.2 pgxpool/pool.go:813-821: c.Conn().CopyFrom(ctx, tableName, columnNames, rowSrc) on an acquired connection
+github.com/jackc/pgx/v5/pgxpool.Conn#CopyFrom|Table arg 1; Fields arg 2; Data arg 3|github.com/jackc/pgx/v5@v5.9.2 pgxpool/conn.go:102-104: c.Conn().CopyFrom(ctx, tableName, columnNames, rowSrc)
+github.com/jackc/pgx/v5.Row#Scan|Column arg 0…|github.com/jackc/pgx/v5@v5.8.0 rows.go:95-118: connRow.Scan calls rows.Scan(dest...) on the first row
+github.com/jackc/pgx/v5.Rows#Scan|Column arg 0…|github.com/jackc/pgx/v5@v5.8.0 rows.go:235-296: baseRows.Scan refuses len(fieldDescriptions) != len(dest), then scanPlans[i].Scan(values[i], dst) for each i
+github.com/jackc/pgx/v5.CollectableRow#Scan|Column arg 0…|github.com/jackc/pgx/v5@v5.8.0 rows.go:235-296: the row a collecting function is passed is the Rows
+github.com/jmoiron/sqlx#Rebind|TextPart arg 1|github.com/jmoiron/sqlx@v1.4.0 bind.go:60-91: query returned with each ? rewritten as $n, :argn or @pn (QUESTION, UNKNOWN: query itself)
+github.com/jmoiron/sqlx.DB#Rebind|TextPart arg 0|github.com/jmoiron/sqlx@v1.4.0 sqlx.go:288-290: Rebind(BindType(db.driverName), query)
+github.com/jmoiron/sqlx.Tx#Rebind|TextPart arg 0|github.com/jmoiron/sqlx@v1.4.0 sqlx.go:404-406: Rebind(BindType(tx.driverName), query)
+syscall#Fsync|Syncs arg 0|syscall@go1.25.7 src/syscall/zsyscall_linux_amd64.go: Syscall(SYS_FSYNC, fd)
+syscall#Fdatasync|Syncs arg 0|syscall@go1.25.7 src/syscall/zsyscall_linux_amd64.go: Syscall(SYS_FDATASYNC, fd)
+syscall#Sync|Syncs|syscall@go1.25.7 src/syscall/zsyscall_linux_amd64.go: Syscall(SYS_SYNC): every file system
+golang.org/x/sys/unix#Fsync|Syncs arg 0|golang.org/x/sys unix/zsyscall_linux.go: Syscall(SYS_FSYNC, fd)
+golang.org/x/sys/unix#Fdatasync|Syncs arg 0|golang.org/x/sys unix/zsyscall_linux.go: Syscall(SYS_FDATASYNC, fd)
+golang.org/x/sys/unix#Sync|Syncs|golang.org/x/sys unix/zsyscall_linux.go: SyscallNoError(SYS_SYNC): every file system
+golang.org/x/sys/unix#Syncfs|Syncs arg 0|golang.org/x/sys unix/zsyscall_linux.go: Syscall(SYS_SYNCFS, fd): the file system the file is on
+bufio.Writer#Flush|Flushes recv|bufio@go1.25.7 src/bufio/bufio.go:638-659: b.wr.Write(b.buf[0:b.n])
+bufio.Writer#Write|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:679-701: copied into b.buf, flushed where it is full
+bufio.Writer#WriteByte|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:704-714: b.buf[b.n] = c
+bufio.Writer#WriteRune|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:718-744: encoded into b.buf
+bufio.Writer#WriteString|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:750-782: copied into b.buf, flushed where it is full
+bufio.Writer#ReadFrom|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:787-835: read into b.buf; or, with nothing in it, by the ReadFrom of the writer beneath

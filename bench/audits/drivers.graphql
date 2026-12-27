@@ -1,0 +1,4 @@
+# memos has one store interface and three drivers. Which tables does each method change, in each of them?
+{ mysql: functions(in: "store/db/mysql/", named: "DB.*") { complete rows(first: 500) { name collections(mode: [Insert, Update, Delete]) { complete rows { name } } } }
+  postgres: functions(in: "store/db/postgres/", named: "DB.*") { complete rows(first: 500) { name collections(mode: [Insert, Update, Delete]) { complete rows { name } } } }
+  sqlite: functions(in: "store/db/sqlite/", named: "DB.*") { complete rows(first: 500) { name collections(mode: [Insert, Update, Delete]) { complete rows { name } } } } }

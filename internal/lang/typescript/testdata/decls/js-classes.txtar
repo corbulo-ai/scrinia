@@ -1,0 +1,48 @@
+rows: 48 330 334 336 337 22
+why: the javascript grammar's class fields (field_definition), with static and #private ones, and async methods
+     and functions and function expressions, declare as the typescript grammar's do: fields and methods are members of the
+     class, an async callable has the Async flag.
+     A class with fields and no constructor has a synthesised one (3b).
+-- p.js --
+export class P {
+  x = 1;
+  static y = 2;
+  #z;
+  async n() {}
+}
+export const fe = async function () {};
+export async function af() {}
+-- want decls p.js --
+file p.js package p.js class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Class P [Exported] (Syntax, Exact)
+d2 Field.Named x recv P parent d1 order 0 [Exported] (Syntax, Exact)
+d3 Field.Named y recv P parent d1 order 1 [Exported Static] (Syntax, Exact)
+d4 Field.Named #z recv P parent d1 order 2 [NominalMembers] (Syntax, Exact)
+d5 Callable.Method n recv P : func() ? parent d1 [Exported HasBody Async Virtual] (Syntax, Exact)
+d6 Param.Receiver this : p.js.P parent d5 order 0 (Syntax, Exact)
+d7 Result.Unnamed _ parent d5 order 0 (Syntax, Exact)
+d8 Callable.Constructor constructor recv P : func() parent d1 [Exported HasBody] (Syntax, Exact)
+d9 Param.Receiver this : p.js.P parent d8 order 0 (Syntax, Exact)
+d10 Variable.Global fe [Exported ReadOnly] (Syntax, Exact)
+d11 Callable.Closure fe : func() ? parent d0 [Exported HasBody Async] (Syntax, Exact)
+d12 Callable.Function af : func() ? [Exported HasBody Async] (Syntax, Exact)
+d13 Result.Unnamed _ parent d12 order 0 (Syntax, Exact)
+attr Export d1 P ""
+attr Export d10 fe ""
+attr Export d11 fe ""
+attr Export d12 af ""
+visibility d1 Public
+visibility d2 Public
+visibility d3 Public
+visibility d4 Private
+visibility d5 Public
+visibility d8 Public
+visibility d10 Public
+visibility d11 Public
+visibility d12 Public
+callable d0 role Init
+callable d5
+callable d8
+callable d11
+callable d12

@@ -1,0 +1,149 @@
+rows: 204 334 336 337 338
+why: an async callable (a function, an arrow, a function expression, a method) runs eagerly up to its first await;
+     what its call returns is a promise: a protected region whose head is the entry
+     block covers the whole body, every return returns %Promise%.resolve of its value (the intrinsic: Resolved,
+     Exact, no receiver) and the region's handler returns %Promise%.reject of the value a throw raised, so the body
+     never raises and calling it is no may-raise site; so async e(){} and the plain s(){} differ. await (ECMA-262
+     Await) is a suspension point that yields the fulfilled value: a primitive operand runs no code; a static call
+     of an async callable of the file is a native promise (Exact, no thenable); a value of a declared promise type
+     yields its element type, resting on it (Overloadable: a thenable's then may run; Typed, Open, UncheckedType);
+     an untyped operand yields an untyped value (Open, MissingType).
+-- a.ts --
+async function g(): Promise<number> { return 1; }
+export async function f(p: Promise<string>, u) {
+  const a = await p;
+  const b = await u;
+  await 2;
+  await g();
+  if (u) throw b;
+  return a;
+}
+export async function e() {}
+export function s() {}
+export const arrow = async (x: number) => x;
+export const fe = async function () { return; };
+export class K { async m() { return this; } }
+-- want f --
+local p globalThis.Promise[string] param
+local u ? param
+local a string var
+local b ? var
+L2 `p: Promise<string>` ops: Param.Positional
+L2 `p: Promise<string>` prov Syntax Exact
+L2 `p: Promise<string>` type globalThis.Promise[string]
+L2 `u` ops: Param.Positional
+L2 `u` prov Syntax Exact
+L2 `u` type ?
+L3 `p` ops: Use
+L3 `p` prov Syntax Exact
+L3 `p` type globalThis.Promise[string]
+L3 `await p` ops: Await
+L3 `await p` flag Overloadable
+L3 `await p` prov Typed Open UncheckedType
+L3 `await p` type string
+L3 `a` ops: Define.Reference
+L3 `a` prov Syntax Exact
+L4 `u` ops: Use
+L4 `u` prov Syntax Exact
+L4 `u` type ?
+L4 `await u` ops: Await
+L4 `await u` flag Overloadable
+L4 `await u` prov Syntax Open MissingType
+L4 `await u` type ?
+L4 `b` ops: Define.Reference
+L4 `b` prov Syntax Exact
+L5 `2` ops: Literal
+L5 `2` prov Syntax Exact
+L5 `2` type float64
+L5 `await 2` ops: Await
+L5 `await 2` prov Syntax Exact
+L5 `await 2` type float64
+L6 `g` ops: FuncRef.Function
+L6 `g` prov Syntax Exact
+L6 `g` type func() globalThis.Promise[float64]
+L6 `g` names a.ts.g
+L6 `g()` ops: Call.Plain
+L6 `g()` prov Syntax Exact
+L6 `g()` type globalThis.Promise[float64]
+L6 `await g()` ops: Await
+L6 `await g()` prov Syntax Exact
+L6 `await g()` type float64
+L7 `u` ops: Use Convert.Coerce
+L7 `u` prov Syntax Exact
+L7 `u` type ?
+L7 `b` ops: Use
+L7 `b` prov Syntax Exact
+L7 `b` type ?
+L8 `a` ops: Use
+L8 `a` prov Syntax Exact
+L8 `a` type string
+L8 `return a;` ops: FuncRef.Method Call.Plain return
+L8 `return a;` prov Resolved Exact
+L8 `return a;` type ?
+L8 `return a;` names globalThis.PromiseConstructor.resolve
+L8 `return a;` type globalThis.Promise[string]
+L2 `async function f(p: Promise<string>, u) { …` ops: Catch FuncRef.Method Call.Plain return
+L2 `async function f(p: Promise<string>, u) { …` prov Syntax Exact
+L2 `async function f(p: Promise<string>, u) { …` type ?
+L2 `async function f(p: Promise<string>, u) { …` prov Resolved Exact
+L2 `async function f(p: Promise<string>, u) { …` names globalThis.PromiseConstructor.reject
+L2 `async function f(p: Promise<string>, u) { …` type globalThis.Promise[?]
+L7 `if (u) throw b;` ops: branch
+L7 `throw b;` ops: panic
+L2 `async function f(p: Promise<string>, u) { …` region Try handler implicit
+-- want e --
+L10 `{}` ops: Literal FuncRef.Method Call.Plain return
+L10 `{}` prov Syntax Exact
+L10 `{}` type undefined
+L10 `{}` prov Resolved Exact
+L10 `{}` type ?
+L10 `{}` names globalThis.PromiseConstructor.resolve
+L10 `{}` type globalThis.Promise[undefined]
+L10 `async function e() {}` ops: Catch FuncRef.Method Call.Plain return
+L10 `async function e() {}` prov Syntax Exact
+L10 `async function e() {}` type ?
+L10 `async function e() {}` prov Resolved Exact
+L10 `async function e() {}` names globalThis.PromiseConstructor.reject
+L10 `async function e() {}` type globalThis.Promise[?]
+L10 `async function e() {}` region Try handler implicit
+-- want s --
+L11 `{}` ops: Literal return
+L11 `{}` prov Syntax Exact
+L11 `{}` type undefined
+-- want arrow --
+local x float64 param
+L12 `x: number` ops: Param.Positional
+L12 `x: number` prov Syntax Exact
+L12 `x: number` type float64
+L12 `x` ops: Use FuncRef.Method Call.Plain return
+L12 `x` prov Syntax Exact
+L12 `x` type float64
+L12 `x` prov Resolved Exact
+L12 `x` type ?
+L12 `x` names globalThis.PromiseConstructor.resolve
+L12 `x` type globalThis.Promise[float64]
+L12 `async (x: number) => x` ops: Catch FuncRef.Method Call.Plain return
+L12 `async (x: number) => x` prov Syntax Exact
+L12 `async (x: number) => x` type ?
+L12 `async (x: number) => x` prov Resolved Exact
+L12 `async (x: number) => x` names globalThis.PromiseConstructor.reject
+L12 `async (x: number) => x` type globalThis.Promise[?]
+L12 `async (x: number) => x` region Try handler implicit
+-- want K.m --
+local this a.ts.K receiver
+L14 `async m() { return this; }` ops: Param.Receiver Catch FuncRef.Method Call.Plain return
+L14 `async m() { return this; }` prov Syntax Exact
+L14 `async m() { return this; }` type a.ts.K
+L14 `async m() { return this; }` type ?
+L14 `async m() { return this; }` prov Resolved Exact
+L14 `async m() { return this; }` names globalThis.PromiseConstructor.reject
+L14 `async m() { return this; }` type globalThis.Promise[?]
+L14 `this` ops: Use
+L14 `this` prov Syntax Exact
+L14 `this` type a.ts.K
+L14 `return this;` ops: FuncRef.Method Call.Plain return
+L14 `return this;` prov Resolved Exact
+L14 `return this;` type ?
+L14 `return this;` names globalThis.PromiseConstructor.resolve
+L14 `return this;` type globalThis.Promise[a.ts.K]
+L14 `async m() { return this; }` region Try handler implicit

@@ -1,0 +1,4 @@
+{
+  "name": "reach-control", "extends": "reach",
+  "rules+": [{"use": "control-rules-stop"}]
+}

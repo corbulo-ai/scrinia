@@ -1,0 +1,1 @@
+{"name": "q159-methods-of", "ask": "reach", "direction": "forward", "start": {"kinds": ["callable"], "when": {"recvType": ["example.com/m.Store"]}}}

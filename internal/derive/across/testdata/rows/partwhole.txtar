@@ -1,0 +1,27 @@
+A write of a part of an aggregate and a write of the whole aggregate are ordered by their positions on each other's variable (Q5): a part write after a whole write (part) is placed after it on the whole variable, a whole write after a part write (whole) after it on the part variable; a whole write with no part write before it has no such row.
+-- a.go --
+package m
+
+type cfg struct{ limit, b int }
+
+func part(n int) cfg {
+	var c cfg
+	c.limit = n
+	return c
+}
+
+func whole(n int, d cfg) cfg {
+	var c cfg
+	c.limit = n
+	c = d
+	return c
+}
+-- want a.go part --
+== part
+L7 `c.limit` after L6 `c`
+no L6 `c` after L7 `c.limit`
+-- want a.go whole --
+== whole
+L13 `c.limit` after L12 `c`
+L14 `c` after L13 `c.limit`
+L14 `c` after L12 `c` strong

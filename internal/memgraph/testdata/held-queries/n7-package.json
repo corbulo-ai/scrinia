@@ -1,0 +1,1 @@
+{"name": "n7-package", "ask": "find", "start": {"kinds": ["unit"], "when": {"package": ["example.com/m"]}}}

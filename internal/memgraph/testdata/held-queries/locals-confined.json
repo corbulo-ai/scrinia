@@ -1,0 +1,1 @@
+{"name": "locals-confined", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"ops": ["AddrLocal"], "localFlags": ["Confined"]}}}

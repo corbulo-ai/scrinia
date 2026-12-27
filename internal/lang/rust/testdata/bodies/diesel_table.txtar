@@ -1,0 +1,43 @@
+why: diesel's table! is a procedural macro (diesel_derives' table_proc): its items are stated from its arguments
+     (procMacroTable), so a table's unit struct and its columns' resolve as the crate's own items. Reduced from
+     vaultwarden's src/db/schema.rs and models/folder.rs: `folders::table` names the table's struct, `folders::uuid`
+     the column's, through the module's `pub use self::columns::*`; `#[sql_name]` names a column's SQL identifier.
+-- Cargo.toml --
+[package]
+name = "vault"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+diesel = "2"
+-- src/lib.rs --
+#[macro_use]
+extern crate diesel;
+
+mod schema;
+
+use schema::folders;
+
+pub fn pick(id: &str) {
+    let _t = folders::table;
+    let _c = folders::uuid;
+    let _k = folders::kind;
+    let _d = folders::dsl::folders;
+    let _f = folders::table.filter(folders::uuid.eq(id));
+}
+-- src/schema.rs --
+table! {
+    folders (uuid) {
+        uuid -> Text,
+        user_uuid -> Nullable<Text>,
+        #[sql_name = "type"]
+        kind -> Integer,
+    }
+}
+-- want pick --
+L9 `folders::table` type lib.schema::folders::table
+L10 `folders::uuid` type lib.schema::folders::columns::uuid
+L11 `folders::kind` type lib.schema::folders::columns::kind
+L12 `folders::dsl::folders` type lib.schema::folders::table
+no L13 `filter` names core.iter::traits::iterator::Iterator.filter
+no L13 `eq` names core.iter::traits::iterator::Iterator.eq

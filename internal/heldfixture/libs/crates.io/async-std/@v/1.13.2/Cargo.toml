@@ -1,0 +1,4 @@
+[package]
+name = "async-std"
+version = "1.13.2"
+edition = "2021"

@@ -1,0 +1,90 @@
+rows: 20 68 69 70 323 325
+why: a function's var bindings are undefined from its entry and its function declarations are created there, so
+     g() before g's declaration calls it (ECMA-262 FunctionDeclarationInstantiation); a let read before its
+     declaration in the same function throws (TDZ, Uninitialized, Exact); g's read of late is textually before
+     late's declaration and from a closure, so it throws only if g runs before late is initialised (Open). A
+     function declared in a function and never reassigned holds that function (its local has its type): calling it
+     needs no nil check. At
+     module level the same holds for the module's own bindings (globals of the unit).
+-- a.js --
+function f() {
+  g();
+  y;
+  let y = 1;
+  var v = 2;
+  function g() { return late; }
+  let late = 3;
+  return v + y;
+}
+z;
+let z = 1;
+-- want f --
+local v float64 var
+local g func() ? var
+local late float64 var Captured
+local y float64 var
+L1 `function f() { …` ops: Literal Define.Reference
+L1 `function f() { …` prov Syntax Exact
+L1 `function f() { …` type undefined
+L6 `function g() { return late; }` ops: Closure Define.Reference
+L6 `function g() { return late; }` prov Syntax Exact
+L6 `function g() { return late; }` type func() ?
+L6 `function g() { return late; }` names a.js.g#1
+L2 `g` ops: Use
+L2 `g` prov Syntax Exact
+L2 `g` type func() ?
+L2 `g()` ops: Call.Plain
+L2 `g()` prov Syntax Exact
+L2 `g()` type ?
+L3 `y` ops: Use
+L3 `y` may-panic Uninitialized
+L3 `y` prov Syntax Exact
+L3 `y` type float64
+L4 `1` ops: Literal
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L4 `y` ops: Define.Reference
+L4 `y` prov Syntax Exact
+L5 `2` ops: Literal
+L5 `2` prov Syntax Exact
+L5 `2` type float64
+L5 `v` ops: Assign.Reference
+L5 `v` prov Syntax Exact
+L7 `3` ops: Literal
+L7 `3` prov Syntax Exact
+L7 `3` type float64
+L7 `late` ops: Define.Reference
+L7 `late` prov Syntax Exact
+L8 `v` ops: Use
+L8 `v` prov Syntax Exact
+L8 `v` type float64
+L8 `y` ops: Use
+L8 `y` prov Syntax Exact
+L8 `y` type float64
+L8 `v + y` ops: Operator.Add
+L8 `v + y` prov Typed Open UncheckedType
+L8 `v + y` type float64
+L8 `return v + y;` ops: return
+-- want f.g --
+local late float64 capture
+L6 `function g() { return late; }` ops: CaptureIn.ByReference
+L6 `function g() { return late; }` prov Syntax Exact
+L6 `function g() { return late; }` type float64
+L6 `late` ops: Use
+L6 `late` may-panic Uninitialized
+L6 `late` prov Syntax Open OpenDispatch
+L6 `late` type float64
+L6 `return late;` ops: return
+-- want init:a.js --
+L10 `z` ops: GlobalRead
+L10 `z` may-panic Uninitialized
+L10 `z` prov Syntax Exact
+L10 `z` type float64
+L10 `z` names a.js.z
+L11 `1` ops: Literal
+L11 `1` prov Syntax Exact
+L11 `1` type float64
+L11 `z` ops: GlobalWrite.Reference
+L11 `z` prov Syntax Exact
+L11 `z` names a.js.z
+L1 `function f() { …` ops: return

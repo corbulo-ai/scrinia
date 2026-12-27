@@ -1,0 +1,37 @@
+Why: the standard library declares items once per cfg with the compiler's own staged-API attributes on them (std's
+     panicking.rs: `pub mod panic_count` twice, under #[cfg(panic = "immediate-abort")] and its negation, each
+     #[unstable(...)]). #[unstable], #[stable] and the rustc_ attributes are the compiler's (the Reference,
+     "Built-in attributes"; rustc's staged API), no attribute macro: they gate nothing (attrs.go builtinAttrs), so
+     each item's condition is its cfg alone. Before, they counted as attribute macros on same-named siblings, each
+     became an attr_macro atom that holds for no target, and the std shapes lost both alternatives.
+-- Cargo.toml --
+[package]
+name = "staged"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[cfg(panic = "abort")]
+#[unstable(feature = "x", issue = "none")]
+pub fn count() -> u32 {
+    0
+}
+
+#[cfg(not(panic = "abort"))]
+#[unstable(feature = "x", issue = "none")]
+#[rustc_const_unstable(feature = "x", issue = "none")]
+pub fn count() -> u32 {
+    1
+}
+-- want decls src/lib.rs --
+file src/lib.rs package staged class Source cond -
+d0 Callable.Function count : func() uint32 cond panic="abort" [Exported HasBody Outside] (Syntax, Exact)
+d1 Result.Unnamed _ : uint32 parent d0 order 0 (Syntax, Exact)
+d2 Callable.Function count : func() uint32 cond !panic="abort" [Exported HasBody Outside] (Syntax, Exact)
+d3 Result.Unnamed _ : uint32 parent d2 order 0 (Syntax, Exact)
+attr Directive d0 unstable "(feature = \"x\", issue = \"none\")"
+attr Directive d2 unstable "(feature = \"x\", issue = \"none\")"
+attr Directive d2 rustc_const_unstable "(feature = \"x\", issue = \"none\")"
+visibility d0 Public
+visibility d2 Public
+callable d0
+callable d2

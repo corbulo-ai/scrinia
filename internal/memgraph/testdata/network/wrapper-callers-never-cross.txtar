@@ -1,0 +1,64 @@
+Control: two callers of one wrapper with different paths and methods. Users' c.do("GET", "/v1/users/"+id) and
+Orders' c.do("DELETE", "/v1/orders/"+id) are two calling contexts: the GET caller's path never meets the DELETE
+caller's method, so the GET caller reaches only GET /v1/users/{id} (never DELETE /v1/users/{id}, never an orders
+route) and the DELETE caller only DELETE /v1/orders/{id}.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- web/client.go --
+package web
+
+import "net/http"
+
+type Client struct {
+	base string
+	http *http.Client
+}
+
+func (c *Client) do(method, path string) (*http.Response, error) {
+	req, err := http.NewRequest(method, c.base+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.http.Do(req)
+}
+
+func (c *Client) User(id string) (*http.Response, error) {
+	return c.do("GET", "/v1/users/"+id) // @user
+}
+
+func (c *Client) DropOrder(id string) (*http.Response, error) {
+	return c.do("DELETE", "/v1/orders/"+id) // @order
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getUser(w http.ResponseWriter, r *http.Request)     {}
+func deleteUser(w http.ResponseWriter, r *http.Request)  {}
+func getOrder(w http.ResponseWriter, r *http.Request)    {}
+func deleteOrder(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/v1/users/{id}", getUser)
+	r.Delete("/v1/users/{id}", deleteUser)
+	r.Get("/v1/orders/{id}", getOrder)
+	r.Delete("/v1/orders/{id}", deleteOrder)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@order -> api.deleteOrder Template, host Unknown, method Delete
+@order -> api.deleteOrder sent at web/client.go:15
+@order sent by web.Client.do
+@user -> api.getUser Template, host Unknown, method Get
+@user -> api.getUser sent at web/client.go:15
+@user sent by web.Client.do

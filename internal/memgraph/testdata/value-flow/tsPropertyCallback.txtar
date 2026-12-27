@@ -1,0 +1,15 @@
+The value-flow run on tsPropertyCallback (valueflow_objfields_test.go TestValueFlow_literalPropertyReachesCalledDeclaration).
+-- package.json --
+{"name": "app"}
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}, "include": ["src"]}
+-- src/m.ts --
+interface Props {
+    show: boolean;
+    onHide: () => void;
+}
+const hide = () => {};
+const modal = (props: Props) => {
+    props.onHide();
+};
+export const run = () => modal({show: true, onHide: hide});

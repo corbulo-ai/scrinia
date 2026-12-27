@@ -1,0 +1,149 @@
+why: Drop (Reference, "Destructors"; checked by running this program with rustc 1.99.1 --edition 2021: it prints
+     drop 2 drop 1 6 drop 4 0 drop 5 drop 4 9 drop 6 drop 7 13 drop 8 0 drop 8 0 drop 9 drop 10 9 drop 0 drop 1
+     drop 2 drop 3 3 drop 11 drop 12 12 drop 13). A local whose type has the crate's Drop impl is dropped when its
+     scope ends: <Guard as std::ops::Drop>::drop(&mut x), an implicit call, in reverse declaration order, on every
+     exit — the block's end, a return, a break (each loop iteration's locals). A value moved out (passed by
+     value, returned) is not dropped after; moved on one path only, the drop is Open (rustc's drop flag decides).
+     A struct without an impl of its own holding Guards by value drops its fields in declaration order (drop
+     glue). A value assigned over is dropped first. On a panic the locals still owned are dropped while it
+     unwinds: each droppable local opens a finaliser region (Try, implicit) whose cleanup drops it and raises
+     again. A local of a generic type gets no drop guessed: an unresolved callee record. Plain has no Drop.
+-- Cargo.toml --
+[package]
+name = "drops"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+pub struct Guard {
+    pub id: u32,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        println!("drop {}", self.id);
+    }
+}
+
+pub struct Pair {
+    pub left: Guard,
+    pub right: Guard,
+}
+
+pub struct Plain {
+    pub n: u32,
+}
+
+fn consume(g: Guard) -> u32 {
+    g.id
+}
+
+pub fn scoped() -> u32 {
+    let a = Guard { id: 1 };
+    let b = Guard { id: 2 };
+    let n = Plain { n: 3 };
+    a.id + b.id + n.n
+}
+
+pub fn early(flag: bool) -> u32 {
+    let a = Guard { id: 4 };
+    if flag {
+        return 0;
+    }
+    let b = Guard { id: 5 };
+    a.id + b.id
+}
+
+pub fn moved() -> u32 {
+    let a = Guard { id: 6 };
+    let b = Guard { id: 7 };
+    consume(a) + b.id
+}
+
+pub fn maybe_moved(flag: bool) -> u32 {
+    let a = Guard { id: 8 };
+    if flag {
+        consume(a);
+    }
+    0
+}
+
+pub fn nested() -> u32 {
+    let p = Pair { left: Guard { id: 9 }, right: Guard { id: 10 } };
+    p.left.id
+}
+
+pub fn looped(n: u32) -> u32 {
+    let mut total = 0;
+    for i in 0..n {
+        let g = Guard { id: i };
+        if i == 3 {
+            break;
+        }
+        total += g.id;
+    }
+    total
+}
+
+pub fn reassign() -> u32 {
+    let mut g = Guard { id: 11 };
+    g = Guard { id: 12 };
+    g.id
+}
+
+pub fn generic<T>(t: T) -> T {
+    t
+}
+
+pub fn returned() -> Guard {
+    let g = Guard { id: 13 };
+    g
+}
+
+fn main() {
+    println!("{}", scoped());
+    println!("{}", early(true));
+    println!("{}", early(false));
+    println!("{}", moved());
+    println!("{}", maybe_moved(true));
+    println!("{}", maybe_moved(false));
+    println!("{}", nested());
+    println!("{}", looped(5));
+    println!("{}", reassign());
+    let _ = generic(1);
+    let _r = returned();
+}
+-- want scoped --
+local a drops.Guard var AddressTaken
+local b drops.Guard var AddressTaken
+local n drops.Plain var
+L24 `{ …` names drops/bin/drops.<Guard as core::ops::drop::Drop>.drop
+L24 `{ …` flag Implicit
+L24 `{ …` ops: AddrLocal FuncRef.Method Call.Plain AddrLocal FuncRef.Method Call.Plain jump.next return
+L25 `a` region Try finally implicit
+L25 `a` names drops/bin/drops.<Guard as core::ops::drop::Drop>.drop
+L26 `b` region Try finally implicit
+no L27 `n` region Try finally implicit
+-- want early --
+L34 `return 0` names drops/bin/drops.<Guard as core::ops::drop::Drop>.drop
+L34 `return 0` ops: AddrLocal FuncRef.Method Call.Plain return
+-- want moved --
+L40 `{ …` ops: AddrLocal FuncRef.Method Call.Plain jump.next return
+L41 `a` prov Syntax Open NotBuilt
+-- want maybe_moved --
+L46 `{ …` names drops/bin/drops.<Guard as core::ops::drop::Drop>.drop
+L46 `{ …` prov Syntax Open NotBuilt
+-- want nested --
+L54 `{ …` ops: AddrLocal AddrField FuncRef.Method Call.Plain AddrLocal AddrField FuncRef.Method Call.Plain jump.next return
+L54 `{ …` names drops/bin/drops.Pair.right
+L54 `{ …` names drops/bin/drops.<Guard as core::ops::drop::Drop>.drop
+-- want looped --
+L64 `break` names drops/bin/drops.<Guard as core::ops::drop::Drop>.drop
+L64 `break` ops: AddrLocal FuncRef.Method Call.Plain jump.break
+L62 `g` region Try finally implicit
+-- want reassign --
+L73 `g` names drops/bin/drops.<Guard as core::ops::drop::Drop>.drop
+no L73 `g` prov Syntax Open NotBuilt
+-- want generic --
+L77 `t: T` unresolved Callee drop MissingType
+-- want returned --
+L81 `{ …` ops: jump.next return

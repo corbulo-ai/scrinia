@@ -1,0 +1,2 @@
+{"wrong": "exits: unknown name \"Brnach\"", "name": "wrong-s1a", "ask": "origins", "direction": "backward", "matchSites": true,
+  "rules": [{"via": "guarded by", "family": "guard-of", "adj": "out", "from": {"kinds": ["block"]}, "to": {"exits": ["Brnach"]}}]}

@@ -1,0 +1,16 @@
+rows: 202 206
+why: a[k] reads an element only if a really is an array at run time; a: number[] is a declared type the run time
+     does not check (a Proxy or an array-like object with a getter can be passed from JavaScript or through any),
+     so choosing an element read over a member read rests on that type: not Syntax Exact (destructuring and spread
+     already mark the same choice Typed Open, lower_pattern_iter.go / lower_spread.go). The same holds for the
+     element write a[k] = 1. Control: an array literal indexed by a literal, [1, 2][0], is an array by syntax.
+-- a.ts --
+export function rd(a: number[], k: number) { return a[k]; }
+export function wr(a: number[], k: number) { a[k] = 1; }
+export function ctl() { return [1, 2][0]; }
+-- want rd --
+no L1 `a[k]` prov Syntax Exact
+-- want wr --
+no L2 `a[k]` prov Syntax Exact
+-- want ctl --
+L3 `[1, 2][0]` prov Syntax Exact

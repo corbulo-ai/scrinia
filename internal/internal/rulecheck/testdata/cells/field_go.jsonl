@@ -1,0 +1,1 @@
+{"cell": {"name": "example.com/lib.Buffer#data", "field": {"pkg": "example.com/lib", "type": "Buffer", "name": "b"}}, "module": "example.com/lib", "versions": {"min": "v1.0.0", "max": "v1.0.0"}, "sources": ["example.com/lib@v1.0.0 b.go:10: the buffer holds its bytes"]}

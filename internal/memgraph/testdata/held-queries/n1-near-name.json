@@ -1,0 +1,1 @@
+{"name": "n1-near-name", "ask": "reach", "direction": "forward", "start": {"kinds": ["callable"], "when": {"decl": ["example.com/m.Sav", "Save", "m.Save"]}}}

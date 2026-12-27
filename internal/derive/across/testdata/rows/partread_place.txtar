@@ -1,0 +1,32 @@
+A part read gives only what its own base objects hold: a local's own write (a place's) writes the local's storage, which is no part of another object, so it never reaches a read of a cell below another object through a variable the two share. H is a named struct the bodies never select a field of nor build field by field, so a value of it is what it may point to and a read of it takes the contents of its variables. field reads p.h after storing mk's result in l, a local of H exposed to use: p.h is the read from state below p, never mk's result. Control (ptr): a store through a pointer of H's whole type may write p.h, so its value is in p.h's origins beside the read from state.
+-- a.go --
+package m
+
+type H struct {
+	c chan int
+}
+
+type P struct {
+	h H
+}
+
+func mk() H
+
+func use(*H)
+
+func field(p *P) H {
+	l := mk()
+	use(&l)
+	return p.h
+}
+
+func ptr(p *P, r *H) H {
+	*r = mk()
+	return p.h
+}
+-- want a.go field --
+== field
+only L18 `p.h` returns: read L18 `p.h`
+-- want a.go ptr --
+== ptr
+only L23 `p.h` returns: read L23 `p.h`, result L22 `mk()`

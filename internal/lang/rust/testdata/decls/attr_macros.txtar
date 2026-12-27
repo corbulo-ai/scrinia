@@ -1,0 +1,102 @@
+why: attribute macros (procedural attributes: the attribute's path names a macro, not a built-in attribute) are
+     stored in typed form, one Macro attribute per attribute: Key the path as written, Value the argument tokens as
+     written, Ref the macro the path resolves to by its declaring crate and path through the crates' re-exports
+     (tokio::main is tokio_macros' main; actix-web's get and post, imported by `use` or written as a path, are
+     actix_web_codegen's) — the identity a catalogue rule keys on. A path into a crate the index has no surface of
+     (serde_with, a path dependency the checkout does not hold) names the identity as written, its kind unknown
+     (?), as the crate's imports and calls do; a bare name that resolves to nothing (unknown_attr) keeps Ref
+     empty: no guess. Controls: built-in attributes (inline, derive,
+     must_use) stay directives. The derived Debug impl's fmt is Outside: core's generic code calls it through the
+     trait's bound, though no code outside names Plain. The crates' declarations are their stubs' (tokio, tokio-macros, actix-web); the forms are the Reference's
+     ("Attributes", "Procedural macros").
+-- Cargo.toml --
+[package]
+name = "web"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+actix-web = "4"
+serde_with = { path = "../serde_with" }
+-- src/main.rs --
+use actix_web::post;
+
+#[actix_web::get("/p")]
+async fn index() -> &'static str {
+    "ok"
+}
+
+#[post("/q")]
+async fn create() -> &'static str {
+    "made"
+}
+
+#[inline]
+#[must_use]
+fn helper() -> u32 {
+    1
+}
+
+#[derive(Debug)]
+struct Plain;
+
+#[serde_with::serde_as]
+struct Other;
+
+#[unknown_attr]
+fn more() {}
+
+#[tokio::main]
+async fn main() {
+    let _ = helper();
+    let _ = Plain;
+    let _ = Other;
+    more();
+}
+-- want decls src/main.rs --
+file src/main.rs package web class Source cond -
+d0 Import.Plain post -> ?actix-web-codegen.post (Resolved, Open, MissingDependency)
+d1 Callable.Function index : func() readonly *string [HasBody Async Generator] (Syntax, Exact)
+d2 Result.Unnamed _ : readonly *string parent d1 order 0 (Syntax, Exact)
+d3 Callable.Function create : func() readonly *string [HasBody Async Generator] (Syntax, Exact)
+d4 Result.Unnamed _ : readonly *string parent d3 order 0 (Syntax, Exact)
+d5 Callable.Function helper : func() uint32 [HasBody] (Syntax, Exact)
+d6 Result.Unnamed _ : uint32 parent d5 order 0 (Syntax, Exact)
+d7 TypeDecl.Struct Plain (Syntax, Exact)
+d8 TypeDecl.Struct Other (Syntax, Exact)
+d9 Callable.Function more : func() [HasBody] (Syntax, Exact)
+d10 Callable.Function main : func() [HasBody Async Generator] (Syntax, Exact)
+d11 Base.Implements _ recv Plain : core.fmt::Debug order 0 [Expanded] (Syntax, Exact)
+d12 Callable.Method fmt recv <Plain as core::fmt::Debug> : func(*core.fmt::Formatter) core.fmt::Result parent d11 [Exported HasBody Outside Expanded] (Syntax, Exact)
+d13 Param.Receiver self : readonly *web.Plain parent d12 order 0 [ReadOnly Expanded] (Syntax, Exact)
+d14 Param.Positional f : *core.fmt::Formatter parent d12 order 0 [ReadOnly Expanded] (Syntax, Exact)
+d15 Result.Unnamed _ : core.fmt::Result parent d12 order 0 [Expanded] (Syntax, Exact)
+attr Macro d1 actix_web::get "(\"/p\")" ref ?actix-web-codegen.get
+attr Macro d3 post "(\"/q\")" ref ?actix-web-codegen.post
+attr Directive d5 inline ""
+attr Directive d5 must_use ""
+attr Directive d7 derive "(Debug)"
+attr Macro d8 serde_with::serde_as "" ref ?serde_with.serde_as
+attr Macro d9 unknown_attr ""
+attr Macro d10 tokio::main "" ref tokio-macros.main
+attr Directive d12 inline ""
+opaque o0 Region UnexpandedMacro row 325
+opaque o1 Region UnexpandedMacro row 325
+opaque o2 Region UnexpandedMacro row 325
+opaque o3 Region UnexpandedMacro row 325
+opaque o4 Region UnexpandedMacro row 325
+unresolved Import actix_web::post MissingDependency
+visibility d1 Private
+visibility d3 Private
+visibility d5 Private
+visibility d7 Private
+visibility d8 Private
+visibility d9 Private
+visibility d10 Private
+callable d1
+callable d3
+callable d5
+callable d9
+callable d10 role Main
+callable d12

@@ -1,0 +1,53 @@
+An aggregate held in place is an interior object: a write of one field of an inner struct is no definition of another (siblings); a whole write of the container is visible to a read of a part (whole); a store through a pointer of the cell's type may define the field (raw); a copy of an inner struct into a local never exposed has cells of its own, so a write of the copy is no definition of the original (copyOut).
+-- a.go --
+package m
+
+type In struct{ v int }
+
+type S struct{ a, b In }
+
+func siblings(s *S) int {
+	s.a.v = 1
+	s.b.v = 2
+	return s.a.v
+}
+
+func whole(s *S, x In) int {
+	s.a.v = 1
+	s.a = x
+	return s.a.v
+}
+
+func raw(s *S, p *int) int {
+	s.a.v = 0
+	*p = 1
+	return s.a.v
+}
+
+func copyOut(s *S) int {
+	s.a.v = 1
+	t := s.a
+	t.v = 2
+	return s.a.v
+}
+-- want a.go siblings --
+== siblings
+L10 `s.a.v` reads L9 `s.b.v`
+L9 `s.b.v` after L8 `s.a.v`
+L10 `s.a.v` closed
+-- want a.go whole --
+== whole
+L16 `s.a.v` reads L14 `s.a.v`
+L16 `s.a.v` reads L15 `s.a`
+L16 `s.a.v` reads L14 `s.a.v` definite
+L16 `s.a.v` closed
+-- want a.go raw --
+== raw
+L22 `s.a.v` reads L20 `s.a.v`
+L22 `s.a.v` reads L21 `*p`
+L22 `s.a.v` closed
+-- want a.go copyOut --
+== copyOut
+L29 `s.a.v` reads L26 `s.a.v` definite
+no L29 `s.a.v` reads L28 `t.v`
+object storage t single given private

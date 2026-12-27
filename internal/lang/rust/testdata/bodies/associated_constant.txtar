@@ -1,0 +1,49 @@
+why: a constant an inherent impl declares, named through its type or Self, is a read of that constant (Reference,
+     "Associated constants"), never a function of that name; a trait's is the one the type's impl states, else the default,
+     and through a type parameter it is not known. Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "ac"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Pair { pub n: i32 }
+impl Pair {
+    pub const SIZE: i32 = 9;
+    pub fn size() -> i32 { Self::SIZE }
+}
+mod inner { pub enum Kind { A } impl Kind { pub const FIRST: Kind = Kind::A; } }
+pub fn by_type() -> i32 { Pair::SIZE }
+pub fn by_path() -> inner::Kind { inner::Kind::FIRST }
+pub fn call() -> i32 { Pair::size() }
+pub trait Limit { const MAX: i32 = 3; const LOW: i32; }
+pub struct Low;
+pub struct High;
+impl Limit for Low { const LOW: i32 = 1; }
+impl Limit for High { const LOW: i32 = 2; const MAX: i32 = 4; }
+pub fn default() -> i32 { Low::MAX }
+pub fn stated() -> i32 { High::MAX }
+pub fn any<T: Limit>() -> i32 { T::MAX }
+pub fn primitive() -> i32 { i32::MAX }
+-- want Pair.size --
+L4 `Self::SIZE` ops: GlobalRead
+L4 `Self::SIZE` names ac/lib.Pair::SIZE
+L4 `Self::SIZE` type int32
+-- want by_type --
+L7 `Pair::SIZE` ops: GlobalRead
+L7 `Pair::SIZE` names ac/lib.Pair::SIZE
+-- want by_path --
+L8 `inner::Kind::FIRST` ops: GlobalRead
+L8 `inner::Kind::FIRST` type lib.inner::Kind
+-- want call --
+L9 `Pair::size()` ops: Call.Plain
+-- want default --
+L15 `Low::MAX` ops: GlobalRead
+L15 `Low::MAX` names ac/lib.Limit::MAX
+-- want stated --
+L16 `High::MAX` ops: GlobalRead
+L16 `High::MAX` names ac/lib.<High as Limit>::MAX
+-- want any --
+L17 `T::MAX` ops: OpaqueValue
+-- want primitive --
+L18 `i32::MAX` ops: GlobalRead

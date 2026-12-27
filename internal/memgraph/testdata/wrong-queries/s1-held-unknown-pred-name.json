@@ -1,0 +1,2 @@
+{"wrong": "query file wrong-s1c.json: pred: unknown name \"IsNill\"", "name": "wrong-s1c", "ask": "origins", "direction": "backward", "matchSites": true,
+  "ends": [{"name": "literal", "when": {"kinds": ["block"], "pred": ["IsNill"]}}]}

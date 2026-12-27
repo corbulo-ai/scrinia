@@ -1,0 +1,14 @@
+Transfer row M3. Element reads and range iteration read the collection's one element cell.
+-- a.go --
+package m
+
+func f(xs []int) int {
+	s := 0
+	for _, x := range xs {
+		s += x
+	}
+	return s + xs[0]
+}
+-- want a.go f --
+== f
+L8 `xs[0]` reads entry

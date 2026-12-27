@@ -1,0 +1,35 @@
+Spec 36's L5 case: the client calls a gateway path, GET /projects/p1/users/7; the server serves GET /users/{id}. No
+route matches from the start, so the route whose path is the call's end is a Suffix candidate (a name heuristic a
+question may exclude).
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- web/client.go --
+package web
+
+import "net/http"
+
+func ViaGateway() (*http.Response, error) {
+	return http.Get("http://gateway/projects/p1/users/7") // @call
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getUser(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/users/{id}", getUser)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@call -> api.getUser Suffix, host Unknown, method Get

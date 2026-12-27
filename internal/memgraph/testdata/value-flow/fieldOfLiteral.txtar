@@ -1,0 +1,21 @@
+The value-flow run on fieldOfLiteral (valueflow_test.go TestValueFlow_fieldOfLiteral).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type R interface{ Close() }
+
+type r1 struct{}
+
+func (*r1) Close() {}
+
+type pr struct{ r R }
+
+func (p *pr) Close() { p.r.Close() }
+
+func newPR() *pr { return &pr{r: &r1{}} }
+
+func main() { newPR().Close() }

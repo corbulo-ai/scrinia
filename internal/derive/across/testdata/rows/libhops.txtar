@@ -1,0 +1,93 @@
+Library rows at the call (O8, spec 5 §0.1): the hops a library callee's rule states are stored per call, one row per
+hop and operand it names; a write the rule states with no source is some input of the call (never built from
+nothing while the call has another input); a rule that is not the whole boundary also has the call's gap row, and a
+callee with no rule that no slice imports (runtime.NumGoroutine: the runtime line stop 4; an unruled
+callee of the rest of the standard library is a slice's) only the gap; a result that comes from outside the program names its source; a rule's facts are
+rows at the call too; a result the rule says is a fresh object, and a result of a complete rule no other row
+reaches, is made by the library (built; fresh). What the rule says the library reads below an operand (the bytes of data, the value &v points
+at) is a read of the call op. A call through a library interface (h.Sum) is link's dispatch row: no rule is applied
+here.
+H11e (library re-read from source): json.Unmarshal's bytes of data reach v and its error besides data itself
+(encoding/json/decode.go:102-114); hex.DecodeString's bytes are a new slice (hex.go:138-142: make); bytes.NewBuffer's
+buffer holds b's bytes (bytes/buffer.go: &Buffer{buf: buf}).
+-- a.go --
+package m
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"hash"
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+)
+
+type T struct{ N int }
+
+func pure(s string) string { return strings.ToUpper(s) }
+
+func decode(data []byte) (T, error) {
+	var v T
+	err := json.Unmarshal(data, &v)
+	return v, err
+}
+
+func sum(h hash.Hash, b []byte) []byte { return h.Sum(b) }
+
+func run(c *exec.Cmd) error { return c.Run() }
+
+func norule() int { return runtime.NumGoroutine() }
+
+func home() string { return os.Getenv("HOME") }
+
+func bytesOf(s string) ([]byte, error) { return hex.DecodeString(s) }
+
+func buffer(b []byte) *bytes.Buffer { return bytes.NewBuffer(b) }
+
+func root() context.Context { return context.Background() }
+
+func mux() *http.ServeMux { return http.NewServeMux() }
+-- want a.go pure --
+== pure
+only L18 `strings.ToUpper(s)` hop: L18 `s` → result 0 Derived
+only L18 `strings.ToUpper(s)` gap:
+only L18 `strings.ToUpper(s)` fact:
+-- want a.go decode --
+== decode
+only L22 `json.Unmarshal(data, &v)` hop: L22 `data` → result 0 Derived, L22 `&v` → result 0 Derived deep, L22 `data` → memory L22 `&v` Derived, below L22 `data` → memory L22 `&v` Derived, below L22 `data` → result 0 Derived
+only L22 `json.Unmarshal(data, &v)` gap:
+only L22 `json.Unmarshal(data, &v)` reads: L21 `v`, entry
+-- want a.go sum --
+== sum
+only L26 `h.Sum(b)` hop:
+only L26 `h.Sum(b)` gap:
+-- want a.go run --
+== run
+only L28 `c.Run()` hop: L28 `c` → result 0 Derived deep, built → memory L28 `c` Transformed field deep
+only L28 `c.Run()` gap: OutsideCode Cmd.Run, OpenDispatch Cmd.Run
+-- want a.go norule --
+== norule
+only L30 `runtime.NumGoroutine()` hop:
+only L30 `runtime.NumGoroutine()` gap: Runtime NumGoroutine
+-- want a.go home --
+== home
+only L32 `os.Getenv("HOME")` hop: outside Env → result 0 Copy
+only L32 `os.Getenv("HOME")` gap:
+-- want a.go bytesOf --
+== bytesOf
+only L34 `hex.DecodeString(s)` hop: L34 `s` → result 0 Derived fresh, L34 `s` → result 1 Derived
+only L34 `hex.DecodeString(s)` fact: len(result 0) == len(L34 `s`)/2 when result 1 == nil, len(result 0) <= len(L34 `s`)/2
+only L34 `hex.DecodeString(s)` gap:
+-- want a.go buffer --
+== buffer
+only L36 `bytes.NewBuffer(b)` hop: L36 `b` → result 0 Derived fresh, below L36 `b` → below result 0 Derived
+-- want a.go root --
+== root
+only L38 `context.Background()` hop: built → result 0 Transformed fresh
+-- want a.go mux --
+== mux
+only L40 `http.NewServeMux()` hop: built → result 0 Transformed fresh

@@ -1,0 +1,12 @@
+{
+  "name": "input-ends", "ask": "follow", "direction": "forward",
+  "rules": [
+    {"via": "owns", "family": "owns", "adj": "out", "from": {"kinds": ["callable"]}, "to": {"kinds": ["value"]}, "stop": true}
+  ],
+  "ends": [
+    {"name": "tested", "when": "@tested-value"},
+    {"name": "returned", "when": "@returned-value"},
+    {"name": "written", "when": "@stored-value"},
+    {"name": "panic", "when": {"kinds": ["value"], "has": [{"family": "operand", "adj": "out", "to": {"exits": ["Panic"]}}]}}
+  ]
+}

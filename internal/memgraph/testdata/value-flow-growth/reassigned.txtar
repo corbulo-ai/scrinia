@@ -1,0 +1,756 @@
+The shapes of TestValueFlowGrowsWithTheReassignments, each as a function of 5, 10 and 20 conditional assignments of a
+variable from itself: cut (a string), number, crosswise (two variables from each other), collected (errors appended to a
+slice), looped (a string also assigned in a loop before).
+-- go.mod --
+module m
+
+go 1.23
+-- a.go --
+package m
+
+func use(v any) {}
+
+func bad(any) error
+
+func cut5(v string, c int) {
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	use(v)
+}
+
+func cut10(v string, c int) {
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	use(v)
+}
+
+func cut20(v string, c int) {
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	use(v)
+}
+
+func number5(v int, c int) {
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	use(v)
+}
+
+func number10(v int, c int) {
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	use(v)
+}
+
+func number20(v int, c int) {
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	if c == 1 {
+		v = int(int64(v))
+	}
+	use(v)
+}
+
+func crosswise5(v, w int, c int) {
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	use(v)
+}
+
+func crosswise10(v, w int, c int) {
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	use(v)
+}
+
+func crosswise20(v, w int, c int) {
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	if c == 1 {
+		w = v
+	} else {
+		v = w
+	}
+	use(v)
+}
+
+func collected5(m map[string]any, ok bool) {
+	v := make([]error, 0)
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	use(v)
+}
+
+func collected10(m map[string]any, ok bool) {
+	v := make([]error, 0)
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	use(v)
+}
+
+func collected20(m map[string]any, ok bool) {
+	v := make([]error, 0)
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	if x := m["a"]; x != nil {
+		if _, ok = x.(string); !ok {
+			v = append(v, bad(x))
+		}
+	}
+	use(v)
+}
+
+func looped5(v string, c int) {
+	for range c {
+		if c == 2 {
+			v = v[2:]
+		}
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	use(v)
+}
+
+func looped10(v string, c int) {
+	for range c {
+		if c == 2 {
+			v = v[2:]
+		}
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	use(v)
+}
+
+func looped20(v string, c int) {
+	for range c {
+		if c == 2 {
+			v = v[2:]
+		}
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	if v[0] == 1 {
+		v = v[1:]
+	}
+	use(v)
+}

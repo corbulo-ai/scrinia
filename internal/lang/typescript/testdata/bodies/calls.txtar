@@ -1,0 +1,209 @@
+rows: 13 166 198 199 200 201
+why: a call of a name bound to a function declaration, an import or an environment global nothing rewrites is
+     static; a namespace import's member is the declaring module's export. A method
+     call evaluates its receiver, looks the member up, then the arguments; on a typed receiver (a declared
+     interface, string[] = Array) the callee is the member of the declaring type, the dispatch resting on that
+     type (Open, UncheckedType); on an untyped one the callee is the member's value read by name (FieldRead, no
+     declaring type), called with the receiver: an indirect call. JSON is the global of lib type JSON, so JSON.parse names
+     (globalThis, JSON, parse). new C() makes the object and runs C's constructor on it; its value is the object.
+     super(1) runs the base constructor on this, super.greet() the base's greet: lookups after the enclosing class.
+     A tagged template calls its tag with the strings array and the substitutions; import("./b") is the language's
+     dynamic import with a literal specifier.
+     An unbound name nothing in scope declares (tag) is no declaration: Open, MissingDependency.
+-- a.ts --
+import { h } from './b';
+import * as ns from './b';
+interface Svc { run(n: number): string; }
+class Base { constructor(x: number) {} greet() { return 1; } }
+class C extends Base {
+  constructor() { super(1); }
+  greet() { return super.greet() + this.size(); }
+  size() { return 2; }
+}
+function local(a) { return a; }
+export function f(s: Svc, u, xs: string[]) {
+  local(1);
+  h();
+  ns.h();
+  s.run(2);
+  u.go();
+  xs.map(local);
+  const c = new C();
+  JSON.parse("1");
+  tag`a${u}`;
+  return import("./b");
+}
+-- b.ts --
+export function h() {}
+-- want f --
+local s a.ts.Svc param
+local u ? param
+local xs []string param
+local c a.ts.C var
+L11 `s: Svc` ops: Param.Positional
+L11 `s: Svc` prov Syntax Exact
+L11 `s: Svc` type a.ts.Svc
+L11 `u` ops: Param.Positional
+L11 `u` prov Syntax Exact
+L11 `u` type ?
+L11 `xs: string[]` ops: Param.Positional
+L11 `xs: string[]` prov Syntax Exact
+L11 `xs: string[]` type []string
+L12 `local` ops: FuncRef.Function
+L12 `local` prov Syntax Exact
+L12 `local` type func(?) ?
+L12 `local` names a.ts.local
+L12 `1` ops: Literal
+L12 `1` prov Syntax Exact
+L12 `1` type float64
+L12 `local(1)` ops: Call.Plain
+L12 `local(1)` prov Syntax Exact
+L12 `local(1)` type ?
+L13 `h` ops: FuncRef.Function
+L13 `h` prov Resolved Exact
+L13 `h` type func() ?
+L13 `h` names b.ts.h
+L13 `h()` ops: Call.Plain
+L13 `h()` prov Resolved Exact
+L13 `h()` type ?
+L14 `ns.h` ops: FuncRef.Function
+L14 `ns.h` prov Resolved Exact
+L14 `ns.h` type func() ?
+L14 `ns.h` names b.ts.h
+L14 `ns.h()` ops: Call.Plain
+L14 `ns.h()` prov Resolved Exact
+L14 `ns.h()` type ?
+L15 `s` ops: Use
+L15 `s` prov Syntax Exact
+L15 `s` type a.ts.Svc
+L15 `s.run` ops: FuncRef.Method
+L15 `s.run` prov Typed Open UncheckedType
+L15 `s.run` type func(float64) string
+L15 `s.run` names a.ts.Svc.run
+L15 `2` ops: Literal
+L15 `2` prov Syntax Exact
+L15 `2` type float64
+L15 `s.run(2)` ops: Call.Plain
+L15 `s.run(2)` may-panic NilDeref
+L15 `s.run(2)` prov Typed Open UncheckedType
+L15 `s.run(2)` type string
+L16 `u` ops: Use
+L16 `u` prov Syntax Exact
+L16 `u` type ?
+L16 `u.go` ops: FieldRead
+L16 `u.go` prov Syntax Exact
+L16 `u.go` type ?
+L16 `u.go()` ops: Call.Plain
+L17 `xs` ops: Use
+L17 `xs` prov Syntax Exact
+L17 `xs` type []string
+L17 `xs.map` ops: FuncRef.Method
+L17 `xs.map` prov Typed Open UncheckedType
+L17 `xs.map` type func(func(string, float64, []string) U, any) []U
+L17 `xs.map` names globalThis.Array.map
+L17 `local` ops: FuncRef.Function
+L17 `local` prov Syntax Exact
+L17 `local` type func(?) ?
+L17 `local` names a.ts.local
+L17 `xs.map(local)` ops: Call.Plain
+L17 `xs.map(local)` may-panic NilDeref
+L17 `xs.map(local)` prov Typed Open UncheckedType
+L17 `xs.map(local)` type []?
+L18 `C` ops: FuncRef.Method
+L18 `C` prov Syntax Exact
+L18 `C` type func()
+L18 `C` names a.ts.C.constructor
+L18 `new C()` ops: ConstructObject.New Call.Plain
+L18 `new C()` prov Syntax Exact
+L18 `new C()` type a.ts.C
+L18 `new C()` type ()
+L18 `c` ops: Define.Reference
+L18 `c` prov Syntax Exact
+L19 `JSON` ops: GlobalRead
+L19 `JSON` prov Resolved Exact
+L19 `JSON` type globalThis.JSON
+L19 `JSON` names globalThis.JSON
+L19 `JSON.parse` ops: FuncRef.Method
+L19 `JSON.parse` prov Typed Open UncheckedType
+L19 `JSON.parse` type func(string, func(string, any) any) any
+L19 `JSON.parse` names globalThis.JSON.parse
+L19 `"1"` ops: Literal
+L19 `"1"` prov Syntax Exact
+L19 `"1"` type string
+L19 `JSON.parse("1")` ops: Call.Plain
+L19 `JSON.parse("1")` may-panic NilDeref
+L19 `JSON.parse("1")` prov Typed Open UncheckedType
+L19 `JSON.parse("1")` type any
+L20 `tag` ops: FuncRef.Function
+L20 `tag` prov Resolved Open MissingDependency
+L20 `tag` type ?
+L20 `tag` names globalThis.tag
+L20 `\x60a${u}\x60` ops: ConstructCollection.SliceLiteral Literal Literal ElemWrite.Index Literal Literal ElemWrite.Index
+L20 `\x60a${u}\x60` prov Syntax Exact
+L20 `\x60a${u}\x60` type []string
+L20 `\x60a${u}\x60` type string
+L20 `\x60a${u}\x60` type float64
+L20 `u` ops: Use
+L20 `u` prov Syntax Exact
+L20 `u` type ?
+L20 `tag\x60a${u}\x60` ops: Call.Plain
+L20 `tag\x60a${u}\x60` prov Resolved Open MissingDependency
+L20 `tag\x60a${u}\x60` type ?
+L21 `import` ops: FuncRef.Function
+L21 `import` prov Resolved Exact
+L21 `import` type ?
+L21 `import` names globalThis.import
+L21 `"./b"` ops: Literal
+L21 `"./b"` prov Syntax Exact
+L21 `"./b"` type string
+L21 `import("./b")` ops: Call.Plain
+L21 `import("./b")` prov Resolved Exact
+L21 `import("./b")` type ?
+L21 `return import("./b");` ops: return
+-- want C.constructor --
+local this a.ts.C receiver
+L6 `constructor() { super(1); }` ops: Param.Receiver
+L6 `constructor() { super(1); }` prov Syntax Exact
+L6 `constructor() { super(1); }` type a.ts.C
+L6 `super` ops: Use FuncRef.Super
+L6 `super` prov Syntax Exact
+L6 `super` type a.ts.C
+L6 `super` type ?
+L6 `super` names a.ts.C.constructor
+L6 `1` ops: Literal
+L6 `1` prov Syntax Exact
+L6 `1` type float64
+L6 `super(1)` ops: Call.Plain
+L6 `super(1)` prov Syntax Exact
+L6 `super(1)` type ()
+L6 `{ super(1); }` ops: return
+-- want C.greet --
+local this a.ts.C receiver
+L7 `greet() { return super.greet() + this.size(); }` ops: Param.Receiver
+L7 `greet() { return super.greet() + this.size(); }` prov Syntax Exact
+L7 `greet() { return super.greet() + this.size(); }` type a.ts.C
+L7 `super` ops: Use
+L7 `super` prov Syntax Exact
+L7 `super` type a.ts.C
+L7 `super.greet` ops: FuncRef.Super
+L7 `super.greet` prov Syntax Exact
+L7 `super.greet` type ?
+L7 `super.greet` names a.ts.C.greet
+L7 `super.greet()` ops: Call.Plain
+L7 `super.greet()` prov Syntax Exact
+L7 `super.greet()` type ?
+L7 `this` ops: Use
+L7 `this` prov Syntax Exact
+L7 `this` type a.ts.C
+L7 `this.size` ops: FuncRef.Method
+L7 `this.size` prov Typed Open UncheckedType
+L7 `this.size` type func() ?
+L7 `this.size` names a.ts.C.size
+L7 `this.size()` ops: Call.Plain
+L7 `this.size()` may-panic NilDeref
+L7 `this.size()` prov Typed Open UncheckedType
+L7 `this.size()` type ?
+L7 `super.greet() + this.size()` ops: Operator.Add
+L7 `super.greet() + this.size()` prov Typed Open UncheckedType
+L7 `super.greet() + this.size()` type ?
+L7 `return super.greet() + this.size();` ops: return

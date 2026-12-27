@@ -1,0 +1,82 @@
+why: members of a known base when another base of the hierarchy is missing (a package no stub serves) (Solidity
+     documentation, "Inheritance", "Function Modifiers"; Uniswap/v4-core bea7f6d: PoolManager is ProtocolFees,
+     NoDelegateCall, … and ProtocolFees is Owned, solmate absent). Vault's linearisation is not known, but the part
+     of the hierarchy that is (Vault, Guard, Fees, IPing) is: a modifier, an internal function and a state variable
+     of the known base Guard are named; the modifier and the function are Open MissingDependency (a contract of the
+     missing part may override them), the state variable — solc refuses a second declaration of its name — is
+     read as itself. An external call on a value of an interface whose own base is missing (IThing is IPing,
+     IMissing) names the function the known base IPing declares, Open OutsideCode as every external call.
+     Controls: rescue() calls a function no known contract declares — only the missing Owned can — an unresolved
+     callee, Open MissingDependency (never TypeCheckError); Plain, whose hierarchy is known, resolves its base's
+     modifier Exact as before.
+-- src/Guard.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+abstract contract Guard {
+    address internal immutable original = address(this);
+
+    modifier noDelegateCall() {
+        require(address(this) == original);
+        _;
+    }
+
+    function check() internal view returns (bool) {
+        return address(this) == original;
+    }
+}
+-- src/IPing.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {IMissing} from "@unstubbed/IMissing.sol";
+
+interface IPing {
+    function ping() external returns (uint256);
+}
+
+interface IThing is IPing, IMissing {}
+-- src/Vault.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {Owned} from "@unstubbed/auth/Owned.sol";
+import {Guard} from "./Guard.sol";
+import {IThing} from "./IPing.sol";
+
+abstract contract Fees is Owned {
+    uint256 internal fee;
+}
+
+contract Vault is Fees, Guard {
+    IThing internal thing;
+
+    function run() external noDelegateCall returns (uint256) {
+        if (!check()) return fee;
+        return thing.ping();
+    }
+
+    function rescue() external {
+        transferOwnership(msg.sender);
+    }
+}
+
+contract Plain is Guard {
+    function run() external noDelegateCall {}
+}
+-- want Vault.run --
+L15 `noDelegateCall` names src/Guard.sol.Guard.noDelegateCall
+L15 `noDelegateCall` prov Syntax Open MissingDependency
+-- want Vault.run.closure1 --
+L16 `check` names src/Guard.sol.Guard.check
+L16 `check()` prov Syntax Open MissingDependency
+L16 `fee` ops: Use FieldRead
+L17 `thing.ping` names src/IPing.sol.IPing.ping
+L17 `thing.ping()` prov Syntax Open OutsideCode
+-- want Vault.rescue --
+L21 `transferOwnership` unresolved Callee transferOwnership MissingDependency
+L21 `transferOwnership(msg.sender)` ops: OpaqueCall.Plain
+L21 `transferOwnership(msg.sender)` prov Syntax Open MissingDependency
+-- want Plain.run --
+L26 `noDelegateCall` names src/Guard.sol.Guard.noDelegateCall
+L26 `noDelegateCall` prov Resolved Exact

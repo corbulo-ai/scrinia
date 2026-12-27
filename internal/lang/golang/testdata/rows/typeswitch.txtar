@@ -1,0 +1,49 @@
+rows: S16
+ledger: A-073 A-074
+why: a type switch tests the subject's dynamic type case by case (nil compares with nil); in a clause naming
+     one type the bound variable is the subject as that type, in a clause naming several types (or nil, or
+     default) it is the subject itself; each clause has its own variable.
+-- p.go --
+package p
+
+type E struct{}
+
+func (E) Error() string { return "" }
+
+func f(v any) int {
+	switch t := v.(type) {
+	case E:
+		_ = t
+		return 1
+	case nil:
+		return 2
+	case int, string:
+		_ = t
+		return 3
+	}
+	return 0
+}
+-- want f --
+local v any param
+local t p.E var
+local t any var
+L7 `func f(v any) int` ops: Param.Positional
+L8 `v` ops: Use
+L9 `E` ops: TypeAssert.Test branch
+L12 `nil` ops: Literal Operator.Eq branch
+L14 `int` ops: TypeAssert.Test branch
+L14 `string` ops: TypeAssert.Test branch
+L9 `case E: …` ops: TypeAssert.CaseBind Define.Copy
+L10 `t` ops: Use
+L11 `1` ops: Literal
+L12 `case nil: …` ops: Define.Reference
+L13 `2` ops: Literal
+L14 `case int, string: …` ops: Define.Reference
+L15 `t` ops: Use
+L16 `3` ops: Literal
+L18 `0` ops: Literal
+L11 `return 1` ops: return
+L13 `return 2` ops: return
+L16 `return 3` ops: return
+L18 `return 0` ops: return
+L8 `switch t := v.(type) { …` region TypeSwitch

@@ -1,0 +1,81 @@
+rows: D12
+ledger: A-019
+why: a callable's role for the go tool and runtime is a fact of the language package: in a test file, a
+     function named Test, Benchmark, Fuzz or Example, alone or followed by a name not starting lower-case, is
+     what the test runner calls (Testify is not, nor a method TestX); main.main is the program's entry, init a
+     package initialiser; any other callable has no role.
+-- p.go --
+package p
+
+func init() {}
+
+func helper() {}
+-- p_test.go --
+package p
+
+import "testing"
+
+func TestX(t *testing.T)      {}
+func Test(t *testing.T)       {}
+func Testify(t *testing.T)    {}
+func BenchmarkX(b *testing.B) {}
+func FuzzX(f *testing.F)      {}
+func ExampleX()               {}
+
+type T struct{}
+
+func (T) TestX(t *testing.T) {}
+-- cmd/main.go --
+package main
+
+func main() {}
+
+func run() {}
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 Callable.InitFunc init recv p.go : func() [HasBody]
+d1 Callable.Function helper : func() [HasBody]
+visibility d1 Package
+callable d0 role Init
+callable d1
+-- want decls p_test.go --
+file p_test.go package p class Test cond -
+d0 Import.Plain testing -> testing
+d1 Callable.Function TestX : func(*testing.T) [Exported HasBody]
+d2 Param.Positional t : *testing.T parent d1 order 0
+d3 Callable.Function Test : func(*testing.T) [Exported HasBody]
+d4 Param.Positional t : *testing.T parent d3 order 0
+d5 Callable.Function Testify : func(*testing.T) [Exported HasBody]
+d6 Param.Positional t : *testing.T parent d5 order 0
+d7 Callable.Function BenchmarkX : func(*testing.B) [Exported HasBody]
+d8 Param.Positional b : *testing.B parent d7 order 0
+d9 Callable.Function FuzzX : func(*testing.F) [Exported HasBody]
+d10 Param.Positional f : *testing.F parent d9 order 0
+d11 Callable.Function ExampleX : func() [Exported HasBody]
+d12 TypeDecl.Struct T : struct{} [Exported]
+d13 Callable.Method TestX recv T : func(*testing.T) [Exported HasBody]
+d14 Param.Receiver _ : p.T parent d13 order 0
+d15 Param.Positional t : *testing.T parent d13 order 0
+visibility d1 Public
+visibility d3 Public
+visibility d5 Public
+visibility d7 Public
+visibility d9 Public
+visibility d11 Public
+visibility d12 Public
+visibility d13 Public
+callable d1 role TestEntry
+callable d3 role TestEntry
+callable d5
+callable d7 role Benchmark
+callable d9 role Fuzz
+callable d11 role Example
+callable d13
+-- want decls cmd/main.go --
+file cmd/main.go package main class Source cond -
+d0 Callable.Function main : func() [HasBody]
+d1 Callable.Function run : func() [HasBody]
+visibility d0 Package
+visibility d1 Package
+callable d0 role Main
+callable d1

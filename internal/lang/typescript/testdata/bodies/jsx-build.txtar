@@ -1,0 +1,48 @@
+rows: 231 234 370
+why: a file no tsconfig covers is transformed by the build tool (jsx preserve, react-native or unset alike): its
+     JSX is the automatic runtime of react as the bundlers' default (Open BuildModeDependent: the build tool's
+     configuration, not read, decides); a @jsxImportSource pragma names another import source, whose runtime
+     nothing provides here (MissingDependency). The lockfile records the stub's @types/react version.
+-- package.json --
+{"name": "app", "dependencies": {"react": "^19.2.0"}, "devDependencies": {"@types/react": "^19.2.0"}}
+-- package-lock.json --
+{"lockfileVersion": 3, "packages": {"": {"name": "app"}, "node_modules/react": {"version": "19.2.4"}, "node_modules/@types/react": {"version": "19.2.14"}}}
+-- a.jsx --
+export const e = <a href="x" />;
+-- b.jsx --
+/** @jsxImportSource preact */
+export const e = <a />;
+-- want init:a.jsx --
+L1 `<a href="x" />` ops: FuncRef.Function ConstructObject.Pointer Call.Plain
+L1 `<a href="x" />` prov Resolved Open BuildModeDependent
+L1 `<a href="x" />` type ?
+L1 `<a href="x" />` names npm:react/jsx-runtime.jsx
+L1 `<a href="x" />` prov Syntax Exact
+L1 `<a href="x" />` flag Implicit
+L1 `a` ops: Literal
+L1 `a` prov Syntax Exact
+L1 `a` type string
+L1 `"x"` ops: Literal
+L1 `"x"` prov Syntax Exact
+L1 `"x"` type string
+L1 `href="x"` ops: FieldWrite.Reference
+L1 `href="x"` prov Syntax Exact
+L1 `href="x"` names href
+L1 `e` ops: GlobalWrite.Reference
+L1 `e` prov Syntax Exact
+L1 `e` names a.jsx.e
+L1 `export const e = <a href="x" />; …` ops: return
+-- want init:b.jsx --
+L2 `<a />` ops: FuncRef.Function ConstructObject.Pointer Call.Plain
+L2 `<a />` prov Resolved Open MissingDependency
+L2 `<a />` type ?
+L2 `<a />` names npm:preact/jsx-runtime.jsx
+L2 `<a />` prov Syntax Exact
+L2 `<a />` flag Implicit
+L2 `a` ops: Literal
+L2 `a` prov Syntax Exact
+L2 `a` type string
+L2 `e` ops: GlobalWrite.Reference
+L2 `e` prov Syntax Exact
+L2 `e` names b.jsx.e
+L1 `/** @jsxImportSource preact */ …` ops: return

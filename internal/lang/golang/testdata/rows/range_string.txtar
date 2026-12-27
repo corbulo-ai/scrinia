@@ -1,0 +1,27 @@
+rows: S19
+ledger: A-078
+why: a range over a string decodes one code point per step from the string itself: the element is computed from
+     the ranged string (IterDerived.String: no cell of the string holds a rune), and the key is the code point's
+     byte offset, an index the iteration makes (IterKey, as a slice's index). A range over an integer counts below
+     it: its one variable is an index the iteration makes (IterKey).
+-- p.go --
+package p
+
+func f(s string, n int) {
+	for i, r := range s {
+		_ = i
+		_ = r
+	}
+	for j := range n {
+		_ = j
+	}
+}
+-- want f --
+L4 `for i, r := range s { …` ops: IterNext.String jump.next branch
+L4 `i` ops: IterKey Define.Copy
+L4 `r` ops: IterDerived.String Define.Copy
+L4 `r` derived-from L4 `s`
+L4 `r` type rune
+no L4 `i` derived-from L4 `s`
+L8 `for j := range n { …` ops: IterNext.Integer jump.next branch
+L8 `j` ops: IterKey Define.Copy

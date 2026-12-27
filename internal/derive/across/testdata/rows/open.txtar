@@ -1,0 +1,29 @@
+Transfer row C4. A call through an open dispatch node (an interface whose implementers outside code may add) is a use and an Open weak definition of the cells reachable from its arguments; flows that touch none of them are unaffected.
+-- a.go --
+package m
+
+type T struct{ n, m int }
+
+type Toucher interface{ Touch(t *T) }
+
+func f(x Toucher, t *T, v int) (int, int) {
+	t.n = v
+	x.Touch(t)
+	return t.n, t.m
+}
+
+func g(x Toucher, t *T, v int) int {
+	u := &T{}
+	t.n = v
+	x.Touch(u)
+	return t.n
+}
+-- want a.go f --
+== f
+-- want a.go g --
+== g
+L17 `t.n` reads L15 `t.n`
+L17 `t.n` reads call L16 `x.Touch(u)`
+L17 `t.n` reads L15 `t.n` definite
+L17 `t.n` closed
+no L17 `t.n` open OutsideCode

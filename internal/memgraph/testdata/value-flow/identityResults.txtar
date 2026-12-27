@@ -1,0 +1,40 @@
+The value-flow run on identityResults (valueflow_test.go TestValueFlow_identityResults).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func identity(f func()) func() { return f }
+
+func pick(c bool, f func()) func() {
+	if c {
+		return f
+	}
+	return z
+}
+
+func a() {}
+
+func b() {}
+
+func z() {}
+
+func keep(f func()) func() {
+	f = b
+	return f
+}
+
+func main() {
+	identity(a)()
+	identity(b)()
+	pick(true, a)()
+	keep(a)()
+	var g func() = a
+	h := identity
+	r1 := h(g)
+	r1()
+	r2 := h(b)
+	r2()
+}

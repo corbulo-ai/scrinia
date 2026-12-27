@@ -1,0 +1,5 @@
+# The registrations of github.com/robfig/cron: which argument holds the schedule and the function, the entry kind,
+# and how the scheduler runs it. Read at v1.2.0.
+# callee|wiring|library lines and what they say
+github.com/robfig/cron.Cron#AddFunc|path arg 0 handler arg 1 entry Scheduled runs Concurrent|github.com/robfig/cron@v1.2.0 cron.go:95-97: AddFunc(spec, cmd) is AddJob(spec, FuncJob(cmd)); 100-107: AddJob parses spec (an error leaves nothing added) and Schedules the job; 110-121: Schedule appends the entry, or sends it to the running loop; 170-199: run starts go c.runWithRecovery(e.Job) for every entry whose next time has come, each activation on its own goroutine; 92: FuncJob.Run calls the function
+github.com/robfig/cron.Cron#AddJob|path arg 0 handler arg 1 entry Scheduled runs Concurrent methods github.com/robfig/cron.Job#Run|github.com/robfig/cron@v1.2.0 cron.go:24-26: Job is interface{ Run() }; 100-107: AddJob parses spec and Schedules cmd; 110-121: Schedule appends the entry; 170-199: run starts go c.runWithRecovery(e.Job) per due activation; 156-165: runWithRecovery calls j.Run()

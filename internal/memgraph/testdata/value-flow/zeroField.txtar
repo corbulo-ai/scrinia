@@ -1,0 +1,24 @@
+The value-flow run on zeroField (valueflow_objfields_test.go TestValueFlow_zeroValuedField).
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- m.go --
+package m
+
+type t struct{ h func() int }
+
+func a() int { return 2 }
+
+func never() int {
+	x := &t{}
+	return x.h()
+}
+
+func once() int {
+	x := &t{}
+	x.h = a
+	return x.h()
+}
+
+func Run() int { return never() + once() }

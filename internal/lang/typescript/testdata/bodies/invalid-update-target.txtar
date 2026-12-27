@@ -1,0 +1,19 @@
+rows: 194
+why: an update or assignment whose operand is neither a reference nor a pattern (--{}, [x]++) is an ECMA-262 early
+     error the parser accepts. It is a syntax gap limited to its target: the read of the target is a gap value and
+     the store a gap statement; the function's other statements and its sibling functions are translated as usual.
+     Read as a pattern, the target was evaluated as a target again without end and the run died of a stack
+     overflow.
+-- a.js --
+export function d(x) {
+  --{};
+  [x]++;
+  return x;
+}
+export function e(y) { return y + 1; }
+-- want d --
+L2 `{}` opaque SyntaxGap ParseRecovery row 317
+L3 `[x]` opaque SyntaxGap ParseRecovery row 317
+L4 `x` ops: Use
+-- want e --
+L6 `y + 1` ops: Operator.Add

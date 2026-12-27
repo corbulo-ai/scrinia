@@ -1,0 +1,80 @@
+why: mappings and named returns (the old index's case field-element-writes as input, extended; answers from the
+     source and the Solidity documentation). "Mappings": a mapping's absent key reads the zero value — a read is
+     ElemRead.MapIndex, a write ElemWrite.Map; m[a][b] reads the inner mapping m[a] (it lives in storage) and writes
+     its element b. A compound assignment reads the element, adds, writes it back. "delete a assigns the initial
+     value for the type to a": delete balances[account] writes the zero value to the element. "Return Variables":
+     named results are variables that start at zero (Zero then Define, at their declarations), a bare return returns
+     their values, and so does reaching the end of the body; a function whose unnamed result is never returned
+     returns its zero value. msg.sender is the environment (order 3e). Control: balanceOf returns its expression.
+-- src/contracts/Ledger.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Ledger {
+    mapping(address => uint256) private balances;
+    mapping(address => mapping(address => uint256)) private allowances;
+
+    function credit(address account, uint256 amount) external {
+        balances[account] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external {
+        allowances[msg.sender][spender] = amount;
+    }
+
+    function close(address account) external {
+        delete balances[account];
+    }
+
+    function balanceOf(address account) external view returns (uint256) {
+        return balances[account];
+    }
+
+    function both(address a, address b) external view returns (uint256 first, uint256 second) {
+        first = balances[a];
+        if (a == b) {
+            return;
+        }
+        second = balances[b];
+    }
+
+    function unnamed() external pure returns (uint256) {
+    }
+}
+-- want Ledger.credit --
+L9 `balances` ops: Use FieldRead
+L9 `balances` names src/contracts/Ledger.sol.Ledger.balances
+L9 `balances` type storage map[address]uint256
+L9 `balances[account]` ops: ElemRead.MapIndex ElemWrite.Map
+L9 `balances[account] += amount` ops: Operator.Add
+L9 `amount` ops: Use
+-- want Ledger.approve --
+L13 `allowances` ops: Use FieldRead
+L13 `msg.sender` ops: FuncRef.Function Call.Plain
+L13 `msg.sender` names solidity:builtin.msg.sender
+L13 `allowances[msg.sender]` ops: ElemRead.MapIndex
+L13 `allowances[msg.sender]` type storage map[address]uint256
+L13 `allowances[msg.sender][spender]` ops: ElemWrite.Map
+L13 `amount` ops: Use
+-- want Ledger.close --
+L17 `delete balances[account]` ops: Zero
+L17 `delete balances[account]` type uint256
+L17 `balances[account]` ops: ElemWrite.Map
+-- want Ledger.balanceOf --
+L21 `balances[account]` ops: ElemRead.MapIndex
+L21 `return balances[account];` ops: return
+-- want Ledger.both --
+local first uint256 result
+local second uint256 result
+L24 `uint256 first` ops: Zero Define.Copy
+L24 `uint256 second` ops: Zero Define.Copy
+L25 `balances[a]` ops: ElemRead.MapIndex
+L25 `first` ops: Assign.Copy
+L26 `a == b` ops: Operator.Eq branch
+L26 `a == b` type bool
+L27 `return;` ops: Use Use return
+L29 `second` ops: Assign.Copy
+L30 `}` ops: Use Use return
+-- want Ledger.unnamed --
+L33 `}` ops: Zero return
+L33 `}` type uint256

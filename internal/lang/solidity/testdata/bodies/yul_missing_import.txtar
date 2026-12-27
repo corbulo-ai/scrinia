@@ -1,0 +1,50 @@
+why: a Yul name bound by an import whose file is not in the checkout (Solidity documentation, "Inline Assembly":
+     "Access to External Variables, Functions and Libraries" — a constant of the surrounding file is read by its
+     name). ./missing.sol is absent (a submodule not cloned, a file a build step generates), so what K and Floor
+     are is not known: each read is an unresolved name, Open MissingDependency, exactly as the same name read in
+     Solidity code (g), and the rest of the block is translated — the sload and the sub still take it as their
+     operand. Control: L is declared here, so sload(L) reads the constant.
+-- src/C.sol --
+pragma solidity ^0.8.20;
+
+import {K, Floor} from "./missing.sol";
+
+uint256 constant L = 7;
+
+contract C {
+    function f() external view returns (uint256 r) {
+        assembly {
+            r := sload(K)
+        }
+    }
+
+    function g() external pure returns (uint256) {
+        return K;
+    }
+
+    function h(uint256 n) external pure returns (uint256 r) {
+        assembly {
+            r := sub(n, Floor)
+        }
+    }
+
+    function known() external view returns (uint256 r) {
+        assembly {
+            r := sload(L)
+        }
+    }
+}
+-- want C.f --
+L10 `K` unresolved Member K MissingDependency
+L10 `K` prov Syntax Open MissingDependency
+L10 `r := sload(K)` ops: Assign.Copy
+-- want C.g --
+L15 `K` unresolved Member K MissingDependency
+L15 `K` prov Syntax Open MissingDependency
+-- want C.h --
+L20 `Floor` unresolved Member Floor MissingDependency
+L20 `Floor` prov Syntax Open MissingDependency
+L20 `sub(n, Floor)` ops: Operator.Sub
+L20 `r := sub(n, Floor)` ops: Assign.Copy
+-- want C.known --
+L26 `L` ops: GlobalRead

@@ -1,0 +1,2 @@
+{"wrong": "S3: queries/wrong-s3b.json end literal: all Global (set on decl) on memory", "name": "wrong-s3b", "ask": "origins", "direction": "backward", "matchSites": true,
+  "ends": [{"name": "literal", "when": {"mem": ["Def"], "all": ["Global"]}}]}

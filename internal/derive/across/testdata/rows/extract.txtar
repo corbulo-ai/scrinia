@@ -1,0 +1,17 @@
+Transfer row M11. An extract of a call's result takes that result's points-to from the callee's summary.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func two(p *T) (*T, error) { return p, nil }
+
+func f(p *T) int {
+	q, _ := two(p)
+	return q.n
+}
+-- want a.go two --
+== two
+-- want a.go f --
+== f
+L9 `q` origins result L8 `two(p)`

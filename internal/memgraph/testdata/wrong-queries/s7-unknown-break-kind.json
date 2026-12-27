@@ -1,0 +1,2 @@
+{"wrong": "S7: queries/wrong-s7a.json break unknown_kind: \"unknown_kind\" is no break kind", "name": "wrong-s7a", "ask": "origins", "direction": "backward", "matchSites": true,
+  "breaks": [{"kind": "unknown_kind", "reason": "OpenDispatch", "when": {"all": ["OpenDispatch"]}, "farKey": "self", "far": "none_stored"}]}

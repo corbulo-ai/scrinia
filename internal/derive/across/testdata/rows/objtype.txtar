@@ -1,0 +1,42 @@
+An object's row states the type of what it is, where the function's stored facts say it: what a creation makes (an allocation's pointee, a local's storage), what a parameter or a call's result points at (its declared pointee), what a state read's cell holds, an aggregate held in place (its own type). The type of what an interface holds is not known from the function.
+-- a.go --
+package m
+
+type Lv struct{ n int }
+
+type Config struct {
+	URL   string
+	Level Lv
+	Next  *Config
+}
+
+type I interface{ M() }
+
+func made() *Config {
+	c := &Config{}
+	c.Level.n = 1
+	return c
+}
+
+func given(c *Config, i I) int {
+	i.M()
+	return c.Next.Level.n
+}
+
+func result() int {
+	c := made()
+	return c.Level.n
+}
+-- want a.go made --
+== made
+object alloc L14 `Config{}` type Config
+object interior L15 `c.Level` type Lv
+-- want a.go given --
+== given
+object param c type Config
+object param i type unknown
+object read L21 `c.Next` type Config
+object interior L21 `c.Next.Level` type Lv
+-- want a.go result --
+== result
+object result L25 `made()` type Config

@@ -1,0 +1,42 @@
+why: member access binds tighter than comparison, comparison tighter than && and || (the old index's case
+     member-precedence as input; Solidity documentation, "Order of Precedence of Operators"). msg.sender == owner &&
+     block.timestamp > unlockAt is (msg.sender == owner) && (block.timestamp > unlockAt): a short-circuit whose
+     operands are the two comparisons, the right one in the block the left reaches when true. msg.sender.balance is
+     the balance member of msg.sender (both order 3e: the environment, then an address's member, opaque with
+     msg.sender as its input). require(c) branches on c; false raises no data. balances[msg.sender] -= amount reads the element, subtracts,
+     writes it back.
+-- src/Vault.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Vault {
+    address public owner;
+    uint256 public unlockAt;
+    mapping(address => uint256) public balances;
+
+    function withdraw(uint256 amount) external {
+        require(msg.sender == owner && block.timestamp > unlockAt);
+        require(amount <= balances[msg.sender]);
+        balances[msg.sender] -= amount;
+    }
+
+    function relay() external view returns (bool) {
+        return unlockAt == 0 || msg.sender.balance > unlockAt;
+    }
+}
+-- want Vault.withdraw --
+L10 `msg.sender == owner && block.timestamp > unlockAt` ops: Merge.ShortCircuit branch jump.next branch
+L10 `msg.sender == owner` ops: Operator.Eq
+L10 `block.timestamp > unlockAt` ops: Operator.Gt
+L10 `block.timestamp` names solidity:builtin.block.timestamp
+L10 `require(msg.sender == owner && block.timestamp > unlockAt)` ops: Zero panic
+L11 `amount <= balances[msg.sender]` ops: Operator.Le branch
+L12 `balances[msg.sender]` ops: ElemRead.MapIndex ElemWrite.Map
+L12 `balances[msg.sender] -= amount` ops: Operator.Sub
+-- want Vault.relay --
+L16 `unlockAt == 0 || msg.sender.balance > unlockAt` ops: Merge.ShortCircuit branch jump.next
+L16 `unlockAt == 0` ops: Operator.Eq
+L16 `msg.sender.balance > unlockAt` ops: Operator.Gt
+L16 `msg.sender.balance` ops: FuncRef.Function Call.Plain
+L16 `msg.sender.balance` names solidity:builtin.address.balance
+L16 `msg.sender` names solidity:builtin.msg.sender

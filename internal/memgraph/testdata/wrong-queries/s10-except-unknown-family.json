@@ -1,0 +1,2 @@
+{"wrong": "use reach/rules except: memgraph: query file wrong-s10a.json: family: unknown family \"linkk\"", "name": "wrong-s10a", "ask": "origins", "direction": "backward", "matchSites": true,
+  "rules": [{"use": "reach/rules", "except": {"families": ["linkk"]}}]}

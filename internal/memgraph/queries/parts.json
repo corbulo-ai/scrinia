@@ -1,0 +1,43 @@
+{
+  "name": "parts", "ask": "follow", "direction": "backward", "matchSites": true,
+  "lanes": ["value", "by-object", "after-object", "written-outside"],
+  "defs": {
+    "string-add": {"ops": ["Operator"], "opSub": ["Add"], "opBasic": ["String"]},
+    "text-kept": {"ops": ["Convert"], "opSub": ["Value", "ToInterface", "StringToBytes", "BytesToString", "StringToRunes", "RunesToString", "TypeOnly", "Coerce"]},
+    "resolving-call": {"sources": ["Call"], "has": [{"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectBase"]}},
+      {"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectURL"]}}]},
+    "text-call": {"sources": ["Call"], "has": [{"family": "effect-operand", "adj": "out",
+      "edge": {"aux": ["EffectFormat", "EffectFormatBraces", "EffectTextPart", "EffectPathElement", "EffectSeparator", "EffectBase"]}}]}
+  },
+  "rules": [
+    {"via": "text part 1 of a concatenation", "family": "operand", "adj": "in", "from": "@string-add", "edge": {"aux": ["RoleFlow"], "slot": [0]}},
+    {"via": "text part 2 of a concatenation", "family": "operand", "adj": "in", "from": "@string-add", "edge": {"aux": ["RoleFlow"], "slot": [1]}},
+    {"via": "the value converted (its text kept)", "family": "operand", "adj": "in", "from": "@text-kept", "edge": {"aux": ["RoleFlow"]}},
+    {"via": "a value the merge may take", "family": "operand", "adj": "in", "from": {"ops": ["Merge"]}, "edge": {"aux": ["RoleFlow"]}},
+    {"via": "a part of the text the call composes", "family": "lib-flow", "adj": "in", "edge": {"auxAll": ["Placed"]}},
+    {"via": "a part of the text the call composes", "family": "lib-flow", "adj": "in", "edge": {"auxAll": ["Template"]}},
+    {"via": "a part of the text the call composes", "family": "lib-flow", "adj": "in", "from": "@text-call", "edge": {"auxNone": ["Placed", "Template"]}},
+    {"via": "the constructor call that makes the object from a reference and a base", "family": "operand", "adj": "out",
+      "from": {"ops": ["ConstructObject"]}, "edge": {"slot": [1]}, "to": "@resolving-call"},
+    {"via": "the base the reference is resolved against", "family": "effect-operand", "adj": "out", "from": "@resolving-call",
+      "edge": {"aux": ["EffectBase"]}},
+    {"via": "the reference resolved against the base", "family": "effect-operand", "adj": "out", "from": "@resolving-call",
+      "edge": {"aux": ["EffectURL"]}},
+    {"via": "stored value", "family": "operand", "adj": "in", "from": {"sources": ["Operands"]}, "edge": {"aux": ["RoleStored"]}},
+    {"via": "tuple", "family": "operand", "adj": "in", "from": {"ops": ["Extract"]}, "edge": {"aux": ["RoleFlow"]}, "to": {"notOps": "@call-ops"}},
+    {"use": "origins/rules", "except": {"families": ["operand", "lib-flow"]}}
+  ],
+  "ends": [
+    {"use": "origins/ends"},
+    {"name": "part", "when": {"kinds": ["value"], "notOps": ["Literal"]}, "alone": true}
+  ],
+  "breaks": [
+    {"kind": "not_modelled", "reason": "NotBuilt",
+      "detail": "a call that composes a text from an operand whose place in the text is not stated (a format that is no literal of the body or has a verb that is not plain, the elements of a slice): the order of its parts is not known",
+      "when": {"sources": ["Call"], "has": [{"family": "effect-operand", "adj": "out",
+        "edge": {"aux": ["EffectFormat", "EffectFormatBraces", "EffectTextPart", "EffectPathElement", "EffectSeparator", "EffectBase"]}},
+        {"family": "lib-flow", "adj": "in", "edge": {"auxNone": ["Placed", "Template"]}}]},
+      "farKey": "self", "far": "none_stored"},
+    {"use": "origins/breaks"}
+  ]
+}

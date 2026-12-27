@@ -1,0 +1,1 @@
+{"name": "w2-expansion", "ask": "find", "start": {"kinds": ["value"], "when": {"macro": ["SAME"], "expansion": {"eq": 1}, "ops": ["Operator"]}}}

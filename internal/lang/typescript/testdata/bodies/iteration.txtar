@@ -1,0 +1,203 @@
+rows: 140 320 321 322
+why: for…of iterates by the iterator protocol (IterNext.Protocol: the implicit [Symbol.iterator]() and next() calls
+     are Overloadable, joined by link through the iterated type): its element type is an array's element, a
+     string's characters, a Map's entries; resting on a declared type (Typed, Open, UncheckedType), established by
+     the syntax for a primitive or a literal (Exact), not established for an untyped source (Open, MissingType).
+     An array or a tuple is iterated as a range over a slice reads its elements (IterNext.Slice, not
+     Overloadable: no iterator code runs; driver's decision 2).
+     for…in iterates the enumerable member names (IterNext.Keys, strings, Exact): each name is computed from the
+     iterated object itself (IterDerived.Keys), never read from a cell of it. for await…of iterates by the
+     asynchronous protocol (each step awaited: a suspension point); a sync iterable's elements are awaited. The left
+     side is a per-iteration declaration, or an assignment target written each step.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022"}}
+-- a.ts --
+export function f(xs: string[], m: Map<string, number>, o, s: string) {
+  for (const x of xs) x.trim();
+  for (const e of m) {}
+  for (const k in o) {}
+  for (const c of s) {}
+  for (const y of [1, 2]) {}
+  for (o.p of xs) {}
+  let z;
+  for (z of o) {}
+}
+export async function g(it: AsyncIterable<number>, ps: Promise<string>[]) {
+  for await (const n of it) {}
+  for await (const q of ps) {}
+}
+-- want f --
+local xs []string param
+local m globalThis.Map[string, float64] param
+local o ? param
+local s string param
+local x ? var
+local e ? var
+local k ? var
+local c ? var
+local y ? var
+local z ? var
+L1 `xs: string[]` ops: Param.Positional
+L1 `xs: string[]` prov Syntax Exact
+L1 `xs: string[]` type []string
+L1 `m: Map<string, number>` ops: Param.Positional
+L1 `m: Map<string, number>` prov Syntax Exact
+L1 `m: Map<string, number>` type globalThis.Map[string, float64]
+L1 `o` ops: Param.Positional
+L1 `o` prov Syntax Exact
+L1 `o` type ?
+L1 `s: string` ops: Param.Positional
+L1 `s: string` prov Syntax Exact
+L1 `s: string` type string
+L2 `xs` ops: Use
+L2 `xs` prov Syntax Exact
+L2 `xs` type []string
+L2 `for (const x of xs) x.trim();` ops: IterNext.Slice IterElem jump.next branch jump.back
+no L2 `for (const x of xs) x.trim();` flag Overloadable
+L2 `for (const x of xs) x.trim();` prov Typed Open UncheckedType
+L2 `for (const x of xs) x.trim();` type bool
+L2 `for (const x of xs) x.trim();` type string
+L2 `x`#1 ops: Define.Reference
+L2 `x`#1 prov Syntax Exact
+L2 `x`#2 ops: Use
+L2 `x`#2 prov Syntax Exact
+L2 `x`#2 type string
+L2 `x.trim` ops: FuncRef.Method
+L2 `x.trim` prov Typed Open UncheckedType
+L2 `x.trim` type func() string
+L2 `x.trim` names globalThis.String.trim
+L2 `x.trim()` ops: Call.Plain
+L2 `x.trim()` may-panic NilDeref
+L2 `x.trim()` prov Typed Open UncheckedType
+L2 `x.trim()` type string
+L3 `m` ops: Use
+L3 `m` prov Syntax Exact
+L3 `m` type globalThis.Map[string, float64]
+L3 `for (const e of m) {}` ops: IterNext.Protocol IterElem jump.next branch jump.back
+L3 `for (const e of m) {}` flag Overloadable
+L3 `for (const e of m) {}` prov Typed Open UncheckedType
+L3 `for (const e of m) {}` type bool
+L3 `for (const e of m) {}` type (string, float64)
+L3 `e` ops: Define.Reference
+L3 `e` prov Syntax Exact
+L4 `o` ops: Use
+L4 `o` prov Syntax Exact
+L4 `o` type ?
+L4 `for (const k in o) {}` ops: IterNext.Keys IterDerived.Keys jump.next branch jump.back
+L4 `for (const k in o) {}` derived-from L4 `o`
+L4 `for (const k in o) {}` prov Syntax Exact
+L4 `for (const k in o) {}` type bool
+L4 `for (const k in o) {}` type string
+L4 `k` ops: Define.Reference
+L4 `k` prov Syntax Exact
+L5 `s` ops: Use
+L5 `s` prov Syntax Exact
+L5 `s` type string
+L5 `for (const c of s) {}` ops: IterNext.Protocol IterElem jump.next branch jump.back
+L5 `for (const c of s) {}` flag Overloadable
+L5 `for (const c of s) {}` prov Typed Open UncheckedType
+L5 `for (const c of s) {}` type bool
+L5 `for (const c of s) {}` type string
+L5 `c` ops: Define.Reference
+L5 `c` prov Syntax Exact
+L6 `[1, 2]` ops: ConstructCollection.SliceLiteral
+L6 `[1, 2]` prov Syntax Exact
+L6 `[1, 2]` type []float64
+L6 `1` ops: Literal Literal ElemWrite.Index
+L6 `1` prov Syntax Exact
+L6 `1` type float64
+L6 `2` ops: Literal Literal ElemWrite.Index
+L6 `2` prov Syntax Exact
+L6 `2` type float64
+L6 `for (const y of [1, 2]) {}` ops: IterNext.Slice IterElem jump.next branch jump.back
+no L6 `for (const y of [1, 2]) {}` flag Overloadable
+L6 `for (const y of [1, 2]) {}` prov Syntax Exact
+L6 `for (const y of [1, 2]) {}` type bool
+L6 `for (const y of [1, 2]) {}` type float64
+L6 `y` ops: Define.Reference
+L6 `y` prov Syntax Exact
+L7 `xs` ops: Use
+L7 `xs` prov Syntax Exact
+L7 `xs` type []string
+L7 `for (o.p of xs) {}` ops: IterNext.Slice IterElem jump.next branch jump.back
+no L7 `for (o.p of xs) {}` flag Overloadable
+L7 `for (o.p of xs) {}` prov Typed Open UncheckedType
+L7 `for (o.p of xs) {}` type bool
+L7 `for (o.p of xs) {}` type string
+L7 `o` ops: Use
+L7 `o` prov Syntax Exact
+L7 `o` type ?
+L7 `o.p` ops: FieldWrite.Reference
+L7 `o.p` may-panic NilDeref
+L7 `o.p` prov Syntax Exact
+L7 `o.p` names p
+L8 `z` ops: Literal Define.Reference
+L8 `z` prov Syntax Exact
+L8 `z` type undefined
+L9 `o` ops: Use
+L9 `o` prov Syntax Exact
+L9 `o` type ?
+L9 `for (z of o) {}` ops: IterNext.Protocol IterElem jump.next branch jump.back
+L9 `for (z of o) {}` flag Overloadable
+L9 `for (z of o) {}` prov Syntax Open MissingType
+L9 `for (z of o) {}` type bool
+L9 `for (z of o) {}` type ?
+L9 `z` ops: Assign.Reference
+L9 `z` prov Syntax Exact
+L1 `{ …` ops: Literal return
+L1 `{ …` prov Syntax Exact
+L1 `{ …` type undefined
+L2 `for (const x of xs) x.trim();` region RangeLoop
+L3 `for (const e of m) {}` region RangeLoop
+L4 `for (const k in o) {}` region RangeLoop
+L5 `for (const c of s) {}` region RangeLoop
+L6 `for (const y of [1, 2]) {}` region RangeLoop
+L7 `for (o.p of xs) {}` region RangeLoop
+L9 `for (z of o) {}` region RangeLoop
+-- want g --
+local it globalThis.AsyncIterable[float64] param
+local ps []globalThis.Promise[string] param
+local n ? var
+local q ? var
+L11 `it: AsyncIterable<number>` ops: Param.Positional
+L11 `it: AsyncIterable<number>` prov Syntax Exact
+L11 `it: AsyncIterable<number>` type globalThis.AsyncIterable[float64]
+L11 `ps: Promise<string>[]` ops: Param.Positional
+L11 `ps: Promise<string>[]` prov Syntax Exact
+L11 `ps: Promise<string>[]` type []globalThis.Promise[string]
+L12 `it` ops: Use
+L12 `it` prov Syntax Exact
+L12 `it` type globalThis.AsyncIterable[float64]
+L12 `for await (const n of it) {}` ops: IterNext.AsyncProtocol IterElem jump.next branch jump.back
+L12 `for await (const n of it) {}` flag Overloadable
+L12 `for await (const n of it) {}` prov Typed Open UncheckedType
+L12 `for await (const n of it) {}` type bool
+L12 `for await (const n of it) {}` type float64
+L12 `n` ops: Define.Reference
+L12 `n` prov Syntax Exact
+L13 `ps` ops: Use
+L13 `ps` prov Syntax Exact
+L13 `ps` type []globalThis.Promise[string]
+L13 `for await (const q of ps) {}` ops: IterNext.AsyncProtocol IterElem jump.next branch jump.back
+L13 `for await (const q of ps) {}` flag Overloadable
+L13 `for await (const q of ps) {}` prov Typed Open UncheckedType
+L13 `for await (const q of ps) {}` type bool
+L13 `for await (const q of ps) {}` type string
+L13 `q` ops: Define.Reference
+L13 `q` prov Syntax Exact
+L11 `{ …` ops: Literal FuncRef.Method Call.Plain return
+L11 `{ …` prov Syntax Exact
+L11 `{ …` type undefined
+L11 `{ …` prov Resolved Exact
+L11 `{ …` type ?
+L11 `{ …` names globalThis.PromiseConstructor.resolve
+L11 `{ …` type globalThis.Promise[undefined]
+L11 `async function g(it: AsyncIterable<number>, ps: Promise<string>[]) { …` ops: Catch FuncRef.Method Call.Plain return
+L11 `async function g(it: AsyncIterable<number>, ps: Promise<string>[]) { …` prov Syntax Exact
+L11 `async function g(it: AsyncIterable<number>, ps: Promise<string>[]) { …` type ?
+L11 `async function g(it: AsyncIterable<number>, ps: Promise<string>[]) { …` prov Resolved Exact
+L11 `async function g(it: AsyncIterable<number>, ps: Promise<string>[]) { …` names globalThis.PromiseConstructor.reject
+L11 `async function g(it: AsyncIterable<number>, ps: Promise<string>[]) { …` type globalThis.Promise[?]
+L12 `for await (const n of it) {}` region RangeLoop
+L13 `for await (const q of ps) {}` region RangeLoop
+L11 `async function g(it: AsyncIterable<number>, ps: Promise<string>[]) { …` region Try handler implicit

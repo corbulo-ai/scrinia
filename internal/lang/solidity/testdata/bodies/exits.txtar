@@ -1,0 +1,87 @@
+why: exceptional exits (Solidity documentation, "Error handling: Assert, Require, Revert and Exceptions", "Errors and
+     the Revert Statement"; the old index's cases revert-scopes and builtin-guards as inputs). Each is the Panic exit
+     of its block raising the revert data a caller receives: revert CustomError(args) a record of the error's type
+     with its parameters written (FieldWrite per parameter, AllSet); revert("msg") and require(c, "msg") Error(msg)
+     (the message converted to the builtin Error type); require(c) and revert() no data (an empty byte array);
+     require(c, CustomError(args)) (0.8.26) the error's record; assert(c) Panic(0x01). require and assert evaluate all
+     their arguments (the message even when c holds: they are functions) and branch on c: the exit is taken when c is
+     false. selfdestruct(a) is a call of the builtin that never returns: the whole message call ends successfully with no
+     data (even where results are declared), so no caller goes on after it. Statements after an exit are unreachable. Control: a function whose
+     check passes falls through to its return. Errors declared in a contract or at file level resolve; a contract
+     member's error is the record of that contract's TypeDecl.Error.
+-- src/contracts/Router.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+error Global(uint256 code, address who);
+
+contract Router {
+    error Expired(uint256 deadline);
+
+    uint256 public routed;
+    address public owner;
+
+    function route(uint256 amount, uint256 deadline) external {
+        if (block.timestamp > deadline) revert Expired(deadline);
+        if (amount == 0) revert("zero amount");
+        routed += amount;
+    }
+
+    function guard(uint256 amount) external view returns (uint256) {
+        require(amount > 0);
+        require(amount < 100, "too big");
+        require(amount != 7, Global(amount, owner));
+        assert(amount != 8);
+        return amount;
+    }
+
+    function stop() external returns (uint256 left) {
+        left = 1;
+        revert();
+    }
+
+    function bare() external pure {
+        revert;
+    }
+
+    function end(address payable to) external returns (uint256 kept) {
+        kept = 5;
+        selfdestruct(to);
+    }
+}
+-- want Router.route --
+L13 `block.timestamp > deadline` ops: Operator.Gt branch
+L13 `revert Expired(deadline);` ops: ConstructObject.Value FieldWrite.Copy panic
+L13 `revert Expired(deadline);` type Router.sol.Router.Expired
+L13 `revert Expired(deadline);` names src/contracts/Router.sol.Router.Expired.deadline
+L13 `revert Expired(deadline);` flag AllSet
+L14 `revert("zero amount");` ops: Convert.Value panic
+L14 `revert("zero amount");` type Error
+L14 `"zero amount"` type memory string
+L15 `routed += amount` ops: Operator.Add
+-- want Router.guard --
+L19 `amount > 0` ops: Operator.Gt branch
+L19 `require(amount > 0)` ops: Zero panic
+L19 `require(amount > 0)` type memory []byte
+L20 `amount < 100` ops: Operator.Lt branch
+L20 `require(amount < 100, "too big")` ops: Convert.Value panic
+L20 `require(amount < 100, "too big")` type Error
+L21 `Global(amount, owner)` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy
+L21 `Global(amount, owner)` type Router.sol.Global
+L21 `amount != 7` ops: Operator.Ne branch
+L21 `require(amount != 7, Global(amount, owner))` ops: panic
+L22 `amount != 8` ops: Operator.Ne branch
+L22 `assert(amount != 8)` ops: Literal Convert.Value panic
+L22 `assert(amount != 8)` type Panic
+L23 `return amount;` ops: return
+-- want Router.stop --
+L27 `left` ops: Assign.Copy
+L28 `revert();` ops: Zero panic
+-- want Router.bare --
+L32 `revert;` ops: Zero panic
+-- want Router.end --
+L36 `kept` ops: Assign.Copy
+L37 `selfdestruct` ops: FuncRef.Function
+L37 `selfdestruct` names solidity:builtin.selfdestruct
+L37 `selfdestruct(to)` ops: Call.Plain noreturn
+L37 `to` ops: Use

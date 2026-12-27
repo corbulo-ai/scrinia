@@ -1,0 +1,122 @@
+why: a diamond (the old path corpus's upgradeable-storage Diamond.sol as input; answers from the Solidity
+     documentation, "Multiple Inheritance and Linearization", and solc): solc linearises right to left (the last base written is
+     the most derived), so the Extends rows are the written bases reversed, Order = precedence, most specific first
+     (C: X 0, Y 1; D: C 0, B 1), and C3 over them gives solc's B = B, X; C = C, X, Y; D = D, C, B, X, Y (computed by a
+     reader, not stored: TestLinearizationFromBaseRows). Storage follows the linearisation reversed: D holds y 0, x 1, b 2, c 3,
+     d 4 (20 bytes); B holds x 0, b 1; C holds y 0, x 1, c 2. Each contract states every variable it
+     holds, inherited ones included: D's rows are solc's layout of D (x at 1 in D, at 0 in X). Checked with solc 0.8.28: AST linearizedBaseContracts and --storage-layout.
+-- src/contracts/Diamond.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract X {
+    uint256 internal x;
+}
+
+contract Y {
+    uint256 internal y;
+}
+
+contract B is X {
+    uint256 internal b;
+}
+
+contract C is Y, X {
+    uint256 internal c;
+}
+
+// The compiler linearizes D as D, C, B, X, Y: its slots hold y, x, b, c,
+// then d.
+contract D is B, C {
+    address internal d;
+
+    fallback() external payable {
+        (bool ok, ) = d.delegatecall(msg.data);
+        require(ok, "call failed");
+    }
+}
+-- want decls src/contracts/Diamond.sol --
+file src/contracts/Diamond.sol package  class Source cond -
+d0 TypeDecl.Class X [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 Field.Named x recv X : uint256 parent d0 order 0 [Exported] (Syntax, Exact)
+d2 Callable.Method <init> recv X : func() parent d0 [HasBody Synthetic] (Syntax, Exact)
+d3 Param.Receiver this : Diamond.sol.X parent d2 order 0 (Syntax, Exact)
+d4 Callable.Constructor constructor recv X : func() parent d0 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d5 Param.Receiver this : Diamond.sol.X parent d4 order 0 (Syntax, Exact)
+d6 TypeDecl.Class Y [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d7 Field.Named y recv Y : uint256 parent d6 order 0 [Exported] (Syntax, Exact)
+d8 Callable.Method <init> recv Y : func() parent d6 [HasBody Synthetic] (Syntax, Exact)
+d9 Param.Receiver this : Diamond.sol.Y parent d8 order 0 (Syntax, Exact)
+d10 Callable.Constructor constructor recv Y : func() parent d6 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d11 Param.Receiver this : Diamond.sol.Y parent d10 order 0 (Syntax, Exact)
+d12 TypeDecl.Class B [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d13 Base.Extends _ : Diamond.sol.X parent d12 order 0 (Syntax, Exact)
+d14 Field.Named b recv B : uint256 parent d12 order 0 [Exported] (Syntax, Exact)
+d15 Callable.Method <init> recv B : func() parent d12 [HasBody Synthetic] (Syntax, Exact)
+d16 Param.Receiver this : Diamond.sol.B parent d15 order 0 (Syntax, Exact)
+d17 Callable.Constructor constructor recv B : func() parent d12 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d18 Param.Receiver this : Diamond.sol.B parent d17 order 0 (Syntax, Exact)
+d19 TypeDecl.Class C [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d20 Base.Extends _ : Diamond.sol.X parent d19 order 0 (Syntax, Exact)
+d21 Base.Extends _ : Diamond.sol.Y parent d19 order 1 (Syntax, Exact)
+d22 Field.Named c recv C : uint256 parent d19 order 0 [Exported] (Syntax, Exact)
+d23 Callable.Method <init> recv C : func() parent d19 [HasBody Synthetic] (Syntax, Exact)
+d24 Param.Receiver this : Diamond.sol.C parent d23 order 0 (Syntax, Exact)
+d25 Callable.Constructor constructor recv C : func() parent d19 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d26 Param.Receiver this : Diamond.sol.C parent d25 order 0 (Syntax, Exact)
+d27 TypeDecl.Class D [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d28 Base.Extends _ : Diamond.sol.C parent d27 order 0 (Syntax, Exact)
+d29 Base.Extends _ : Diamond.sol.B parent d27 order 1 (Syntax, Exact)
+d30 Field.Named d recv D : address parent d27 order 0 [Exported] (Syntax, Exact)
+d31 Callable.Fallback fallback recv D : func() parent d27 [Exported HasBody Outside] (Syntax, Exact)
+d32 Param.Receiver this : Diamond.sol.D parent d31 order 0 (Syntax, Exact)
+d33 Callable.Method <init> recv D : func() parent d27 [HasBody Synthetic] (Syntax, Exact)
+d34 Param.Receiver this : Diamond.sol.D parent d33 order 0 (Syntax, Exact)
+d35 Callable.Constructor constructor recv D : func() parent d27 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d36 Param.Receiver this : Diamond.sol.D parent d35 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.24"
+visibility d1 Internal
+visibility d2 Private
+visibility d7 Internal
+visibility d8 Private
+visibility d14 Internal
+visibility d15 Private
+visibility d22 Internal
+visibility d23 Private
+visibility d30 Internal
+visibility d31 External
+visibility d33 Private
+effect d2 Mutating
+effect d4 Mutating
+effect d8 Mutating
+effect d10 Mutating
+effect d15 Mutating
+effect d17 Mutating
+effect d23 Mutating
+effect d25 Mutating
+effect d31 Payable
+effect d33 Mutating
+effect d35 Mutating
+slot d0 Diamond.sol.X.x Storage 0 offset 0
+slot d6 Diamond.sol.Y.y Storage 0 offset 0
+slot d12 Diamond.sol.X.x Storage 0 offset 0
+slot d12 Diamond.sol.B.b Storage 1 offset 0
+slot d19 Diamond.sol.Y.y Storage 0 offset 0
+slot d19 Diamond.sol.X.x Storage 1 offset 0
+slot d19 Diamond.sol.C.c Storage 2 offset 0
+slot d27 Diamond.sol.Y.y Storage 0 offset 0
+slot d27 Diamond.sol.X.x Storage 1 offset 0
+slot d27 Diamond.sol.B.b Storage 2 offset 0
+slot d27 Diamond.sol.C.c Storage 3 offset 0
+slot d27 Diamond.sol.D.d Storage 4 offset 0
+callable d2
+callable d4
+callable d8
+callable d10
+callable d15
+callable d17
+callable d23
+callable d25
+callable d31
+callable d33
+callable d35

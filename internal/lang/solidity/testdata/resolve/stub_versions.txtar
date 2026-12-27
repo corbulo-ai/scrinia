@@ -1,0 +1,31 @@
+Package stub versions (S15). package-lock.json records the installed version, which wins over
+package.json's range: @openzeppelin/contracts 4.9.3 is installed, the artifact holds 4.9.6 and 5.7.0 — the nearest of
+its major line, 4.9.6, is read, standing same-major (version-assumed), and the import declaration is Open StubVersion
+(declarations read at another version). solady is required ^0.1.20 by package.json and not locked: the artifact's
+0.1.26 is of that line (0.x: the minor is the line), but the range selects no one version: same-major, Open
+StubVersion. forge-std is required at 0.9.0, a line the artifact holds no stub of: the newest stub (1.17.0) is read,
+standing other, Open StubVersion. @uniswap/v3-core is not in any manifest: no version is selected, the newest stub
+is read, standing other.
+-- want --
+unit src/A.sol project=. default
+file src/A.sol src/A.sol
+import src/A.sol:1 @openzeppelin/contracts/access/Ownable.sol -> @openzeppelin/contracts/access/Ownable.sol stub @openzeppelin/contracts@4.9.6 same-major
+import src/A.sol:2 solady/src/utils/LibString.sol -> solady/src/utils/LibString.sol stub solady@0.1.26 same-major
+import src/A.sol:3 forge-std/src/Test.sol -> forge-std/src/Test.sol stub forge-std@1.17.0 other
+import src/A.sol:4 @uniswap/v3-core/contracts/interfaces/IUniswapV3Pool.sol unresolved MissingDependency
+decl src/A.sol:1 import-member Ownable -> @openzeppelin/contracts/access/Ownable.sol Ownable (Type) exported open:StubVersion
+decl src/A.sol:2 import-member LibString -> solady/src/utils/LibString.sol LibString (Type) exported open:StubVersion
+decl src/A.sol:3 import-member Test -> forge-std/src/Test.sol Test (Type) exported open:StubVersion
+decl src/A.sol:4 import-member IUniswapV3Pool -> @uniswap/v3-core/contracts/interfaces/IUniswapV3Pool.sol IUniswapV3Pool (Unknown) exported open:MissingDependency
+unresolved src/A.sol:4 Import @uniswap/v3-core/contracts/interfaces/IUniswapV3Pool.sol MissingDependency
+arith src/A.sol unstated
+-- package.json --
+{"name": "a", "dependencies": {"@openzeppelin/contracts": "^4.9.0", "solady": "^0.1.20"}, "devDependencies": {"forge-std": "0.9.0"}}
+-- package-lock.json --
+{"name": "a", "lockfileVersion": 3, "packages": {"": {"name": "a"}, "node_modules/@openzeppelin/contracts": {"version": "4.9.3"}}}
+-- src/A.sol --
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {LibString} from "solady/src/utils/LibString.sol";
+import {Test} from "forge-std/src/Test.sol";
+import {IUniswapV3Pool} from "@uniswap/v3-core/contracts/interfaces/IUniswapV3Pool.sol";
+contract A {}

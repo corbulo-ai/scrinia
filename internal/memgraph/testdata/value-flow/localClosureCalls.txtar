@@ -1,0 +1,28 @@
+The value-flow run on localClosureCalls (valueflow_test.go TestValueFlow_localClosureCalls).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func hello() {}
+
+func bye() {}
+
+func run(c bool) {
+	newExecutor := func() (int, func()) {
+		return 1, func() { hello() }
+	}
+	_, cleanup := newExecutor()
+	cleanup()
+	k := func(g func()) { g() }
+	k(bye)
+	f := hello
+	if c {
+		f = bye
+	}
+	f()
+}
+
+func main() { run(true) }

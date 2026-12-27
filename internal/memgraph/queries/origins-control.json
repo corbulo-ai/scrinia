@@ -1,0 +1,5 @@
+{
+  "name": "origins-control", "extends": "origins",
+  "rules+": [{"use": "control-rules-follow"}],
+  "set": [{"where": {"via": "the entry's input (the state at its start)"}, "stop": false}]
+}

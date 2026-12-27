@@ -1,0 +1,138 @@
+why: low-level calls and call options (the old index's case low-level-calls as input, with a second file; Solidity
+     documentation, "Members of Addresses", "External Function Calls", "Salted contract creations"; compiled with solc
+     0.8.28). a.call(d), a.delegatecall(d), a.staticcall(d), a.send(v), a.transfer(v) run code at an address — outside
+     code: each is an opaque call with the reason OutsideCode on the low-level row, naming the address member, the
+     address its receiver. call, delegatecall and staticcall yield (bool success, bytes data), send yields success,
+     whether or not it is read (a discarded result is still the call's value); send's and transfer's amount, and the
+     {value: …} option, bind the value transferred (ArgTransferValue), {gas: …} the gas (ArgGasLimit) — options after
+     the arguments. delegatecall runs the code on this contract's storage (flag Delegated). transfer reverts when the
+     call fails, forwarding the callee's revert data (solc --ir: if iszero(call(…)) { revert_forward_1() }): a branch on
+     its success whose failure is the exceptional exit raising that data. new Vaulted{salt, value}(…) is a fresh
+     instance whose constructor runs, Exact, the salt and value bound by their forms; new Plain{salt}() of a contract
+     with no constructor runs no code: the salt only picks the address and binds nothing. Control: the checked call's
+     success flag is extracted and tested by the code that reads it.
+-- src/contracts/Payouts.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract Payouts {
+    address public owner;
+
+    event Done(bytes result);
+
+    error CallFailed();
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "owner");
+        _;
+    }
+
+    function discarded(address target, bytes calldata data) external {
+        target.call(data);
+    }
+
+    function sendDiscarded(address payable to) external {
+        to.send(1 ether);
+    }
+
+    function checkedIf(address target, bytes calldata data) external {
+        (bool success, ) = target.call(data);
+        if (!success) revert CallFailed();
+    }
+
+    function checkedRequire(address payable to) external {
+        bool ok = to.send(1 ether);
+        require(ok, "send");
+    }
+
+    function unusedFlag(address target, bytes calldata data) external onlyOwner {
+        (bool success, bytes memory result) = target.delegatecall(data);
+        emit Done(result);
+    }
+
+    function returned(address target) external view returns (bool) {
+        (bool ok, ) = target.staticcall("");
+        return ok;
+    }
+
+    function transferred(address payable to) external {
+        to.transfer(1 ether);
+    }
+
+    struct Exit {
+        address predicate;
+        bool regular;
+    }
+
+    // An exit's hook runs revertless; a bond goes back with send.
+    function finalize(Exit memory exit, address exitor, bytes calldata data) external {
+        exit.predicate.call(data);
+        if (!exit.regular) {
+            payable(exitor).send(1 ether);
+        }
+    }
+}
+-- src/contracts/Forward.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+contract Vaulted {
+    constructor(address owner) payable {}
+}
+
+contract Forward {
+    function forward(address target, bytes calldata data, uint256 amount) external returns (bytes memory) {
+        (bool ok, bytes memory out) = target.call{value: amount, gas: 5000}(data);
+        require(ok, "call");
+        return out;
+    }
+
+    function deploy(bytes32 salt) external payable returns (Vaulted) {
+        return new Vaulted{salt: salt, value: msg.value}(msg.sender);
+    }
+
+    function deployPlain(bytes32 salt) external returns (Plain) {
+        return new Plain{salt: salt}();
+    }
+}
+
+contract Plain {}
+-- want Payouts.discarded --
+L17 `target.call(data)` ops: OpaqueCall.Plain
+L17 `target.call(data)` opaque Call OutsideCode row 323
+L17 `target.call(data)` type (bool, memory []byte)
+-- want Payouts.sendDiscarded --
+L21 `to.send(1 ether)` ops: OpaqueCall.Plain
+L21 `to.send(1 ether)` arg 0 TransferValue
+L21 `to.send(1 ether)` type bool
+L21 `1 ether` type uint256
+-- want Payouts.checkedIf --
+L25 `target.call(data)` ops: OpaqueCall.Plain Extract
+L25 `bool success` ops: Define.Copy
+L26 `!success` ops: Operator.Not branch
+-- want Payouts.unusedFlag.closure1 --
+L35 `target.delegatecall(data)` ops: OpaqueCall.Plain Extract Extract
+L35 `target.delegatecall(data)` flag Delegated
+L36 `emit Done(result);` ops: ConstructObject.Value FieldWrite.Copy Literal Convert.Value Call.Plain
+-- want Payouts.returned --
+L40 `target.staticcall("")` ops: OpaqueCall.Plain Extract
+-- want Payouts.transferred --
+L45 `to.transfer(1 ether)` ops: OpaqueCall.Plain Extract Extract branch panic
+L45 `to.transfer(1 ether)` arg 0 TransferValue
+-- want Payouts.finalize --
+L55 `exit.predicate` ops: FieldRead
+L55 `exit.predicate.call(data)` opaque Call OutsideCode row 323
+L57 `payable(exitor).send(1 ether)` ops: OpaqueCall.Plain
+-- want Forward.forward --
+L10 `target.call{value: amount, gas: 5000}(data)` ops: OpaqueCall.Plain Extract Extract
+L10 `target.call{value: amount, gas: 5000}(data)` arg 1 TransferValue
+L10 `target.call{value: amount, gas: 5000}(data)` arg 2 GasLimit
+L10 `5000` type uint256
+-- want Forward.deploy --
+L16 `new Vaulted` ops: ConstructObject.New FuncRef.Method
+L16 `new Vaulted{salt: salt, value: msg.value}(msg.sender)` ops: Call.Plain
+L16 `new Vaulted{salt: salt, value: msg.value}(msg.sender)` arg 1 Salt
+L16 `new Vaulted{salt: salt, value: msg.value}(msg.sender)` arg 2 TransferValue
+L16 `new Vaulted{salt: salt, value: msg.value}(msg.sender)` prov Resolved Exact
+-- want Forward.deployPlain --
+L20 `new Plain` ops: ConstructObject.New

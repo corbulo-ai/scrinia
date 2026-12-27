@@ -1,0 +1,1 @@
+{ ops(effect: [ProcExec, File]) { total complete rows(first: 25) { place origins(threat: [remote]) { total } } } }

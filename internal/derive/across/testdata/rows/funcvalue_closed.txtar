@@ -1,0 +1,17 @@
+Transfer row C2. A call through a function value whose points-to is a closed set of functions applies each candidate's summary; the result is a candidate.
+-- a.go --
+package m
+
+func inc(x int) int { return x + 1 }
+func dbl(x int) int { return x * 2 }
+
+func pick(b bool, x int) int {
+	f := inc
+	if b {
+		f = dbl
+	}
+	return f(x)
+}
+-- want a.go pick --
+== pick
+only L11 `f` origins: function inc, function dbl

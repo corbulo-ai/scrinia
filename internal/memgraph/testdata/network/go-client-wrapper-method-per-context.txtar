@@ -1,0 +1,62 @@
+A Go client wrapper, func (c *Client) do(method, path string), building http.NewRequest(method, c.base+path, nil) and
+sending it with c.http.Do: each caller's method and path reach NewRequest through do's parameters, so each caller's
+request is matched in its own calling context and its row is named at the caller's c.do call, sent by do's Do call.
+GetUser's c.do("GET", "/v1/users/"+id) meets only GET /v1/users/{id}; DeleteUser's c.do("DELETE", ...) only DELETE
+/v1/users/{id}. c.base is a field nothing in the checkout writes: the part before the path's first "/" is not compared
+(host unknown). Do's own request has no context of its own: both are fixed by a call site.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- web/client.go --
+package web
+
+import "net/http"
+
+type Client struct {
+	base string
+	http *http.Client
+}
+
+func (c *Client) do(method, path string) (*http.Response, error) {
+	req, err := http.NewRequest(method, c.base+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.http.Do(req)
+}
+
+func (c *Client) GetUser(id string) (*http.Response, error) {
+	return c.do("GET", "/v1/users/"+id) // @get
+}
+
+func (c *Client) DeleteUser(id string) (*http.Response, error) {
+	return c.do("DELETE", "/v1/users/"+id) // @delete
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getUser(w http.ResponseWriter, r *http.Request)    {}
+func deleteUser(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/v1/users/{id}", getUser)
+	r.Delete("/v1/users/{id}", deleteUser)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@delete -> api.deleteUser Template, host Unknown, method Delete
+@delete -> api.deleteUser sent at web/client.go:15
+@delete sent by web.Client.do
+@get -> api.getUser Template, host Unknown, method Get
+@get -> api.getUser sent at web/client.go:15
+@get sent by web.Client.do

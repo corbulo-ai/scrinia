@@ -1,0 +1,309 @@
+why: method calls (Reference, "Method call expressions"; the old index's case trait-method-dispatch as input, its
+     other-crate impl and unbounded call left out because rustc refuses them without that crate). The receiver's
+     type is probed: the type itself, then each deref step (a reference's target, Box's content, a type's Deref
+     impl — its deref called implicitly), and at each candidate by value, then &, then &mut; inherent methods
+     before methods of traits in scope; the receiver is stored as the probe found it (spec.start() borrows spec).
+     A trait impl's member is <Type as Trait>'s; a trait's default method, not overridden, is the trait's own;
+     a blanket impl<T: Proc> Describe for T applies to Fast because Fast: Proc is stated. A call on a dyn or
+     generic receiver names the trait's method, Typed (link dispatches it over the trait's impls). Through
+     std's Arc (std shapes, R11) the probe derefs by alloc's impl Deref for Arc (its deref called implicitly) and
+     finds Spec's method, Exact; Arc's clone is alloc's impl Clone for Arc. Results take the callee's declared type with Self and the impl's parameters bound
+     (Holder<Fast>::get gives &Fast); a callee's own unbound parameter is unknown (?). By path, Spec::timestamp
+     is the member Spec's impl of a trait in scope has; Hardforks::timestamp(spec) is the trait's, the impl chosen by
+     the argument's type: spec is &Spec, so Self is Spec and the callee Spec's impl item, Exact (Reference
+     "Call expressions", disambiguating function-call syntax). Checked with rustc 1.99.1
+     --edition 2021.
+-- Cargo.toml --
+[package]
+name = "methods"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub mod calls;
+pub mod forks;
+pub mod impls;
+pub mod model;
+pub mod util;
+-- src/model.rs --
+pub struct Spec {
+    start: u64,
+}
+
+impl Spec {
+    pub fn new(start: u64) -> Self {
+        Spec { start }
+    }
+
+    pub fn start(&self) -> u64 {
+        self.start
+    }
+
+    pub fn into_start(self) -> u64 {
+        self.start
+    }
+}
+
+pub struct Fast;
+
+pub struct Slow;
+
+pub struct Holder<P> {
+    pub inner: P,
+}
+
+impl<P> Holder<P> {
+    pub fn get(&self) -> &P {
+        &self.inner
+    }
+}
+
+pub enum Env {
+    Eth(Fast),
+    Pol(Slow),
+}
+
+impl Env {
+    pub fn go(&self) -> u8 {
+        0
+    }
+}
+
+pub struct Wrapper(pub Spec);
+
+impl std::ops::Deref for Wrapper {
+    type Target = Spec;
+
+    fn deref(&self) -> &Spec {
+        &self.0
+    }
+}
+-- src/forks.rs --
+/// Hardforks are the schedule a chain specification answers.
+pub trait Hardforks {
+    fn timestamp(&self) -> u64;
+
+    fn active(&self) -> bool {
+        self.timestamp() > 0
+    }
+}
+
+pub trait Proc {
+    fn go(&self) -> u8;
+}
+
+pub trait Describe {
+    fn describe(&self) -> u8;
+}
+
+impl<T: Proc> Describe for T {
+    fn describe(&self) -> u8 {
+        self.go()
+    }
+}
+-- src/impls.rs --
+use crate::forks::{Hardforks, Proc};
+use crate::model::{Fast, Holder, Slow, Spec};
+
+impl Hardforks for Spec {
+    fn timestamp(&self) -> u64 {
+        self.start()
+    }
+}
+
+impl Proc for Fast {
+    fn go(&self) -> u8 {
+        1
+    }
+}
+
+impl Proc for Slow {
+    fn go(&self) -> u8 {
+        2
+    }
+}
+
+impl<P: Proc> Holder<P> {
+    pub fn call(&self) -> u8 {
+        self.inner.go()
+    }
+}
+-- src/calls.rs --
+use crate::forks::{Describe, Hardforks, Proc};
+use crate::model::{Env, Fast, Holder, Spec, Wrapper};
+use crate::util;
+use std::sync::Arc;
+
+pub fn inherent() -> u64 {
+    let spec = Spec::new(1);
+    spec.start()
+}
+
+pub fn consume(spec: Spec) -> u64 {
+    spec.into_start()
+}
+
+pub fn trait_impl(spec: &Spec) -> u64 {
+    spec.timestamp()
+}
+
+pub fn provided(spec: &Spec) -> bool {
+    spec.active()
+}
+
+pub fn through_arc(spec: Arc<Spec>) -> bool {
+    spec.active()
+}
+
+pub fn pointer_own(spec: Arc<Spec>) -> Arc<Spec> {
+    spec.clone()
+}
+
+pub fn dynamic(p: &dyn Proc) -> u8 {
+    p.go()
+}
+
+pub fn generic<P: Proc>(p: P) -> u8 {
+    p.go()
+}
+
+pub fn generic_where<P>(p: &P) -> u8
+where
+    P: Proc,
+{
+    p.go()
+}
+
+pub fn pattern(e: Env) -> u8 {
+    match e {
+        Env::Eth(tx) => tx.go(),
+        Env::Pol(_) => e.go(),
+    }
+}
+
+pub fn blanket(fast: Fast) -> u8 {
+    fast.describe()
+}
+
+pub fn holder(h: Holder<Fast>) -> u8 {
+    h.get().go() + h.call()
+}
+
+pub fn through_deref(w: Wrapper) -> u64 {
+    w.start()
+}
+
+pub fn generic_inference() -> Option<i32> {
+    let values = [1, 2, 3];
+    util::find_max(&values).copied()
+}
+
+pub fn by_path(spec: &Spec) -> u64 {
+    Spec::timestamp(spec) + Hardforks::timestamp(spec)
+}
+-- src/util.rs --
+pub fn find_max<T: Ord>(items: &[T]) -> Option<&T> {
+    items.iter().max()
+}
+-- want calls::inherent --
+local spec lib.model::Spec var AddressTaken
+L8 `spec` ops: AddrLocal
+L8 `start` ops: FuncRef.Method
+L8 `start` names methods/lib.model::Spec.start
+L8 `spec.start()` ops: Call.Plain
+L8 `spec.start()` type uint64
+no L8 `spec.start()` prov Syntax Open MissingDependency
+no L8 `spec.start()` prov Syntax Open OpenDispatch
+no L8 `spec.start()` prov Syntax Open MissingType
+-- want calls::consume --
+L12 `spec` ops: Use
+L12 `into_start` names methods/lib.model::Spec.into_start
+L12 `spec.into_start()` type uint64
+-- want calls::trait_impl --
+L16 `spec` ops: Use
+L16 `timestamp` names methods/lib.<model::Spec as forks::Hardforks>.timestamp
+L16 `spec.timestamp()` type uint64
+no L16 `spec.timestamp()` prov Syntax Open MissingDependency
+no L16 `spec.timestamp()` prov Syntax Open OpenDispatch
+no L16 `spec.timestamp()` prov Syntax Open MissingType
+-- want calls::provided --
+L20 `active` names methods/lib.forks::Hardforks.active
+L20 `spec.active()` type bool
+no L20 `spec.active()` prov Syntax Open MissingDependency
+no L20 `spec.active()` prov Syntax Open OpenDispatch
+no L20 `spec.active()` prov Syntax Open MissingType
+-- want calls::through_arc --
+L24 `spec` ops: AddrLocal FuncRef.Method Call.Plain
+L24 `spec` names alloc.<sync::Arc as core::ops::deref::Deref>.deref
+L24 `spec` flag Implicit
+L24 `active` names methods/lib.forks::Hardforks.active
+no L24 `spec.active()` prov Syntax Open MissingDependency
+L24 `spec.active()` type bool
+-- want calls::pointer_own --
+L28 `clone` names alloc.<sync::Arc as core::clone::Clone>.clone
+no L28 `spec.clone()` prov Syntax Open MissingDependency
+-- want calls::dynamic --
+L32 `go` names methods/lib.forks::Proc.go
+no L32 `p.go()` prov Syntax Open OpenDispatch
+L32 `p.go()` type uint8
+-- want calls::generic --
+L36 `p` ops: AddrLocal
+L36 `go` names methods/lib.forks::Proc.go
+no L36 `p.go()` prov Syntax Open OpenDispatch
+-- want calls::generic_where --
+L43 `p` ops: Use
+L43 `go` names methods/lib.forks::Proc.go
+no L43 `p.go()` prov Syntax Open OpenDispatch
+-- want calls::pattern --
+L48 `go` names methods/lib.<model::Fast as forks::Proc>.go
+no L48 `tx.go()` prov Syntax Open MissingDependency
+no L48 `tx.go()` prov Syntax Open OpenDispatch
+no L48 `tx.go()` prov Syntax Open MissingType
+L49 `go` names methods/lib.model::Env.go
+-- want calls::blanket --
+L54 `describe` names methods/lib.<T as forks::Describe>.describe
+no L54 `fast.describe()` prov Syntax Open MissingDependency
+no L54 `fast.describe()` prov Syntax Open OpenDispatch
+no L54 `fast.describe()` prov Syntax Open MissingType
+L54 `fast.describe()` type uint8
+-- want calls::holder --
+L58 `get` names methods/lib.model::Holder.get
+L58 `h.get()` type readonly *lib.model::Fast
+L58 `go` names methods/lib.<model::Fast as forks::Proc>.go
+L58 `call` names methods/lib.model::Holder.call
+no L58 `h.call()` prov Syntax Open MissingDependency
+no L58 `h.call()` prov Syntax Open OpenDispatch
+no L58 `h.call()` prov Syntax Open MissingType
+-- want calls::through_deref --
+L62 `w` ops: AddrLocal FuncRef.Method Call.Plain
+L62 `w` names methods/lib.<model::Wrapper as core::ops::deref::Deref>.deref
+L62 `w` flag Implicit
+L62 `start` names methods/lib.model::Spec.start
+no L62 `w.start()` prov Syntax Open MissingDependency
+no L62 `w.start()` prov Syntax Open OpenDispatch
+no L62 `w.start()` prov Syntax Open MissingType
+L62 `w.start()` type uint64
+-- want calls::generic_inference --
+L67 `util::find_max(&values)` type core.option::Option[readonly *?]
+L67 `copied` names core.option::Option.copied
+no L67 `util::find_max(&values).copied()` prov Syntax Open MissingDependency
+-- want calls::by_path --
+L71 `Spec::timestamp` names methods/lib.<model::Spec as forks::Hardforks>.timestamp
+no L71 `Spec::timestamp` prov Syntax Open NotBuilt
+no L71 `Spec::timestamp` prov Syntax Open OpenDispatch
+L71 `Hardforks::timestamp` names methods/lib.<model::Spec as forks::Hardforks>.timestamp
+no L71 `Hardforks::timestamp` prov Syntax Open OpenDispatch
+-- want model::Holder.call --
+L24 `self.inner` ops: AddrField
+L24 `go` names methods/lib.forks::Proc.go
+no L24 `self.inner.go()` prov Syntax Open OpenDispatch
+-- want <model::Spec as forks::Hardforks>.timestamp --
+L6 `start` names methods/lib.model::Spec.start
+no L6 `self.start()` prov Syntax Open MissingDependency
+no L6 `self.start()` prov Syntax Open OpenDispatch
+no L6 `self.start()` prov Syntax Open MissingType
+-- want forks::Hardforks.active --
+L6 `timestamp` names methods/lib.forks::Hardforks.timestamp
+no L6 `self.timestamp()` prov Syntax Open OpenDispatch
+-- want <T as forks::Describe>.describe --
+L20 `go` names methods/lib.forks::Proc.go
+no L20 `self.go()` prov Syntax Open OpenDispatch

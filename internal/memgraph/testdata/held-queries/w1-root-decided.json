@@ -1,0 +1,1 @@
+{"name": "w1-root-decided", "ask": "find", "start": {"kinds": ["wiring"], "when": {"wiringKinds": ["Route"], "not": {"routerRoot": ["none"]}}}}

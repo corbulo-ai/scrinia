@@ -1,0 +1,118 @@
+Cargo's targets (Cargo book, "Cargo Targets" and "Target auto-discovery"): the library src/lib.rs; binaries
+src/main.rs (named for the package), src/bin/*.rs and src/bin/<name>/main.rs; integration tests tests/*.rs and
+tests/<name>/main.rs (tests/common/mod.rs is no target: a directory is a target only through its main.rs, and here
+the test api declares `mod common;`, so it is that test's module); benches/*.rs; examples/*.rs; and the build script
+build.rs. A [[bin]] table naming an auto-discovered binary configures it (path inferred: src/bin/tool.rs), and
+`autoexamples = false` turns example discovery off, so examples/skipped.rs is no target while the [[example]]
+listed with its path is. Every target of a package compiles after its build script and every non-library target
+after the library (they link it); the library's cfg(test) build also after the library. A dev-dependency (the path
+package helper) is built for tests, benches, examples and the library's test build only; a build-dependency for
+the build script only.
+-- want --
+unit helper/lib lib helper/src/lib.rs edition=2021
+unit helper/lib#test lib-test helper/src/lib.rs edition=2021
+unit app/build-script build-script app/build.rs edition=2021
+unit app/lib lib app/src/lib.rs edition=2021
+unit app/lib#test lib-test app/src/lib.rs edition=2021
+unit app/bin/app bin app/src/main.rs edition=2021
+unit app/bin/tool bin app/src/bin/tool.rs edition=2021
+unit app/bin/multi bin app/src/bin/multi/main.rs edition=2021
+unit app/test/api test app/tests/api.rs edition=2021
+unit app/test/flow test app/tests/flow/main.rs edition=2021
+unit app/bench/speed bench app/benches/speed.rs edition=2021
+unit app/example/listed example app/examples/listed/run.rs edition=2021
+file helper/lib helper/src/lib.rs crate owned
+file helper/lib#test helper/src/lib.rs crate member
+file app/build-script app/build.rs crate owned
+file app/lib app/src/lib.rs crate owned
+file app/lib#test app/src/lib.rs crate member
+file app/bin/app app/src/main.rs crate owned
+file app/bin/tool app/src/bin/tool.rs crate owned
+file app/bin/multi app/src/bin/multi/main.rs crate owned
+file app/bin/multi app/src/bin/multi/util.rs crate::util owned
+file app/test/api app/tests/api.rs crate owned
+file app/test/api app/tests/common/mod.rs crate::common owned
+file app/test/flow app/tests/flow/main.rs crate owned
+file app/bench/speed app/benches/speed.rs crate owned
+file app/example/listed app/examples/listed/run.rs crate owned
+dep helper/lib#test helper/lib
+dep app/lib app/build-script
+dep app/lib#test app/build-script
+dep app/lib#test app/lib
+dep app/lib#test helper/lib
+dep app/bin/app app/build-script
+dep app/bin/app app/lib
+dep app/bin/tool app/build-script
+dep app/bin/tool app/lib
+dep app/bin/multi app/build-script
+dep app/bin/multi app/lib
+dep app/test/api app/build-script
+dep app/test/api app/lib
+dep app/test/api helper/lib
+dep app/test/flow app/build-script
+dep app/test/flow app/lib
+dep app/test/flow helper/lib
+dep app/bench/speed app/build-script
+dep app/bench/speed app/lib
+dep app/bench/speed helper/lib
+dep app/example/listed app/build-script
+dep app/example/listed app/lib
+dep app/example/listed helper/lib
+dep app/build-script helper/lib
+decl app/src/bin/multi/main.rs:1 namespace util exact
+decl app/tests/api.rs:1 namespace common exact
+unreached app/examples/skipped.rs no-module
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+autoexamples = false
+
+[[bin]]
+name = "tool"
+
+[[example]]
+name = "listed"
+path = "examples/listed/run.rs"
+
+[dev-dependencies]
+helper = { path = "../helper" }
+
+[build-dependencies]
+helper = { path = "../helper" }
+-- app/build.rs --
+fn main() {}
+-- app/src/lib.rs --
+pub fn lib() {}
+-- app/src/main.rs --
+fn main() {}
+-- app/src/bin/tool.rs --
+fn main() {}
+-- app/src/bin/multi/main.rs --
+mod util;
+fn main() {}
+-- app/src/bin/multi/util.rs --
+pub fn u() {}
+-- app/tests/api.rs --
+mod common;
+#[test]
+fn t() {}
+-- app/tests/common/mod.rs --
+pub fn setup() {}
+-- app/tests/flow/main.rs --
+#[test]
+fn f() {}
+-- app/benches/speed.rs --
+fn main() {}
+-- app/examples/skipped.rs --
+fn main() {}
+-- app/examples/listed/run.rs --
+fn main() {}
+-- helper/Cargo.toml --
+[package]
+name = "helper"
+version = "0.1.0"
+edition = "2021"
+-- helper/src/lib.rs --
+pub fn help() {}

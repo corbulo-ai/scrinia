@@ -1,0 +1,29 @@
+# Beside schema.graphql for our own tools only (Config.Written): not in the schema agents read, and no field of it
+# otherwise.
+extend type Query {
+  """A question the other fields do not ask, written in the reader's own query notation (a find or a follow over the
+  stored edge families, as JSON text): remembered states, routes across functions, a claim. Its rows are read as any
+  other's. It starts where its `start` says, or, with from, at the rows of an earlier answer (functions(named:
+  "Server.upload") { answer }); in gives the earlier answers its `in` predicates name. E.g. from a function, the file
+  operations any way through it reaches, in the functions it calls too:
+  {"ask":"follow","direction":"forward","matchSites":true,"startEntry":true,"lanes":["value","after"],
+  "rules":[{"use":"cflow-rules","set":{"lane":"after"}},{"use":"cflow-return","set":{"context":"entered"}}],
+  "ends":[{"name":"target","when":{"kinds":["value"],"labels":["File"]}}],"breaks":[{"use":"cflow-breaks"}]}
+  Its answer is incomplete only where its own `breaks` say it may be: a follow that states none reads as complete even
+  where the graph stops knowing."""
+  written(query: String!, from: ID, in: [NamedAnswer!], tests: Boolean = false): WrittenAnswer!
+}
+
+"An earlier answer under the name a written query's `in` predicates use."
+input NamedAnswer { name: String!  answer: ID! }
+"What a written query answers: its rows by what they are, each list with the query's own completeness and gaps."
+type WrittenAnswer {
+  "The operations among its rows."
+  ops: OpList!
+  "The functions among its rows."
+  functions: FunctionList!
+  "How many of its rows are neither: blocks, declarations, conditions, or the groups of a query that states trajectories."
+  others: Int!
+  "Its verdict, when it states a claim."
+  verdict: Verdict
+}

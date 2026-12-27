@@ -1,0 +1,59 @@
+why: a blanket impl's bounds on its parameter's associated types are checked once the parameter is bound (Reference,
+     "Trait and lifetime bounds", "Associated types"): `impl<T> BoolMethods for T where T: Expr, T::Sql: BoolLike`
+     gives no method to a type whose Sql is Inet, and `impl<T> Untyped for T where T: Expr<Sql = Text>` none to one
+     whose Sql is Bool. Unchecked, two traits' methods matched at one probe (an ambiguity, Open TypeCheckError):
+     diesel's BoolExpressionMethods::and beside PgNetExpressionMethods::and (T::SqlType: InetOrCidr), and
+     ExpressionMethods::is_not_null beside UntypedExpressionMethods::is_not_null (Expression<SqlType = Untyped>), on
+     every condition vaultwarden combines.
+-- Cargo.toml --
+[package]
+name = "proj"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub trait Expr {
+    type Sql;
+}
+pub struct Bool;
+pub struct Inet;
+pub struct Text;
+pub trait BoolLike {}
+impl BoolLike for Bool {}
+pub trait InetLike {}
+impl InetLike for Inet {}
+pub trait BoolMethods: Expr + Sized {
+    fn and(self, o: i32) -> i32 {
+        o
+    }
+}
+impl<T> BoolMethods for T where T: Expr, T::Sql: BoolLike {}
+pub trait NetMethods: Expr + Sized {
+    fn and(self, o: i32) -> i32 {
+        o
+    }
+}
+impl<T> NetMethods for T where T: Expr, T::Sql: InetLike {}
+pub trait Untyped: Expr + Sized {
+    fn label(self) -> i32 {
+        0
+    }
+}
+impl<T> Untyped for T where T: Expr<Sql = Text> {}
+pub trait Typed: Expr + Sized {
+    fn label(self) -> i32 {
+        1
+    }
+}
+impl<T> Typed for T where T: Expr<Sql = Bool> {}
+pub struct Cmp;
+impl Expr for Cmp {
+    type Sql = Bool;
+}
+pub fn run(c: Cmp, d: Cmp) -> i32 {
+    c.and(1) + d.label()
+}
+-- want run --
+L40 `and` names proj/lib.BoolMethods.and
+L40 `label` names proj/lib.Typed.label
+no L40 `c.and(1)` prov Syntax Open TypeCheckError
+no L40 `d.label()` prov Syntax Open TypeCheckError

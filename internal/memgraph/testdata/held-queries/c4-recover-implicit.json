@@ -1,0 +1,1 @@
+{"name": "c4-recover-implicit", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"has": [{"family": "control", "adj": "in", "edge": {"kinds": ["CRecover"]}, "to": {"kinds": ["callable"]}}]}}}

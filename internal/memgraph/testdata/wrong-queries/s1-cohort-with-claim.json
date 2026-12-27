@@ -1,0 +1,3 @@
+{"wrong": "a claim reads trajectories by end, not cohorts", "name": "wrong-s1-cohort-claim", "ask": "follow", "direction": "forward",
+  "trajectories": "cohort", "claim": "some-path", "rules": [{"via": "control flow", "family": "cflow", "adj": "out"}],
+  "ends": [{"name": "target", "when": {"kinds": ["value"]}}]}

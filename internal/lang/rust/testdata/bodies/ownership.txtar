@@ -1,0 +1,101 @@
+why: ownership and borrows (the old index's case ownership-borrow-mutation as input; answers from the source).
+     A move passes the value (Use of buf1); &x and &mut x take the slot's address (the slot is marked
+     AddressTaken); Buffer::new() is the associated function of the crate's type. A struct literal sets every
+     field (AllSet); Vec::new is std's (Open MissingDependency). vec! is std's macro: a slice literal of a Vec (R10).
+-- Cargo.toml --
+[package]
+name = "ownership"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+struct Buffer {
+    data: Vec<u8>,
+    size: usize,
+}
+
+impl Buffer {
+    fn new() -> Self {
+        Buffer {
+            data: Vec::new(),
+            size: 0,
+        }
+    }
+
+    fn push(&mut self, byte: u8) {
+        self.data.push(byte);
+        self.size += 1;
+    }
+
+    fn clear(&mut self) {
+        self.data.clear();
+        self.size = 0;
+    }
+
+    fn len(&self) -> usize {
+        self.size
+    }
+}
+
+fn consume_buffer(buffer: Buffer) -> usize {
+    buffer.data.len()
+}
+
+fn borrow_and_read(buffer: &Buffer) -> usize {
+    buffer.len()
+}
+
+fn borrow_and_mutate(buffer: &mut Buffer) {
+    buffer.push(42);
+    buffer.push(100);
+}
+
+fn chain_mutations<'a>(buf: &'a mut Buffer) -> &'a Buffer {
+    buf.push(1);
+    buf.push(2);
+    buf
+}
+
+fn main() {
+    // Ownership transfer
+    let buf1 = Buffer::new();
+    let len1 = consume_buffer(buf1);
+    println!("Consumed buffer length: {}", len1);
+
+    // Borrow and read
+    let buf2 = Buffer::new();
+    let len2 = borrow_and_read(&buf2);
+    println!("Borrowed read: {}", len2);
+    let len3 = borrow_and_read(&buf2);
+    println!("Borrowed read again: {}", len3);
+
+    // Mutable borrow
+    let mut buf3 = Buffer::new();
+    borrow_and_mutate(&mut buf3);
+    println!("After mutation: {}", buf3.len());
+
+    borrow_and_mutate(&mut buf3);
+    println!("After second mutation: {}", buf3.len());
+
+    // Lifetime binding
+    let mut buf4 = Buffer::new();
+    let borrowed = chain_mutations(&mut buf4);
+    println!("Chained mutations: {}", borrowed.len());
+
+    // Move and clone
+    let values = vec![1, 2, 3];
+    let values_clone = values.clone();
+    println!("Original: {:?}", values);
+    println!("Clone: {:?}", values_clone);
+}
+-- want Buffer.new --
+L8 `Buffer { …` ops: ConstructObject.Value
+L8 `Buffer { …` flag AllSet
+no L9 `Vec::new()` prov Syntax Open MissingDependency
+L10 `0` type uint
+-- want main --
+local buf2 ownership.Buffer var AddressTaken
+L50 `Buffer::new()` type ownership.Buffer
+L51 `buf1` ops: Use
+L56 `&buf2` ops: AddrLocal
+L63 `&mut buf3` ops: AddrLocal
+L75 `vec![1, 2, 3]` ops: ConstructCollection.SliceLiteral

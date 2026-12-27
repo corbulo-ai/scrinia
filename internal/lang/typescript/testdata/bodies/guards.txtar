@@ -1,0 +1,74 @@
+rows: 117 118 119 120
+why: a type predicate (x is T) and an assertion signature (asserts x is T) are typed results of their callable
+     (DeclResult TypeGuard / Assertion naming the parameter and the proven type). Where a guard's call decides a
+     branch, its true branch starts with the argument refined to the proven type; after an assertion's call
+     returns, the argument is refined. TypeScript does not check a guard's body, so a refinement rests on an
+     unchecked type (Typed, Open). The guard's own typeof test is a run-time check (Exact).
+-- a.ts --
+function isStr(x: unknown): x is string { return typeof x === "string"; }
+function assertNum(x: unknown): asserts x is number {
+  if (typeof x !== "number") throw new TypeError("no");
+}
+export function f(v: unknown) {
+  if (isStr(v)) {
+    return 1;
+  }
+  assertNum(v);
+  return 2;
+}
+-- want f --
+local v unknown param
+L5 `v: unknown` ops: Param.Positional
+L5 `v: unknown` prov Syntax Exact
+L5 `v: unknown` type unknown
+L6 `isStr` ops: FuncRef.Function
+L6 `isStr` prov Syntax Exact
+L6 `isStr` type func(unknown) bool
+L6 `isStr` names a.ts.isStr
+L6 `v` ops: Use
+L6 `v` prov Syntax Exact
+L6 `v` type unknown
+L6 `isStr(v)` ops: Call.Plain TypeAssert.Refine
+L6 `isStr(v)` prov Syntax Exact
+L6 `isStr(v)` type bool
+L6 `isStr(v)` prov Typed Open UncheckedType
+L6 `isStr(v)` type string
+L7 `1` ops: Literal
+L7 `1` prov Syntax Exact
+L7 `1` type float64
+L9 `assertNum` ops: FuncRef.Function
+L9 `assertNum` prov Syntax Exact
+L9 `assertNum` type func(unknown) void
+L9 `assertNum` names a.ts.assertNum
+L9 `v` ops: Use
+L9 `v` prov Syntax Exact
+L9 `v` type unknown
+L9 `assertNum(v)` ops: Call.Plain TypeAssert.Refine
+L9 `assertNum(v)` prov Syntax Exact
+L9 `assertNum(v)` type void
+L9 `assertNum(v)` prov Typed Open UncheckedType
+L9 `assertNum(v)` type float64
+L10 `2` ops: Literal
+L10 `2` prov Syntax Exact
+L10 `2` type float64
+L6 `if (isStr(v)) { …` ops: branch
+L7 `return 1;` ops: return
+L10 `return 2;` ops: return
+-- want isStr --
+local x unknown param
+L1 `x: unknown` ops: Param.Positional
+L1 `x: unknown` prov Syntax Exact
+L1 `x: unknown` type unknown
+L1 `x` ops: Use
+L1 `x` prov Syntax Exact
+L1 `x` type unknown
+L1 `typeof x` ops: Operator.TypeOf
+L1 `typeof x` prov Syntax Exact
+L1 `typeof x` type string
+L1 `"string"` ops: Literal
+L1 `"string"` prov Syntax Exact
+L1 `"string"` type string
+L1 `typeof x === "string"` ops: Operator.Eq
+L1 `typeof x === "string"` prov Syntax Exact
+L1 `typeof x === "string"` type bool
+L1 `return typeof x === "string";` ops: return

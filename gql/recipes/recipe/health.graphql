@@ -1,0 +1,7 @@
+# What state is the codebase in: complexity, circles, look-alikes, sizes?
+# words: quality complexity debt maintainability cycle circular import duplicate similar large architecture coupling metrics
+# read: the functions are not sorted: sort them by `complexity`. Narrow `in` to a directory in a large repository. `count` of a cycle is how many packages depend on one another.
+{ functions(in: "store/") { total complete rows(first: 5000) { place complexity lines } }
+  importCycles: cycles(basis: Imports) { total complete rows(first: 10) { count } }
+  callCycles: cycles(basis: Calls) { total complete rows(first: 10) { count } }
+  alike: similarities(basis: [ShapeCondition]) { total complete rows(first: 20) { count ops { rows(first: 5) { place source } } } } }

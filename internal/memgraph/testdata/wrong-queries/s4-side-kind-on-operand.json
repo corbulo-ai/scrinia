@@ -1,0 +1,2 @@
+{"wrong": "S4: queries/wrong-s4d.json rule \"use\": edge kind CTrue is implicit: never a row", "name": "wrong-s4d", "ask": "reach", "direction": "forward",
+  "rules": [{"via": "use", "family": "operand", "adj": "out", "edge": {"kinds": ["CTrue"]}}]}

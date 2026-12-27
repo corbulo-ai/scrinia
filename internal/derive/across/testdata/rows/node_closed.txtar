@@ -1,0 +1,17 @@
+Transfer row C3. A call through a closed (sealed) interface node applies the node's union summary: a candidate, never exact.
+-- a.go --
+package m
+
+type shape interface{ area() int }
+
+type sq struct{ s int }
+
+func (q sq) area() int { return q.s * q.s }
+
+type rect struct{ w, h int }
+
+func (r rect) area() int { return r.w * r.h }
+
+func total(s shape) int { return s.area() }
+-- want a.go total --
+== total

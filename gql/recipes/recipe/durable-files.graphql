@@ -1,0 +1,6 @@
+# Is a written or renamed file safe on disk when the program goes on?
+# words: file fsync sync rename durability crash atomic write disk persistence
+# read: no row: no sync found. A row says some way syncs, not every way: `then` tells that.
+{ ops(callee: ["os.Rename", "os.WriteFile"], op: [Call]) { total complete rows(first: 200) { place owner { name } callee { name }
+    file: syncs(argument: 0) { complete gaps { reason place read } rows { op { place } calledAt { place } } }
+    directory: syncs(argument: 1, directory: true) { complete gaps { reason place read } rows { op { place } calledAt { place } } } } } }

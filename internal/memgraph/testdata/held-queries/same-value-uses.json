@@ -1,0 +1,1 @@
+{"name": "same-value-uses", "ask": "find", "start": {"kinds": ["value"], "when": {"ops": ["Use"], "has": [{"family": "identity", "adj": "in"}]}}}

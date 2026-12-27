@@ -1,0 +1,1 @@
+{"name": "own-receiver-calls", "ask": "find", "start": {"kinds": ["value"], "when": {"ownReceiver": ["yes"], "ops": ["Call", "OpaqueCall"]}}}

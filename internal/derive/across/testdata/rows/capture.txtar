@@ -1,0 +1,14 @@
+Transfer row P2. A variable captured by reference: the closure reads the creator's storage, so the call after the reassignment sees 2.
+-- a.go --
+package m
+
+func byRef() int {
+	x := 1
+	f := func() int { return x }
+	x = 2
+	return f()
+}
+-- want a.go byRef --
+== byRef
+== byRef.func1
+L5 `x` reads entry

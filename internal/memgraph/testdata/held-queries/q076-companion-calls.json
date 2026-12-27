@@ -1,0 +1,1 @@
+{"name": "q076-companion-calls", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"callee": ["example.com/m.Store.Lock", "example.com/m.Store.Unlock"]}}}

@@ -1,0 +1,1 @@
+{"name": "s1-class-key", "ask": "find", "start": {"kinds": ["class"], "when": {"key": ["example.com/m.Server l1|exported|(string)|(error)"]}}}

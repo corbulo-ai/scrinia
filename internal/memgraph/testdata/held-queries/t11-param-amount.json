@@ -1,0 +1,1 @@
+{"name": "t11-param-amount", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"local": ["amount"], "ops": ["Param"]}}}

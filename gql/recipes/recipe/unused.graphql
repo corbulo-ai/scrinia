@@ -1,0 +1,5 @@
+# Which functions does nothing reach?
+# words: dead code unused unreachable remove cleanup
+# read: `callers` may still have rows: other unreached functions. A function given away as a value is reached.
+# trap: outside code may call an Exported function, so it counts as reached. A React component used only as JSX may be listed.
+{ functions(reached: false, synthetic: false) { total complete gaps { reason place read } rows(first: 500) { name place lines callers { total complete } } } }

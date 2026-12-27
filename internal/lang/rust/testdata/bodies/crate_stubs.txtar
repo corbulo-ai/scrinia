@@ -1,0 +1,77 @@
+why: callees in third-party crates through their stubs (R22: the crates' declarations, read from their sources by
+     this front end's walk, at the version Cargo.lock locks). serde_json 1.0.149 (locked, held): from_str is
+     de::from_str (lib.rs `pub use crate::de::{…, from_str, …}`, de.rs `pub fn from_str`): Exact, the callee its
+     declaration (its T, inferred by rustc from the return type, is not: the result's type is not asserted).
+     tokio 1.49.0 (locked, held): tokio::spawn is re-exported inside `cfg_rt! { pub use task::spawn; }` (lib.rs)
+     and declared in task/spawn.rs inside cfg_rt! too; the stubs are generated with expansion (R14): the callee is
+     task::spawn::spawn, Exact.
+     anyhow is locked at 1.0.99, not held: the nearest stub of the 1.x line (1.0.100) is read, and the method
+     context — anyhow's `impl<T, E> Context<T, E> for Result<T, E>` (context.rs; trait Context at the crate root)
+     — is found, Typed but Open StubVersion. Behaviour (what spawn runs, what context wraps) is R12's.
+-- Cargo.toml --
+[package]
+name = "svc"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+anyhow = "1"
+-- Cargo.lock --
+version = 3
+
+[[package]]
+name = "anyhow"
+version = "1.0.99"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde"
+version = "1.0.228"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde_derive"
+version = "1.0.228"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "serde_json"
+version = "1.0.149"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "svc"
+version = "0.1.0"
+
+[[package]]
+name = "tokio"
+version = "1.49.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+-- src/lib.rs --
+use anyhow::Context;
+
+pub fn parse(s: &str) -> Result<serde_json::Value, serde_json::Error> {
+    serde_json::from_str(s)
+}
+
+pub async fn start() {
+    tokio::spawn(async {});
+}
+
+pub fn ctx(r: Result<u32, std::io::Error>) -> anyhow::Result<u32> {
+    r.context("reading")
+}
+-- want parse --
+L4 `serde_json::from_str` names serde_json.de::from_str
+no L4 `serde_json::from_str(s)` prov Syntax Open MissingDependency
+no L4 `serde_json::from_str(s)` prov Syntax Open StubVersion
+-- want start --
+no L8 `tokio::spawn` unresolved Callee tokio::spawn UnexpandedMacro
+L8 `tokio::spawn` names tokio.task::spawn::spawn
+no L8 `tokio::spawn` prov Syntax Open UnexpandedMacro
+no L8 `tokio::spawn` prov Syntax Open MissingDependency
+-- want ctx --
+L12 `context` names anyhow.<core::result::Result as Context<T, E>>.context
+L12 `r.context("reading")` prov Typed Open StubVersion

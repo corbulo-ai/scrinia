@@ -1,0 +1,30 @@
+rows: E20 E06
+why: a call whose callee expression the checker cannot type (lnd's fn.FlatMapOption(func…)(auxLeaves) with fn/v2
+     not held) is opaque, and its callee expression still runs before it: the function literal inside it is a
+     closure created there, a callable of its own under its ordinal, and the callee's value is the opaque call's
+     receiver operand. Left out, the closure's ordinal had no body and the next closure's body took its row, with
+     captures past the creation op's ("a capture row names position 1 of a closure with 1 captures").
+-- p.go --
+package p
+
+func f(x, y int) int {
+	a := missing.Map(func(l int) int { return l + 1 })(x)
+	b := func(l int) int { return l + x + y }(x)
+	return a + b
+}
+-- want f --
+local x int param Captured
+local y int param Captured
+L4 `missing.Map(func(l int) int { return l + 1 })` ops: OpaqueCall.Plain
+L4 `func(l int) int { return l + 1 }` ops: Closure
+L4 `missing.Map(func(l int) int { return l + 1 })(x)` ops: OpaqueCall.Plain
+L4 `missing.Map(func(l int) int { return l + 1 })(x)` prov Syntax Open
+L4 `missing.Map(func(l int) int { return l + 1 })(x)` opaque Call TypeCheckError row 60
+L5 `func(l int) int { return l + x + y }` ops: Closure
+-- want f.func1 --
+L4 `return l + 1` ops: return
+-- want f.func2 --
+local x int capture
+local y int capture
+L5 `func(l int) int { return l + x + y }` ops: CaptureIn.ByReference CaptureIn.ByReference
+L5 `return l + x + y` ops: return

@@ -1,0 +1,62 @@
+why: two files mounted as one module by #[cfg_attr(unix, path = "unix.rs")] and #[cfg_attr(windows, path =
+     "windows.rs")] (errno 0.3.9's sys). Each declares sys::code. The index keeps every configuration, so each
+     file's declarations carry the file's condition, as an inline module's items carry the module's (roles.txtar:
+     the cfg(test) module's items have cond test): sys::code if unix and sys::code if windows are two
+     declarations with distinct conditions, hence distinct stable keys (StableKey.Cond), never one callable whose
+     links reach either body; so are each file's struct sys::Info and its field id. lib.rs is unconditioned.
+-- Cargo.toml --
+[package]
+name = "alts"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[cfg_attr(unix, path = "unix.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+mod sys;
+
+pub fn code() -> u32 {
+    sys::code()
+}
+-- src/unix.rs --
+pub fn code() -> u32 {
+    1
+}
+
+pub struct Info {
+    pub id: u32,
+}
+-- src/windows.rs --
+pub fn code() -> u32 {
+    2
+}
+
+pub struct Info {
+    pub id: u32,
+}
+-- want decls src/lib.rs --
+file src/lib.rs package alts class Source cond -
+d0 Namespace sys (Syntax, Exact)
+d1 Callable.Function code : func() uint32 [Exported HasBody Outside] (Syntax, Exact)
+d2 Result.Unnamed _ : uint32 parent d1 order 0 (Syntax, Exact)
+visibility d1 Public
+callable d1
+-- want decls src/unix.rs --
+file src/unix.rs package alts class Source cond unix
+d0 Callable.Function sys::code : func() uint32 cond unix [Exported HasBody] (Syntax, Exact)
+d1 Result.Unnamed _ : uint32 parent d0 order 0 (Syntax, Exact)
+d2 TypeDecl.Struct sys::Info cond unix [Exported] (Syntax, Exact)
+d3 Field.Named id recv sys::Info : uint32 parent d2 order 0 cond unix [Exported] (Syntax, Exact)
+visibility d0 Public
+visibility d2 Public
+visibility d3 Public
+callable d0
+-- want decls src/windows.rs --
+file src/windows.rs package alts class Source cond windows
+d0 Callable.Function sys::code : func() uint32 cond windows [Exported HasBody] (Syntax, Exact)
+d1 Result.Unnamed _ : uint32 parent d0 order 0 (Syntax, Exact)
+d2 TypeDecl.Struct sys::Info cond windows [Exported] (Syntax, Exact)
+d3 Field.Named id recv sys::Info : uint32 parent d2 order 0 cond windows [Exported] (Syntax, Exact)
+visibility d0 Public
+visibility d2 Public
+visibility d3 Public
+callable d0

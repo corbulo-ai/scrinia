@@ -1,0 +1,98 @@
+rows: S06 S07 S08 S09 S10 S03
+ledger: A-044 A-045 A-047 A-048 A-051 A-052 A-054 A-055 A-056 A-057 A-058 A-059 A-060
+why: an assignment evaluates its left operands, then its right side, then stores, left to right (Go spec,
+     Assignment statements); a compound assignment and ++ read, apply the operator and write the same target
+     once; stores through a pointer may dereference nil, slice stores may be out of range and map stores may
+     write a nil map (A13).
+-- p.go --
+package p
+
+type T struct {
+	n int
+	s []int
+}
+
+var G int
+
+func f(p *T, xs []int, m map[string]int, q *int) {
+	a := 1
+	a = 2
+	a += 3
+	a++
+	G = a
+	p.n = a
+	p.n += 1
+	xs[0] = a
+	m["k"] = a
+	m["k"]++
+	*q = a
+	_ = a
+	p.s[1] = 2
+	x, y := 1, 2
+	x, y = y, x
+}
+-- want f --
+local p *p.T param
+local xs []int param
+local m map[string]int param
+local q *int param
+local a int var
+local x int var
+local y int var
+L10 `func f(p *T, xs []int, m map[string]int, q *int)` ops: Param.Positional Param.Positional Param.Positional Param.Positional
+L11 `1` ops: Literal
+L11 `a` ops: Define.Copy
+L12 `2` ops: Literal
+L12 `a` ops: Assign.Copy
+L13 `a` ops: Use Assign.Copy
+L13 `3` ops: Literal
+L13 `a += 3` ops: Operator.Add
+L14 `a` ops: Use Assign.Copy
+L14 `a++` ops: Literal Operator.Add
+L15 `a` ops: Use
+L15 `G` ops: GlobalWrite.Copy
+L16 `p` ops: Use
+L16 `a` ops: Use
+L16 `p.n` ops: FieldWrite.Copy
+L16 `p.n` may-panic NilDeref
+L17 `p` ops: Use
+L17 `p.n` ops: FieldRead FieldWrite.Copy
+L17 `p.n` may-panic NilDeref
+L17 `1` ops: Literal
+L17 `p.n += 1` ops: Operator.Add
+L18 `xs` ops: Use
+L18 `0` ops: Literal
+L18 `a` ops: Use
+L18 `xs[0]` ops: ElemWrite.Index
+L18 `xs[0]` may-panic IndexRange
+L19 `m` ops: Use
+L19 `"k"` ops: Literal
+L19 `a` ops: Use
+L19 `m["k"]` ops: ElemWrite.Map
+L19 `m["k"]` may-panic NilMapWrite
+L20 `m` ops: Use
+L20 `"k"` ops: Literal
+L20 `m["k"]` ops: ElemRead.MapIndex ElemWrite.Map
+L20 `m["k"]` may-panic NilMapWrite
+L20 `m["k"]++` ops: Literal Operator.Add
+L21 `q` ops: Use
+L21 `a` ops: Use
+L21 `*q` ops: Store.Copy
+L21 `*q` may-panic NilDeref
+L22 `a` ops: Use
+L23 `p` ops: Use
+L23 `p.s` ops: FieldRead
+L23 `p.s` may-panic NilDeref
+L23 `1` ops: Literal
+L23 `2` ops: Literal
+L23 `p.s[1]` ops: ElemWrite.Index
+L23 `p.s[1]` may-panic IndexRange
+L24 `1` ops: Literal
+L24 `2` ops: Literal
+L24 `x` ops: Define.Copy
+L24 `y` ops: Define.Copy
+L25 `y`#2 ops: Use
+L25 `x`#2 ops: Use
+L25 `x`#1 ops: Assign.Copy
+L25 `y`#1 ops: Assign.Copy
+L10 `{ …` ops: return

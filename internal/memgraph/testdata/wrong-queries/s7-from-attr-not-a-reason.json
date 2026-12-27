@@ -1,0 +1,2 @@
+{"wrong": "fromAttr lit: its values are no reasons", "name": "wrong-s7-from-attr", "ask": "origins", "direction": "backward", "matchSites": true,
+  "breaks": [{"kind": "accessor_set", "fromAttr": "lit", "when": {"kinds": ["value"]}, "farKey": "self", "far": "none_stored"}]}

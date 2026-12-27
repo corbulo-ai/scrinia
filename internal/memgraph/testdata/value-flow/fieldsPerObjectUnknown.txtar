@@ -1,0 +1,40 @@
+The value-flow run on fieldsPerObjectUnknown (valueflow_objfields_test.go): a read on an object the run does not know
+reads the field's declaration place; a write on one, or a struct stored through a pointer, reaches every object's
+place.
+-- go.mod --
+module m
+
+go 1.23
+-- lib/lib.go --
+package lib
+
+type Deps struct {
+	Get func() int
+}
+
+func fa() int { return 1 }
+func fb() int { return 2 }
+func fc() int { return 3 }
+func fd() int { return 4 }
+
+func Use(d *Deps) int { return d.Get() }
+
+func Set(d *Deps) { d.Get = fc }
+
+func call(d *Deps) int { return d.Get() }
+
+func callTwo(d *Deps) int { return d.Get() }
+
+func One() int { return call(&Deps{Get: fa}) }
+
+func Two() int {
+	d := &Deps{Get: fb}
+	Set(d)
+	return callTwo(d)
+}
+
+func Three() int {
+	p := &Deps{Get: fa}
+	*p = Deps{Get: fd}
+	return call(p)
+}

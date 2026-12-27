@@ -1,0 +1,116 @@
+why: another workspace crate's traits, methods and Drop impls (the Reference, "Traits", "Method-call expressions",
+     "Destructors"): app depends on geom by path. A call on &dyn Shape or on a generic T: Shape names geom's trait
+     method, Typed (link dispatches it over the impls, app's Sq and Ci); r.measure() on geom's Ruler is geom's
+     inherent method, Exact. A local of geom's Guard is dropped at the end of its scope (<Guard as Drop>::drop, geom's
+     impl, an implicit call) and opens a finaliser region; geom's Plain has no Drop: no drop, no region. Checked
+     with cargo 1.99.1 (it runs and prints 25, drop 1, 3).
+-- Cargo.toml --
+[workspace]
+members = ["geom", "app"]
+resolver = "2"
+-- geom/Cargo.toml --
+[package]
+name = "geom"
+version = "0.1.0"
+edition = "2021"
+-- geom/src/lib.rs --
+pub trait Shape {
+    fn area(&self) -> u32;
+    fn name(&self) -> u32 {
+        0
+    }
+}
+
+pub struct Ruler {
+    pub len: u32,
+}
+
+impl Ruler {
+    pub fn measure(&self) -> u32 {
+        self.len
+    }
+}
+
+pub struct Guard {
+    pub id: u32,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        println!("drop {}", self.id);
+    }
+}
+
+pub struct Plain {
+    pub id: u32,
+}
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+geom = { path = "../geom" }
+-- app/src/main.rs --
+use geom::{Guard, Plain, Ruler, Shape};
+
+struct Sq;
+struct Ci;
+
+impl Shape for Sq {
+    fn area(&self) -> u32 {
+        4
+    }
+}
+
+impl Shape for Ci {
+    fn area(&self) -> u32 {
+        3
+    }
+    fn name(&self) -> u32 {
+        9
+    }
+}
+
+fn dynamic(s: &dyn Shape) -> u32 {
+    s.area()
+}
+
+fn generic<T: Shape>(t: &T) -> u32 {
+    t.area() + t.name()
+}
+
+fn inherent(r: &Ruler) -> u32 {
+    r.measure()
+}
+
+fn scoped() -> u32 {
+    let g = Guard { id: 1 };
+    let p = Plain { id: 2 };
+    g.id + p.id
+}
+
+fn main() {
+    let r = Ruler { len: 5 };
+    println!("{}", dynamic(&Sq) + generic(&Ci) + generic(&Sq) + inherent(&r));
+    println!("{}", scoped());
+}
+-- want dynamic --
+L22 `area` names geom/lib.Shape.area
+no L22 `s.area()` prov Syntax Open OpenDispatch
+no L22 `s.area()` prov Syntax Open MissingDependency
+-- want generic --
+L26 `area` names geom/lib.Shape.area
+L26 `name` names geom/lib.Shape.name
+no L26 `t.area()` prov Syntax Open OpenDispatch
+no L26 `t.name()` prov Syntax Open OpenDispatch
+-- want inherent --
+L30 `measure` names geom/lib.Ruler.measure
+no L30 `r.measure()` prov Syntax Open MissingDependency
+no L30 `r.measure()` prov Syntax Open OpenDispatch
+-- want scoped --
+L33 `{ …` names geom/lib.<Guard as core::ops::drop::Drop>.drop
+L33 `{ …` flag Implicit
+L34 `g` region Try finally implicit
+no L35 `p` region Try finally implicit

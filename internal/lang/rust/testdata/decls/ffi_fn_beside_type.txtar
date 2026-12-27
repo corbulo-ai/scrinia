@@ -1,0 +1,31 @@
+why: C's `struct stat` and `int stat(const char *, struct stat *)` share a name; a binding declares both (libc
+     0.2.161: `pub struct stat` and, in an extern block, `pub fn stat(...)`). Rust keeps types and values in two
+     namespaces (Reference, "Namespaces"), so they are two declarations. The stable key has no namespace, so a
+     value-namespace item whose path a type of the crate also has keys with ordinal 1 (valueOrd: futures' fn
+     SplitSink beside struct SplitSink); a foreign fn did not, and the file was refused ("two declarations with
+     stable key … Callable stat and TypeDecl stat"). Both are declared now; the ordinal is part of the key only.
+-- Cargo.toml --
+[package]
+name = "cbind"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct stat {
+    pub st_size: i64,
+}
+
+extern "C" {
+    pub fn stat(path: *const u8, buf: *mut stat) -> i32;
+}
+-- want decls src/lib.rs --
+file src/lib.rs package cbind class Source cond -
+d0 TypeDecl.Struct stat [Exported Outside] (Syntax, Exact)
+d1 Field.Named st_size recv stat : int64 parent d0 order 0 [Exported Outside] (Syntax, Exact)
+d2 Callable.Function stat : func(*uint8, *lib.stat) int32 [Exported Outside] (Syntax, Exact)
+d3 Param.Positional path : *uint8 parent d2 order 0 [ReadOnly] (Syntax, Exact)
+d4 Param.Positional buf : *lib.stat parent d2 order 1 [ReadOnly] (Syntax, Exact)
+d5 Result.Unnamed _ : int32 parent d2 order 0 (Syntax, Exact)
+attr Directive d2 extern "C"
+visibility d0 Public
+visibility d1 Public
+visibility d2 Public

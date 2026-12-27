@@ -1,0 +1,122 @@
+why: custom errors raised through a using-for library on bytes4 (Uniswap/v4-core bea7f6d: `using CustomRevert for
+     bytes4;` and `ManagerLocked.selector.revertWith()` in PoolManager's modifier onlyWhenUnlocked, the error declared
+     in the interface IPoolManager, while the base ProtocolFees inherits solmate's Owned, not in the checkout).
+     E.selector of an error is its bytes4 selector (Solidity documentation, "Errors and the Revert Statement",
+     "Members of Error"), so .revertWith() is the call of the CustomRevert function using-for attaches to bytes4 that
+     its arguments select (revertWith(bytes4), revertWith(bytes4, address): SymOverload, Resolved Exact). Manager's
+     linearisation is not known (Fees's base Owned is missing), but the known part of the hierarchy (Manager,
+     IManager, Fees) declares ManagerLocked and NotOwner, and solc refuses a second declaration of an error's name
+     anywhere in the hierarchy: the lookup finds them in the modifier, in the modified function's body proper
+     (take.closure1) and in a plain function. Controls: Unauthorized is declared by no known contract: a name only
+     the missing Owned can declare, unresolved MissingDependency (never TypeCheckError), and the revertWith call on
+     its selector — a value whose type is not known — is an opaque call naming revertWith, Open MissingDependency,
+     never a callee-less NotBuilt; Paused is an event of IManager: events overload, so one of a known base behind a
+     missing one is not taken as the one (its emit stays Open MissingDependency); Plain has no missing base: its own
+     error, with `using CustomRevert for *`, resolves as before.
+-- src/libraries/CustomRevert.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+library CustomRevert {
+    function revertWith(bytes4 selector) internal pure {
+        assembly ("memory-safe") {
+            mstore(0, selector)
+            revert(0, 0x04)
+        }
+    }
+
+    function revertWith(bytes4 selector, address addr) internal pure {
+        assembly ("memory-safe") {
+            mstore(0, selector)
+            mstore(0x04, addr)
+            revert(0, 0x24)
+        }
+    }
+}
+-- src/libraries/Lock.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+library Lock {
+    function isUnlocked() internal pure returns (bool) {
+        return true;
+    }
+}
+-- src/interfaces/IManager.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+interface IManager {
+    error ManagerLocked();
+    error NotOwner(address who);
+    event Paused(address by);
+}
+-- src/Fees.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+import {Owned} from "@unstubbed/auth/Owned.sol";
+
+abstract contract Fees is Owned {
+    uint256 internal fee;
+}
+-- src/Manager.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import {IManager} from "./interfaces/IManager.sol";
+import {Fees} from "./Fees.sol";
+import {Lock} from "./libraries/Lock.sol";
+import {CustomRevert} from "./libraries/CustomRevert.sol";
+
+contract Manager is IManager, Fees {
+    using CustomRevert for bytes4;
+
+    modifier onlyWhenUnlocked() {
+        if (!Lock.isUnlocked()) ManagerLocked.selector.revertWith();
+        _;
+    }
+
+    function take(address who) external onlyWhenUnlocked {
+        if (who == address(0)) NotOwner.selector.revertWith(who);
+        fee = 1;
+    }
+
+    function claim() external {
+        Unauthorized.selector.revertWith();
+    }
+
+    function pause() external {
+        emit Paused(msg.sender);
+    }
+}
+
+contract Plain {
+    using CustomRevert for *;
+
+    error Closed();
+
+    function shut() external pure {
+        Closed.selector.revertWith();
+    }
+}
+-- want Manager.onlyWhenUnlocked --
+L13 `ManagerLocked.selector.revertWith()` ops: Call.Plain
+L13 `ManagerLocked.selector.revertWith` names src/libraries/CustomRevert.sol.CustomRevert.revertWith
+L13 `ManagerLocked.selector.revertWith()` prov Resolved Exact
+-- want Manager.take.closure1 --
+L18 `NotOwner.selector.revertWith(who)` ops: Call.Plain
+L18 `NotOwner.selector.revertWith` names src/libraries/CustomRevert.sol.CustomRevert.revertWith#1
+L18 `NotOwner.selector.revertWith(who)` prov Resolved Exact
+-- want Manager.claim --
+L23 `Unauthorized` unresolved Member Unauthorized MissingDependency
+L23 `Unauthorized.selector.revertWith()` ops: OpaqueCall.Plain
+L23 `Unauthorized.selector.revertWith()` prov Syntax Open MissingDependency
+L23 `Unauthorized.selector.revertWith()` opaque Call MissingDependency row 337
+L23 `Unauthorized.selector.revertWith` unresolved Callee revertWith MissingDependency
+-- want Manager.pause --
+L27 `emit Paused(msg.sender);` opaque Region MissingDependency row 98
+-- want Plain.shut --
+L37 `Closed.selector.revertWith()` ops: Call.Plain
+L37 `Closed.selector.revertWith` names src/libraries/CustomRevert.sol.CustomRevert.revertWith
+L37 `Closed.selector.revertWith()` prov Resolved Exact

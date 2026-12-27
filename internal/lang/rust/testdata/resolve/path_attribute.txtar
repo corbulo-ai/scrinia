@@ -1,0 +1,70 @@
+The #[path] attribute (Reference, Modules, "The path attribute"): on a module not inside an inline module block the
+path is relative to the directory of the file holding the declaration (src/lib.rs -> src/platform/linux_impl.rs;
+src/nonmod.rs, a non-mod-rs file, -> src/sib.rs). Inside an inline module block of a mod-rs file it is relative to
+the file's directory plus the inline modules' names (src/outer/x.rs); of a non-mod-rs file, the same after a
+directory named for the file's module (src/nonmod/blk/deep.rs). A module without #[path] inside an inline block is
+looked up under the inline modules' directories (src/outer/plain.rs). A file loaded through #[path] owns its
+directory as a mod-rs file does (rustc_expand's module loader: DirOwnership::Owned with no relative component), so
+its `mod child;` is src/platform/child.rs. Edition 2021.
+-- want --
+unit pathattr/lib lib src/lib.rs edition=2021
+unit pathattr/lib#test lib-test src/lib.rs edition=2021
+file pathattr/lib src/lib.rs crate owned
+file pathattr/lib src/platform/linux_impl.rs crate::imp owned
+file pathattr/lib src/platform/child.rs crate::imp::child owned
+file pathattr/lib src/outer/x.rs crate::outer::inner owned
+file pathattr/lib src/outer/plain.rs crate::outer::plain owned
+file pathattr/lib src/nonmod.rs crate::nonmod owned
+file pathattr/lib src/sib.rs crate::nonmod::s owned
+file pathattr/lib src/nonmod/blk/deep.rs crate::nonmod::blk::d owned
+file pathattr/lib#test src/lib.rs crate member
+file pathattr/lib#test src/platform/linux_impl.rs crate::imp member
+file pathattr/lib#test src/platform/child.rs crate::imp::child member
+file pathattr/lib#test src/outer/x.rs crate::outer::inner member
+file pathattr/lib#test src/outer/plain.rs crate::outer::plain member
+file pathattr/lib#test src/nonmod.rs crate::nonmod member
+file pathattr/lib#test src/sib.rs crate::nonmod::s member
+file pathattr/lib#test src/nonmod/blk/deep.rs crate::nonmod::blk::d member
+dep pathattr/lib#test pathattr/lib
+decl src/lib.rs:2 namespace imp exact
+decl src/lib.rs:3 namespace outer exact
+decl src/lib.rs:5 namespace inner in outer exact
+decl src/lib.rs:6 namespace plain in outer exact
+decl src/lib.rs:8 namespace nonmod exact
+decl src/platform/linux_impl.rs:1 namespace child in imp exact
+decl src/nonmod.rs:2 namespace s in nonmod exact
+decl src/nonmod.rs:3 namespace blk in nonmod exact
+decl src/nonmod.rs:5 namespace d in nonmod::blk exact
+-- Cargo.toml --
+[package]
+name = "pathattr"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[path = "platform/linux_impl.rs"]
+mod imp;
+mod outer {
+    #[path = "x.rs"]
+    mod inner;
+    mod plain;
+}
+mod nonmod;
+-- src/platform/linux_impl.rs --
+mod child;
+-- src/platform/child.rs --
+pub fn c() {}
+-- src/outer/x.rs --
+pub fn x() {}
+-- src/outer/plain.rs --
+pub fn p() {}
+-- src/nonmod.rs --
+#[path = "sib.rs"]
+mod s;
+mod blk {
+    #[path = "deep.rs"]
+    mod d;
+}
+-- src/sib.rs --
+pub fn s() {}
+-- src/nonmod/blk/deep.rs --
+pub fn d() {}

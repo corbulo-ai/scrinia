@@ -1,0 +1,7 @@
+# Who writes, reads and filters by this column, and with which values?
+# words: database column field status state schema migration sql enum allowed
+# read: `value` Literal with `texts` is a constant, Param a value from the program: `operand` is its slot.
+{ storeFields(named: ["orders.status"]) { total complete rows { qualifiedName type default allowed constraints flags steps
+    writers { total complete rows(first: 100) { place owner { name routes { rows { method path } } } storeUses { field { qualifiedName } role value texts } } }
+    readers { total complete rows(first: 100) { place owner { name } } }
+    uses(role: [Key, Filter, Order]) { total complete rows(first: 100) { place owner { name } } } } } }

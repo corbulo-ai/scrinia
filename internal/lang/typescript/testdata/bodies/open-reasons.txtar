@@ -1,0 +1,129 @@
+rows: 166 198 345
+why: every Open fact of a body says why (model Provenance.Why). import(spec) with
+     a computed specifier names its module at run time (DynamicName). x instanceof K with K no class name tests a
+     type that is not established (MissingType), and so does new V() of a value V: which class's constructor runs
+     on the new object is not known. A class extending mixin(B) looks super members up on a base computed at run
+     time (DynamicCode). (An object literal's getter is no longer Open: it defines the getter half of member g,
+     written to the getter's own identity; accessors.txtar.) ns.nope, a member the namespace import's module does not export, is what
+     tsc reports as an error (TypeCheckError). Inside a function holding a direct eval every binding read may be
+     bound at run time (DynamicName); the environment global eval is read by its name there as anywhere, and the
+     direct eval is a static call of globalThis.eval (lib.es5's declare function eval).
+-- a.ts --
+import * as ns from './b';
+declare function mixin(b: unknown): new () => { m(): number };
+class B {}
+class M extends mixin(B) {
+  m() { return super.m(); }
+}
+export function f(spec: string, x, K, V) {
+  import(spec);
+  x instanceof K;
+  new V();
+  ns.nope;
+  return { get g() { return 1; } };
+}
+export function e(s: string) {
+  let a = 1;
+  eval(s);
+  return a;
+}
+-- b.ts --
+export function h() {}
+-- want f --
+local spec string param
+local x ? param
+local K ? param
+local V ? param
+L7 `spec: string` ops: Param.Positional
+L7 `spec: string` prov Syntax Exact
+L7 `spec: string` type string
+L7 `x` ops: Param.Positional
+L7 `x` prov Syntax Exact
+L7 `x` type ?
+L7 `K` ops: Param.Positional
+L7 `K` prov Syntax Exact
+L7 `K` type ?
+L7 `V` ops: Param.Positional
+L7 `V` prov Syntax Exact
+L7 `V` type ?
+L8 `import` ops: FuncRef.Function
+L8 `import` prov Resolved Exact
+L8 `import` type ?
+L8 `import` names globalThis.import
+L8 `spec` ops: Use
+L8 `spec` prov Syntax Exact
+L8 `spec` type string
+L8 `import(spec)` ops: Call.Plain
+L8 `import(spec)` prov Syntax Open DynamicName
+L8 `import(spec)` type ?
+L9 `x` ops: Use
+L9 `x` prov Syntax Exact
+L9 `x` type ?
+L9 `K` ops: Use
+L9 `K` prov Syntax Exact
+L9 `K` type ?
+L9 `x instanceof K` ops: TypeAssert.Test
+L9 `x instanceof K` prov Syntax Open MissingType
+L9 `x instanceof K` type bool
+L10 `V` ops: Use
+L10 `V` prov Syntax Exact
+L10 `V` type ?
+L10 `new V()` ops: ConstructObject.New Call.Plain
+L10 `new V()` prov Syntax Exact
+L10 `new V()` type ?
+L10 `new V()` may-panic NilDeref
+L10 `new V()` prov Syntax Open MissingType
+L10 `new V()` type ()
+L11 `ns.nope` ops: GlobalRead
+L11 `ns.nope` prov Resolved Open TypeCheckError
+L11 `ns.nope` type ?
+L11 `ns.nope` names b.ts.nope
+L12 `{ get g() { return 1; } }` ops: ConstructObject.Pointer
+L12 `{ get g() { return 1; } }` prov Syntax Exact
+L12 `{ get g() { return 1; } }` type ?
+L12 `get g() { return 1; }` ops: Closure FieldWrite.Reference
+L12 `get g() { return 1; }` prov Syntax Exact
+L12 `get g() { return 1; }` type func() ?
+L12 `get g() { return 1; }` names a.ts.g#1
+L12 `return { get g() { return 1; } };` ops: return
+-- want M.m --
+local this a.ts.M receiver
+L5 `m() { return super.m(); }` ops: Param.Receiver
+L5 `m() { return super.m(); }` prov Syntax Exact
+L5 `m() { return super.m(); }` type a.ts.M
+L5 `super` ops: Use
+L5 `super` prov Syntax Exact
+L5 `super` type a.ts.M
+L5 `super.m` ops: FuncRef.Super
+L5 `super.m` prov Syntax Open DynamicCode
+L5 `super.m` type ?
+L5 `super.m` names a.ts.M.m
+L5 `super.m()` ops: Call.Plain
+L5 `super.m()` prov Syntax Open DynamicCode
+L5 `super.m()` type ?
+L5 `return super.m();` ops: return
+-- want e --
+local s string param
+local a float64 var
+L14 `s: string` ops: Param.Positional
+L14 `s: string` prov Syntax Exact
+L14 `s: string` type string
+L15 `1` ops: Literal
+L15 `1` prov Syntax Exact
+L15 `1` type float64
+L15 `a` ops: Define.Reference
+L15 `a` prov Syntax Exact
+L16 `eval` ops: FuncRef.Function
+L16 `eval` prov Resolved Exact
+L16 `eval` type func(string) any
+L16 `eval` names globalThis.eval
+L16 `s` ops: Use
+L16 `s` prov Syntax Open DynamicName
+L16 `s` type string
+L16 `eval(s)` ops: Call.Plain
+L16 `eval(s)` prov Resolved Exact
+L16 `eval(s)` type any
+L17 `a` ops: Use
+L17 `a` prov Syntax Open DynamicName
+L17 `a` type float64
+L17 `return a;` ops: return

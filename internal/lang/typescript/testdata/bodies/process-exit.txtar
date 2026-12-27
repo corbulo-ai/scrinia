@@ -1,0 +1,33 @@
+rows: 160 198 201
+why: process unbound in the file is the environment global of lib type NodeJS.Process (@types/node, in the
+     configuration's scope as its types name node: declare var process: NodeJS.Process), so process.exit(code) names (globalThis, NodeJS.Process, exit): the catalogue key
+     of the never-returning exit. The dispatch rests on the declared type (Open).
+-- tsconfig.json --
+{"compilerOptions": {"types": ["node"]}}
+-- a.ts --
+export function quit(code: number) {
+  process.exit(code);
+}
+-- want quit --
+local code float64 param
+L1 `code: number` ops: Param.Positional
+L1 `code: number` prov Syntax Exact
+L1 `code: number` type float64
+L2 `process` ops: GlobalRead
+L2 `process` prov Resolved Exact
+L2 `process` type globalThis.NodeJS.Process
+L2 `process` names globalThis.process
+L2 `process.exit` ops: FuncRef.Method
+L2 `process.exit` prov Typed Open UncheckedType
+L2 `process.exit` type func(float64 | string | nil) never
+L2 `process.exit` names globalThis.NodeJS.Process.exit
+L2 `code` ops: Use
+L2 `code` prov Syntax Exact
+L2 `code` type float64
+L2 `process.exit(code)` ops: Call.Plain
+L2 `process.exit(code)` may-panic NilDeref
+L2 `process.exit(code)` prov Typed Open UncheckedType
+L2 `process.exit(code)` type never
+L1 `{ …` ops: Literal return
+L1 `{ …` prov Syntax Exact
+L1 `{ …` type undefined

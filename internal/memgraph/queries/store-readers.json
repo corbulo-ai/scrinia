@@ -1,0 +1,10 @@
+{
+  "name": "store-readers", "ask": "follow", "direction": "forward",
+  "lanes": ["value", "to"],
+  "rules": [
+    {"via": "returned by", "family": "store-use", "adj": "in", "from": {"kinds": ["store-field"]}, "edge": {"auxAll": ["Selected"]}, "to": {"kinds": ["value"]}, "inLanes": ["value"], "lane": "to", "stop": true}
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["value"]}, "inLanes": ["to"]}
+  ]
+}

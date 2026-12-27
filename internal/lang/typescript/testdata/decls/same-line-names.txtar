@@ -1,0 +1,45 @@
+rows: 20 22 69 70 325
+why: minified code declares the same name more than once on one line (old case 19): every declaration keeps its
+     own identity, the second function a by its StableKey ordinal 1 (sloppy JavaScript allows the redeclaration;
+     the later one wins at run time, both are code). Owners keep the others apart: the closure a of b, the
+     members a and b of the object c, and the function expression bound to d (named by its binding, as a named
+     function expression's own name binds only inside it). A closure's Ord is its ordinal in its function group,
+     the callable and the closures nested in it, as derive and link read it (d7 in b's group; d9, d10, d12 in the
+     module init's); its StableKey keeps the ordinal among the file's declarations of one owner and name.
+-- min.js --
+function a(){}function a(){}function b(){var a=function(){};return a}var c={a:function(){},b:function(){}},d=function x(){};
+-- want decls min.js --
+file min.js package min.js class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function a : func() ? [HasBody] (Syntax, Exact)
+d2 Result.Unnamed _ parent d1 order 0 (Syntax, Exact)
+d3 Callable.Function a : func() ? [HasBody] (Syntax, Exact)
+d4 Result.Unnamed _ parent d3 order 0 (Syntax, Exact)
+d5 Callable.Function b : func() ? [HasBody] (Syntax, Exact)
+d6 Result.Unnamed _ parent d5 order 0 (Syntax, Exact)
+d7 Callable.Closure a : func() ? parent d5 [HasBody] (Syntax, Exact)
+d8 Variable.Global c (Syntax, Exact)
+d9 Callable.Closure a recv c : func() ? parent d0 [HasBody] (Syntax, Exact)
+d10 Callable.Closure b recv c : func() ? parent d0 [HasBody] (Syntax, Exact)
+d11 Variable.Global d (Syntax, Exact)
+d12 Callable.Closure d : func() ? parent d0 [HasBody] (Syntax, Exact)
+visibility d1 Private
+visibility d3 Private
+visibility d5 Private
+visibility d8 Private
+visibility d11 Private
+visibility d12 Private
+callable d0 role Init
+callable d1
+callable d3
+callable d5
+callable d7
+callable d9
+callable d10
+callable d12
+-- want ordinals min.js --
+d3 1
+d7 1
+d9 1
+d10 2
+d12 3

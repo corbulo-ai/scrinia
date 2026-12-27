@@ -1,0 +1,29 @@
+why: an extern block holding a macro invocation and a type alias (the cxx crate's bridge module: include!(…) and
+     `type PathBuf = …;` inside extern "C++", which its bridge macro reads) is no failure of the file: the block
+     declares its foreign functions (set_loglevel) and the rest of the file is read (f's literal). Before, the
+     declaration walk asked the macro invocation for a name and failed the file.
+-- Cargo.toml --
+[package]
+name = "ffi"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[cxx::bridge(namespace = "newsboat::logger")]
+mod ffi {
+    #[namespace = "newsboat::filepath::bridged"]
+    extern "C++" {
+        include!("libnewsboat-ffi/src/filepath.rs.h");
+        type PathBuf = crate::filepath::PathBuf;
+    }
+    extern "Rust" {
+        fn set_loglevel(level: u8);
+    }
+}
+
+fn set_loglevel(level: u8) {}
+
+pub fn f() -> u8 {
+    1
+}
+-- want f --
+L16 `1` ops: Literal

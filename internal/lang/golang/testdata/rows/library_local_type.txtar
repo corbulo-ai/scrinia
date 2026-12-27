@@ -1,0 +1,52 @@
+rows: D12
+ledger: A-033
+why: every body of a held library package is stripped before the type check: the type declared inside
+     Hidden never exists (no declaration, no surface entry); the variable initialiser is never imported, so Count,
+     which the repository reads, is declared with its accessors open (BodyNotImported) and there is no package-init
+     callable; the package's init function, which no code of the repository can name, is not declared (only what the
+     repository's code needs is); no callable of the package has a body.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require example.com/lib v1.0.0
+-- a/a.go --
+package a
+
+import "example.com/lib"
+
+func Use(s string) string { return lib.Copy(s) + string(rune(lib.Hidden()+lib.Count)) }
+-- held/go/example.com/lib/@v/v1.0.0/VERIFIED --
+h1:fixture=
+-- held/go/example.com/lib/@v/v1.0.0/go.mod --
+module example.com/lib
+
+go 1.21
+-- held/go/example.com/lib/@v/v1.0.0/lib.go --
+package lib
+
+import "strings"
+
+var Count = 1
+
+func init() { Count = strings.Count("aa", "a") }
+
+func Copy(s string) string { return s }
+
+func Hidden() int {
+	type local struct{ n int }
+	return local{n: Count}.n
+}
+-- want decls @lib/go/example.com/lib@v1.0.0/lib.go --
+file @lib/go/example.com/lib@v1.0.0/lib.go package lib class Vendored cond -
+d0 Import.Plain strings -> strings
+d1 Variable.Global Count : int value 1 [Exported Outside BodyNotImported]
+d2 Callable.Function Copy : func(string) string [Exported Outside BodyNotImported]
+d3 Param.Positional s : string parent d2 order 0
+d4 Result.Unnamed _ : string parent d2 order 0
+d5 Callable.Function Hidden : func() int [Exported Outside BodyNotImported]
+d6 Result.Unnamed _ : int parent d5 order 0
+visibility d1 Public
+visibility d2 Public
+visibility d5 Public

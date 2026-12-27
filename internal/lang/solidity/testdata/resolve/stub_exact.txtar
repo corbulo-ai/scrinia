@@ -1,0 +1,35 @@
+Package stubs (S15): an import no file of the checkout holds, whose path names a source unit of a stubbed package,
+resolves to that unit of the stub. package.json pins @openzeppelin/contracts at 5.7.0, a version the artifact holds:
+the stub stands exact and the import declarations are Exact. A member imported from ERC20.sol that ERC20.sol itself
+imports (IERC20, from its own ./IERC20.sol) binds to its declaration in the stub unit declaring it: the stub's own
+imports resolve inside the package. A stub unit is never a unit of the repository (no unit, file or dep line).
+Controls: a package no stub serves stays MissingDependency; a relative import of a repository file resolves to it.
+-- want --
+unit src/Token.sol project=. default
+unit src/Local.sol project=. default
+file src/Token.sol src/Token.sol
+file src/Local.sol src/Local.sol
+dep src/Token.sol src/Local.sol
+import src/Token.sol:2 @openzeppelin/contracts/token/ERC20/ERC20.sol -> @openzeppelin/contracts/token/ERC20/ERC20.sol stub @openzeppelin/contracts@5.7.0 exact
+import src/Token.sol:3 @acme/lib/X.sol unresolved MissingDependency
+import src/Token.sol:4 ./Local.sol -> src/Local.sol relative
+decl src/Token.sol:2 import-member ERC20 -> @openzeppelin/contracts/token/ERC20/ERC20.sol ERC20 (Type) exported exact
+decl src/Token.sol:2 import-member IERC20 -> @openzeppelin/contracts/token/ERC20/IERC20.sol IERC20 (Type) exported exact
+decl src/Token.sol:3 import-alias X -> @acme/lib/X.sol exported open:MissingDependency
+decl src/Token.sol:4 import-dot * -> src/Local.sol exported exact
+unresolved src/Token.sol:3 Import @acme/lib/X.sol MissingDependency
+pragma src/Token.sol:1 solidity ^0.8.20
+arith src/Token.sol checked
+arith src/Local.sol unstated
+-- package.json --
+{"name": "token", "dependencies": {"@openzeppelin/contracts": "5.7.0"}}
+-- src/Token.sol --
+pragma solidity ^0.8.20;
+import {ERC20, IERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import "@acme/lib/X.sol" as X;
+import "./Local.sol";
+contract Token is ERC20 {
+    constructor() ERC20("T", "T") {}
+}
+-- src/Local.sol --
+contract Local {}

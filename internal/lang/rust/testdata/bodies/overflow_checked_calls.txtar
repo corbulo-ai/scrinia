@@ -1,0 +1,126 @@
+why: which operations the build's overflow check is of. Tried with rustc 1.101 nightly, -C overflow-checks=on and off:
+     the operators on references and through a type alias, and core's functions marked rustc_inherit_overflow_checks
+     (abs, pow, next_power_of_two, next_multiple_of, an iterator's sum and product, the operator traits' methods):
+     OverflowChecked. Controls: checked_, wrapping_, saturating_ and overflowing_ functions and strict_add (it
+     panics in every build), Wrapping, a type of the crate with its own Add, a float's sum and abs, a function of the
+     crate named pow: none. In a constant's or static's value, a discriminant and a const block an overflow is a
+     compile error whatever the build: none; a closure in a static's value runs later and has it, and so has the body
+     of a const fn (called from a constant it wraps silently where the build does not check).
+-- Cargo.toml --
+[package]
+name = "ovc"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::num::Wrapping;
+use std::ops::Add;
+use std::sync::LazyLock;
+
+type Amount = u64;
+
+pub fn operators(a: &u64, b: &u64, c: Amount, s: u32) -> u64 {
+    let r = a + b;
+    let t = c - r;
+    let l = t << s;
+    let h = l >> s;
+    h
+}
+
+pub fn calls(a: i64, b: u64, n: u32, v: Vec<u64>) -> u64 {
+    let x = a.abs();
+    let y = b.pow(n);
+    let z = b.next_power_of_two();
+    let m = b.next_multiple_of(8);
+    let s: u64 = v.iter().sum();
+    let p: u64 = v.iter().product();
+    let q = i64::abs(a);
+    let w = b.add(1);
+    let u = Add::add(b, 1);
+    x as u64 + y + z + m + s + p + q as u64 + w + u
+}
+
+#[derive(Clone, Copy)]
+pub struct Point(pub u64);
+
+impl Add for Point {
+    type Output = Point;
+    fn add(self, o: Point) -> Point {
+        Point(self.0.wrapping_add(o.0))
+    }
+}
+
+pub fn pow(a: u64) -> u64 {
+    a
+}
+
+pub fn controls(a: i64, b: u64, n: u32, f: f64, g: Vec<f64>, i: Point) -> u64 {
+    let c = b.checked_add(1);
+    let w = b.wrapping_add(1);
+    let s = b.saturating_add(1);
+    let o = b.overflowing_add(1);
+    let r = Wrapping(b) + Wrapping(1);
+    let j = i + i;
+    let k = i.add(i);
+    let e = f.abs();
+    let t: f64 = g.iter().sum();
+    let u = a.unsigned_abs();
+    let q = b.wrapping_pow(n);
+    let z = pow(b);
+    z
+}
+
+pub const LIMIT: u64 = 40 + 2;
+pub static CAP: i64 = (0 - 7i64).abs();
+pub static LAZY: LazyLock<u64> = LazyLock::new(|| LIMIT * 3);
+
+pub enum Kind {
+    First = 1 + 4,
+}
+
+pub fn block() -> u64 {
+    const { LIMIT - 5 }
+}
+
+pub const fn twice(a: u64) -> u64 {
+    a * 2
+}
+-- want operators --
+L8 `a + b` may-panic OverflowChecked
+L9 `c - r` may-panic OverflowChecked
+L10 `t << s` may-panic OverflowChecked
+L11 `l >> s` may-panic OverflowChecked
+-- want calls --
+L16 `a.abs()` may-panic OverflowChecked
+L17 `b.pow(n)` may-panic OverflowChecked
+L18 `b.next_power_of_two()` may-panic OverflowChecked
+L19 `b.next_multiple_of(8)` may-panic OverflowChecked
+L20 `v.iter().sum()` may-panic OverflowChecked
+L21 `v.iter().product()` may-panic OverflowChecked
+L22 `i64::abs(a)` may-panic OverflowChecked
+L23 `b.add(1)` may-panic OverflowChecked
+L24 `Add::add(b, 1)` may-panic OverflowChecked
+no L20 `v.iter()` may-panic OverflowChecked
+-- want controls --
+no L43 `b.checked_add(1)` may-panic OverflowChecked
+no L44 `b.wrapping_add(1)` may-panic OverflowChecked
+no L45 `b.saturating_add(1)` may-panic OverflowChecked
+no L46 `b.overflowing_add(1)` may-panic OverflowChecked
+no L47 `Wrapping(b) + Wrapping(1)` may-panic OverflowChecked
+no L48 `i + i` may-panic OverflowChecked
+no L49 `i.add(i)` may-panic OverflowChecked
+no L50 `f.abs()` may-panic OverflowChecked
+no L51 `g.iter().sum()` may-panic OverflowChecked
+no L52 `a.unsigned_abs()` may-panic OverflowChecked
+no L53 `b.wrapping_pow(n)` may-panic OverflowChecked
+no L54 `pow(b)` may-panic OverflowChecked
+-- want block --
+no L67 `LIMIT - 5` may-panic OverflowChecked
+-- want twice --
+L71 `a * 2` may-panic OverflowChecked
+-- want init:src/lib.rs --
+no L58 `40 + 2` may-panic OverflowChecked
+no L59 `0 - 7i64` may-panic OverflowChecked
+no L59 `(0 - 7i64).abs()` may-panic OverflowChecked
+no L63 `1 + 4` may-panic OverflowChecked
+-- want init:src/lib.rs.closure1 --
+L60 `LIMIT * 3` may-panic OverflowChecked

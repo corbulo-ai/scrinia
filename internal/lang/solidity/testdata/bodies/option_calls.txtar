@@ -1,0 +1,35 @@
+why: a call in a call option's value, or in the receiver of a call with options (Solidity documentation, "External
+     Function Calls": {value: …} binds the value transferred). Reduced from QuipNetwork_ethereum-sdk's
+     test/WalletFactory/behaviors/deploy_policy.t.sol (`{ value: harness.creationFee() }`), where the inner call
+     took the outer call's options again and the translation recursed until the stack overflowed. The options are
+     the call's they are written on: fees.quote() and feesOf(fees) take none, pay's argument 0 is the value.
+-- src/Payer.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+interface IFees {
+    function quote() external view returns (uint256);
+    function pay() external payable;
+}
+
+contract Payer {
+    function viaOption(IFees fees) external payable {
+        fees.pay{value: fees.quote()}();
+    }
+
+    function feesOf(IFees fees) internal pure returns (IFees) {
+        return fees;
+    }
+
+    function viaReceiver(IFees fees) external payable {
+        feesOf(fees).pay{value: 1}();
+    }
+}
+-- want Payer.viaOption --
+L11 `fees.pay{value: fees.quote()}()` arg 0 TransferValue
+L11 `fees.quote()` type uint256
+no L11 `fees.quote()` arg 0 TransferValue
+-- want Payer.viaReceiver --
+L19 `feesOf(fees).pay{value: 1}()` arg 0 TransferValue
+L19 `feesOf(fees)` type Payer.sol.IFees
+no L19 `feesOf(fees)` arg 0 TransferValue

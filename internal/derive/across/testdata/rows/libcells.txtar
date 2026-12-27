@@ -1,0 +1,59 @@
+Library containers (spec 7 S-4): what a concurrent map, a pool or an atomic box holds is a cell the catalogue
+declares; a store rule writes it below the receiver and a load rule reads it, so a load reads the stores of the same
+object through the memory rows. An element-like cell (a map's keys and values, a pool's items) is never definite; an
+atomic box's one cell is replaced by a store (definite). The rows are per cell variable: a load's rows name the
+nearest stores of that cell whatever the object (two: b.Load names a.Store), and the two calls' receivers have
+different objects — the same-object condition is the origins', as for a field. A store call is also other code (the
+object is handed to the library), so a load after it names the call as well; a load of a local map also names the
+declaration (the zero value: an absent key). Each cell a load reads has its row at the call even at the entry state:
+pool's Get also reads the pool's New, which nothing in pool writes (entry). Put's complete rule retains v, not p
+(Exposure): at Put only another given object is handed on (others).
+-- a.go --
+package m
+
+import (
+	"sync"
+	"sync/atomic"
+)
+
+func one(k string, v int) any {
+	var m sync.Map
+	m.Store(k, v)
+	x, _ := m.Load(k)
+	return x
+}
+
+func two(k string, v int) any {
+	var a, b sync.Map
+	a.Store(k, v)
+	x, _ := b.Load(k)
+	return x
+}
+
+func box(v int) any {
+	var x atomic.Value
+	x.Store(v)
+	return x.Load()
+}
+
+func pool(p *sync.Pool, v *int) any {
+	p.Put(v)
+	return p.Get()
+}
+-- want a.go one --
+== one
+only L10 `m.Store(k, v)` hop: L10 `k` → memory L10 `m` Copy field deep, L10 `v` → memory L10 `m` Copy field deep
+only L11 `m.Load(k)` hop: L11 `k` → result 1 Derived, below L11 `m` → result 0 Copy field deep, below L11 `m` → result 1 Derived field deep
+only L11 `m.Load(k)` reads: L10 `m.Store(k, v)`, L9 `m`, call L10 `m.Store(k, v)`
+-- want a.go two --
+== two
+only L18 `b.Load(k)` reads: L16 `b`, L17 `a.Store(k, v)`
+only L17 `a` origins: storage a
+only L18 `b` origins: storage b
+-- want a.go box --
+== box
+only L25 `x.Load()` reads: L23 `x`, L24 `x.Store(v)`, L24 `x.Store(v)` definite, call L24 `x.Store(v)`
+-- want a.go pool --
+== pool
+only L30 `p.Get()` hop: below L30 `p` → result 0 Copy field deep, below L30 `p` → result 0 Derived field deep
+only L30 `p.Get()` reads: L29 `p.Put(v)`, call L29 `p.Put(v)`, call L29 `p.Put(v)` others, entry

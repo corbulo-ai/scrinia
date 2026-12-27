@@ -1,0 +1,9 @@
+# Who calls this function, directly or through others, and what breaks if it changes?
+# words: caller impact change refactor usage route test affected blast
+# read: `callers` are call sites, `transitiveCallers` functions. The way up ends at an entry.
+# trap: a part of a name matches: `candidates` lists what else the name fits. Tests are left out without `tests: true`.
+{ function(name: "store.Remove") { candidates { name place } function { name place
+    callers(tests: true) { total complete gaps { reason place read } rows(first: 100) { place owner { name } arguments { position op { source } binds { name } } } }
+    transitiveCallers { total complete rows(first: 100) { name place entry } }
+    routes { complete rows { method path } }
+    testedBy { total complete rows { name place } } } } }

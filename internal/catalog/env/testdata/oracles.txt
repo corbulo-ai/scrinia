@@ -1,0 +1,6 @@
+# The summaries of caarlos0/env's parse functions: where the bound struct's values come from.
+# callee|flows|external sources (where → source)|library lines and what they say
+github.com/caarlos0/env/v11#Parse||arg 0 Env|github.com/caarlos0/env/v11@v11.3.1 env.go:266-268: parseInternal(v, setField, defaultOptions()); 327-338: v must point to a struct, whose fields doParse sets; 181-187: the default options' Environment is toMap(os.Environ())
+github.com/caarlos0/env/v11#ParseWithOptions||arg 0 Env|github.com/caarlos0/env/v11@v11.3.1 env.go:272-274: parseInternal(v, setField, customOptions(opts)); 228-232 customOptions merges the given options over the defaults (192-217: a given Environment replaces os.Environ())
+github.com/caarlos0/env/v11#ParseAs||res 0 Env|github.com/caarlos0/env/v11@v11.3.1 env.go:278-282: var t T; err := Parse(&t); return t, err
+github.com/caarlos0/env/v11#ParseAsWithOptions||res 0 Env|github.com/caarlos0/env/v11@v11.3.1 env.go:286-290: var t T; err := ParseWithOptions(&t, opts); return t, err

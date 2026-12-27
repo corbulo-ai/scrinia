@@ -1,0 +1,79 @@
+rows: 1
+why: entry modules are read off the manifests, never run (design note §7): a package's main and bin name build
+     output that maps back to its source through the configuration's outDir/rootDir (TypeScript's own
+     mapping); an index.html module script names its entry relative to the page (a leading / is the page's
+     root, as Vite serves it); Nest's nest-cli.json names sourceRoot/entryFile (main by default). Each program
+     entry module's init has role Main (every other module's init role Init): a command (bin), a page's script,
+     Nest's entry file, a private package's main; a published package's main (src/index.ts here) and exports are
+     what its importers load, a library's modules, so their init is Init. A published package (not private) exposes
+     its entry's exports: the callables they declare, through a re-export chain too, are Outside (DeclOutside); a
+     module-private function, or one the entry does not export, is not.
+-- package.json --
+{"name": "pub", "main": "dist/index.js", "bin": {"tool": "dist/cli.js"}}
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "outDir": "dist", "rootDir": "src"}, "include": ["src"]}
+-- src/index.ts --
+export { run } from './lib';
+export function api() {}
+function internal() {}
+-- src/lib.ts --
+export function run() {}
+export function hidden() {}
+-- src/cli.ts --
+import { run } from './lib';
+run();
+-- web/package.json --
+{"private": true, "type": "module"}
+-- web/index.html --
+<!doctype html>
+<script type="module" src="/src/main.tsx"></script>
+-- web/src/main.tsx --
+export const x = 1;
+-- api/nest-cli.json --
+{"sourceRoot": "src"}
+-- api/src/main.ts --
+bootstrap();
+-- want decls src/index.ts --
+file src/index.ts package src/index.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.ReExport run -> lib.ts.run [Exported] (Resolved, Exact)
+d2 Callable.Function api : func() ? [Exported HasBody Outside] (Syntax, Exact)
+d3 Result.Unnamed _ parent d2 order 0 (Syntax, Exact)
+d4 Callable.Function internal : func() ? [HasBody] (Syntax, Exact)
+d5 Result.Unnamed _ parent d4 order 0 (Syntax, Exact)
+attr Export d2 api ""
+visibility d2 Public
+visibility d4 Private
+callable d0 role Init
+callable d2
+callable d4
+-- want decls src/lib.ts --
+file src/lib.ts package src/lib.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function run : func() ? [Exported HasBody Outside] (Syntax, Exact)
+d2 Result.Unnamed _ parent d1 order 0 (Syntax, Exact)
+d3 Callable.Function hidden : func() ? [Exported HasBody] (Syntax, Exact)
+d4 Result.Unnamed _ parent d3 order 0 (Syntax, Exact)
+attr Export d1 run ""
+attr Export d3 hidden ""
+visibility d1 Public
+visibility d3 Public
+callable d0 role Init
+callable d1
+callable d3
+-- want decls src/cli.ts --
+file src/cli.ts package src/cli.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member run -> lib.ts.run (Resolved, Exact)
+callable d0 role Main
+-- want decls web/src/main.tsx --
+file web/src/main.tsx package web/src/main.tsx class Source cond - dialect 2
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global x value 1 [Exported ReadOnly] (Syntax, Exact)
+attr Export d1 x ""
+visibility d1 Public
+callable d0 role Main
+-- want decls api/src/main.ts --
+file api/src/main.ts package api/src/main.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+callable d0 role Main

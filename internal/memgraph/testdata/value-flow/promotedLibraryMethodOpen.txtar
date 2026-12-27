@@ -1,0 +1,19 @@
+The value-flow run on promotedLibraryMethodOpen (valueflow_test.go TestValueFlow_promotedLibraryMethodOpen).
+-- go.mod --
+module m
+
+go 1.23
+-- lib/lib.go --
+package lib
+
+import "net"
+
+type wrapped struct {
+	net.Conn
+	n int
+}
+
+func Use(server net.Conn) {
+	var conn net.Conn = wrapped{Conn: server}
+	conn.Write(nil)
+}

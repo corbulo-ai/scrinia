@@ -1,0 +1,30 @@
+rows: 304 305
+why: ECMA-262 GetExportedNames follows export * (16.2.1.6.2): a.ts and z.ts export * from each other, and a.ts also
+     export * from dyn.cjs, whose exports escape into Object.assign (open, as in commonjs-exports.txtar). z.ts's
+     names therefore include whatever dyn.cjs exports: its surface is open, whichever of a.ts and z.ts is computed
+     first, and an import of foo from z.ts is Open (DynamicCode), never "not exported". Control: plain.ts exports *
+     from a closed module only and is closed.
+-- a.ts --
+export * from './z';
+export * from './dyn.cjs';
+-- z.ts --
+export * from './a';
+-- dyn.cjs --
+Object.assign(exports, { foo: 1 });
+-- k.ts --
+export const k = 1;
+-- plain.ts --
+export * from './k';
+-- use.ts --
+import { foo } from './z';
+-- want surface a.ts --
+* open DynamicCode
+-- want surface z.ts --
+* open DynamicCode
+-- want surface plain.ts --
+k exact k.ts.k
+-- want decls use.ts --
+file use.ts package use.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member foo -> ?z.ts.foo (Resolved, Open, DynamicCode)
+callable d0 role Init

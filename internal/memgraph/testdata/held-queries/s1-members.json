@@ -1,0 +1,2 @@
+{"name": "s1-members", "ask": "follow", "direction": "forward", "start": {"kinds": ["class"], "when": {"basis": ["receiver-signature"]}},
+ "rules": [{"via": "member", "family": "member", "adj": "out"}]}

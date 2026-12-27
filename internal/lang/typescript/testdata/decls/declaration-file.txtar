@@ -1,0 +1,76 @@
+rows: 63 64 309 351 93
+why: a declaration file has no code (old case 5): no module init, every top-level declaration TypeOnly, no
+     callable with a body. declare module 'ext' declares an ambient module: its members are what an import of
+     'ext' binds when nothing in the checkout provides 'ext' (so that import resolves, no unresolved record).
+     declare global adds global declarations: an unbound type name of the configuration resolves to them (Window
+     in use.ts). export as namespace binds the module as the global Lib (a UMD global). A static method's this is
+     the class itself (type[K]). Promise is a global of the environment's lib.
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler"}}
+-- lib.d.ts --
+export declare function f(x: number): string;
+export interface Opts { verbose?: boolean }
+export declare class K {
+  constructor(o: Opts);
+  run(): Promise<void>;
+  static make(): K;
+}
+export declare const version: string;
+declare module 'ext' {
+  export function e(): void;
+}
+declare global {
+  interface Window { lib: K }
+}
+export as namespace Lib;
+-- use.ts --
+import { e } from 'ext';
+import { f, type Opts } from './lib';
+export const w: Window = window;
+-- want decls lib.d.ts --
+file lib.d.ts package lib.d.ts class Source cond - dialect 4
+d0 Callable.Function f : func(float64) string [Exported TypeOnly] (Syntax, Exact)
+d1 Param.Positional x : float64 parent d0 order 0 (Syntax, Exact)
+d2 Result.Unnamed _ : string parent d0 order 0 (Syntax, Exact)
+d3 TypeDecl.Interface Opts : interface{verbose? bool} [Exported TypeOnly] (Syntax, Exact)
+d4 Field.Named verbose recv Opts : bool parent d3 order 0 [Exported] (Syntax, Exact)
+d5 TypeDecl.Class K [Exported TypeOnly] (Syntax, Exact)
+d6 Callable.Constructor constructor recv K : func(lib.d.ts.Opts) parent d5 [Exported] (Syntax, Exact)
+d7 Param.Receiver this : lib.d.ts.K parent d6 order 0 (Syntax, Exact)
+d8 Param.Positional o : lib.d.ts.Opts parent d6 order 0 (Syntax, Exact)
+d9 Callable.Method run recv K : func() globalThis.Promise[void] parent d5 [Exported Virtual] (Syntax, Exact)
+d10 Param.Receiver this : lib.d.ts.K parent d9 order 0 (Syntax, Exact)
+d11 Result.Unnamed _ : globalThis.Promise[void] parent d9 order 0 (Syntax, Exact)
+d12 Callable.Method make recv K : func() lib.d.ts.K parent d5 [Exported Static] (Syntax, Exact)
+d13 Param.Receiver this : type[lib.d.ts.K] parent d12 order 0 (Syntax, Exact)
+d14 Result.Unnamed _ : lib.d.ts.K parent d12 order 0 (Syntax, Exact)
+d15 Variable.Global version : string [Exported TypeOnly ReadOnly] (Syntax, Exact)
+d16 Namespace "ext" [TypeOnly] (Syntax, Exact)
+d17 Callable.Function e recv "ext" : func() void parent d16 [Exported] (Syntax, Exact)
+d18 Result.Unnamed _ : void parent d17 order 0 (Syntax, Exact)
+d19 Namespace global [TypeOnly] (Syntax, Exact)
+d20 TypeDecl.Interface Window recv global : interface{lib lib.d.ts.K} parent d19 [Exported] (Syntax, Exact)
+d21 Field.Named lib recv global.Window : lib.d.ts.K parent d20 order 0 [Exported] (Syntax, Exact)
+d22 Import.Plain Lib recv global -> lib.d.ts [TypeOnly] (Syntax, Exact)
+visibility d0 Public
+visibility d3 Public
+visibility d4 Public
+visibility d5 Public
+visibility d6 Public
+visibility d9 Public
+visibility d12 Public
+visibility d15 Public
+visibility d16 Public
+visibility d17 Public
+visibility d20 Public
+visibility d21 Public
+-- want decls use.ts --
+file use.ts package use.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member e -> lib.d.ts."ext".e (Resolved, Exact)
+d2 Import.Member f -> lib.d.ts.f (Resolved, Open, MissingDependency)
+d3 Import.Member Opts -> lib.d.ts.Opts [TypeOnly] (Resolved, Exact)
+d4 Variable.Global w : lib.d.ts.global.Window [Exported ReadOnly] (Syntax, Exact)
+attr Export d4 w ""
+visibility d4 Public
+callable d0 role Init

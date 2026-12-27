@@ -1,0 +1,7 @@
+# Which of all calls of something lacks the check that the others have?
+# words: guard check missing permission authorization validation outlier sibling differ consistent
+# read: `cohorts` sorts every row by whether it reaches the target, the smallest group first: that one is the outlier.
+# read: "none" with `exact: false` is not "no check": read the gaps.
+# next: target: {field: "…"} for a check of a field, {callee: "…"} for a call. Ask `guards` of one row for its conditions.
+{ ops(callee: ["store.Remove"], op: [Call]) { total complete rows(first: 100) { place owner { name } guards { complete rows { place when distance source } } }
+    cohorts(along: Guards, target: {callee: "os.Getenv"}) { key count exact gaps { reason place read } rows(first: 50) { place name reached path } } } }

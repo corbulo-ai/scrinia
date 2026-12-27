@@ -1,0 +1,94 @@
+rows: 21 23 205 335 348
+why: a generator's call runs nothing (its Generator flag); its body runs as next() calls it, each yield a
+     suspension point whose value is what the next next() passes (not established). yield* delegates to the
+     operand's iterator (Yield.Delegate, its value the delegate's return value); a bare yield yields undefined. An
+     async generator awaits each value it yields (AsyncGeneratorYield) and is not a promise-returning callable (no
+     async region).
+-- a.ts --
+export function* gen(xs: number[]) {
+  const sent = yield 1;
+  yield* xs;
+  yield;
+  return sent;
+}
+export async function* agen(p: Promise<number>) {
+  yield p;
+  await p;
+}
+export const ge = function* () { yield 2; };
+export class C { *items() { yield 3; } }
+-- want gen --
+local xs []float64 param
+local sent ? var
+L1 `xs: number[]` ops: Param.Positional
+L1 `xs: number[]` prov Syntax Exact
+L1 `xs: number[]` type []float64
+L2 `1` ops: Literal
+L2 `1` prov Syntax Exact
+L2 `1` type float64
+L2 `yield 1` ops: Yield.Value
+L2 `yield 1` prov Syntax Exact
+L2 `yield 1` type ?
+L2 `sent` ops: Define.Reference
+L2 `sent` prov Syntax Exact
+L3 `xs` ops: Use
+L3 `xs` prov Syntax Exact
+L3 `xs` type []float64
+L3 `yield* xs` ops: Yield.Delegate
+L3 `yield* xs` prov Syntax Exact
+L3 `yield* xs` type ?
+L4 `yield` ops: Yield.Value
+L4 `yield` prov Syntax Exact
+L4 `yield` type ?
+L5 `sent` ops: Use
+L5 `sent` prov Syntax Exact
+L5 `sent` type ?
+L5 `return sent;` ops: return
+-- want agen --
+local p globalThis.Promise[float64] param
+L7 `p: Promise<number>` ops: Param.Positional
+L7 `p: Promise<number>` prov Syntax Exact
+L7 `p: Promise<number>` type globalThis.Promise[float64]
+L8 `p` ops: Use
+L8 `p` prov Syntax Exact
+L8 `p` type globalThis.Promise[float64]
+L8 `yield p` ops: Await Yield.Value
+L8 `yield p` flag Overloadable
+L8 `yield p` prov Typed Open UncheckedType
+L8 `yield p` type float64
+L8 `yield p` prov Syntax Exact
+L8 `yield p` type ?
+L9 `p` ops: Use
+L9 `p` prov Syntax Exact
+L9 `p` type globalThis.Promise[float64]
+L9 `await p` ops: Await
+L9 `await p` flag Overloadable
+L9 `await p` prov Typed Open UncheckedType
+L9 `await p` type float64
+L7 `{ …` ops: Literal return
+L7 `{ …` prov Syntax Exact
+L7 `{ …` type undefined
+-- want ge --
+L11 `2` ops: Literal
+L11 `2` prov Syntax Exact
+L11 `2` type float64
+L11 `yield 2` ops: Yield.Value
+L11 `yield 2` prov Syntax Exact
+L11 `yield 2` type ?
+L11 `{ yield 2; }` ops: Literal return
+L11 `{ yield 2; }` prov Syntax Exact
+L11 `{ yield 2; }` type undefined
+-- want C.items --
+local this a.ts.C receiver
+L12 `*items() { yield 3; }` ops: Param.Receiver
+L12 `*items() { yield 3; }` prov Syntax Exact
+L12 `*items() { yield 3; }` type a.ts.C
+L12 `3` ops: Literal
+L12 `3` prov Syntax Exact
+L12 `3` type float64
+L12 `yield 3` ops: Yield.Value
+L12 `yield 3` prov Syntax Exact
+L12 `yield 3` type ?
+L12 `{ yield 3; }` ops: Literal return
+L12 `{ yield 3; }` prov Syntax Exact
+L12 `{ yield 3; }` type undefined

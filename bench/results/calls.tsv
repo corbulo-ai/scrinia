@@ -1,0 +1,5 @@
+repository	calls_seen	found	stated_open	missing_silently	not_written_as_a_call
+click	769	536	205	21	7
+jinja	1778	1239	434	99	6
+werkzeug	1258	684	360	68	146
+flask	435	293	122	4	16

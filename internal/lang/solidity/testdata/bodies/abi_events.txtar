@@ -1,0 +1,51 @@
+why: abi, selectors and events (Solidity documentation, "ABI Encoding and Decoding Functions", "Members of Function
+     Types", "Events", "Contract ABI Specification"; compiled with solc 0.8.28, the hashes checked against solc
+     --hashes by TestHashesMatchSolc). abi.* are builtin calls with typed results (bytes memory; decode's the types it
+     names). abi.encodeCall(IVault.deposit, (to, amount)) passes deposit's selector — the first 4 bytes of the
+     Keccak-256 of deposit(address,uint256), a constant (an integer literal converted implicitly to bytes4) — then the
+     tuple's components as arguments; X.selector of a function or a custom error is that constant, of an event its
+     topic0 (32 bytes). A struct parameter is a tuple in the signature (settle((address,uint256[]),bytes32)). emit
+     E(args) builds the event's record (a value of its TypeDecl.Event type, its parameters written; the indexed ones are
+     the log's topics) and logs it by the builtin emit, topic0 first; an anonymous event (Logged) has no topic0.
+-- src/Abi.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+interface IVault {
+    struct Order { address maker; uint256[] amounts; }
+    function deposit(address to, uint256 amount) external;
+    function settle(Order calldata order, bytes32 tag) external returns (bool);
+}
+
+contract Encoder {
+    event Moved(address indexed from, address indexed to, uint256 amount);
+    event Logged(string note) anonymous;
+    error Refused(uint256 code, address who);
+
+    function encode(address to, uint256 amount) external returns (bytes memory a, bytes memory b, bytes4 s) {
+        a = abi.encodeCall(IVault.deposit, (to, amount));
+        b = abi.encodeWithSelector(IVault.deposit.selector, to, amount);
+        s = IVault.settle.selector;
+        (address x, uint256 y) = abi.decode(a, (address, uint256));
+        emit Moved(x, to, y);
+        emit Logged("done");
+        bytes4 e = Refused.selector;
+        bytes32 t = Moved.selector;
+        s = e;
+        t;
+    }
+}
+-- want Encoder.encode --
+L16 `abi.encodeCall(IVault.deposit, (to, amount))` ops: Call.Plain
+L16 `abi.encodeCall(IVault.deposit, (to, amount))` type memory []byte
+L16 `IVault.deposit` ops: Literal Convert.Value
+L16 `IVault.deposit` type-flag NoNil
+L17 `IVault.deposit.selector` ops: Literal Convert.Value
+L17 `abi.encodeWithSelector(IVault.deposit.selector, to, amount)` ops: Call.Plain
+L18 `IVault.settle.selector` ops: Literal Convert.Value
+L19 `abi.decode(a, (address, uint256))` ops: Call.Plain Extract Extract
+L19 `abi.decode(a, (address, uint256))` type (address, uint256)
+L20 `emit Moved(x, to, y);` ops: ConstructObject.Value FieldWrite.Copy FieldWrite.Copy FieldWrite.Copy Literal Convert.Value Call.Plain
+L21 `emit Logged("done");` ops: ConstructObject.Value FieldWrite.Copy Call.Plain
+L22 `Refused.selector` ops: Literal Convert.Value
+L23 `Moved.selector` ops: Literal Convert.Value

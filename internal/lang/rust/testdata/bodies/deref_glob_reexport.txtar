@@ -1,0 +1,52 @@
+why: a method found through a Deref impl whose Target is imported through the crate root's glob re-export
+     (Reference, "Method call expressions", "Use declarations": `use crate::JavaStr` in owned names slice's JavaStr,
+     which the root re-exports by `pub use slice::*`). Reduced from valence's crates/java_string (owned.rs,
+     slice.rs, lib.rs). The root's `pub use owned::*` looked up JavaStr in owned, whose own `use crate::JavaStr` met
+     the root's lookup being resolved: owned's cut answer (nothing) was memoised, the Target did not resolve, the
+     unknown Target unified with every Deref impl's self type and the candidates of s.width() derefed without end
+     (36 GB). JavaString derefs to JavaStr; width is JavaStr's inherent method, called on the deref's result.
+-- Cargo.toml --
+[package]
+name = "jstr"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+mod owned;
+mod slice;
+pub use owned::*;
+pub use slice::*;
+-- src/slice.rs --
+pub struct JavaStr {
+    inner: [u8],
+}
+
+impl JavaStr {
+    pub fn width(&self) -> usize {
+        self.inner.len()
+    }
+}
+-- src/owned.rs --
+use std::ops::Deref;
+
+use crate::JavaStr;
+
+pub struct JavaString {
+    vec: Vec<u8>,
+}
+
+impl Deref for JavaString {
+    type Target = JavaStr;
+
+    fn deref(&self) -> &JavaStr {
+        unimplemented!()
+    }
+}
+
+pub fn measured(s: JavaString) -> usize {
+    s.width()
+}
+-- want owned::measured --
+L18 `s` names jstr/lib.<owned::JavaString as core::ops::deref::Deref>.deref
+L18 `s` flag Implicit
+L18 `width` names jstr/lib.slice::JavaStr.width
+L18 `s.width()` type uint

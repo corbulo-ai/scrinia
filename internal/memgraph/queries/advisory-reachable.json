@@ -1,0 +1,26 @@
+{
+  "name": "advisory-reachable",
+  "ask": "follow", "direction": "backward", "claim": "some-path",
+  "rules": [
+    {"use": "reachable/rules", "except": {"families": ["call"]}},
+    {"via": "implements", "family": "call", "adj": "in",
+      "from": {"kinds": ["callable"], "repo": "yes", "ownerEntry": "no"}, "edge": {"kinds": ["KInterface"], "exact": "yes"}, "to": {"repo": "no"}},
+    {"via": "declared in", "family": "in-file", "adj": "in", "from": {"kinds": ["file"]}, "to": {"kinds": ["callable"]}},
+    {"via": "a file of", "family": "in-unit", "adj": "in", "from": {"kinds": ["unit"]}, "to": {"kinds": ["file"]}}
+  ],
+  "ends": [{"use": "reachable/ends"}],
+  "breaks": [
+    {"use": "reachable/breaks"},
+    {"kind": "open_dispatch", "reason": "OpenDispatch",
+      "detail": "it implements an interface whose dispatch the graph cannot close: a call through it may run this method or another",
+      "when": {"kinds": ["callable"], "has": [{"family": "call", "adj": "in", "edge": {"kinds": ["KInterface"], "exact": "no"}}]},
+      "farKey": "self", "far": "none_stored"},
+    {"kind": "open_dispatch", "fromAttr": "advisoryOpen",
+      "detail": "a repository call may reach these advisories: its library summary names the affected callable without following it, or the advisory names the package or module whole",
+      "when": {"kinds": ["generation"], "advisoryOpen": ["OutsideCode"]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "absent", "fromAttr": "advisoryAbsent",
+      "detail": "the generation holds no place for these advisories: their version is not held, their package is not a unit, or their symbol is not imported or not declared",
+      "when": {"kinds": ["generation"], "advisoryAbsent": ["MissingDependency", "LibraryBodyNotImported", "Configuration", "NotBuilt"]},
+      "farKey": "self", "far": "none_stored"}
+  ]
+}

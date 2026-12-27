@@ -1,0 +1,135 @@
+why: environment inputs (Solidity documentation, "Block and Transaction Properties", "Members of Address Types",
+     "Mathematical and Cryptographic Functions"; compiled with solc 0.8.28 and 0.4.26): msg.*, tx.*, block.*,
+     blockhash, blobhash, gasleft() and an address's balance, code and codehash are values entering from outside the
+     program. Each is a call of the builtin declaration it names, in the language's builtin package
+     (FuncRef.Function, a symbol of package solidity:builtin, resolved): the catalogue rule of that declaration states
+     its result is a value from outside, of its source kind (catalog/solidity/builtin), the form a library call reading
+     the environment has (os.Getenv, time.Now). An address's member takes the address as its argument. Legacy names
+     are the same declarations: now is block.timestamp, msg.gas is gasleft(), this.balance (before 0.5) is
+     address(this).balance. A read of the environment is no call of a try statement: the protected block holds the
+     external call alone (try target.pay(msg.sender): the msg.sender read is before it; so is keccak256 of an argument).
+-- src/Env.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+interface ITarget {
+    function pay(address to) external returns (bool);
+}
+
+contract Env {
+    address internal owner;
+
+    function message() external payable returns (address a, uint256 v, bytes memory d, bytes4 s) {
+        a = msg.sender;
+        v = msg.value;
+        d = msg.data;
+        s = msg.sig;
+    }
+
+    function transaction() external view returns (address o, uint256 p, uint256 g) {
+        o = tx.origin;
+        p = tx.gasprice;
+        g = gasleft();
+    }
+
+    function chain(uint256 n) external view returns (bytes32 h, uint256 t, address c) {
+        h = blockhash(n) ^ blobhash(0);
+        t = block.timestamp + block.number + block.chainid + block.basefee + block.gaslimit + block.blobbasefee;
+        t += block.prevrandao;
+        c = block.coinbase;
+    }
+
+    function accounts(address who) external view returns (uint256 b, bytes memory code, bytes32 ch) {
+        b = address(this).balance + who.balance;
+        code = who.code;
+        ch = who.codehash;
+    }
+
+    function guards() external view {
+        require(msg.sender == owner, "owner");
+        require(tx.origin == owner, "origin");
+    }
+
+    function attempt(ITarget target) external returns (bool ok) {
+        try target.pay(msg.sender) returns (bool r) {
+            ok = r;
+        } catch {
+            ok = false;
+        }
+    }
+
+    function hashed(ITarget target, bytes calldata data) external {
+        try target.pay(address(uint160(uint256(keccak256(data))))) {
+        } catch {
+        }
+    }
+}
+-- src/Legacy.sol --
+pragma solidity ^0.4.24;
+
+contract Legacy {
+    function inputs() public view returns (uint256, uint256, uint256, uint256) {
+        return (this.balance, now, msg.gas, block.difficulty);
+    }
+}
+-- want Env.message --
+L12 `msg.sender` ops: FuncRef.Function Call.Plain
+L12 `msg.sender` names solidity:builtin.msg.sender
+L12 `msg.sender` prov Resolved Exact
+L12 `msg.sender` type address
+L13 `msg.value` names solidity:builtin.msg.value
+L13 `msg.value` type uint256
+L14 `msg.data` names solidity:builtin.msg.data
+L14 `msg.data` type calldata []byte
+L15 `msg.sig` names solidity:builtin.msg.sig
+L15 `msg.sig` type [4]byte
+-- want Env.transaction --
+L19 `tx.origin` ops: FuncRef.Function Call.Plain
+L19 `tx.origin` names solidity:builtin.tx.origin
+L20 `tx.gasprice` names solidity:builtin.tx.gasprice
+L21 `gasleft` ops: FuncRef.Function
+L21 `gasleft` names solidity:builtin.gasleft
+L21 `gasleft()` ops: Call.Plain
+L21 `gasleft()` type uint256
+-- want Env.chain --
+L25 `blockhash` names solidity:builtin.blockhash
+L25 `blockhash(n)` ops: Call.Plain
+L25 `blockhash(n)` type [32]byte
+L25 `blobhash` names solidity:builtin.blobhash
+L26 `block.timestamp` ops: FuncRef.Function Call.Plain
+L26 `block.timestamp` names solidity:builtin.block.timestamp
+L26 `block.number` names solidity:builtin.block.number
+L26 `block.chainid` names solidity:builtin.block.chainid
+L26 `block.basefee` names solidity:builtin.block.basefee
+L26 `block.gaslimit` names solidity:builtin.block.gaslimit
+L26 `block.blobbasefee` names solidity:builtin.block.blobbasefee
+L27 `block.prevrandao` names solidity:builtin.block.prevrandao
+L28 `block.coinbase` names solidity:builtin.block.coinbase
+-- want Env.accounts --
+L32 `address(this)` ops: Convert.TypeOnly
+L32 `address(this).balance` ops: FuncRef.Function Call.Plain
+L32 `address(this).balance` names solidity:builtin.address.balance
+L32 `address(this).balance` type uint256
+L32 `who.balance` names solidity:builtin.address.balance
+L33 `who.code` names solidity:builtin.address.code
+L33 `who.code` type memory []byte
+L34 `who.codehash` names solidity:builtin.address.codehash
+L34 `who.codehash` type [32]byte
+-- want Env.guards --
+L38 `msg.sender == owner` ops: Operator.Eq branch
+L38 `msg.sender` names solidity:builtin.msg.sender
+L39 `tx.origin == owner` ops: Operator.Eq branch
+L39 `tx.origin` names solidity:builtin.tx.origin
+-- want Env.attempt --
+L43 `msg.sender` ops: FuncRef.Function Call.Plain
+L43 `target.pay(msg.sender)` prov Syntax Open OutsideCode
+L43 `try target.pay(msg.sender) returns (bool r) { …` region Try handler
+-- want Env.hashed --
+L51 `keccak256(data)` ops: Call.Plain
+L51 `keccak256` names solidity:builtin.keccak256
+-- want Legacy.inputs --
+L5 `this.balance` ops: FuncRef.Function Call.Plain
+L5 `this.balance` names solidity:builtin.address.balance
+L5 `now` names solidity:builtin.block.timestamp
+L5 `msg.gas` names solidity:builtin.gasleft
+L5 `block.difficulty` names solidity:builtin.block.difficulty

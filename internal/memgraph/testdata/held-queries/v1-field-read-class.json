@@ -1,0 +1,1 @@
+{"name": "v1-field-read-class", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"ops": ["FieldRead"], "has": [{"family": "member", "adj": "in", "to": {"kinds": ["class"]}}]}}}

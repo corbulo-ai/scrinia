@@ -1,0 +1,149 @@
+rows: 190 191 201 202 206 207 208 210
+why: an assignment evaluates its target's base (and key), then the value, then stores (ECMA-262 §13.15.2):
+     X.prototype.m = f writes member m of the value F.prototype holds and keeps the target and the value (old
+     case: prototype writes); a member of a value not proven present may be null or undefined (NilDeref). A
+     string-literal key is the named member; any other computed key on a value not known to be an array is a
+     dynamic member (ElemMember / StoreMember). An object literal is a fresh object whose members are written in
+     order (its methods are closure values, a computed key a dynamic member); an array literal writes its
+     elements at their indices, a hole writing nothing. o.b += 1 reads and writes the member of one base value.
+     A function value's prototype is Function's member (declared any); the unbound k nothing declares is Open, MissingDependency.
+-- a.js --
+function F() {}
+F.prototype.m = function () { return 1; };
+const o = { a: 1, m() { return 2; }, [k]: 3 };
+o.b = 2;
+o["c"] = 3;
+o[k] = 4;
+o.b += 1;
+let arr = [1, , 2];
+arr[0] = 5;
+-- want init:a.js --
+L2 `F` ops: FuncRef.Function
+L2 `F` prov Syntax Exact
+L2 `F` type func() ?
+L2 `F` names a.js.F
+L2 `F.prototype` ops: FieldRead
+L2 `F.prototype` prov Typed Open UncheckedType
+L2 `F.prototype` type any
+L2 `F.prototype` names globalThis.Function.prototype
+L2 `function () { return 1; }` ops: Closure
+L2 `function () { return 1; }` prov Syntax Exact
+L2 `function () { return 1; }` type func() ?
+L2 `function () { return 1; }` names a.js.F.m#1
+L2 `F.prototype.m` ops: FieldWrite.Reference
+L2 `F.prototype.m` may-panic NilDeref
+L2 `F.prototype.m` prov Syntax Exact
+L2 `F.prototype.m` names m
+L3 `{ a: 1, m() { return 2; }, [k]: 3 }` ops: ConstructObject.Pointer
+L3 `{ a: 1, m() { return 2; }, [k]: 3 }` prov Syntax Exact
+L3 `{ a: 1, m() { return 2; }, [k]: 3 }` type ?
+L3 `1` ops: Literal
+L3 `1` prov Syntax Exact
+L3 `1` type float64
+L3 `a: 1` ops: FieldWrite.Reference
+L3 `a: 1` prov Syntax Exact
+L3 `a: 1` names a.js.o.a
+L3 `m() { return 2; }` ops: Closure FieldWrite.Reference
+L3 `m() { return 2; }` prov Syntax Exact
+L3 `m() { return 2; }` type func() ?
+L3 `m() { return 2; }` names a.js.o.m#2
+L3 `m() { return 2; }` names a.js.o.m
+L3 `k` ops: GlobalRead
+L3 `k` prov Resolved Open MissingDependency
+L3 `k` type ?
+L3 `k` names globalThis.k
+L3 `3` ops: Literal
+L3 `3` prov Syntax Exact
+L3 `3` type float64
+L3 `[k]: 3` ops: ElemWrite.Member
+L3 `[k]: 3` prov Syntax Exact
+L3 `o` ops: GlobalWrite.Reference
+L3 `o` prov Syntax Exact
+L3 `o` names a.js.o
+L4 `o` ops: GlobalRead
+L4 `o` prov Syntax Exact
+L4 `o` type a.js.o
+L4 `o` names a.js.o
+L4 `2` ops: Literal
+L4 `2` prov Syntax Exact
+L4 `2` type float64
+L4 `o.b` ops: FieldWrite.Reference
+L4 `o.b` may-panic NilDeref
+L4 `o.b` prov Typed Open UncheckedType
+L4 `o.b` names a.js.o.b
+L5 `o` ops: GlobalRead
+L5 `o` prov Syntax Exact
+L5 `o` type a.js.o
+L5 `o` names a.js.o
+L5 `3` ops: Literal
+L5 `3` prov Syntax Exact
+L5 `3` type float64
+L5 `o["c"]` ops: FieldWrite.Reference
+L5 `o["c"]` may-panic NilDeref
+L5 `o["c"]` prov Typed Open UncheckedType
+L5 `o["c"]` names a.js.o.c
+L6 `o` ops: GlobalRead
+L6 `o` prov Syntax Exact
+L6 `o` type a.js.o
+L6 `o` names a.js.o
+L6 `k` ops: GlobalRead
+L6 `k` prov Resolved Open MissingDependency
+L6 `k` type ?
+L6 `k` names globalThis.k
+L6 `4` ops: Literal
+L6 `4` prov Syntax Exact
+L6 `4` type float64
+L6 `o[k]` ops: ElemWrite.Member
+L6 `o[k]` may-panic NilDeref
+L6 `o[k]` prov Syntax Exact
+L7 `o` ops: GlobalRead
+L7 `o` prov Syntax Exact
+L7 `o` type a.js.o
+L7 `o` names a.js.o
+L7 `o.b` ops: FieldRead FieldWrite.Reference
+L7 `o.b` may-panic NilDeref
+L7 `o.b` prov Typed Open UncheckedType
+L7 `o.b` type ?
+L7 `o.b` names a.js.o.b
+L7 `1` ops: Literal
+L7 `1` prov Syntax Exact
+L7 `1` type float64
+L7 `o.b += 1` ops: Operator.Add
+L7 `o.b += 1` prov Typed Open UncheckedType
+L7 `o.b += 1` type ?
+L8 `[1, , 2]` ops: ConstructCollection.SliceLiteral
+L8 `[1, , 2]` prov Syntax Exact
+L8 `[1, , 2]` type []?
+L8 `1` ops: Literal Literal ElemWrite.Index
+L8 `1` prov Syntax Exact
+L8 `1` type float64
+L8 `2` ops: Literal Literal ElemWrite.Index
+L8 `2` prov Syntax Exact
+L8 `2` type float64
+L8 `arr` ops: GlobalWrite.Reference
+L8 `arr` prov Syntax Exact
+L8 `arr` names a.js.arr
+L9 `arr` ops: GlobalRead
+L9 `arr` prov Syntax Exact
+L9 `arr` type []float64
+L9 `arr` names a.js.arr
+L9 `0` ops: Literal
+L9 `0` prov Syntax Exact
+L9 `0` type float64
+L9 `5` ops: Literal
+L9 `5` prov Syntax Exact
+L9 `5` type float64
+L9 `arr[0]` ops: ElemWrite.Index
+L9 `arr[0]` may-panic NilDeref
+L9 `arr[0]` prov Syntax Exact
+L1 `function F() {} …` ops: return
+-- want F.m --
+L2 `1` ops: Literal
+L2 `1` prov Syntax Exact
+L2 `1` type float64
+L2 `return 1;` ops: return
+-- want o.m --
+L3 `2` ops: Literal
+L3 `2` prov Syntax Exact
+L3 `2` type float64
+L3 `return 2;` ops: return

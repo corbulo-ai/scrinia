@@ -1,0 +1,71 @@
+why: a value of a std type whose Drop impl the std shapes state gets its implicit drop at scope exit, as a value of
+     the crate's own Drop type does (drop_scopes): MutexGuard's and RwLockWriteGuard's drop (the lock's release,
+     <MutexGuard as Drop>::drop, std's), Vec's, Rc's and Arc's own Drop impls (alloc's). A std type without a Drop
+     impl of its own (RefMut, String: their fields' glue is std's) gets no drop guessed. A guard moved into
+     drop(r) is not dropped again; a guard read through (*g) is still owned. Controls: a u32 local has no drop; a local of a generic T gets no drop guessed
+     (an unresolved callee record). Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "stddrops"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, RwLock};
+
+pub fn lock_add(m: &Mutex<u32>) -> u32 {
+    let mut g = m.lock().unwrap();
+    *g += 1;
+    *g
+}
+
+pub fn read_write(l: &RwLock<u32>) -> u32 {
+    let r = l.read().unwrap();
+    let v = *r;
+    drop(r);
+    let mut w = l.write().unwrap();
+    *w = v + 1;
+    v
+}
+
+pub fn borrow(c: &RefCell<u32>) -> u32 {
+    let b = c.borrow_mut();
+    *b
+}
+
+pub fn owners(n: u32) -> usize {
+    let v = vec![n];
+    let s = String::from("x");
+    let r = Rc::new(n);
+    let a = Arc::new(n);
+    v.len() + s.len() + *r as usize + *a as usize
+}
+
+pub fn plain(n: u32) -> u32 {
+    let k = n;
+    k
+}
+
+pub fn generic<T>(t: T) -> usize {
+    let held = t;
+    std::mem::size_of_val(&held)
+}
+-- want lock_add --
+L5 `{ …` names std.<sync::poison::mutex::MutexGuard as core::ops::drop::Drop>.drop
+L5 `{ …` flag Implicit
+L6 `g` region Try finally implicit
+-- want read_write --
+L11 `{ …` names std.<sync::poison::rwlock::RwLockWriteGuard as core::ops::drop::Drop>.drop
+no L11 `{ …` names std.<sync::poison::rwlock::RwLockReadGuard as core::ops::drop::Drop>.drop
+-- want borrow --
+no L20 `{ …` names core.<cell::BorrowRefMut as ops::drop::Drop>.drop
+-- want owners --
+L25 `{ …` names alloc.<vec::Vec as core::ops::drop::Drop>.drop
+L25 `{ …` names alloc.<rc::Rc as core::ops::drop::Drop>.drop
+L25 `{ …` names alloc.<sync::Arc as core::ops::drop::Drop>.drop
+L28 `r` region Try finally implicit
+-- want plain --
+no L34 `k` region Try finally implicit
+-- want generic --
+L39 `held` unresolved Callee drop MissingType

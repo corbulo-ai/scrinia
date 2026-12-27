@@ -1,0 +1,49 @@
+rows: E19
+ledger: A-119
+why: a conversion changes representation by its operand and target types: bytes and strings copy, a value
+     conversion keeps the value, an interface conversion boxes, unsafe.Pointer reinterprets, a slice to an
+     array may fail on length (A13); a conversion of a constant is a constant.
+-- p.go --
+package p
+
+import "unsafe"
+
+type ID int
+
+func f(b []byte, s string, i int, p *int, arr []int) {
+	_ = string(b)
+	_ = []byte(s)
+	_ = []rune(s)
+	_ = ID(i)
+	_ = any(i)
+	_ = ID(3)
+	_ = unsafe.Pointer(p)
+	_ = [2]int(arr)
+	_ = float64(i)
+}
+-- want f --
+local b []byte param
+local s string param
+local i int param
+local p *int param
+local arr []int param
+L7 `func f(b []byte, s string, i int, p *int, arr []int)` ops: Param.Positional Param.Positional Param.Positional Param.Positional Param.Positional
+L8 `b` ops: Use
+L8 `string(b)` ops: Convert.BytesToString
+L9 `s` ops: Use
+L9 `[]byte(s)` ops: Convert.StringToBytes
+L10 `s` ops: Use
+L10 `[]rune(s)` ops: Convert.StringToRunes
+L11 `i` ops: Use
+L11 `ID(i)` ops: Convert.Value
+L12 `i` ops: Use
+L12 `any(i)` ops: Convert.ToInterface
+L13 `ID(3)` ops: Literal
+L14 `p` ops: Use
+L14 `unsafe.Pointer(p)` ops: Convert.Reinterpret
+L15 `arr` ops: Use
+L15 `[2]int(arr)` ops: Convert.SliceToArray
+L15 `[2]int(arr)` may-panic SliceRange
+L16 `i` ops: Use
+L16 `float64(i)` ops: Convert.Value
+L7 `{ …` ops: return

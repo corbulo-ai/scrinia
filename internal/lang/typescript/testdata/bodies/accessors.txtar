@@ -1,0 +1,109 @@
+rows: 328 331 332 47
+why: an accessor field (accessor z = 4, ECMA-262 ClassFieldDefinitionEvaluation) is a getter and a setter over
+     hidden private storage (tsc names it #z_accessor_storage): the getter reads it, the setter writes its one
+     parameter, and the storage is defined with the initialiser as a field of the instance (a class without a
+     constructor gets one). A read or write of an accessor member runs its getter or setter (Overloadable; the
+     protocol rows of the type surface name them, TestAccessorProtocols), named on the declaring class: the
+     dispatch rests on the receiver's declared type (Open). An object literal's get x / set x define the halves
+     of its accessor member x: each closure is written to its half's own declaring identity, never to the data
+     member x (a read of x runs the getter, it does not yield the function); the printer shows no method
+     ordinal: the halves are o.x#1 (get) and o.x#2 (set), the accessor field o.x itself #0.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+export class K {
+  accessor z = 4;
+  get g(): number { return 1; }
+  set g(x: number) {}
+  m() { this.g = this.g + 1; return this.z; }
+}
+export const o = { get x() { return 1; }, set x(v) {} };
+-- want K.constructor --
+local this a.ts.K receiver
+L1 `class K { …` ops: Param.Receiver
+L1 `class K { …` prov Syntax Exact
+L1 `class K { …` type a.ts.K
+L2 `accessor z = 4` ops: Use FieldWrite.Reference
+L2 `accessor z = 4` prov Syntax Exact
+L2 `accessor z = 4` type a.ts.K
+L2 `accessor z = 4` names a.ts.K.#z_accessor_storage
+L2 `4` ops: Literal
+L2 `4` prov Syntax Exact
+L2 `4` type float64
+L1 `{ …` ops: return
+-- want K.z.get --
+local this a.ts.K receiver
+L2 `accessor z = 4` ops: Param.Receiver FieldRead return
+L2 `accessor z = 4` prov Syntax Exact
+L2 `accessor z = 4` type a.ts.K
+L2 `accessor z = 4` type ?
+L2 `accessor z = 4` names a.ts.K.#z_accessor_storage
+-- want K.z.set --
+local this a.ts.K receiver
+local value ? param
+L2 `accessor z = 4` ops: Param.Receiver Param.Positional FieldWrite.Reference return
+L2 `accessor z = 4` prov Syntax Exact
+L2 `accessor z = 4` type a.ts.K
+L2 `accessor z = 4` type ?
+L2 `accessor z = 4` names a.ts.K.#z_accessor_storage
+-- want K.m --
+local this a.ts.K receiver
+L5 `m() { this.g = this.g + 1; return this.z; }` ops: Param.Receiver
+L5 `m() { this.g = this.g + 1; return this.z; }` prov Syntax Exact
+L5 `m() { this.g = this.g + 1; return this.z; }` type a.ts.K
+L5 `this`#1 ops: Use
+L5 `this`#1 prov Syntax Exact
+L5 `this`#1 type a.ts.K
+L5 `this`#2 ops: Use
+L5 `this`#2 prov Syntax Exact
+L5 `this`#2 type a.ts.K
+L5 `this.g`#2 ops: FieldRead
+L5 `this.g`#2 flag Overloadable
+L5 `this.g`#2 may-panic NilDeref
+L5 `this.g`#2 prov Typed Open UncheckedType
+L5 `this.g`#2 type ?
+L5 `this.g`#2 names a.ts.K.g
+L5 `1` ops: Literal
+L5 `1` prov Syntax Exact
+L5 `1` type float64
+L5 `this.g + 1` ops: Operator.Add
+L5 `this.g + 1` prov Typed Open UncheckedType
+L5 `this.g + 1` type ?
+L5 `this.g`#1 ops: FieldWrite.Reference
+L5 `this.g`#1 flag Overloadable
+L5 `this.g`#1 may-panic NilDeref
+L5 `this.g`#1 prov Typed Open UncheckedType
+L5 `this.g`#1 names a.ts.K.g
+L5 `this`#3 ops: Use
+L5 `this`#3 prov Syntax Exact
+L5 `this`#3 type a.ts.K
+L5 `this.z` ops: FieldRead
+L5 `this.z` flag Overloadable
+L5 `this.z` may-panic NilDeref
+L5 `this.z` prov Typed Open UncheckedType
+L5 `this.z` type ?
+L5 `this.z` names a.ts.K.z
+L5 `return this.z;` ops: return
+-- want init:a.ts --
+L1 `class K { …` ops: FuncRef.Function
+L1 `class K { …` prov Syntax Exact
+L1 `class K { …` type type[a.ts.K]
+L1 `class K { …` names a.ts.K
+L1 `K` ops: GlobalWrite.Reference
+L1 `K` prov Syntax Exact
+L1 `K` names a.ts.K
+L7 `{ get x() { return 1; }, set x(v) {} }` ops: ConstructObject.Pointer
+L7 `{ get x() { return 1; }, set x(v) {} }` prov Syntax Exact
+L7 `{ get x() { return 1; }, set x(v) {} }` type ?
+L7 `get x() { return 1; }` ops: Closure FieldWrite.Reference
+L7 `get x() { return 1; }` prov Syntax Exact
+L7 `get x() { return 1; }` type func() ?
+L7 `get x() { return 1; }` names a.ts.o.x#1
+L7 `set x(v) {}` ops: Closure FieldWrite.Reference
+L7 `set x(v) {}` prov Syntax Exact
+L7 `set x(v) {}` type func(?) ?
+L7 `set x(v) {}` names a.ts.o.x#2
+L7 `o` ops: GlobalWrite.Reference
+L7 `o` prov Syntax Exact
+L7 `o` names a.ts.o
+L1 `export class K { …` ops: return

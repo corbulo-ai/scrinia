@@ -1,0 +1,21 @@
+rows: S17
+ledger: A-075 A-076
+why: a select with one receive arm waits on it and runs the arm (the old index marked select as a boundary); the
+     arm falling out reaches the after block.
+-- p.go --
+package p
+
+func f(c chan int) {
+	select {
+	case <-c:
+	}
+}
+-- want f --
+local c chan int param
+L3 `func f(c chan int)` ops: Param.Positional
+L5 `c` ops: Use
+L5 `<-c` ops: ChanRecv.Plain
+L4 `select { …` ops: select
+L4 `select { …` region Select
+L5 `case <-c:` ops: jump.next
+L3 `{ …` ops: return

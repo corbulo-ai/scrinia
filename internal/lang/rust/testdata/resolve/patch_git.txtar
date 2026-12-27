@@ -1,0 +1,45 @@
+A [patch.crates-io] entry taking scorer from a git repository: code outside the checkout. Answers from the source:
+app requires scorer "0.3" from crates.io; the root patches it with a git source, so the dependency stays external
+(never the checkout's scorer/ package, which no entry names): app's library depends on no unit of the checkout, and
+`use scorer::score` names the external package scorer.
+-- want --
+unit scorer/lib lib scorer/src/lib.rs edition=2021
+unit scorer/lib#test lib-test scorer/src/lib.rs edition=2021
+unit app/lib lib app/src/lib.rs edition=2021
+unit app/lib#test lib-test app/src/lib.rs edition=2021
+file scorer/lib scorer/src/lib.rs crate owned
+file scorer/lib#test scorer/src/lib.rs crate member
+file app/lib app/src/lib.rs crate owned
+file app/lib#test app/src/lib.rs crate member
+dep scorer/lib#test scorer/lib
+dep app/lib#test app/lib
+decl app/src/lib.rs:1 import-plain score -> scorer score open:MissingDependency
+-- Cargo.toml --
+[workspace]
+members = ["scorer", "app"]
+
+[patch.crates-io]
+scorer = { git = "https://github.com/example/scorer" }
+-- scorer/Cargo.toml --
+[package]
+name = "scorer"
+version = "0.3.1"
+edition = "2021"
+-- scorer/src/lib.rs --
+pub fn score(n: u32) -> u32 {
+    n * 2
+}
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+scorer = "0.3"
+-- app/src/lib.rs --
+use scorer::score;
+
+pub fn run() -> u32 {
+    score(3)
+}

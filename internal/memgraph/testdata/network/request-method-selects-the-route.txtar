@@ -1,0 +1,50 @@
+http.NewRequest("DELETE", base+"/items/"+id, nil) sent by Client.Do: the request's method and URL are those
+NewRequest gave it (followed from Do's operand to the call that made the request), so the call matches only the
+DELETE route of /items/{id}, never the GET one. A format call builds the second request's URL: its pieces and
+arguments in place.
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- web/client.go --
+package web
+
+import (
+	"fmt"
+	"net/http"
+)
+
+func Remove(c *http.Client, base, id string) (*http.Response, error) {
+	req, err := http.NewRequest("DELETE", base+"/items/"+id, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.Do(req) // @delete
+}
+
+func Read(base string, n int) (*http.Response, error) {
+	return http.Get(fmt.Sprintf("%s/items/%d", base, n)) // @get
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getItem(w http.ResponseWriter, r *http.Request)    {}
+func deleteItem(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/items/{id}", getItem)
+	r.Delete("/items/{id}", deleteItem)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@delete -> api.deleteItem Template, host Unknown, method Delete
+@get -> api.getItem Template, host Unknown, method Get

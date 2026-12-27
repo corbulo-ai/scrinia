@@ -1,0 +1,44 @@
+rows: E05 E03 E02 E04
+ledger: A-084 A-085 A-087 A-088 A-089 A-090 A-091 A-092 A-086
+why: a literal is a constant with its exact value; a character literal is a rune constant, not a boundary (the
+     old index's wrong status); a named constant keeps which constant it is; nil takes the type it is assigned
+     to; a package variable is a global read; a function named as a value is a function reference.
+-- p.go --
+package p
+
+const Max = 5
+
+var G = 1
+
+func h() {}
+
+func f() {
+	_ = 42
+	_ = 1.5
+	_ = 2i
+	_ = 'x'
+	_ = "s"
+	_ = `raw`
+	_ = true
+	_ = Max
+	_ = G
+	_ = h
+	var p *int = nil
+	_ = p
+}
+-- want f --
+local p *int var
+L10 `42` ops: Literal
+L11 `1.5` ops: Literal
+L12 `2i` ops: Literal
+L13 `'x'` ops: Literal
+L14 `"s"` ops: Literal
+L16 `true` ops: Literal
+L17 `Max` ops: Literal
+L18 `G` ops: GlobalRead
+L19 `h` ops: FuncRef.Function
+L20 `nil` ops: Literal
+L20 `p` ops: Define.Reference
+L21 `p` ops: Use
+L9 `{ …` ops: return
+L15 `\x60raw\x60` ops: Literal

@@ -1,0 +1,7 @@
+# Which tests cover this function, and what do they claim of it? What has no test?
+# words: test coverage tested untested assertion covered quality
+# read: `tested` is whether a test's calls reach it, not whether it claims anything: `claimedBy` has the claims.
+# trap: a test that compares by itself (if got != want) has no claim. A React component used only as JSX may read as untested.
+{ function(name: "store.Remove") { function { tested testedBy { total complete rows { name place asserts } }
+    callers(tests: true) { complete rows { place owner { name } claimedBy { complete rows { place claims { claim expected { literal } } } } } } } }
+  untested: functions(tested: false) { total complete rows(first: 200) { name place complexity entry } } }

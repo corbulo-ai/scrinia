@@ -1,0 +1,46 @@
+why: try of a call through a function value (Solidity documentation, "try/catch": the expression is an external
+     function call or a contract creation; "Function Types": a value of an external function type is an address
+     and a selector, and calling it is an external call). run takes such a value, so try fn(context) is valid and
+     its call is the protected one: the Call op on the value alone is in the region's protected block (entered and
+     left by jumps at the call), the argument's evaluation is not. The handler's first op is the raised value
+     (Catch); catch (bytes memory reason) takes any value as raw data. With returns, the declared result is bound
+     to the call's (the function type's one result, so no Extract). Each success block falls through, so the try
+     statement also holds its jump to what follows.
+-- src/Bulk.sol --
+pragma solidity ^0.8.17;
+
+contract Bulk {
+    struct Context {
+        uint256 height;
+    }
+
+    uint256 public seen;
+    bytes public failure;
+
+    function run(function(Context memory) external fn, Context memory context) internal {
+        try fn(context) {
+            seen = context.height;
+        } catch (bytes memory reason) {
+            failure = reason;
+        }
+    }
+
+    function ask(function(uint256) external returns (uint256) quote, uint256 id) internal returns (uint256 r) {
+        try quote(id + 1) returns (uint256 price) {
+            r = price;
+        } catch {
+            r = 0;
+        }
+    }
+}
+-- want Bulk.run --
+L12 `fn(context)` ops: Call.Plain jump.next jump.next
+L12 `try fn(context) { …` ops: Catch jump.next
+L12 `try fn(context) { …` region Try handler
+L14 `catch (bytes memory reason) { …` ops: jump.next
+L14 `bytes memory reason` ops: Define.Reference
+-- want Bulk.ask --
+L20 `quote(id + 1)` ops: Call.Plain jump.next jump.next
+L20 `uint256 price` ops: Define.Copy
+L20 `try quote(id + 1) returns (uint256 price) { …` ops: Catch jump.next
+L20 `try quote(id + 1) returns (uint256 price) { …` region Try handler

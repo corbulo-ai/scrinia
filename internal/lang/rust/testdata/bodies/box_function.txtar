@@ -1,0 +1,26 @@
+why: a generic parameter with no closure-trait bound takes a function value's own type (R16): Box::new(record) is a
+     Box<fn(i64) -> i64>, and a closure boxed the same way a Box of its type, so a library handed the box (set_hook,
+     a callback slot) invokes a value whose type says it holds a function. Before, only a parameter bounded by Fn,
+     FnMut or FnOnce read a function-typed argument and Box::new's T stayed open (Box<?>). Control: Box::new(5i64) is
+     a Box<i64>. Checked with rustc 1.95.0 --edition 2021 (type_name_of_val: Box<record>, Box<{closure}>,
+     Box<i64>; the index names a function item and a closure by their function type).
+-- Cargo.toml --
+[package]
+name = "boxfn"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn record(x: i64) -> i64 {
+    x
+}
+
+pub fn boxed() -> i64 {
+    let b = Box::new(record);
+    let c = Box::new(|x: i64| x + 1);
+    let n = Box::new(5i64);
+    b(1) + c(2) + *n
+}
+-- want boxed --
+local b alloc.boxed::Box[func(int64) int64] var AddressTaken
+local c alloc.boxed::Box[func(int64) int64] var AddressTaken
+local n alloc.boxed::Box[int64] var AddressTaken

@@ -1,0 +1,10 @@
+A call of a function declared without a body (its code is assembly or a linked symbol, not in the source) is a gap: link's row is Open with reason DeclarationWithoutBody, and the gap names the callee.
+-- a.go --
+package m
+
+func asm(x int) int
+
+func f(x int) int { return asm(x) }
+-- want a.go f --
+== f
+L5 `asm(x)` gap DeclarationWithoutBody asm

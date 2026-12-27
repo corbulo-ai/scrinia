@@ -1,0 +1,51 @@
+rows: S17 S05 E24
+ledger: A-075 A-076 A-043 A-133
+why: a select evaluates every channel operand and every value to send, in source order, before it waits
+     (Go spec, Select statements); the chosen arm then performs its communication. Sends and receives are
+     ordinary channel ops, not boundaries (the old index's wrong status).
+-- p.go --
+package p
+
+func f(a, b chan int, c chan<- string) int {
+	select {
+	case x := <-a:
+		return x
+	case v, ok := <-b:
+		_ = ok
+		return v
+	case c <- "s":
+		return 1
+	default:
+		return 0
+	}
+}
+-- want f --
+local a chan int param
+local b chan int param
+local c chan<- string param
+local x int var
+local v int var
+local ok bool var
+L3 `func f(a, b chan int, c chan<- string) int` ops: Param.Positional Param.Positional Param.Positional
+L5 `a` ops: Use
+L7 `b` ops: Use
+L10 `c` ops: Use
+L10 `"s"` ops: Literal
+L5 `<-a` ops: ChanRecv.Plain
+L5 `x` ops: Define.Copy
+L6 `x` ops: Use
+L7 `<-b` ops: ChanRecv.CommaOk Extract Extract
+L7 `v` ops: Define.Copy
+L7 `ok` ops: Define.Copy
+L8 `ok` ops: Use
+L9 `v` ops: Use
+L10 `c <- "s"` ops: ChanSend
+L10 `c <- "s"` may-panic SendOnClosed
+L11 `1` ops: Literal
+L13 `0` ops: Literal
+L4 `select { …` ops: select
+L4 `select { …` region Select
+L6 `return x` ops: return
+L9 `return v` ops: return
+L11 `return 1` ops: return
+L13 `return 0` ops: return

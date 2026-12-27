@@ -1,0 +1,55 @@
+why: a base outside the checkout (of a package no stub serves: OpenZeppelin's own resolves to its stub, S15) (the old path corpus's declared-bases-external case as input): ERC721 is imported
+     from an OpenZeppelin path no file of the checkout holds, so the import is Open (MissingDependency) and the base row
+     names the unresolved type, with an unresolved Type record. The rows are
+     the written bases reversed (IMintable 0, ERC721 1). Token's layout needs ERC721's own
+     bases and variables: they are recorded Open (MissingDependency), never guessed. IMintable's mint is an
+     InterfaceMethod; Token's mint and constructor are its entries (Outside). The constructor's base arguments
+     ERC721("T", "T") are body work (pending). Checked with solc 0.8.28 against a stub ERC721 for the parts that do
+     not depend on it.
+-- src/Token.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import {ERC721} from "@unstubbed/contracts/token/ERC721/ERC721.sol";
+
+interface IMintable {
+    function mint(address to, uint256 id) external;
+}
+
+contract Token is ERC721, IMintable {
+    constructor() ERC721("T", "T") {}
+
+    function mint(address to, uint256 id) external {
+        _mint(to, id);
+    }
+}
+-- want decls src/Token.sol --
+file src/Token.sol package  class Source cond -
+d0 Import.Member ERC721 -> ?@unstubbed/contracts/token/ERC721/ERC721.sol.ERC721 [Exported] (Resolved, Open, MissingDependency)
+d1 TypeDecl.Interface IMintable [Exported Outside Nominal] (Syntax, Exact)
+d2 Callable.InterfaceMethod mint recv IMintable : func(address, uint256) parent d1 [Exported] (Syntax, Exact)
+d3 Param.Positional to : address parent d2 order 0 (Syntax, Exact)
+d4 Param.Positional id : uint256 parent d2 order 1 (Syntax, Exact)
+d5 TypeDecl.Class Token [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d6 Base.Extends _ : Token.sol.IMintable parent d5 order 0 (Syntax, Exact)
+d7 Base.Extends _ : ??@unstubbed/contracts/token/ERC721/ERC721.sol.ERC721 parent d5 order 1 (Syntax, Exact)
+d8 Callable.Constructor constructor recv Token : func() parent d5 [Exported HasBody Outside] (Syntax, Exact)
+d9 Param.Receiver this : Token.sol.Token parent d8 order 0 (Syntax, Exact)
+d10 Callable.Method mint recv Token : func(address, uint256) parent d5 [Exported HasBody Outside] (Syntax, Exact)
+d11 Param.Receiver this : Token.sol.Token parent d10 order 0 (Syntax, Exact)
+d12 Param.Positional to : address parent d10 order 0 (Syntax, Exact)
+d13 Param.Positional id : uint256 parent d10 order 1 (Syntax, Exact)
+attr Directive file solidity "^0.8.20"
+attr Selector d2 mint(address,uint256) "40c10f19"
+attr Selector d10 mint(address,uint256) "40c10f19"
+unresolved Import @unstubbed/contracts/token/ERC721/ERC721.sol MissingDependency
+unresolved Type ERC721 MissingDependency
+unresolved Inherited ERC721 MissingDependency
+visibility d2 External
+visibility d10 External
+effect d2 Mutating
+effect d8 Mutating
+effect d10 Mutating
+slot d5 open MissingDependency
+callable d8
+callable d10

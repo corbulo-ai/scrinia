@@ -1,0 +1,42 @@
+rows: 62
+why: an exported variable of a namespace is one cell, the member of the namespace object, as tsc emits it (checked
+     against tsc --target es2022: `N.a = 1; function g() { return N.a; } N.a = 2;`, and `export var v;` with no
+     initialiser emits nothing): its declaration writes the object's member, every read and write of it inside the
+     namespace (a function of the namespace included) reads or writes N.a, and N.a outside the namespace is the same
+     member — never a global of the unit as well. A member that is not exported (priv) stays a global of the unit;
+     an exported function stays its declaration (tsc keeps `function g` and assigns N.g = g).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+export namespace N {
+  export let a = 1;
+  export function g() { return a; }
+  a = 2;
+  const priv = 3;
+  export function p() { return priv; }
+}
+export namespace N { export var v: number; }
+export const r = N.a;
+N.a = 4;
+-- want init:a.ts --
+L2 `a` ops: GlobalRead FieldWrite.Reference
+L2 `a` names a.ts.N
+L2 `a` names a.ts.N.a
+L4 `a` ops: GlobalRead FieldWrite.Reference
+L4 `a` names a.ts.N
+L4 `a` names a.ts.N.a
+L5 `priv` ops: GlobalWrite.Reference
+L5 `priv` names a.ts.N.priv
+L9 `N.a` ops: FieldRead
+L9 `N.a` names a.ts.N.a
+L9 `N` ops: GlobalRead
+L9 `N` names a.ts.N
+L10 `N.a` ops: FieldWrite.Reference
+L10 `N.a` names a.ts.N.a
+-- want N.g --
+L3 `a` ops: GlobalRead FieldRead
+L3 `a` names a.ts.N
+L3 `a` names a.ts.N.a
+-- want N.p --
+L6 `priv` ops: GlobalRead
+L6 `priv` names a.ts.N.priv

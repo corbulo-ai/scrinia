@@ -1,0 +1,31 @@
+Exposure in Rust: what Option::as_mut returns holds the address of o's payload. The payload read out
+of it is stored where other code finds it, so o is exposed with it. The control only reads the payload: o stays
+private.
+-- Cargo.toml --
+[package]
+name = "keepsreadout"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn handed(kept: &mut Vec<*mut i32>) -> i32 {
+    let mut o: Option<i32> = Some(1);
+    if let Some(r) = o.as_mut() {
+        kept.push(r);
+    }
+    o.unwrap()
+}
+
+pub fn looked() -> i32 {
+    let mut o: Option<i32> = Some(1);
+    let mut n = 0;
+    if let Some(r) = o.as_mut() {
+        n = *r;
+    }
+    n + o.unwrap()
+}
+-- want src/lib.rs handed --
+== handed
+object storage o single exposed
+-- want src/lib.rs looked --
+== looked
+object storage o single private

@@ -1,0 +1,1 @@
+{"name": "t14-implements-ptr", "ask": "reach", "direction": "forward", "start": {"kinds": ["decl"], "when": {"has": [{"family": "implements", "adj": "out", "edge": {"flag": "yes"}}]}}}

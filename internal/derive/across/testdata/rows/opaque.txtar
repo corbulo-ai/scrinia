@@ -1,0 +1,37 @@
+An opaque call is a gap with the opaque record's reason, naming the callee the record names: foreign code (cgo, ForeignCode), or a package the checkout does not have (MissingDependency).
+-- a.go --
+package m
+
+import "C"
+
+import "example.com/ext"
+
+type T struct{ n, m int }
+
+func f(t *T, v int) int {
+	t.n = v
+	C.touch(t)
+	return t.n
+}
+
+func g(t *T, v int) (int, int) {
+	t.n = v
+	ext.Touch(t)
+	return t.n, t.m
+}
+
+func h(t *T, v int) int {
+	u := &T{}
+	t.n = v
+	ext.Touch(u)
+	return t.n
+}
+-- want a.go f --
+== f
+L11 `C.touch(t)` gap ForeignCode touch
+-- want a.go g --
+== g
+L17 `ext.Touch(t)` gap MissingDependency Touch
+-- want a.go h --
+== h
+L24 `ext.Touch(u)` gap MissingDependency Touch

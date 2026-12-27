@@ -1,0 +1,1 @@
+{"name": "n4-pred-nil-error", "ask": "reach", "direction": "forward", "start": {"kinds": ["block"], "when": {"pred": ["IsNil"], "predSubject": ["CallError"]}}}

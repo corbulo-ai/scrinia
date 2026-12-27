@@ -1,0 +1,1 @@
+{"name": "n4-loop-header", "ask": "reach", "direction": "forward", "start": {"kinds": ["block"], "when": {"induction": ["Up"], "pred": ["Compare"]}}}

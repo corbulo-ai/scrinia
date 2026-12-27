@@ -1,0 +1,1 @@
+{"name": "t14-subtypes-closed", "ask": "reach", "direction": "forward", "start": {"kinds": ["decl"], "when": {"subtypes": ["Closed"]}}}

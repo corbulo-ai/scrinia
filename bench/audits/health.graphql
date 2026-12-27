@@ -1,0 +1,7 @@
+# The state of a codebase: what is large, what goes in circles, what looks alike, what it touches, which settings it reads.
+{ functions { total complete rows(first: 200000) { name place complexity lines nesting params fanOut } }
+  importCycles: cycles(basis: Imports) { total complete rows(first: 5) { count } }
+  alike: similarities(basis: [ShapeCondition]) { total complete rows(first: 100) { ops { rows(first: 4) { place source } } } }
+  units(origin: Repository) { total complete rows(first: 5000) { package
+    effects { rows(first: 100) { class effect library sites } }
+    keyReads { rows(first: 500) { class state key site { place } } } } } }

@@ -1,0 +1,5 @@
+# Where does this value go?
+# words: reach flow leak secret log response destination use result trace forward
+# read: each row takes the value, or something made from it. `resultUsed: false`: nothing takes it.
+{ ops(callee: ["os.Getenv"], op: [Call]) { total complete rows(first: 20) { place resultUsed arguments { op { literal } }
+    reach(path: true) { total complete gaps { reason place read } rows(first: 50) { place op callee { name } path { rows { place via } } } } } } }

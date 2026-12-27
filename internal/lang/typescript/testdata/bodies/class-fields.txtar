@@ -1,0 +1,148 @@
+rows: 47 26 329 40 43 165 166
+why: with define semantics (useDefineForClassFields: target es2022, checked against tsc --target es2022) a
+     derived class's constructor defines its fields when super() returns (ECMA-262 InitializeInstanceElements):
+     first the parameter property q (undefined, as tsc declares it before the class's fields), then every field in
+     order — its initialiser, or undefined without one; a declare'd field is no field — then q is assigned its
+     parameter; then the constructor's own code. Defining is not assigning: no setter runs, so Base's set v is not
+     called (no Overloadable). An initialiser runs with this the instance (an arrow there captures it). A class
+     with fields and no constructor gets one (C's runs its fields at entry; D's, derived, first passes its
+     arguments to Base's constructor). Static fields and static blocks run where the class is defined, in order,
+     with this the class (D6).
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+declare function f(): number;
+class Base { constructor(x: number) {} set v(n: number) {} }
+export class A extends Base {
+  a = f();
+  #p = 1;
+  b: number;
+  declare d: number;
+  v = 3;
+  h = () => this.a;
+  constructor(public q: number) { super(q); f(); }
+}
+export class C { x = 1; static s = 2; static { f(); } }
+export class D extends Base { y = 1; }
+-- want A.constructor --
+local this a.ts.A receiver Captured
+local q float64 param
+L10 `constructor(public q: number) { super(q); f(); }` ops: Param.Receiver
+L10 `constructor(public q: number) { super(q); f(); }` prov Syntax Exact
+L10 `constructor(public q: number) { super(q); f(); }` type a.ts.A
+L10 `public q: number` ops: Param.Positional Use Literal FieldWrite.Reference Use Use FieldWrite.Reference
+L10 `public q: number` prov Syntax Exact
+L10 `public q: number` type float64
+L10 `public q: number` type a.ts.A
+L10 `public q: number` type undefined
+L10 `public q: number` names a.ts.A.q
+L10 `super` ops: Use FuncRef.Super
+L10 `super` prov Syntax Exact
+L10 `super` type a.ts.A
+L10 `super` type ?
+L10 `super` names a.ts.A.constructor
+L10 `q` ops: Use
+L10 `q` prov Syntax Exact
+L10 `q` type float64
+L10 `super(q)` ops: Call.Plain
+L10 `super(q)` prov Syntax Exact
+L10 `super(q)` type ()
+L10 `f` ops: FuncRef.Function
+L10 `f` prov Syntax Exact
+L10 `f` type func() float64
+L10 `f` names a.ts.f
+L10 `f()` ops: Call.Plain
+L10 `f()` prov Syntax Exact
+L10 `f()` type float64
+L10 `{ super(q); f(); }` ops: return
+-- want A.h --
+local this ? capture
+L9 `() => this.a` ops: CaptureIn.ByReference
+L9 `() => this.a` prov Syntax Exact
+L9 `() => this.a` type ?
+L9 `this` ops: Use
+L9 `this` prov Syntax Exact
+L9 `this` type ?
+L9 `this.a` ops: FieldRead return
+L9 `this.a` may-panic NilDeref
+L9 `this.a` prov Syntax Exact
+L9 `this.a` type ?
+L9 `this.a` names a
+-- want C.constructor --
+local this a.ts.C receiver
+L12 `class C { x = 1; static s = 2; static { f(); } }` ops: Param.Receiver
+L12 `class C { x = 1; static s = 2; static { f(); } }` prov Syntax Exact
+L12 `class C { x = 1; static s = 2; static { f(); } }` type a.ts.C
+L12 `x = 1` ops: Use FieldWrite.Reference
+L12 `x = 1` prov Syntax Exact
+L12 `x = 1` type a.ts.C
+L12 `x = 1` names a.ts.C.x
+L12 `1` ops: Literal
+L12 `1` prov Syntax Exact
+L12 `1` type float64
+L12 `{ x = 1; static s = 2; static { f(); } }` ops: return
+-- want D.constructor --
+local this a.ts.D receiver
+local args []? param
+L13 `class D extends Base { y = 1; }` ops: Param.Receiver Param.Rest Use Call.Plain
+L13 `class D extends Base { y = 1; }` prov Syntax Exact
+L13 `class D extends Base { y = 1; }` type a.ts.D
+L13 `class D extends Base { y = 1; }` type []?
+L13 `class D extends Base { y = 1; }` flag Spread
+L13 `class D extends Base { y = 1; }` type ()
+L13 `{ y = 1; }` ops: FuncRef.Super return
+L13 `{ y = 1; }` prov Syntax Exact
+L13 `{ y = 1; }` type ?
+L13 `{ y = 1; }` names a.ts.D.constructor
+L13 `y = 1` ops: Use FieldWrite.Reference
+L13 `y = 1` prov Syntax Exact
+L13 `y = 1` type a.ts.D
+L13 `y = 1` names a.ts.D.y
+L13 `1` ops: Literal
+L13 `1` prov Syntax Exact
+L13 `1` type float64
+-- want init:a.ts --
+local this type[a.ts.C] var
+L2 `class Base { constructor(x: number) {} set v(n: number) {} }` ops: FuncRef.Function
+L2 `class Base { constructor(x: number) {} set v(n: number) {} }` prov Syntax Exact
+L2 `class Base { constructor(x: number) {} set v(n: number) {} }` type type[a.ts.Base]
+L2 `class Base { constructor(x: number) {} set v(n: number) {} }` names a.ts.Base
+L2 `Base` ops: GlobalWrite.Reference
+L2 `Base` prov Syntax Exact
+L2 `Base` names a.ts.Base
+L3 `class A extends Base { …` ops: FuncRef.Function
+L3 `class A extends Base { …` prov Syntax Exact
+L3 `class A extends Base { …` type type[a.ts.A]
+L3 `class A extends Base { …` names a.ts.A
+L3 `A` ops: GlobalWrite.Reference
+L3 `A` prov Syntax Exact
+L3 `A` names a.ts.A
+L12 `class C { x = 1; static s = 2; static { f(); } }` ops: FuncRef.Function Define.Reference
+L12 `class C { x = 1; static s = 2; static { f(); } }` prov Syntax Exact
+L12 `class C { x = 1; static s = 2; static { f(); } }` type type[a.ts.C]
+L12 `class C { x = 1; static s = 2; static { f(); } }` names a.ts.C
+L12 `static s = 2` ops: Use FieldWrite.Reference
+L12 `static s = 2` prov Syntax Exact
+L12 `static s = 2` type type[a.ts.C]
+L12 `static s = 2` names a.ts.C.s
+L12 `2` ops: Literal
+L12 `2` prov Syntax Exact
+L12 `2` type float64
+L12 `f` ops: FuncRef.Function
+L12 `f` prov Syntax Exact
+L12 `f` type func() float64
+L12 `f` names a.ts.f
+L12 `f()` ops: Call.Plain
+L12 `f()` prov Syntax Exact
+L12 `f()` type float64
+L12 `C` ops: GlobalWrite.Reference
+L12 `C` prov Syntax Exact
+L12 `C` names a.ts.C
+L13 `class D extends Base { y = 1; }` ops: FuncRef.Function
+L13 `class D extends Base { y = 1; }` prov Syntax Exact
+L13 `class D extends Base { y = 1; }` type type[a.ts.D]
+L13 `class D extends Base { y = 1; }` names a.ts.D
+L13 `D` ops: GlobalWrite.Reference
+L13 `D` prov Syntax Exact
+L13 `D` names a.ts.D
+L1 `declare function f(): number; …` ops: return

@@ -1,0 +1,43 @@
+A write that replaces its cell (Prev.Strong, spec 2 C4): its own-variable row is strong when its base set is one object standing for one run-time object and its key is not element-like. A field write through a parameter is strong (field); an element write is not (elem); a write through a base of two members is not (two); a write to an object made in a loop is not: it stands for many (loop).
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func field(t *T) {
+	t.n = 1
+}
+
+func elem(xs []int) {
+	xs[0] = 1
+}
+
+func two(c bool, p, q *T) {
+	r := p
+	if c {
+		r = q
+	}
+	r.n = 1
+}
+
+func loop(n int) {
+	for i := 0; i < n; i++ {
+		t := &T{}
+		t.n = i
+	}
+}
+-- want a.go field --
+== field
+L6 `t.n` after entry strong
+-- want a.go elem --
+== elem
+L10 `xs[0]` after entry
+no L10 `xs[0]` after entry strong
+-- want a.go two --
+== two
+L18 `r.n` after entry
+no L18 `r.n` after entry strong
+-- want a.go loop --
+== loop
+L24 `t.n` after merge
+no L24 `t.n` after merge strong

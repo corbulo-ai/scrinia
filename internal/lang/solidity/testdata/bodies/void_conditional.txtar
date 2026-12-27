@@ -1,0 +1,34 @@
+why: a conditional whose branches have no value, run as a statement for their effects (Solidity documentation,
+     "Conditional operator": both branches are evaluated only as chosen). Tare's Loans._requireBatchCaller writes
+     index == 0 ? _requireCallerOrAdmin(roleAddr) : require(roleAddr == canonical, Unauthorized()); Arbitrum's
+     SecurityCouncilManager.replaceCohort writes _cohort == Cohort.FIRST ? delete firstCohort : delete secondCohort.
+     Each branch's call or delete is in its own block; nothing is merged (the merge's incoming values were the no-index
+     sentinel, and the body failed validation). The harness validates every stored body.
+-- src/Void.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+contract Void {
+    error Unauthorized();
+    enum Cohort { FIRST, SECOND }
+    address[] firstCohort;
+    address[] secondCohort;
+    address admin;
+
+    function _requireCallerOrAdmin(address who) private view {
+        require(msg.sender == who || msg.sender == admin, Unauthorized());
+    }
+
+    function batchCaller(address roleAddr, uint256 index, address canonical) external view returns (address) {
+        index == 0 ? _requireCallerOrAdmin(roleAddr) : require(roleAddr == canonical, Unauthorized());
+        return roleAddr;
+    }
+
+    function replace(Cohort cohort) external {
+        cohort == Cohort.FIRST ? delete firstCohort : delete secondCohort;
+    }
+}
+-- want Void.batchCaller --
+L16 `_requireCallerOrAdmin(roleAddr)` ops: Call.Plain
+-- want Void.replace --
+L21 `cohort == Cohort.FIRST` ops: Operator.Eq branch

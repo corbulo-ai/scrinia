@@ -1,0 +1,12 @@
+{
+  "name": "sync-events",
+  "ask": "follow",
+  "direction": "forward",
+  "lanes": ["value", "event"],
+  "rules": [
+    {"via": "acted on by", "family": "event", "adj": "in", "stop": true, "lane": "event"}
+  ],
+  "ends": [
+    {"name": "event", "when": {"kinds": ["value"]}, "inLanes": ["event"]}
+  ]
+}

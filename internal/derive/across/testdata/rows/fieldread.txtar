@@ -1,0 +1,16 @@
+Transfer row M1. A field read is a use of the field's cell; distinct inputs are assumed distinct, and the alias lists record where that matters.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func f(p, q *T) int {
+	q.n = 1
+	return p.n
+}
+-- want a.go f --
+== f
+L7 `p.n` reads L6 `q.n`
+L6 `q.n` after entry
+L7 `p.n` closed
+no L7 `p.n` reads L6 `q.n` definite

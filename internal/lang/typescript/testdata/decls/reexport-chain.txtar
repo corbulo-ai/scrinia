@@ -1,0 +1,80 @@
+rows: 14 15 16 17 304 305 306 307
+why: ES ResolveExport (ECMA-262 16.2.1.6.3): a re-export chain ends at the declaring module, and the symbol is the
+     declaring identity (a.ts.f for h, which a.ts exports as a local alias). export * never re-exports default
+     and a module's own export shadows a starred one (c.ts f). d.ts stars b and c: g and h reach the same
+     declaration through both, so they resolve; f reaches a.ts.f and c.ts.f, so it is ambiguous and an import of
+     it is a link error (tsc TS2308; ES SyntaxError). export * as ns exports the module namespace. Checked with
+     tsc 5.9.3 --noEmit (one error, the ambiguous f).
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+export function f() {}
+export const g = 1;
+export { f as h };
+export default class D {}
+-- b.ts --
+export * from './a';
+export { g as gg } from './a';
+-- c.ts --
+export * from './a';
+export const f = 2;
+-- d.ts --
+export * from './b';
+export * from './c';
+export * as ns from './a';
+-- use.ts --
+import { f, g, gg, h, ns } from './d';
+import D from './a';
+-- want surface a.ts --
+default exact a.ts.D
+f exact a.ts.f
+g exact a.ts.g
+h exact a.ts.f
+-- want surface b.ts --
+f exact a.ts.f
+g exact a.ts.g
+gg exact a.ts.g
+h exact a.ts.f
+-- want surface c.ts --
+f exact c.ts.f
+g exact a.ts.g
+h exact a.ts.f
+-- want surface d.ts --
+f ambiguous
+g exact a.ts.g
+gg exact a.ts.g
+h exact a.ts.f
+ns exact namespace a.ts
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function f : func() ? [Exported HasBody] (Syntax, Exact)
+d2 Result.Unnamed _ parent d1 order 0 (Syntax, Exact)
+d3 Variable.Global g value 1 [Exported ReadOnly] (Syntax, Exact)
+d4 TypeDecl.Class D [Exported] (Syntax, Exact)
+attr Export d1 f ""
+attr Export d3 g ""
+attr Export d1 h ""
+attr Export d4 default ""
+visibility d1 Public
+visibility d3 Public
+visibility d4 Public
+callable d0 role Init
+callable d1
+-- want decls b.ts --
+file b.ts package b.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.ReExportAll _ -> a.ts [Exported] (Resolved, Exact)
+d2 Import.ReExport gg -> a.ts.g [Exported] (Resolved, Exact)
+callable d0 role Init
+-- want decls use.ts --
+file use.ts package use.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member f -> ?d.ts.f (Resolved, Open, TypeCheckError)
+d2 Import.Member g -> a.ts.g (Resolved, Exact)
+d3 Import.Member gg -> a.ts.g (Resolved, Exact)
+d4 Import.Member h -> a.ts.f (Resolved, Exact)
+d5 Import.Member ns -> a.ts (Resolved, Exact)
+d6 Import.Member D -> a.ts.D (Resolved, Exact)
+unresolved Member f TypeCheckError
+callable d0 role Init

@@ -1,0 +1,36 @@
+why: an operator on a nominal type calls its trait's method of the impl for the operands' types (Reference,
+     "Operator expressions"). V implements Add<i64> and Add<i32>; in v + 1 the unsuffixed literal fits both
+     right-hand types, so the operands do not select one impl the unit reads (rustc settles it by its integer
+     fallback, which the translation does not model). The callee is then the trait's method, whose implementations
+     link states as the call's candidate set, Open OpenDispatch: never the first impl found (Add<i64>, written first).
+     v + 2i32 selects Add<i32>'s add, Exact. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "ops"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::ops::Add;
+
+#[derive(Clone, Copy)]
+pub struct V(pub i64);
+
+impl Add<i64> for V {
+    type Output = i64;
+    fn add(self, o: i64) -> i64 { self.0 + o }
+}
+
+impl Add<i32> for V {
+    type Output = i64;
+    fn add(self, o: i32) -> i64 { self.0 + o as i64 }
+}
+
+pub fn sum(v: V) -> i64 {
+    let a = v + 1;
+    let b = v + 2i32;
+    a + b
+}
+-- want sum --
+L17 `v + 1` prov Syntax Open OpenDispatch
+L17 `v + 1` names core.ops::arith::Add.add
+L18 `v + 2i32` names ops/lib.<V as core::ops::arith::Add<i32>>.add

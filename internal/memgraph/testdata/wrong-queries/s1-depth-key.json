@@ -1,0 +1,2 @@
+{"wrong": "unknown field \"maxDepth\"", "name": "wrong-s1b", "ask": "origins", "direction": "backward", "matchSites": true, "maxDepth": 4,
+  "rules": [{"via": "operand", "family": "operand", "adj": "in"}]}

@@ -1,0 +1,18 @@
+A constraint no configuration satisfies leaves its file in no configuration, with that typed reason; a constraint
+naming the tools tag with another is satisfied by the configuration setting both.
+-- want --
+config 0 linux/amd64
+config 1 linux/amd64,tools,x
+file p/base.go 0
+file p/tool.go 1
+uncovered p/never.go unsatisfiable
+-- p/base.go --
+package p
+-- p/never.go --
+//go:build a && !a
+
+package p
+-- p/tool.go --
+//go:build tools && x
+
+package p

@@ -1,0 +1,83 @@
+Foundry's derived remappings (Foundry book, "Remapping dependencies"; auto_detect_remappings defaults to true): each
+dependency directory under a library directory (foundry.toml libs) gives `<name>/` → its src/ when it has one, so
+"forge-std/Test.sol" is lib/forge-std/src/Test.sol; a dependency without src/ maps to itself (lib/openzeppelin-contracts
+is openzeppelin-contracts/, though it holds contracts/), so with
+node_modules among the libs "@openzeppelin/…" is node_modules/@openzeppelin/…. A dependency's own foundry.toml
+(lib/forge-std/foundry.toml) is configuration of vendored code, not a project: its files compile in the root
+project. `import {Test, console} from "forge-std/Test.sol"` binds Test, declared in Test.sol, and console, which
+Test.sol itself imports from ./console.sol: solc binds the imported name to its declaration (console in
+console.sol). The test file's relative import "../src/Vault.sol" is relative to test/. Test.sol's range
+>=0.6.2 <0.9.0 admits versions on both sides of 0.8.0: mixed (the compiler chosen decides).
+-- want --
+unit test/Vault.t.sol project=. foundry
+unit src/Vault.sol project=. foundry
+unit lib/forge-std/src/Test.sol project=. foundry
+unit lib/forge-std/src/console.sol project=. foundry
+unit lib/forge-std/src/Vm.sol project=. foundry
+unit lib/forge-std/test/StdAssertions.t.sol project=. foundry
+unit @openzeppelin/contracts/utils/Strings.sol project=. foundry
+file test/Vault.t.sol test/Vault.t.sol
+file src/Vault.sol src/Vault.sol
+file lib/forge-std/src/Test.sol lib/forge-std/src/Test.sol
+file lib/forge-std/src/console.sol lib/forge-std/src/console.sol
+file lib/forge-std/src/Vm.sol lib/forge-std/src/Vm.sol
+file lib/forge-std/test/StdAssertions.t.sol lib/forge-std/test/StdAssertions.t.sol
+file @openzeppelin/contracts/utils/Strings.sol node_modules/@openzeppelin/contracts/utils/Strings.sol
+dep test/Vault.t.sol lib/forge-std/src/Test.sol
+dep test/Vault.t.sol src/Vault.sol
+dep test/Vault.t.sol @openzeppelin/contracts/utils/Strings.sol
+dep lib/forge-std/src/Test.sol lib/forge-std/src/console.sol
+dep lib/forge-std/src/Test.sol lib/forge-std/src/Vm.sol
+dep lib/forge-std/test/StdAssertions.t.sol lib/forge-std/src/Test.sol
+import test/Vault.t.sol:2 forge-std/Test.sol -> lib/forge-std/src/Test.sol remapping-auto
+import test/Vault.t.sol:3 ../src/Vault.sol -> src/Vault.sol relative
+import test/Vault.t.sol:4 @openzeppelin/contracts/utils/Strings.sol -> node_modules/@openzeppelin/contracts/utils/Strings.sol remapping-auto
+import lib/forge-std/src/Test.sol:2 ./console.sol -> lib/forge-std/src/console.sol relative
+import lib/forge-std/src/Test.sol:3 ./Vm.sol -> lib/forge-std/src/Vm.sol relative
+import lib/forge-std/test/StdAssertions.t.sol:1 ../src/Test.sol -> lib/forge-std/src/Test.sol relative
+decl test/Vault.t.sol:2 import-member Test -> lib/forge-std/src/Test.sol Test (Type) exported exact
+decl test/Vault.t.sol:2 import-member console -> lib/forge-std/src/console.sol console (Type) exported exact
+decl test/Vault.t.sol:3 import-member Vault -> src/Vault.sol Vault (Type) exported exact
+decl test/Vault.t.sol:4 import-member Strings -> @openzeppelin/contracts/utils/Strings.sol Strings (Type) exported exact
+decl lib/forge-std/src/Test.sol:2 import-member console -> lib/forge-std/src/console.sol console (Type) exported exact
+decl lib/forge-std/src/Test.sol:3 import-member Vm -> lib/forge-std/src/Vm.sol Vm (Type) exported exact
+decl lib/forge-std/test/StdAssertions.t.sol:1 import-dot * -> lib/forge-std/src/Test.sol exported exact
+pragma test/Vault.t.sol:1 solidity ^0.8.13
+pragma lib/forge-std/src/Test.sol:1 solidity >=0.6.2 <0.9.0
+arith test/Vault.t.sol checked
+arith src/Vault.sol unstated
+arith lib/forge-std/src/Test.sol mixed
+arith lib/forge-std/src/console.sol unstated
+arith lib/forge-std/src/Vm.sol unstated
+arith lib/forge-std/test/StdAssertions.t.sol unstated
+arith node_modules/@openzeppelin/contracts/utils/Strings.sol unstated
+-- foundry.toml --
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib", "node_modules"]
+-- test/Vault.t.sol --
+pragma solidity ^0.8.13;
+import {Test, console} from "forge-std/Test.sol";
+import {Vault} from "../src/Vault.sol";
+import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
+contract VaultTest is Test {}
+-- src/Vault.sol --
+contract Vault {}
+-- lib/forge-std/foundry.toml --
+[profile.default]
+fs_permissions = [{ access = "read-write", path = "./"}]
+-- lib/forge-std/src/Test.sol --
+pragma solidity >=0.6.2 <0.9.0;
+import {console} from "./console.sol";
+import {Vm} from "./Vm.sol";
+abstract contract Test {}
+-- lib/forge-std/src/console.sol --
+library console {}
+-- lib/forge-std/src/Vm.sol --
+interface Vm {}
+-- lib/forge-std/test/StdAssertions.t.sol --
+import "../src/Test.sol";
+contract StdAssertionsTest is Test {}
+-- node_modules/@openzeppelin/contracts/utils/Strings.sol --
+library Strings {}

@@ -1,0 +1,169 @@
+At each indirect call (a call or a range over a function whose
+callee value is not itself a function reference or closure) derive across splits the callee value's origin set. Each
+callable value made in the function (a closure, a function or a method expression used as a value, a bound method
+value) is one call row to that object ("calls"); every other origin is named by kind in the call's resolve
+attribute: local (some member is made here), library (a library call's result), param, capture (a read of a
+captured cell), storage (a read of the function's own cell that other code may have changed), result (a repository
+call's result), field, global, element; open <Reason> when the origin set is Open. A call through a creation op
+(t.Run's argument, a direct call) is no indirect call: it has no resolve row.
+-- a.go --
+package m
+
+import (
+	"context"
+	"iter"
+	"testing"
+)
+
+func b() {}
+
+func A() {
+	f := func() { b() }
+	f()
+}
+
+func run(fn func()) { fn() }
+
+func save() {}
+
+type S struct{ h func(int) }
+
+func (s *S) Do() { s.h(1) }
+
+type T struct{ n int }
+
+func (t T) M() int { return t.n }
+
+func B(t T) int {
+	g := t.M
+	return g()
+}
+
+func mk(n int) func() int { return func() int { return n } }
+
+func C() int {
+	f := mk(1)
+	return f()
+}
+
+func D(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	_ = ctx
+}
+
+type Option func(*cfg)
+
+type cfg struct{ a bool }
+
+func New(opts ...Option) {
+	var c cfg
+	for _, o := range opts {
+		o(&c)
+	}
+}
+
+func TestX(t *testing.T) {
+	intact := func(t *testing.T) {}
+	t.Run("a", intact)
+}
+
+func inc(x int) int { return x + 1 }
+func dbl(x int) int { return x * 2 }
+
+func pick(k bool, x int) int {
+	f := inc
+	if k {
+		f = dbl
+	}
+	return f(x)
+}
+
+func Outer() {
+	h := func() {}
+	Inner := func() { h() }
+	Inner()
+}
+
+func Rec(n int) {
+	var walk func(int)
+	walk = func(k int) {
+		if k > 0 {
+			walk(k - 1)
+		}
+	}
+	walk(n)
+}
+
+var hook func()
+
+func Hooked() { hook() }
+
+func Seq(seq iter.Seq[int]) int {
+	t := 0
+	for v := range seq {
+		t += v
+	}
+	return t
+}
+
+func Mixed(k bool, p func()) {
+	f := p
+	if k {
+		f = save
+	}
+	f()
+}
+-- want a.go A --
+== A
+only L13 `f()` resolve: local
+only L13 `f()` calls: closure L12 `func() { b() }`
+-- want a.go run --
+== run
+only L16 `fn()` resolve: param
+only L16 `fn()` calls:
+-- want a.go S.Do --
+== S.Do
+only L22 `s.h(1)` resolve: field
+-- want a.go B --
+== B
+only L30 `g()` resolve: local
+only L30 `g()` calls: bound L29 `t.M`
+-- want a.go C --
+== C
+only L37 `f()` resolve: result
+-- want a.go D --
+== D
+only L42 `cancel()` resolve: library
+-- want a.go New --
+== New
+only L53 `o(&c)` resolve: element
+-- want a.go TestX --
+== TestX
+only L59 `t.Run("a", intact)` resolve:
+-- want a.go pick --
+== pick
+only L70 `f(x)` resolve: local
+only L70 `f(x)` calls: function inc, function dbl
+-- want a.go Outer --
+== Outer
+only L76 `Inner()` resolve: local
+only L76 `Inner()` calls: closure L75 `func() { h() }`
+== Outer.func2
+only L75 `h()` resolve: capture
+-- want a.go Rec --
+== Rec
+only L86 `walk(n)` resolve: local
+only L86 `walk(n)` calls: closure L81 `func(k int) { …`
+== Rec.func1
+only L83 `walk(k - 1)` resolve: capture
+-- want a.go Hooked --
+== Hooked
+only L91 `hook()` resolve: global
+-- want a.go Seq --
+== Seq
+only L95 `for v := range seq { …` resolve: param
+-- want a.go Mixed --
+== Mixed
+only L106 `f()` resolve: local, param
+only L106 `f()` calls: function save

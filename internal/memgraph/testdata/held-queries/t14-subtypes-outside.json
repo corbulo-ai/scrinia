@@ -1,0 +1,1 @@
+{"name": "t14-subtypes-outside", "ask": "reach", "direction": "forward", "start": {"kinds": ["decl"], "when": {"subtypes": ["OutsideCode"]}}}

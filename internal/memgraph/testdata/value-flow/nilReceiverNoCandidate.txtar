@@ -1,0 +1,23 @@
+The value-flow run on nilReceiverNoCandidate (valueflow_test.go TestValueFlow_dispatchWithNoCandidate).
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- m.go --
+package m
+
+type I interface{ M() int }
+
+func check(i I) int {
+	return i.M()
+}
+
+func Run() int { return check(nil) }
+
+type J interface{ N() int }
+
+func pass(j J) int {
+	return j.N()
+}
+
+func Use(j J) int { return pass(j) }

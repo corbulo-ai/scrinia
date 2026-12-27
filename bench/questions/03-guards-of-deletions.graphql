@@ -1,0 +1,1 @@
+{ ops(effect: [File], writes: [File]) { total complete rows(first: 25) { place owner { name } guards { complete rows { place kind when } } } } }

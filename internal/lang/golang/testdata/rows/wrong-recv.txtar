@@ -1,0 +1,13 @@
+rows: E24
+ledger: A-133
+why: a receive is a channel op yielding the element (the old index marked receives as boundaries).
+-- p.go --
+package p
+
+func f(c chan int) int { return <-c }
+-- want f --
+local c chan int param
+L3 `func f(c chan int) int` ops: Param.Positional
+L3 `c` ops: Use
+L3 `<-c` ops: ChanRecv.Plain
+L3 `return <-c` ops: return

@@ -1,0 +1,4 @@
+{
+  "name": "library-barrier-reach", "extends": "reach",
+  "barrier": {"has": [{"family": "lib-flow", "adj": "in"}]}
+}

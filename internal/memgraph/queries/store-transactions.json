@@ -1,0 +1,10 @@
+{
+  "name": "store-transactions", "ask": "follow", "direction": "forward",
+  "lanes": ["value", "to"],
+  "rules": [
+    {"via": "runs in the transaction begun at", "family": "store-tx", "adj": "out", "from": {"kinds": ["value"]}, "to": {"kinds": ["value"]}, "inLanes": ["value"], "lane": "to", "stop": true}
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["value"]}, "inLanes": ["to"]}
+  ]
+}

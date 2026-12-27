@@ -1,0 +1,66 @@
+rows: 117 118
+why: a type guard or assertion imported from another module refines as a guard of the file does: its result row
+     (TypeGuard / Assertion naming the parameter and the proven type) is read from the declaring module's
+     fragment, so where its call decides a branch the argument is refined at the branch's start, and after an
+     assertion's call returns (Typed, Open, UncheckedType: TypeScript does not check a guard's body).
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler"}}
+-- g.ts --
+export interface Fish { swim(): void; }
+export function isFish(x: unknown): x is Fish { return typeof x === "object"; }
+export function assertFish(x: unknown): asserts x is Fish {}
+-- a.ts --
+import { isFish, assertFish } from './g';
+export function f(v: unknown, w: unknown) {
+  if (isFish(v)) {
+    v.swim();
+  }
+  assertFish(w);
+  return w;
+}
+-- want f --
+local v unknown param
+local w unknown param
+L2 `v: unknown` ops: Param.Positional
+L2 `v: unknown` prov Syntax Exact
+L2 `v: unknown` type unknown
+L2 `w: unknown` ops: Param.Positional
+L2 `w: unknown` prov Syntax Exact
+L2 `w: unknown` type unknown
+L3 `isFish` ops: FuncRef.Function
+L3 `isFish` prov Resolved Exact
+L3 `isFish` type func(unknown) bool
+L3 `isFish` names g.ts.isFish
+L3 `v` ops: Use
+L3 `v` prov Syntax Exact
+L3 `v` type unknown
+L3 `isFish(v)` ops: Call.Plain TypeAssert.Refine
+L3 `isFish(v)` prov Resolved Exact
+L3 `isFish(v)` type bool
+L3 `isFish(v)` prov Typed Open UncheckedType
+L3 `isFish(v)` type g.ts.Fish
+L4 `v` ops: Use
+L4 `v` prov Syntax Exact
+L4 `v` type unknown
+L4 `v.swim` ops: FieldRead
+L4 `v.swim` prov Syntax Exact
+L4 `v.swim` type ?
+L4 `v.swim()` ops: Call.Plain
+L6 `assertFish` ops: FuncRef.Function
+L6 `assertFish` prov Resolved Exact
+L6 `assertFish` type func(unknown) void
+L6 `assertFish` names g.ts.assertFish
+L6 `w` ops: Use
+L6 `w` prov Syntax Exact
+L6 `w` type unknown
+L6 `assertFish(w)` ops: Call.Plain TypeAssert.Refine
+L6 `assertFish(w)` prov Resolved Exact
+L6 `assertFish(w)` type void
+L6 `assertFish(w)` prov Typed Open UncheckedType
+L6 `assertFish(w)` type g.ts.Fish
+L7 `w` ops: Use
+L7 `w` prov Syntax Exact
+L7 `w` type unknown
+L3 `if (isFish(v)) { …` ops: branch
+L3 `{ …` ops: jump.next
+L7 `return w;` ops: return

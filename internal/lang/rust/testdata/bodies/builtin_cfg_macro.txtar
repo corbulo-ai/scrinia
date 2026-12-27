@@ -1,0 +1,43 @@
+why: cfg!(predicate) (std's builtin, Reference "Conditional compilation") is the bool the build's configuration
+     gives the predicate. core writes its rule as the placeholder `{ /* compiler built-in */ }`; expanding by it made
+     the invocation an empty block with no value, and the branch or && that reads it an operand outside the body.
+     The index keeps every configuration, so the value is an opaque bool (BuildModeDependent); its arguments are a
+     predicate, never evaluated (no use of `unix`, `feature`). plain is the control: an if on a parameter, no
+     opaque value.
+-- Cargo.toml --
+[package]
+name = "cfgvalue"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn endian(index: usize) -> usize {
+    if cfg!(target_endian = "big") { 7 - index } else { index }
+}
+
+pub fn colored(alternate: bool) -> bool {
+    alternate && cfg!(feature = "color")
+}
+
+pub fn unix_only() -> bool {
+    let on = cfg!(all(unix, not(target_os = "macos")));
+    on
+}
+
+pub fn plain(flag: bool) -> usize {
+    if flag { 1 } else { 0 }
+}
+-- want endian --
+L2 `cfg!(target_endian = "big")` ops: OpaqueValue branch
+L2 `cfg!(target_endian = "big")` type bool
+L2 `cfg!(target_endian = "big")` opaque Value BuildModeDependent row 79
+-- want colored --
+L6 `alternate && cfg!(feature = "color")` ops: Merge.ShortCircuit branch jump.next
+L6 `cfg!(feature = "color")` ops: OpaqueValue
+L6 `cfg!(feature = "color")` type bool
+L6 `cfg!(feature = "color")` opaque Value BuildModeDependent row 79
+-- want unix_only --
+local on bool var
+L10 `cfg!(all(unix, not(target_os = "macos")))` opaque Value BuildModeDependent row 79
+-- want plain --
+L15 `flag` ops: Use branch
+no L15 `flag` ops: OpaqueValue

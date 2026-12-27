@@ -1,0 +1,78 @@
+A struct handed over or stored by value is copied: other code gets the copy, never
+the original's address, so the original is copied (ObjCopied), not exposed: its own cells stay this function's, and
+an object created here that is only ever copied is private. What its cells point to is handed on with the copy: a
+pointer stored into a copied object is exposed throughout. A struct literal copied into a local is copied too.
+Handing the address (&x) exposes the object as before; a parameter's storage copied into what the function makes is
+no outside object (it is made here: cellbind.Foreign). A struct returned by value is a copy the call makes: fresh,
+no object the function names before the call is it (mk); a returned pointer is not (mkPtr: it may point at held).
+-- a.go --
+package m
+
+type S struct {
+	F string
+	P *int
+}
+
+func sink(s S) string { return s.F }
+
+func byValue(v string) string {
+	x := S{F: v}
+	return sink(x)
+}
+
+func setF(p *S) { p.F = "w" }
+
+func byAddress(v string) string {
+	x := S{F: v}
+	setF(&x)
+	return x.F
+}
+
+type R struct{ s S }
+
+func kept(s S) (*R, string) {
+	r := &R{s: s}
+	return r, s.F
+}
+
+var held S
+
+func pointee() int {
+	n := 1
+	x := S{P: &n}
+	held = x
+	return n
+}
+
+func mk(v string) S { return S{F: v} }
+
+func mkPtr() *S { return &held }
+
+func results(v string) (string, string) {
+	x := mk(v)
+	p := mkPtr()
+	return x.F, p.F
+}
+-- want a.go results --
+== results
+object result L44 `mk(v)` fresh
+no object result L45 `mkPtr()` fresh
+-- want a.go byValue --
+== byValue
+object storage x single private
+object storage x copied
+object alloc L11 `S{F: v}` single private
+object alloc L11 `S{F: v}` copied
+-- want a.go byAddress --
+== byAddress
+object storage x single exposed
+no object storage x copied
+-- want a.go kept --
+== kept
+object storage s single given private
+object storage s copied
+-- want a.go pointee --
+== pointee
+object storage x single private
+object storage x copied
+object storage n single exposed

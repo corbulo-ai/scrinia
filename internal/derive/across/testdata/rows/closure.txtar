@@ -1,0 +1,16 @@
+Transfer row A6. A closure value points to its closure object; calling it applies its summary with the captures bound to the creator's storage.
+-- a.go --
+package m
+
+func f() int {
+	x := 1
+	inc := func() { x++ }
+	inc()
+	return x
+}
+-- want a.go f --
+== f
+L6 `inc` origins closure L5 `func() { x++ }`
+L5 `func() { x++ }` captures storage x
+object storage x single exposed
+L7 `x` reads call L6 `inc()`

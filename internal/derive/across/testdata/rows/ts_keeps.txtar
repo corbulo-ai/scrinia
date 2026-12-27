@@ -1,0 +1,24 @@
+Exposure in TypeScript: node:util's isDeepStrictEqual has a complete rule (it compares its two
+arguments and keeps nothing of them), so the object handed to it stays unexposed. The control hands an object to
+parseArgs, whose rule is not complete (an option's default reaches the result below a part no endpoint names): the
+object is exposed.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true, "types": ["node"]}}
+-- a.ts --
+import { isDeepStrictEqual, parseArgs } from "node:util";
+export function keeps(): number {
+  const o = { a: 1 };
+  isDeepStrictEqual(o, 2);
+  return o.a;
+}
+export function handed(): number {
+  const o = { args: ["x"] };
+  parseArgs(o);
+  return o.args.length;
+}
+-- want a.ts keeps --
+== keeps
+object alloc L3 `{ a: 1 }` single private
+-- want a.ts handed --
+== handed
+object alloc L8 `{ args: ["x"] }` single exposed

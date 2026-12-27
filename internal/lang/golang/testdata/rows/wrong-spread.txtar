@@ -1,0 +1,18 @@
+rows: E21
+ledger: A-122
+why: a spread call keeps its static callee and passes the slice as the variadic parameter (the old index
+     demoted it to a candidate set).
+-- p.go --
+package p
+
+func sum(xs ...int) int
+
+func f(xs []int) int { return sum(xs...) }
+-- want f --
+local xs []int param
+L5 `func f(xs []int) int` ops: Param.Positional
+L5 `sum` ops: FuncRef.Function
+L5 `xs` ops: Use
+L5 `sum(xs...)` ops: Call.Plain
+L5 `sum(xs...)` flag Spread
+L5 `return sum(xs...)` ops: return

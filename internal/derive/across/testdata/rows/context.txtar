@@ -1,0 +1,58 @@
+Cancellation (spec 7 S-11): a context's cancellation is the declared cell context#done of the context object. Where a
+child is made, one row carries the parent's cell to the child's (below the result), a timeout adds a row from the
+clock, and the cancel function is a result bound to the context; calling it writes the cell below the function value.
+Done and Err read the cell below their receiver. Across the call into f nothing connects the cancel call's write to
+the read in f: f's read names its entry (the parameter's cell as given), and the caller's rows are on other objects
+(the context result and the cancel function), tied by the bound row at the call that made them. A child also holds
+its parent (a value hop). A deferred cancel is no definition before the exit: Err names the call that made the
+context, and so do its own rows of the cell: the parent's cell and the clock it carries to the child's are a
+definite write of the cell below the result (model.PartStore: a declared cell below a result), and the parent's Done
+the call may invoke writes its result below the child (a callback result into memory, never definite: the invocation
+may not happen). Background's result has no hop row and no row under the cell: its rule is complete and writes nothing; the
+read of its cell names the call that made the object (a call's result is given) and the entry.
+-- a.go --
+package m
+
+import (
+	"context"
+	"time"
+)
+
+func f(ctx context.Context) {
+	<-ctx.Done()
+}
+
+func cancelled(parent context.Context) {
+	ctx, cancel := context.WithCancel(parent)
+	go f(ctx)
+	cancel()
+}
+
+func timed(parent context.Context) error {
+	ctx, cancel := context.WithTimeout(parent, time.Second)
+	defer cancel()
+	return ctx.Err()
+}
+
+func never() <-chan struct{} {
+	return context.Background().Done()
+}
+-- want a.go f --
+== f
+only L9 `ctx.Done()` hop: below L9 `ctx` → result 0 Copy field deep
+only L9 `ctx.Done()` reads: entry
+-- want a.go cancelled --
+== cancelled
+only L13 `context.WithCancel(parent)` hop: L13 `parent` → result 0 Derived deep fresh, below L13 `parent` → below result 0 Copy field deep, result 1 bound to result 0
+only L13 `context.WithCancel(parent)` reads: entry
+only L15 `cancel()` hop: built → memory L15 `cancel` Transformed field deep
+-- want a.go timed --
+== timed
+only L19 `context.WithTimeout(parent, time.Second)` hop: L19 `parent` → result 0 Derived deep fresh, L19 `time.Second` → result 0 Derived deep fresh, below L19 `parent` → below result 0 Copy field deep, outside Clock → below result 0 Copy field deep, result 1 bound to result 0
+only L21 `ctx.Err()` hop: below L21 `ctx` → result 0 Derived field deep
+only L21 `ctx.Err()` reads: L19 `context.WithTimeout(parent, time.Second)`, L19 `context.WithTimeout(parent, time.Second)` definite, call L19 `context.WithTimeout(parent, time.Second)`, call L19 `context.WithTimeout(parent, time.Second)` others
+-- want a.go never --
+== never
+only L25 `context.Background()` hop: built → result 0 Transformed fresh
+only L25 `context.Background().Done()` hop: below L25 `context.Background()` → result 0 Copy field deep
+only L25 `context.Background().Done()` reads: call L25 `context.Background()`, call L25 `context.Background()` given, entry

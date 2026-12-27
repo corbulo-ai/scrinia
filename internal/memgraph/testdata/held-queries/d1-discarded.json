@@ -1,0 +1,1 @@
+{"name": "d1-discarded", "ask": "find", "start": {"kinds": ["value"], "when": {"discarded": ["yes"], "file": ["m.go"]}}}

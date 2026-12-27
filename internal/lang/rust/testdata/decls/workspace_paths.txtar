@@ -1,0 +1,55 @@
+why: names across workspace crates (R4): the binary b depends on the library a by path. b's paths into a resolve
+     through a's export surface: Y is a's `pub use m::X as Y`, a::X its glob re-export `pub use m::*`, a::m::X the
+     declaring path; all three are the one struct a declares at m::X (printed lib.m::X: a's unit is a/lib). b's own
+     items print with its unit's last element (b). A name a does not export (a::hidden::Z, a private module) does
+     not resolve: TypeCheckError, as rustc refuses it. Checked with cargo 1.99.1 (the failing path removed).
+-- Cargo.toml --
+[workspace]
+members = ["a", "b"]
+-- a/Cargo.toml --
+[package]
+name = "a"
+version = "0.1.0"
+edition = "2021"
+-- a/src/lib.rs --
+pub mod m {
+    pub struct X;
+}
+mod hidden {
+    pub struct Z;
+}
+pub use m::X as Y;
+pub use m::*;
+-- b/Cargo.toml --
+[package]
+name = "b"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+a = { path = "../a" }
+-- b/src/main.rs --
+use a::Y;
+
+struct Own;
+
+fn f(x: Y, y: a::m::X, z: a::X, o: Own, h: a::hidden::Z) {}
+
+fn main() {}
+-- want decls b/src/main.rs --
+file b/src/main.rs package b class Source cond -
+d0 Import.Plain Y -> lib.m::X (Resolved, Exact)
+d1 TypeDecl.Struct Own (Syntax, Exact)
+d2 Callable.Function f : func(lib.m::X, lib.m::X, lib.m::X, b.Own, ?) [HasBody] (Syntax, Exact)
+d3 Param.Positional x : lib.m::X parent d2 order 0 [ReadOnly] (Syntax, Exact)
+d4 Param.Positional y : lib.m::X parent d2 order 1 [ReadOnly] (Syntax, Exact)
+d5 Param.Positional z : lib.m::X parent d2 order 2 [ReadOnly] (Syntax, Exact)
+d6 Param.Positional o : b.Own parent d2 order 3 [ReadOnly] (Syntax, Exact)
+d7 Param.Positional h : ? parent d2 order 4 [ReadOnly] (Syntax, Exact)
+d8 Callable.Function main : func() [HasBody] (Syntax, Exact)
+unresolved Type a::hidden::Z TypeCheckError
+visibility d1 Private
+visibility d2 Private
+visibility d8 Private
+callable d2
+callable d8 role Main

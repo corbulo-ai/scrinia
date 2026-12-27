@@ -1,0 +1,4 @@
+# Rules of the old tables corrected from the library source: what each stated before and states now.
+# callee|before|now|library lines and what they say
+encoding/json#Unmarshal|writes arg 0|writes arg 1|encoding/json@go1.25.7 src/encoding/json/decode.go:102-114: checkValid(data, &d.scan) and d.init(data) read data; d.unmarshal(v) stores into what v points at; nothing writes data
+encoding/json#Marshal|res 0 never nil|res 0 may be nil|encoding/json@go1.25.7 src/encoding/json/encode.go:205-216: on an error it returns nil, err

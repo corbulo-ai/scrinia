@@ -1,0 +1,9 @@
+# Which packages use the network and never set a time limit, although others beside them do?
+# words: hang stuck freeze silent unresponsive reliability resilience network client plugin sibling outlier
+# read: a package under `network` that is under neither `clients` nor `contexts` sets no limit itself: read those first.
+# read: compare packages that do the same job, such as the plugins of one directory. The one that differs is the suspect.
+# trap: a caller, or the library the call is made through, can set the limit. Read the code before you report.
+# next: for the calls of one package: { ops(effect: [Network], op: [Call], in: "that/directory/") { rows { place owner { name } } } }
+{ network: ops(effect: [Network], op: [Call], language: "Go") { total complete groups(by: unit) { key count } }
+  clients: ops(field: ["http.Client.Timeout"], op: [FieldWrite], language: "Go") { total complete groups(by: unit) { key count } }
+  contexts: ops(callee: ["context.WithTimeout", "context.WithDeadline"], op: [Call], language: "Go") { total complete groups(by: unit) { key count } } }

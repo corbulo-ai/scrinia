@@ -1,0 +1,29 @@
+Exposure in Rust: Option::as_mut has a complete rule whose result points at the payload and which
+keeps nothing of its receiver, so o, whose address it is handed, stays unexposed (a private object). The control
+hands o to std::mem::swap, whose rule carries what o holds into p: o is exposed.
+-- Cargo.toml --
+[package]
+name = "keepsrust"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn keeps() -> i32 {
+    let mut o: Option<i32> = Some(1);
+    if let Some(r) = o.as_mut() {
+        *r = 7;
+    }
+    o.unwrap()
+}
+
+pub fn handed() -> i32 {
+    let mut o: Option<i32> = Some(1);
+    let mut p: Option<i32> = None;
+    std::mem::swap(&mut o, &mut p);
+    o.unwrap()
+}
+-- want src/lib.rs keeps --
+== keeps
+object storage o single private
+-- want src/lib.rs handed --
+== handed
+object storage o single exposed

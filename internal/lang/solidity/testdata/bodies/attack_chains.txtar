@@ -1,0 +1,79 @@
+why: the old index's case attack-chains as input only (translated without a failure; a few answers): drain's body
+     proper (continuation 1 of onlyAdmin) transfers the balance — the transfer's failure raises the callee's data —
+     settle's guard is onlyOperator's require; the constructor runs the next constructor (Roles: a default one, no
+     initialisers or bases: the chain ends there) before its code.
+-- src/contracts/Roles.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract Roles {
+    address public admin;
+    address public owner;
+    address public operator;
+
+    error Unauthorized();
+
+    modifier onlyAdmin() {
+        if (msg.sender != admin) revert Unauthorized();
+        _;
+    }
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert Unauthorized();
+        _;
+    }
+
+    modifier onlyOperator() {
+        require(msg.sender == operator, "operator");
+        _;
+    }
+}
+-- src/contracts/Vault.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+import "./Roles.sol";
+
+contract Vault is Roles {
+    uint256 public fee;
+    uint256 public total;
+    uint256 public cap;
+    uint256 public floor;
+
+    constructor() {
+        floor = cap / 2;
+    }
+
+    // Any account takes the admin role.
+    function setAdmin(address next) external {
+        admin = next;
+    }
+
+    // The admin sends the vault's balance anywhere.
+    function drain(address payable to) external onlyAdmin {
+        to.transfer(address(this).balance);
+    }
+
+    // The owner sets the fee.
+    function setFee(uint256 next) external onlyOwner {
+        fee = next;
+    }
+
+    // The operator settles at the fee.
+    function settle(uint256 amount) external onlyOperator {
+        uint256 due = amount * fee;
+        total += due;
+    }
+
+    // Any account sets the cap.
+    function setCap(uint256 next) external {
+        cap = next;
+    }
+}
+-- want Vault.drain.closure1 --
+L23 `to.transfer(address(this).balance)` ops: OpaqueCall.Plain Extract Extract branch panic
+-- want Roles.onlyOperator --
+L22 `require(msg.sender == operator, "operator")` ops: Convert.Value panic
+-- want Vault.settle --
+L32 `onlyOperator` ops: Use FuncRef.Method Call.Plain
+L32 `onlyOperator` names src/contracts/Roles.sol.Roles.onlyOperator

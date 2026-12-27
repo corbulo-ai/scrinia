@@ -1,0 +1,1 @@
+{"name": "n7-outside", "ask": "find", "start": {"kinds": ["callable"], "when": {"outside": ["yes"]}}}

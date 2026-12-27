@@ -1,0 +1,2 @@
+{"wrong": "lane \"mount\" is not declared", "name": "wrong-s9a", "ask": "origins", "direction": "backward", "matchSites": true,
+  "rules": [{"via": "operand", "family": "operand", "adj": "in", "lane": "mount"}]}

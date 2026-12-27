@@ -1,0 +1,31 @@
+The value-flow run on chanOfFuncs (valueflow_contents_test.go TestValueFlow_chanOfFuncs).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func a() {}
+
+func b() {}
+
+func c() {}
+
+func worker(jobs chan func(), done chan func()) {
+	for j := range jobs {
+		j()
+	}
+	last := <-done
+	last()
+}
+
+func main() {
+	jobs := make(chan func(), 2)
+	done := make(chan func(), 1)
+	go worker(jobs, done)
+	jobs <- a
+	jobs <- b
+	done <- c
+	close(jobs)
+}

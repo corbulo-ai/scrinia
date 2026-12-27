@@ -1,0 +1,1 @@
+{"name": "n3-store-writes", "ask": "find", "start": {"kinds": ["value"], "when": {"ops": ["Call"], "writes": ["Store"]}}}

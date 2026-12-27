@@ -1,0 +1,88 @@
+why: an item declared once per attribute macro that keeps or drops it (rustversion's `#[rustversion::nightly]` and
+     `#[rustversion::not(nightly)]` on two `fn test_backtrace`, dtolnay/anyhow tests/test_backtrace.rs) is valid Rust
+     only because the macro's expansion removes all but one; the index does not see the expansion. When two items of
+     one scope share a name and namespace and an attribute macro stands on at least one of them, each such macro is
+     a presence condition of its item, kept whole as the atom attr_macro="<path and arguments as written>": which
+     one exists is open, and the two declarations have distinct conditions, hence distinct stable keys. The same
+     holds for an impl's members. Control: an attribute macro on an item no sibling shares a name with (solo, S::one)
+     leaves the item unconditional, so its key does not change. The forms are the Reference's ("Attributes",
+     "Procedural macros"); rustversion's attributes are its documented ones.
+-- Cargo.toml --
+[package]
+name = "alts"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rustversion = "1"
+-- src/lib.rs --
+#[rustversion::not(nightly)]
+pub fn backtrace() -> u32 {
+    0
+}
+
+#[rustversion::nightly]
+pub fn backtrace() -> u32 {
+    1
+}
+
+#[rustversion::since(1.70)]
+pub fn solo() {}
+
+pub struct S;
+
+impl S {
+    #[rustversion::nightly]
+    pub fn get(&self) -> u32 {
+        1
+    }
+
+    #[rustversion::not(nightly)]
+    pub fn get(&self) -> u32 {
+        0
+    }
+
+    #[rustversion::stable]
+    pub fn one(&self) {}
+}
+-- want decls src/lib.rs --
+file src/lib.rs package alts class Source cond -
+d0 Callable.Function backtrace : func() uint32 cond attr_macro="rustversion::not(nightly)" [Exported HasBody Outside] (Syntax, Exact)
+d1 Result.Unnamed _ : uint32 parent d0 order 0 (Syntax, Exact)
+d2 Callable.Function backtrace : func() uint32 cond attr_macro="rustversion::nightly" [Exported HasBody Outside] (Syntax, Exact)
+d3 Result.Unnamed _ : uint32 parent d2 order 0 (Syntax, Exact)
+d4 Callable.Function solo : func() [Exported HasBody Outside] (Syntax, Exact)
+d5 TypeDecl.Struct S [Exported Outside] (Syntax, Exact)
+d6 Callable.Method get recv S : func() uint32 cond attr_macro="rustversion::nightly" [Exported HasBody Outside] (Syntax, Exact)
+d7 Param.Receiver self : readonly *lib.S parent d6 order 0 [ReadOnly] (Syntax, Exact)
+d8 Result.Unnamed _ : uint32 parent d6 order 0 (Syntax, Exact)
+d9 Callable.Method get recv S : func() uint32 cond attr_macro="rustversion::not(nightly)" [Exported HasBody Outside] (Syntax, Exact)
+d10 Param.Receiver self : readonly *lib.S parent d9 order 0 [ReadOnly] (Syntax, Exact)
+d11 Result.Unnamed _ : uint32 parent d9 order 0 (Syntax, Exact)
+d12 Callable.Method one recv S : func() [Exported HasBody Outside] (Syntax, Exact)
+d13 Param.Receiver self : readonly *lib.S parent d12 order 0 [ReadOnly] (Syntax, Exact)
+attr Macro d0 rustversion::not "(nightly)" ref ?rustversion.not
+attr Macro d2 rustversion::nightly "" ref ?rustversion.nightly
+attr Macro d4 rustversion::since "(1.70)" ref ?rustversion.since
+attr Macro d6 rustversion::nightly "" ref ?rustversion.nightly
+attr Macro d9 rustversion::not "(nightly)" ref ?rustversion.not
+attr Macro d12 rustversion::stable "" ref ?rustversion.stable
+opaque o0 Region UnexpandedMacro row 325
+opaque o1 Region UnexpandedMacro row 325
+opaque o2 Region UnexpandedMacro row 325
+opaque o3 Region UnexpandedMacro row 325
+opaque o4 Region UnexpandedMacro row 325
+opaque o5 Region UnexpandedMacro row 325
+visibility d0 Public
+visibility d2 Public
+visibility d4 Public
+visibility d5 Public
+visibility d6 Public
+visibility d9 Public
+visibility d12 Public
+callable d0
+callable d2
+callable d4
+callable d6
+callable d9
+callable d12

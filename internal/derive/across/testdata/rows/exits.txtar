@@ -1,0 +1,79 @@
+Exit rows (spec 3 A3; spec 6 row 45): per join of the normal return exits, each taken after its cleanup op, one set of the written variables' nodes there, the other-code variable's included. A write through a parameter then the return (one); two returns after different writes: the exit names the merge at the exit join, whose inputs are the two writes (two); a write then a call (call); a deferred call runs at the cleanup op (anchored at the body's brace), after the write: the cleanup op lists the write and the exit names the cleanup op (deferred); a returned private object's cells are part of the exit state (fresh), a private object not returned is not (kept); a function that writes nothing has no exit set (none).
+-- a.go --
+package m
+
+type T struct{ n int }
+
+type S struct{ n int }
+
+func (s *S) reset() { s.n = 0 }
+
+func h() {}
+
+func one(t *T) {
+	t.n = 1
+}
+
+func two(c bool, t *T) {
+	if c {
+		t.n = 1
+		return
+	}
+	t.n = 2
+}
+
+func call(t *T) {
+	t.n = 1
+	h()
+}
+
+func deferred(s *S) {
+	defer s.reset()
+	s.n = 1
+}
+
+func fresh() *T {
+	t := &T{}
+	t.n = 1
+	return t
+}
+
+func kept() int {
+	u := &T{}
+	u.n = 1
+	return u.n
+}
+
+func none() int {
+	return 1
+}
+-- want a.go one --
+== one
+exits 1
+only exit: L12 `t.n`
+-- want a.go two --
+== two
+exit exit merge
+no exit L17 `t.n`
+exit-merge-in L17 `t.n`
+exit-merge-in L20 `t.n`
+-- want a.go call --
+== call
+exit L24 `t.n`
+exit call L25 `h()`
+-- want a.go deferred --
+== deferred
+exit L30 `s.n`
+exit call L28 `{ …`
+L28 `{ …` after L30 `s.n`
+-- want a.go fresh --
+== fresh
+exit L35 `t.n`
+object alloc L34 `T{}` single private
+-- want a.go kept --
+== kept
+exits 0
+object alloc L40 `T{}` single private
+-- want a.go none --
+== none
+exits 0

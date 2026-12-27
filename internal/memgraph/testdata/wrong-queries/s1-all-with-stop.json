@@ -1,0 +1,2 @@
+{"wrong": "all states the whole answer: no barrier, stopUnlessEnds, stopAtBreak or stopPastStarts beside it", "name": "wrong-s1-all", "extends": "origins",
+  "stopAtBreak": true, "all": "every end is read"}

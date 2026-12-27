@@ -1,0 +1,5 @@
+{
+  "name": "reach-tested-own",
+  "extends": "reach-tested",
+  "barrier": {"entryKind": "@input-entries", "not": {"not": {"mem": ["Entry"], "hasNot": [{"family": "cell-writes", "adj": "out"}]}, "hasNot": [{"family": "arg", "adj": "in"}]}}
+}

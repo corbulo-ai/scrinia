@@ -1,0 +1,34 @@
+rows: 47
+why: an instance field's initialiser runs in the class's constructor (ECMA-262 InitializeInstanceElements), so the
+     constructor of a class declared in a function holds the function's variables its fields' initialisers name:
+     the written constructor of B receives y, which only the field w names, before its receiver, and reads it
+     where the field is initialised; the constructor A is given (it writes none) receives x. f makes each
+     constructor's function object, holding the variable, where the class is evaluated.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+export function f(x: number, y: number) {
+  class A {
+    v = x;
+  }
+  class B {
+    w = y;
+    constructor() { this.w += 1; }
+  }
+  return [new A(), new B()];
+}
+-- want A.constructor --
+local x float64 capture
+local this a.ts.A receiver
+L3 `x` ops: Use
+L3 `x` type float64
+L3 `v = x` ops: Use FieldWrite.Reference
+L3 `v = x` names a.ts.A.v
+-- want B.constructor --
+local y float64 capture
+local this a.ts.B receiver
+L7 `constructor() { this.w += 1; }` ops: CaptureIn.ByReference Param.Receiver
+L6 `y` ops: Use
+L6 `y` type float64
+L6 `w = y` ops: Use FieldWrite.Reference
+L6 `w = y` names a.ts.B.w

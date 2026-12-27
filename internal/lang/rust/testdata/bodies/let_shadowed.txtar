@@ -1,0 +1,115 @@
+why: a let initialiser reads the binding it shadows (the old index's case let-initializer-reads-shadowed as
+     input; answers from the source and the Reference, "Let statements": the new binding's scope starts after the
+     statement). In Shape::dim, `dim.to_index(..)` borrows the parameter dim (typed D: Dim; to_index takes &self,
+     found by autoref; a call on a bounded parameter is the trait's method, Typed: link dispatches it) and the new dim,
+     bound after it, is the usize `?` takes out of Dim::to_index's declared Result<usize>; the next statement
+     reads the new one. The crate's alias Result<T> stands for std's Result<T, Error>: Ok and
+     Err are its variants. Matching self (&D) binds Minus's payload by reference (u: &usize) and reads it through
+     *u; Self::Minus1 names the impl's type's variant. The usize impl's Self is usize: *self loads a usize.
+-- Cargo.toml --
+[package]
+name = "shadow"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Error;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+pub trait Dim {
+    fn to_index(&self, shape: &Shape, op: &'static str) -> Result<usize>;
+}
+
+impl Dim for usize {
+    fn to_index(&self, shape: &Shape, _op: &'static str) -> Result<usize> {
+        let dim = *self;
+        if dim >= shape.dims().len() {
+            Err(Error)
+        } else {
+            Ok(dim)
+        }
+    }
+}
+
+pub enum D {
+    Minus1,
+    Minus2,
+    Minus(usize),
+}
+
+impl Dim for D {
+    fn to_index(&self, shape: &Shape, _op: &'static str) -> Result<usize> {
+        let rank = shape.rank();
+        match self {
+            Self::Minus1 if rank >= 1 => Ok(rank - 1),
+            Self::Minus2 if rank >= 2 => Ok(rank - 2),
+            Self::Minus(u) if *u > 0 && rank >= *u => Ok(rank - *u),
+            _ => Err(Error),
+        }
+    }
+}
+
+pub struct Shape(Vec<usize>);
+
+impl Shape {
+    pub fn dims(&self) -> &[usize] {
+        &self.0
+    }
+
+    pub fn rank(&self) -> usize {
+        self.0.len()
+    }
+
+    /// The dimension size for a specified dimension index.
+    pub fn dim<D: Dim>(&self, dim: D) -> Result<usize> {
+        let dim = dim.to_index(self, "dim")?;
+        Ok(self.dims()[dim])
+    }
+}
+
+pub struct Tensor {
+    shape: Shape,
+}
+
+impl Tensor {
+    pub fn shape(&self) -> &Shape {
+        &self.shape
+    }
+
+    pub fn dims(&self) -> &[usize] {
+        self.shape().dims()
+    }
+
+    pub fn dim<D: Dim>(&self, dim: D) -> Result<usize> {
+        let dim = dim.to_index(self.shape(), "dim")?;
+        Ok(self.dims()[dim])
+    }
+
+    pub fn forward(&self, xs: &Tensor) -> Result<usize> {
+        let xs = xs.dim(0usize)?;
+        Ok(xs + 1)
+    }
+}
+-- want Shape.dim --
+local dim D param AddressTaken
+local dim uint var
+L51 `dim`#2 ops: AddrLocal
+L51 `dim`#2 type readonly *D
+L51 `to_index` names shadow/lib.Dim.to_index
+no L51 `dim.to_index(self, "dim")` prov Syntax Open OpenDispatch
+L52 `dim` ops: Use
+no L52 `dim` type D
+-- want <usize as Dim>.to_index --
+local dim uint var
+L11 `*self` ops: Load
+L11 `*self` type uint
+L15 `Ok(dim)` type core.result::Result[uint, lib.Error]::Ok
+-- want <D as Dim>.to_index --
+L30 `Self::Minus1` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L30 `Self::Minus1` type *lib.D::Minus1
+L30 `rank >= 1` ops: Operator.Ge branch
+L32 `u`#1 ops: AddrField Define.Reference
+L32 `u`#1 type *uint
+L32 `u`#1 names shadow/lib.D.Minus.0
+L32 `*u > 0` ops: Operator.Gt
+L33 `Err(Error)` type core.result::Result[uint, lib.Error]::Err

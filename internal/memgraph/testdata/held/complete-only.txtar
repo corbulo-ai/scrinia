@@ -1,0 +1,57 @@
+Complete only: Apply calls a function value (an open dispatch: a break), F calls G, and four tests each calling Apply
+with a function and F (complete_only_test.go).
+-- go.mod --
+module example.com/m
+
+go 1.22
+-- m.go --
+package m
+
+// Apply calls fn.
+func Apply(fn func() int) int { return fn() + 1 }
+
+// G answers one.
+func G() int { return 1 }
+
+// F calls G.
+func F() int { return G() + 1 }
+-- m0_test.go --
+package m
+
+import "testing"
+
+func TestApply0(t *testing.T) {
+	if Apply(func() int { return 0 }) == 0 || F() == 0 {
+		t.Fatal("zero")
+	}
+}
+-- m1_test.go --
+package m
+
+import "testing"
+
+func TestApply1(t *testing.T) {
+	if Apply(func() int { return 1 }) == 0 || F() == 0 {
+		t.Fatal("zero")
+	}
+}
+-- m2_test.go --
+package m
+
+import "testing"
+
+func TestApply2(t *testing.T) {
+	if Apply(func() int { return 2 }) == 0 || F() == 0 {
+		t.Fatal("zero")
+	}
+}
+-- m3_test.go --
+package m
+
+import "testing"
+
+func TestApply3(t *testing.T) {
+	if Apply(func() int { return 3 }) == 0 || F() == 0 {
+		t.Fatal("zero")
+	}
+}

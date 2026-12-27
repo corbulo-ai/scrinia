@@ -1,0 +1,71 @@
+rows: 44 45 46 57
+why: bases are declared rows of their type, in order per kind. A class's extends expression other than a name
+     (a mixin call) computes the base at run time: the base row's type is unresolved, DynamicCode. A dotted name is a static reference to a namespace member, a named
+     base. Implements entries are Base.Implements rows in order, with their type arguments; an interface's extends
+     entries are Base.Extends rows in order. The javascript grammar's heritage is the expression itself, one
+     Base.Extends row.
+     A class with fields and no constructor has a synthesised one (3b; derived: (...args)).
+-- b.ts --
+declare function mixin<T>(b: T): T;
+interface I<T> { a: T }
+interface K { }
+interface L extends K, I<number> { }
+class B { }
+namespace ns { export class N { } }
+class M extends mixin(B) implements I<string>, K { a = "" }
+class Q extends ns.N { }
+-- p.js --
+class B { }
+export class P extends B { }
+-- want decls b.ts --
+file b.ts package b.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function mixin : func(T) T [Generic TypeOnly] (Syntax, Exact)
+d2 TypeParam T parent d1 order 0 (Syntax, Exact)
+d3 Param.Positional b : T parent d1 order 0 (Syntax, Exact)
+d4 Result.Unnamed _ : T parent d1 order 0 (Syntax, Exact)
+d5 TypeDecl.Interface I : interface{a T} [Generic TypeOnly] (Syntax, Exact)
+d6 TypeParam T parent d5 order 0 (Syntax, Exact)
+d7 Field.Named a recv I : T parent d5 order 0 [Exported] (Syntax, Exact)
+d8 TypeDecl.Interface K : any [TypeOnly] (Syntax, Exact)
+d9 TypeDecl.Interface L : interface{b.ts.K; b.ts.I[float64]} [TypeOnly] (Syntax, Exact)
+d10 Base.Extends _ : b.ts.K parent d9 order 0 (Syntax, Exact)
+d11 Base.Extends _ : b.ts.I[float64] parent d9 order 1 (Syntax, Exact)
+d12 TypeDecl.Class B (Syntax, Exact)
+d13 Namespace ns (Syntax, Exact)
+d14 TypeDecl.Class N recv ns parent d13 [Exported] (Syntax, Exact)
+d15 TypeDecl.Class M (Syntax, Exact)
+d16 Base.Extends _ : ? parent d15 order 0 (Syntax, Exact)
+d17 Base.Implements _ : b.ts.I[string] parent d15 order 0 (Syntax, Exact)
+d18 Base.Implements _ : b.ts.K parent d15 order 1 (Syntax, Exact)
+d19 Field.Named a recv M parent d15 order 0 [Exported] (Syntax, Exact)
+d20 Callable.Constructor constructor recv M : func(...?) parent d15 [Exported HasBody] (Syntax, Exact)
+d21 Param.Receiver this : b.ts.M parent d20 order 0 (Syntax, Exact)
+d22 Param.Rest args parent d20 order 0 (Syntax, Exact)
+d23 TypeDecl.Class Q (Syntax, Exact)
+d24 Base.Extends _ : b.ts.ns.N parent d23 order 0 (Syntax, Exact)
+unresolved Type mixin(B) DynamicCode
+visibility d1 Private
+visibility d5 Private
+visibility d7 Public
+visibility d8 Private
+visibility d9 Private
+visibility d12 Private
+visibility d13 Private
+visibility d14 Public
+visibility d15 Private
+visibility d19 Public
+visibility d20 Public
+visibility d23 Private
+callable d0 role Init
+callable d20
+-- want decls p.js --
+file p.js package p.js class Source cond - dialect 3
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Class B (Syntax, Exact)
+d2 TypeDecl.Class P [Exported] (Syntax, Exact)
+d3 Base.Extends _ : p.js.B parent d2 order 0 (Syntax, Exact)
+attr Export d2 P ""
+visibility d1 Private
+visibility d2 Public
+callable d0 role Init

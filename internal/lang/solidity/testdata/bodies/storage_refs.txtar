@@ -1,0 +1,91 @@
+why: data locations (Solidity documentation, "Data location and assignment behaviour"). A state variable is a field
+     of the instance this refers to (this is a reference to the instance, *Registry: the instance's storage persists
+     across calls, so entering a member writes none of it), read and written by FieldRead / FieldWrite on it. "Assignments to a local storage variable
+     only assign a reference": `Entry storage e = entries[id]` defines e as a reference (Define.Reference) to the
+     mapping's element in storage, so the write e.amount = amount is a field write on that element, the contract's
+     state. A storage variable assigned again (e = entries[b]) is rebound (Assign.Reference), and its later writes go
+     to the newly referenced cell. A storage reference returned by an internal function (returns (Entry storage)) is
+     a reference too: e.amount += by reads and writes the element first() returns. Control: "Assignments between
+     storage and memory always create an independent copy": `Entry memory m = entries[id]` is Define.Copy, its write
+     m.amount = 0 writes the copy (a field write on m) and the read of entries[id].amount after it reads the state
+     cell, not m. msg.sender is the environment (order 3e: opaque NotBuilt on its row). first() is the only function
+     of its name in the contract and not virtual: resolved Exact (Solidity documentation, "Internal Function Calls").
+-- src/Registry.sol --
+pragma solidity ^0.8.24;
+
+contract Registry {
+    struct Entry { uint256 amount; address owner; }
+    mapping(uint256 => Entry) internal entries;
+    Entry[] internal list;
+
+    function setAmount(uint256 id, uint256 amount) external {
+        Entry storage e = entries[id];
+        e.amount = amount;
+    }
+
+    function snapshot(uint256 id) external view returns (uint256) {
+        Entry memory m = entries[id];
+        m.amount = 0;
+        return entries[id].amount;
+    }
+
+    function rebind(uint256 a, uint256 b) external {
+        Entry storage e = entries[a];
+        e = entries[b];
+        e.owner = msg.sender;
+    }
+
+    function first() internal view returns (Entry storage) {
+        return list[0];
+    }
+
+    function bumpFirst(uint256 by) external {
+        Entry storage e = first();
+        e.amount += by;
+    }
+}
+-- want Registry.setAmount --
+local this *Registry.sol.Registry receiver
+local id uint256 param
+local amount uint256 param
+L9 `entries` ops: Use FieldRead
+L9 `entries` names src/Registry.sol.Registry.entries
+L9 `entries[id]` ops: ElemRead.MapIndex
+L9 `id` ops: Use
+L9 `Entry storage e` ops: Define.Reference
+L10 `e` ops: Use
+L10 `e.amount` ops: FieldWrite.Copy
+L10 `e.amount` names src/Registry.sol.Registry.Entry.amount
+L10 `amount` ops: Use
+L11 `}` ops: return
+-- want Registry.snapshot --
+L14 `entries[id]` ops: ElemRead.MapIndex
+L14 `Entry memory m` ops: Define.Copy
+L15 `m.amount` ops: FieldWrite.Copy
+L15 `0` type uint256
+L16 `entries[id].amount` ops: FieldRead
+L16 `entries[id].amount` type uint256
+L16 `return entries[id].amount;` ops: return
+-- want Registry.rebind --
+L20 `Entry storage e` ops: Define.Reference
+L21 `entries[b]` ops: ElemRead.MapIndex
+L21 `e` ops: Assign.Reference
+L22 `msg.sender` ops: FuncRef.Function Call.Plain
+L22 `msg.sender` names solidity:builtin.msg.sender
+L22 `msg.sender` type address
+L22 `e.owner` ops: FieldWrite.Copy
+-- want Registry.first --
+L26 `list` ops: Use FieldRead
+L26 `list[0]` ops: ElemRead.Index
+L26 `0` type uint256
+L26 `return list[0];` ops: return
+-- want Registry.bumpFirst --
+L30 `first` ops: Use FuncRef.Method
+L30 `first` names src/Registry.sol.Registry.first
+L30 `first()` ops: Call.Plain
+L30 `first()` prov Resolved Exact
+L30 `Entry storage e` ops: Define.Reference
+L31 `e.amount` ops: FieldRead FieldWrite.Copy
+L31 `e.amount += by` ops: Operator.Add
+L31 `e.amount += by` type uint256
+L32 `}` ops: return

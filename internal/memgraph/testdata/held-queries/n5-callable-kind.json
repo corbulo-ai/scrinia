@@ -1,0 +1,1 @@
+{"name": "n5-callable-kind", "ask": "reach", "direction": "forward", "start": {"kinds": ["callable"], "when": {"callableKind": ["Method"]}}}

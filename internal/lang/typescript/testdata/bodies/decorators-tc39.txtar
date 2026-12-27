@@ -1,0 +1,75 @@
+rows: 49 329
+why: without experimentalDecorators a decorator is a TC39 decorator, applied as tsc's __esDecorate does
+     (checked against tsc --target es2022): the class's decorators are evaluated before the class, the member
+     decorators after it in source order; then each element is decorated — static methods and accessors,
+     instance ones, static fields, instance fields — each decorator last first with (value, context): a method
+     itself (a result that is not undefined replaces it: the redefinition is not modeled), undefined for a field
+     (the result, an initialiser of the field's value, is not modeled); the context names the element's kind,
+     name, static and private, and the class's one metadata object, made once the member decorators are
+     evaluated and held by every context of the class (access and addInitializer not modeled: Open). Then the class's
+     decorators, last first, with (class, context), a result that is not undefined replacing the class, which
+     the binding then holds. The static fields run after the decorators (tsc's order), with this the class
+     itself.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- d.ts --
+export function D(...a: any[]): any {}
+export function F(n: number): any {}
+-- a.ts --
+import { D, F } from './d';
+@D
+export class A {
+  @F(1) m() {}
+  @D x = 1;
+  static s = 2;
+}
+-- want init:a.ts --
+local this type[a.ts.A] var
+L2 `D` ops: FuncRef.Function
+L2 `D` prov Resolved Exact
+L2 `D` type func(...any) any
+L2 `D` names d.ts.D
+L3 `class A { …` ops: FuncRef.Function ConstructObject.Pointer FuncRef.Function ConstructObject.Pointer Literal FieldWrite.Reference Literal FieldWrite.Reference Literal FieldWrite.Reference Literal FieldWrite.Reference FieldWrite.Reference Call.Plain Literal Operator.Eq Merge.ShortCircuit OpaqueStmt Literal ConstructObject.Pointer Literal FieldWrite.Reference Literal FieldWrite.Reference Literal FieldWrite.Reference Literal FieldWrite.Reference FieldWrite.Reference Call.Plain OpaqueStmt ConstructObject.Pointer Literal FieldWrite.Reference Literal FieldWrite.Reference FieldWrite.Reference Call.Plain Literal Operator.Eq Merge.ShortCircuit Define.Reference branch jump.next branch jump.next
+L3 `class A { …` prov Syntax Exact
+L3 `class A { …` type type[a.ts.A]
+L3 `class A { …` names a.ts.A
+L3 `class A { …` type func() ?
+L3 `class A { …` names a.ts.A.m
+L3 `class A { …` prov Syntax Open UnsupportedConstruct
+L3 `class A { …` type ?
+L3 `class A { …` type string
+L3 `class A { …` names kind
+L3 `class A { …` names name
+L3 `class A { …` type bool
+L3 `class A { …` names static
+L3 `class A { …` names private
+L3 `class A { …` names metadata
+L3 `class A { …` may-panic NilDeref
+L3 `class A { …` type undefined
+L4 `F` ops: FuncRef.Function
+L4 `F` prov Resolved Exact
+L4 `F` type func(float64) any
+L4 `F` names d.ts.F
+L4 `1` ops: Literal
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L4 `F(1)` ops: Call.Plain
+L4 `F(1)` prov Resolved Exact
+L4 `F(1)` type any
+L5 `D` ops: FuncRef.Function
+L5 `D` prov Resolved Exact
+L5 `D` type func(...any) any
+L5 `D` names d.ts.D
+L6 `static s = 2` ops: Use FieldWrite.Reference
+L6 `static s = 2` prov Syntax Exact
+L6 `static s = 2` type type[a.ts.A]
+L6 `static s = 2` names a.ts.A.s
+L6 `2` ops: Literal
+L6 `2` prov Syntax Exact
+L6 `2` type float64
+L3 `A` ops: GlobalWrite.Reference
+L3 `A` prov Syntax Exact
+L3 `A` names a.ts.A
+L1 `import { D, F } from './d'; …` ops: return
+L3 `class A { …` opaque Region UnsupportedConstruct row 49
+L3 `class A { …` opaque Region UnsupportedConstruct row 49

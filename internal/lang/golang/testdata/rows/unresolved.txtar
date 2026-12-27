@@ -1,0 +1,94 @@
+rows: E20 E11 E07
+ledger: A-120 A-123 A-126
+why: a package nothing resolves (no vendor tree, nothing downloaded) has no declarations, so pkg.F(x) may be a
+     call or a conversion and a method of a value of its types is unknown: each becomes an opaque call that
+     names its callee or member, keeps the receiver and every argument (a handler passed to a router stays a
+     function value, a handler literal a closure), and its unresolved record points at that op; a deferred one is
+     deferred. A package variable becomes an opaque value;
+     a composite literal of an unresolved type keeps the field names it spells, Open. Every op whose type is
+     unresolved is (Typed, Open). chi names "github.com/x/chi/v5" only by its conventional name (the checker's is
+     v5), so its call rests on the convention (Convention, Open).
+-- p.go --
+package p
+
+import (
+	"net/http"
+
+	"github.com/x/chi/v5"
+	"github.com/x/y"
+)
+
+func handler(w http.ResponseWriter, r *http.Request) {}
+
+func f(v y.T) {
+	r := chi.NewRouter()
+	r.Get("/x", handler)
+	r.Post("/y", func(http.ResponseWriter, *http.Request) {})
+	defer v.M(3)
+	_ = y.F(1)
+	v.M(2)
+	_ = y.V
+	_ = y.T{Name: "a"}
+}
+-- want f --
+local v ?y.T param
+local r ? var
+L12 `func f(v y.T)` ops: Param.Positional
+L12 `func f(v y.T)` prov Typed Open
+L13 `chi.NewRouter()` ops: OpaqueCall.Plain
+L13 `chi.NewRouter()` prov Convention Open
+L13 `chi.NewRouter()` opaque Call MissingDependency row 60
+L13 `chi.NewRouter()` unresolved Callee github.com/x/chi/v5.NewRouter MissingDependency
+L13 `r` ops: Define.Copy
+L13 `r` prov Typed Open
+L14 `r` ops: Use
+L14 `r` prov Typed Open
+L14 `"/x"` ops: Literal
+L14 `handler` ops: FuncRef.Function
+L14 `r.Get("/x", handler)` ops: OpaqueCall.Plain
+L14 `r.Get("/x", handler)` prov Syntax Open
+L14 `r.Get("/x", handler)` opaque Call MissingType row 60
+L14 `r.Get("/x", handler)` unresolved Member .Get MissingType
+L15 `r` ops: Use
+L15 `r` prov Typed Open
+L15 `"/y"` ops: Literal
+L15 `func(http.ResponseWriter, *http.Request) {}` ops: Closure
+L15 `r.Post("/y", func(http.ResponseWriter, *http.Request) {})` ops: OpaqueCall.Plain
+L15 `r.Post("/y", func(http.ResponseWriter, *http.Request) {})` prov Syntax Open
+L15 `r.Post("/y", func(http.ResponseWriter, *http.Request) {})` opaque Call MissingType row 60
+L15 `r.Post("/y", func(http.ResponseWriter, *http.Request) {})` unresolved Member .Post MissingType
+L16 `v` ops: Use
+L16 `v` prov Typed Open
+L16 `3` ops: Literal
+L16 `v.M(3)` ops: OpaqueCall.Defer
+L16 `v.M(3)` prov Syntax Open
+L16 `v.M(3)` opaque Call MissingType row 60
+L16 `v.M(3)` unresolved Member .M MissingType
+L17 `1` ops: Literal
+L17 `y.F(1)` ops: OpaqueCall.Plain
+L17 `y.F(1)` prov Syntax Open
+L17 `y.F(1)` opaque Call MissingDependency row 60
+L17 `y.F(1)` unresolved Callee github.com/x/y.F MissingDependency
+L18 `v` ops: Use
+L18 `v` prov Typed Open
+L18 `2` ops: Literal
+L18 `v.M(2)` ops: OpaqueCall.Plain
+L18 `v.M(2)` prov Syntax Open
+L18 `v.M(2)` opaque Call MissingType row 60
+L18 `v.M(2)` unresolved Member .M MissingType
+L19 `y.V` ops: OpaqueValue
+L19 `y.V` prov Syntax Open
+L19 `y.V` opaque Value MissingDependency row 51
+L19 `y.V` unresolved Package github.com/x/y.V MissingDependency
+L20 `y.T{Name: "a"}` ops: ConstructObject.Value
+L20 `y.T{Name: "a"}` prov Typed Open
+L20 `"a"` ops: Literal
+L20 `Name: "a"` ops: FieldWrite.Copy
+L20 `Name: "a"` prov Syntax Open
+L12 `{ …` ops: Cleanup return
+L21 `}` ops: Cleanup return.recovered
+-- want f.func1 --
+local ~ http.ResponseWriter param
+local ~ *http.Request param
+L15 `func(http.ResponseWriter, *http.Request)` ops: Param.Positional Param.Positional
+L15 `{}` ops: return

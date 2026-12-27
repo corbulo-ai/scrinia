@@ -1,0 +1,89 @@
+why: the old index's Rust cases, answers from the source. An impl's self type that is no path of the crate (an
+     array, a reference, a type of another crate) is named by its written form, or by its crate path for a nominal
+     type of another crate ([u8; 4], &T, std::option::Option), and an impl of Tr's members by <owner as Tr>. A generic impl's type
+     parameters are each method's (it is generic). A negative impl (impl !Send for T) declares no base and no
+     member. A tuple struct's fields are 0 and 1 (the constructor call is a body fact). &'a dyn Tr is a pointer to
+     an interface of Tr, the lifetime written first parses; a lifetime-only generic list declares no type
+     parameter. fn pointers are function types. The negative impl needs nightly (negative_impls); the rest was
+     checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "old"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub trait Tr {
+    fn id(&self) -> u32;
+}
+
+impl Tr for [u8; 4] {
+    fn id(&self) -> u32 {
+        4
+    }
+}
+
+impl<T: Tr> Tr for &T {
+    fn id(&self) -> u32 {
+        (**self).id()
+    }
+}
+
+pub struct Local;
+
+impl Tr for Option<Local> {
+    fn id(&self) -> u32 {
+        0
+    }
+}
+
+pub struct Tup(pub i32, pub i32);
+
+pub fn take<'a>(t: &'a dyn Tr, f: fn(u32) -> bool) -> Box<dyn Tr + 'a> {
+    let _ = (t, f);
+    todo!()
+}
+
+pub struct NotSend(*const u8);
+impl !Send for NotSend {}
+-- want decls src/lib.rs --
+file src/lib.rs package old class Source cond -
+d0 TypeDecl.Interface Tr [Exported Outside Nominal] (Syntax, Exact)
+d1 Callable.InterfaceMethod id recv Tr : func() uint32 parent d0 [Exported Outside] (Syntax, Exact)
+d2 Param.Receiver self : readonly *Self parent d1 order 0 [ReadOnly] (Syntax, Exact)
+d3 Result.Unnamed _ : uint32 parent d1 order 0 (Syntax, Exact)
+d4 Base.Implements _ recv [u8; 4] : lib.Tr order 0 (Syntax, Exact)
+d5 Callable.Method id recv <[u8; 4] as Tr> : func() uint32 parent d4 [Exported HasBody Outside] (Syntax, Exact)
+d6 Param.Receiver self : readonly *[4]uint8 parent d5 order 0 [ReadOnly] (Syntax, Exact)
+d7 Result.Unnamed _ : uint32 parent d5 order 0 (Syntax, Exact)
+d8 Base.Implements _ recv &T : lib.Tr order 0 (Syntax, Exact)
+d9 Callable.Method id recv <&T as Tr> : func() uint32 parent d8 [Exported HasBody Generic Outside] (Syntax, Exact)
+d10 TypeParam T : interface{lib.Tr} parent d9 order 0 (Syntax, Exact)
+d11 Param.Receiver self : readonly *readonly *T parent d9 order 0 [ReadOnly] (Syntax, Exact)
+d12 Result.Unnamed _ : uint32 parent d9 order 0 (Syntax, Exact)
+d13 TypeDecl.Struct Local [Exported Outside] (Syntax, Exact)
+d14 Base.Implements _ recv core::option::Option : lib.Tr order 0 (Syntax, Exact)
+d15 Callable.Method id recv <core::option::Option as Tr> : func() uint32 parent d14 [Exported HasBody Outside] (Syntax, Exact)
+d16 Param.Receiver self : readonly *core.option::Option[lib.Local] parent d15 order 0 [ReadOnly] (Syntax, Exact)
+d17 Result.Unnamed _ : uint32 parent d15 order 0 (Syntax, Exact)
+d18 TypeDecl.Struct Tup [Exported Outside] (Syntax, Exact)
+d19 Field.Named 0 recv Tup : int32 parent d18 order 0 [Exported Outside] (Syntax, Exact)
+d20 Field.Named 1 recv Tup : int32 parent d18 order 1 [Exported Outside] (Syntax, Exact)
+d21 Callable.Function take : func(readonly *interface{lib.Tr}, func(uint32) bool) alloc.boxed::Box[interface{lib.Tr}] [Exported HasBody Outside] (Syntax, Exact)
+d22 Param.Positional t : readonly *interface{lib.Tr} parent d21 order 0 [ReadOnly] (Syntax, Exact)
+d23 Param.Positional f : func(uint32) bool parent d21 order 1 [ReadOnly] (Syntax, Exact)
+d24 Result.Unnamed _ : alloc.boxed::Box[interface{lib.Tr}] parent d21 order 0 (Syntax, Exact)
+d25 TypeDecl.Struct NotSend [Exported Outside] (Syntax, Exact)
+d26 Field.Named 0 recv NotSend : *uint8 parent d25 order 0 (Syntax, Exact)
+visibility d0 Public
+visibility d1 Public
+visibility d13 Public
+visibility d18 Public
+visibility d19 Public
+visibility d20 Public
+visibility d21 Public
+visibility d25 Public
+visibility d26 Private
+callable d5
+callable d9
+callable d15
+callable d21

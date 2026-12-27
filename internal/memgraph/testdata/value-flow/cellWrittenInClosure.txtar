@@ -1,0 +1,28 @@
+The value-flow run on cellWrittenInClosure (valueflow_cells_test.go TestValueFlow_cellWrittenInClosure).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+func hello() {}
+
+func inside() {
+	var f func()
+	set := func() { f = hello }
+	set()
+	f()
+}
+
+func nested() {
+	var f func()
+	outer := func() {
+		inner := func() { f = hello }
+		inner()
+	}
+	outer()
+	f()
+}
+
+func main() { inside(); nested() }

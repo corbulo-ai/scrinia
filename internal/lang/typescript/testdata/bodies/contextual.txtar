@@ -1,0 +1,180 @@
+rows: 24 198
+why: a closure passed as a call's argument takes the parameter types of the function type the callee's parameter
+     expects (contextual typing, LANG2 note §1.2): items.map(it => it.id) types it by Array<Item>'s map, so it.id
+     is Item's id and ids (map's result, U inferred from the callback's result) an array of numbers; a function
+     expression's parameters likewise; a callback the parameter may leave undefined (find's predicate) is its
+     function term. The closure's body, translated after the call in its function group, declares them.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022"}}
+-- a.ts --
+interface Item { id: number; tags: string[]; }
+export function f(items: Item[], m: Map<string, Item>) {
+  const ids = items.map(it => it.id);
+  ids.filter((n) => n > 1);
+  items.forEach(function (it, i) { it.tags.join(","); });
+  m.forEach((v, k) => v.id);
+  return items.find((it) => it.id === 1);
+}
+-- want f --
+local items []a.ts.Item param
+local m globalThis.Map[string, a.ts.Item] param
+local ids []float64 var
+L2 `items: Item[]` ops: Param.Positional
+L2 `items: Item[]` prov Syntax Exact
+L2 `items: Item[]` type []a.ts.Item
+L2 `m: Map<string, Item>` ops: Param.Positional
+L2 `m: Map<string, Item>` prov Syntax Exact
+L2 `m: Map<string, Item>` type globalThis.Map[string, a.ts.Item]
+L3 `items` ops: Use
+L3 `items` prov Syntax Exact
+L3 `items` type []a.ts.Item
+L3 `items.map` ops: FuncRef.Method
+L3 `items.map` prov Typed Open UncheckedType
+L3 `items.map` type func(func(a.ts.Item, float64, []a.ts.Item) U, any) []U
+L3 `items.map` names globalThis.Array.map
+L3 `it => it.id` ops: Closure
+L3 `it => it.id` prov Syntax Exact
+L3 `it => it.id` type func(?) ?
+L3 `it => it.id` names a.ts#1
+L3 `items.map(it => it.id)` ops: Call.Plain
+L3 `items.map(it => it.id)` may-panic NilDeref
+L3 `items.map(it => it.id)` prov Typed Open UncheckedType
+L3 `items.map(it => it.id)` type []float64
+L3 `ids` ops: Define.Reference
+L3 `ids` prov Syntax Exact
+L4 `ids` ops: Use
+L4 `ids` prov Syntax Exact
+L4 `ids` type []float64
+L4 `ids.filter` ops: FuncRef.Method
+L4 `ids.filter` prov Typed Open UncheckedType
+L4 `ids.filter` type func(func(float64, float64, []float64) bool, any) []S
+L4 `ids.filter` names globalThis.Array.filter
+L4 `(n) => n > 1` ops: Closure
+L4 `(n) => n > 1` prov Syntax Exact
+L4 `(n) => n > 1` type func(?) ?
+L4 `(n) => n > 1` names a.ts#2
+L4 `ids.filter((n) => n > 1)` ops: Call.Plain
+L4 `ids.filter((n) => n > 1)` may-panic NilDeref
+L4 `ids.filter((n) => n > 1)` prov Typed Open UncheckedType
+L4 `ids.filter((n) => n > 1)` type []?
+L5 `items` ops: Use
+L5 `items` prov Syntax Exact
+L5 `items` type []a.ts.Item
+L5 `items.forEach` ops: FuncRef.Method
+L5 `items.forEach` prov Typed Open UncheckedType
+L5 `items.forEach` type func(func(a.ts.Item, float64, []a.ts.Item) void, any) void
+L5 `items.forEach` names globalThis.Array.forEach
+L5 `function (it, i) { it.tags.join(","); }` ops: Closure
+L5 `function (it, i) { it.tags.join(","); }` prov Syntax Exact
+L5 `function (it, i) { it.tags.join(","); }` type func(?, ?) ?
+L5 `function (it, i) { it.tags.join(","); }` names a.ts#3
+L5 `items.forEach(function (it, i) { it.tags.join(","); })` ops: Call.Plain
+L5 `items.forEach(function (it, i) { it.tags.join(","); })` may-panic NilDeref
+L5 `items.forEach(function (it, i) { it.tags.join(","); })` prov Typed Open UncheckedType
+L5 `items.forEach(function (it, i) { it.tags.join(","); })` type void
+L6 `m` ops: Use
+L6 `m` prov Syntax Exact
+L6 `m` type globalThis.Map[string, a.ts.Item]
+L6 `m.forEach` ops: FuncRef.Method
+L6 `m.forEach` prov Typed Open UncheckedType
+L6 `m.forEach` type func(func(a.ts.Item, string, globalThis.Map[string, a.ts.Item]) void, any) void
+L6 `m.forEach` names globalThis.Map.forEach
+L6 `(v, k) => v.id` ops: Closure
+L6 `(v, k) => v.id` prov Syntax Exact
+L6 `(v, k) => v.id` type func(?, ?) ?
+L6 `(v, k) => v.id` names a.ts#4
+L6 `m.forEach((v, k) => v.id)` ops: Call.Plain
+L6 `m.forEach((v, k) => v.id)` may-panic NilDeref
+L6 `m.forEach((v, k) => v.id)` prov Typed Open UncheckedType
+L6 `m.forEach((v, k) => v.id)` type void
+L7 `items` ops: Use
+L7 `items` prov Syntax Exact
+L7 `items` type []a.ts.Item
+L7 `items.find` ops: FuncRef.Method
+L7 `items.find` prov Typed Open UncheckedType
+L7 `items.find` type func(func(a.ts.Item, float64, []a.ts.Item) bool, any) S | undefined
+L7 `items.find` names globalThis.Array.find
+L7 `(it) => it.id === 1` ops: Closure
+L7 `(it) => it.id === 1` prov Syntax Exact
+L7 `(it) => it.id === 1` type func(?) ?
+L7 `(it) => it.id === 1` names a.ts#5
+L7 `items.find((it) => it.id === 1)` ops: Call.Plain
+L7 `items.find((it) => it.id === 1)` may-panic NilDeref
+L7 `items.find((it) => it.id === 1)` prov Typed Open UncheckedType
+L7 `items.find((it) => it.id === 1)` type ? | undefined
+L7 `return items.find((it) => it.id === 1);` ops: return
+-- want f.func1 --
+local it a.ts.Item param
+L3 `it`#1 ops: Param.Positional
+L3 `it`#1 prov Syntax Exact
+L3 `it`#1 type a.ts.Item
+L3 `it`#2 ops: Use
+L3 `it`#2 prov Syntax Exact
+L3 `it`#2 type a.ts.Item
+L3 `it.id` ops: FieldRead return
+L3 `it.id` may-panic NilDeref
+L3 `it.id` prov Typed Open UncheckedType
+L3 `it.id` type float64
+L3 `it.id` names a.ts.Item.id
+-- want f.func2 --
+local n float64 param
+L4 `n`#1 ops: Param.Positional
+L4 `n`#1 prov Syntax Exact
+L4 `n`#1 type float64
+L4 `n`#2 ops: Use
+L4 `n`#2 prov Syntax Exact
+L4 `n`#2 type float64
+L4 `1` ops: Literal
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L4 `n > 1` ops: Operator.Gt return
+L4 `n > 1` prov Typed Open UncheckedType
+L4 `n > 1` type bool
+-- want f.func3 --
+local it a.ts.Item param
+local i float64 param
+L5 `it`#1 ops: Param.Positional
+L5 `it`#1 prov Syntax Exact
+L5 `it`#1 type a.ts.Item
+L5 `i` ops: Param.Positional
+L5 `i` prov Syntax Exact
+L5 `i` type float64
+L5 `it`#2 ops: Use
+L5 `it`#2 prov Syntax Exact
+L5 `it`#2 type a.ts.Item
+L5 `it.tags` ops: FieldRead
+L5 `it.tags` may-panic NilDeref
+L5 `it.tags` prov Typed Open UncheckedType
+L5 `it.tags` type []string
+L5 `it.tags` names a.ts.Item.tags
+L5 `it.tags.join` ops: FuncRef.Method
+L5 `it.tags.join` prov Typed Open UncheckedType
+L5 `it.tags.join` type func(string) string
+L5 `it.tags.join` names globalThis.Array.join
+L5 `","` ops: Literal
+L5 `","` prov Syntax Exact
+L5 `","` type string
+L5 `it.tags.join(",")` ops: Call.Plain
+L5 `it.tags.join(",")` may-panic NilDeref
+L5 `it.tags.join(",")` prov Typed Open UncheckedType
+L5 `it.tags.join(",")` type string
+L5 `{ it.tags.join(","); }` ops: Literal return
+L5 `{ it.tags.join(","); }` prov Syntax Exact
+L5 `{ it.tags.join(","); }` type undefined
+-- want f.func4 --
+local v a.ts.Item param
+local k string param
+L6 `v`#1 ops: Param.Positional
+L6 `v`#1 prov Syntax Exact
+L6 `v`#1 type a.ts.Item
+L6 `k` ops: Param.Positional
+L6 `k` prov Syntax Exact
+L6 `k` type string
+L6 `v`#2 ops: Use
+L6 `v`#2 prov Syntax Exact
+L6 `v`#2 type a.ts.Item
+L6 `v.id` ops: FieldRead return
+L6 `v.id` may-panic NilDeref
+L6 `v.id` prov Typed Open UncheckedType
+L6 `v.id` type float64
+L6 `v.id` names a.ts.Item.id

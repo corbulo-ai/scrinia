@@ -1,0 +1,27 @@
+Transfer row M6. Map index writes define the map's value and key cells weakly; range reads the keys (keys returns a key or the empty string: one of two, Closed); clear invalidates both.
+-- a.go --
+package m
+
+func f(m map[string]int, k string, v int) int {
+	m[k] = v
+	return m["x"]
+}
+
+func keys(m map[string]int) string {
+	for k := range m {
+		return k
+	}
+	return ""
+}
+
+func clr(m map[string]int) { clear(m) }
+-- want a.go f --
+== f
+L5 `m["x"]` reads L4 `m[k]`
+L4 `m[k]` after entry
+-- want a.go keys --
+== keys
+L9 `k` reads entry
+-- want a.go clr --
+== clr
+L15 `clear(m)` after entry

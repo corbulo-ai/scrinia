@@ -1,0 +1,122 @@
+why: inline assembly translated in place (Solidity documentation, "Inline Assembly", "Yul"; compiled with solc
+     0.8.28). Every Yul value is a 256-bit word: let and assignments are locals of the callable (a Solidity variable
+     named in Yul is that variable: a word read or written), multi-assignment takes a Yul function's results.
+     Arithmetic wraps and never fails (div by zero gives 0): add, div, mul, sub, lt, eq, not as operators with no
+     panic mark; sdiv and signextend as builtin calls (the catalogue states their result is derived from their
+     arguments). if branches on the word being non-zero (a comparison branches on its own result); for runs its
+     initialisation, tests, runs the body, then the update (a ForLoop region), continue goes to the update, break
+     leaves; switch compares with each case and runs default otherwise. A Yul function is a closure of the callable
+     (<callable>.yul<k>, in source order), seeing no outer variable; its results start at zero, leave returns them;
+     a call is the closure's call. Literals are words (a string's bytes left-aligned: "ab" is 0x6162 << 240; true is
+     1). A Solidity variable keeps its type: it becomes a word (converted) only where a word is used. The assembly's
+     blocks are an Assembly region, flagged memory-safe when the statement says ("memory-safe").
+-- src/Core.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.28;
+
+contract Core {
+    function arith(uint256 a, uint256 b) external pure returns (uint256 r) {
+        assembly {
+            let s := add(a, b)
+            let d := div(a, 0)
+            r := mul(s, d)
+            if lt(a, b) { r := sub(b, a) }
+            r := sdiv(r, signextend(0, b))
+        }
+    }
+
+    function control(uint256 n) external pure returns (uint256 acc) {
+        assembly {
+            for { let i := 0 } lt(i, n) { i := add(i, 1) } {
+                if eq(i, 3) { continue }
+                if gt(i, 7) { break }
+                acc := add(acc, i)
+            }
+            switch n
+            case 0 { acc := 1 }
+            case 0x10 { acc := 2 }
+            default { acc := 3 }
+        }
+    }
+
+    function funcs(uint256 x) external pure returns (uint256 y, uint256 z) {
+        assembly {
+            function twice(v) -> w {
+                w := mul(v, 2)
+                if gt(w, 100) { leave }
+                w := add(w, 1)
+            }
+            function pair(v) -> p, q {
+                p := v
+                q := not(v)
+            }
+            y := twice(x)
+            z, y := pair(y)
+            let a, b := pair(z)
+            z := add(a, b)
+        }
+    }
+
+    function literals(address who) external pure returns (uint256 a, uint256 b, uint256 c, address d) {
+        assembly ("memory-safe") {
+            a := 0xff
+            b := "ab"
+            c := true
+            d := who
+        }
+    }
+}
+-- want Core.arith --
+L6 `assembly { …` region Assembly
+L7 `add(a, b)` ops: Operator.Add
+L7 `a` ops: Use
+L7 `let s := add(a, b)` ops: Define.Copy
+L8 `div(a, 0)` ops: Operator.Quo
+L8 `0` ops: Literal
+L9 `mul(s, d)` ops: Operator.Mul
+L9 `r := mul(s, d)` ops: Assign.Copy
+L10 `lt(a, b)` ops: Operator.Lt branch
+L10 `sub(b, a)` ops: Operator.Sub
+L11 `sdiv` ops: FuncRef.Function
+L11 `sdiv` names solidity:builtin.yul.sdiv
+L11 `sdiv(r, signextend(0, b))` ops: Call.Plain
+L11 `signextend` names solidity:builtin.yul.signextend
+-- want Core.control --
+L17 `for { let i := 0 } lt(i, n) { i := add(i, 1) } { …` region ForLoop
+L17 `let i := 0` ops: Define.Copy
+L17 `lt(i, n)` ops: Operator.Lt branch
+L17 `i := add(i, 1)` ops: Assign.Copy
+L18 `eq(i, 3)` ops: Operator.Eq branch
+L18 `continue` ops: jump.continue
+L19 `gt(i, 7)` ops: Operator.Gt branch
+L19 `break` ops: jump.break
+L20 `acc := add(acc, i)` ops: Assign.Copy
+L23 `0` ops: Literal Operator.Eq branch
+L23 `acc := 1` ops: Assign.Copy
+L24 `0x10` ops: Literal Operator.Eq branch
+L25 `acc := 3` ops: Assign.Copy
+-- want Core.funcs --
+L40 `twice` ops: Closure
+L40 `twice` names src/Core.sol.Core.funcs.yul#1
+L40 `twice(x)` ops: Call.Plain
+L40 `twice(x)` prov Resolved Exact
+L41 `pair` names src/Core.sol.Core.funcs.yul#2
+L41 `pair(y)` ops: Call.Plain Extract Extract
+L41 `z, y := pair(y)` ops: Assign.Copy Assign.Copy
+L42 `let a, b := pair(z)` ops: Define.Copy Define.Copy
+-- want Core.funcs.yul1 --
+local v uint256 param
+local w uint256 result
+L32 `w := mul(v, 2)` ops: Assign.Copy
+L33 `leave` ops: Use return
+L35 `}` ops: Use return
+-- want Core.funcs.yul2 --
+L38 `not(v)` ops: Operator.BitNot
+-- want Core.literals --
+L48 `assembly ("memory-safe") { …` region Assembly memory-safe
+L49 `0xff` ops: Literal
+L49 `0xff` type uint256
+L50 `"ab"` ops: Literal
+L51 `true` ops: Literal
+L52 `who` ops: Use
+L52 `d := who` ops: Assign.Copy

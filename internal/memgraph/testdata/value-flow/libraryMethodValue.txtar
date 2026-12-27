@@ -1,0 +1,34 @@
+The value-flow run on libraryMethodValue (valueflow_library_test.go): a method value of a library type returned and
+called later runs that library method (a large project's KeyedMutex.LockInt64 returns mtx.Unlock; drainChannels returns
+wg.Wait).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+import "sync"
+
+type KeyedMutex struct{ mutexes sync.Map }
+
+func (m *KeyedMutex) Lock(key int64) func() {
+	v, _ := m.mutexes.LoadOrStore(key, new(sync.Mutex))
+	mtx := v.(*sync.Mutex)
+	mtx.Lock()
+	return mtx.Unlock
+}
+
+func waiter() func() {
+	var wg sync.WaitGroup
+	return wg.Wait
+}
+
+func use(m *KeyedMutex) {
+	unlock := m.Lock(1)
+	unlock()
+	wait := waiter()
+	wait()
+}
+
+func main() { use(&KeyedMutex{}) }

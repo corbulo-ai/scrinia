@@ -1,0 +1,1 @@
+{"name": "c4-guard-arm", "ask": "reach", "direction": "forward", "start": {"kinds": ["block"], "when": {"has": [{"family": "guard-of", "adj": "out", "edge": {"kinds": ["CSelectArm"]}, "to": {"exits": ["Select"]}}]}}}

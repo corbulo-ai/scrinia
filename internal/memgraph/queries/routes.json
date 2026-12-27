@@ -1,0 +1,584 @@
+{
+ "name": "routes",
+ "ask": "routes",
+ "direction": "backward",
+ "matchSites": true,
+ "lanes": [
+  "value",
+  "router",
+  "item",
+  "handler",
+  "mount",
+  "middleware",
+  "router-by-object",
+  "router-after-object",
+  "handler-by-object",
+  "handler-after-object",
+  "middleware-by-object",
+  "middleware-after-object",
+  "wrapper",
+  "instance"
+ ],
+ "start": {
+  "kinds": [
+   "wiring"
+  ],
+  "when": {
+   "wiringEntries": [
+    "HTTPRoute"
+   ]
+  }
+ },
+ "defs": {
+  "middleware-items": [
+   "Use",
+   "With"
+  ],
+  "handler-items": [
+   "Route",
+   "Serve",
+   "Register",
+   "Mount",
+   "Group"
+  ],
+  "route-rules": [
+   {
+    "via": "handler",
+    "family": "handler",
+    "adj": "out",
+    "from": {
+     "kinds": [
+      "wiring"
+     ]
+    },
+    "inLanes": [
+     "value",
+     "item"
+    ],
+    "stop": true
+   },
+   {
+    "via": "handler",
+    "family": "handler",
+    "adj": "out",
+    "from": {
+     "kinds": [
+      "wiring"
+     ],
+     "wiringKinds": "@middleware-items"
+    },
+    "inLanes": [
+     "wrapper"
+    ],
+    "stop": true
+   },
+   {
+    "via": "handler value",
+    "family": "handler-operand",
+    "adj": "out",
+    "from": {
+     "kinds": [
+      "wiring"
+     ],
+     "wiringKinds": "@middleware-items"
+    },
+    "inLanes": [
+     "value",
+     "item"
+    ],
+    "lane": "middleware"
+   },
+   {
+    "via": "handler value",
+    "family": "handler-operand",
+    "adj": "out",
+    "from": {
+     "kinds": [
+      "wiring"
+     ],
+     "wiringKinds": "@middleware-items"
+    },
+    "inLanes": [
+     "wrapper"
+    ],
+    "lane": "middleware"
+   },
+   {
+    "via": "handler value",
+    "family": "handler-operand",
+    "adj": "out",
+    "from": {
+     "kinds": [
+      "wiring"
+     ],
+     "wiringKinds": "@handler-items"
+    },
+    "inLanes": [
+     "value",
+     "item"
+    ],
+    "lane": "handler"
+   },
+   {
+    "via": "creates",
+    "family": "link",
+    "adj": "out",
+    "from": {
+     "origins": [
+      "OriginFunction"
+     ]
+    },
+    "edge": {
+     "kinds": "@call-edge-kinds",
+     "auxAll": [
+      "Creation"
+     ]
+    },
+    "to": {
+     "repo": "yes"
+    },
+    "inLanes": [
+     "handler",
+     "handler-by-object",
+     "handler-after-object",
+     "middleware",
+     "middleware-by-object",
+     "middleware-after-object"
+    ],
+    "stop": true
+   },
+   {
+    "via": "router",
+    "family": "router-operand",
+    "adj": "out",
+    "from": {
+     "kinds": [
+      "wiring"
+     ]
+    },
+    "inLanes": [
+     "value",
+     "item"
+    ],
+    "lane": "router"
+   },
+   {
+    "via": "made by",
+    "family": "makes",
+    "adj": "in",
+    "from": {
+     "kinds": [
+      "value"
+     ]
+    },
+    "inLanes": [
+     "router",
+     "router-by-object",
+     "router-after-object",
+     "handler",
+     "handler-by-object",
+     "handler-after-object"
+    ],
+    "lane": "item"
+   },
+   {
+    "via": "router made",
+    "family": "makes",
+    "adj": "out",
+    "from": {
+     "kinds": [
+      "wiring"
+     ]
+    },
+    "inLanes": [
+     "value",
+     "item"
+    ],
+    "lane": "mount"
+   },
+   {
+    "via": "mounted at",
+    "family": "handler-operand",
+    "adj": "in",
+    "from": {
+     "kinds": [
+      "value"
+     ]
+    },
+    "to": {
+     "wiringKinds": [
+      "Mount"
+     ]
+    },
+    "inLanes": [
+     "mount"
+    ],
+    "lane": "item"
+   },
+   {
+    "via": "wrapped by",
+    "family": "wrapped-by",
+    "adj": "out",
+    "from": {
+     "kinds": [
+      "wiring"
+     ]
+    },
+    "inLanes": [
+     "value"
+    ],
+    "lane": "wrapper"
+   },
+   {
+    "use": "callee-values/callee-value-rules",
+    "lanes": {
+     "value": "router",
+     "by-object": "router-by-object",
+     "after-object": "router-after-object"
+    }
+   },
+   {
+    "use": "callee-values/callee-value-rules",
+    "lanes": {
+     "value": "handler",
+     "by-object": "handler-by-object",
+     "after-object": "handler-after-object"
+    }
+   },
+   {
+    "use": "callee-values/callee-value-rules",
+    "lanes": {
+     "value": "middleware",
+     "by-object": "middleware-by-object",
+     "after-object": "middleware-after-object"
+    }
+   },
+   {
+    "use": "reach/value-rules",
+    "except": {
+     "families": [
+      "link",
+      "origins",
+      "members",
+      "made"
+     ]
+    },
+    "set": {
+     "inLanes": [
+      "mount"
+     ]
+    }
+   }
+  ],
+  "route-breaks": [
+   {
+    "use": "callee-values/breaks",
+    "lanes": {
+     "value": "router",
+     "by-object": "router-by-object",
+     "after-object": "router-after-object"
+    }
+   },
+   {
+    "use": "callee-values/breaks",
+    "lanes": {
+     "value": "handler",
+     "by-object": "handler-by-object",
+     "after-object": "handler-after-object"
+    }
+   },
+   {
+    "use": "callee-values/breaks",
+    "lanes": {
+     "value": "middleware",
+     "by-object": "middleware-by-object",
+     "after-object": "middleware-after-object"
+    }
+   }
+  ],
+  "middleware-ends": [
+   {
+    "name": "middleware",
+    "when": {
+     "kinds": [
+      "callable"
+     ],
+     "has": [
+      {
+       "family": "handler",
+       "adj": "in",
+       "to": {
+        "wiringKinds": "@middleware-items"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "middleware",
+    "when": {
+     "kinds": [
+      "callable"
+     ]
+    },
+    "inLanes": [
+     "middleware",
+     "middleware-by-object",
+     "middleware-after-object"
+    ]
+   }
+  ]
+ },
+ "rules": [
+  {
+   "use": "route-rules"
+  },
+  {
+   "inLanes": [
+    "value"
+   ],
+   "via": "called at",
+   "family": "instance",
+   "adj": "out",
+   "from": {
+    "kinds": [
+     "wiring"
+    ]
+   },
+   "to": {
+    "kinds": [
+     "value"
+    ]
+   },
+   "lane": "instance",
+   "stop": false
+  },
+  {
+   "inLanes": [
+    "instance"
+   ],
+   "via": "handler",
+   "family": "instance-handler",
+   "adj": "out",
+   "from": {
+    "kinds": [
+     "value"
+    ]
+   },
+   "to": {
+    "kinds": [
+     "callable"
+    ]
+   },
+   "stop": true
+  }
+ ],
+ "ends": [
+  {
+   "name": "route",
+   "when": {
+    "wiringEntries": [
+     "HTTPRoute"
+    ],
+    "hasNot": [
+     {
+      "family": "instance",
+      "adj": "out"
+     }
+    ]
+   }
+  },
+  {
+   "name": "route",
+   "when": {
+    "kinds": [
+     "value"
+    ],
+    "has": [
+     {
+      "family": "instance",
+      "adj": "in"
+     }
+    ]
+   },
+   "inLanes": [
+    "instance"
+   ]
+  },
+  {
+   "use": "middleware-ends"
+  },
+  {
+   "name": "literal",
+   "when": {
+    "ops": [
+     "Literal"
+    ]
+   },
+   "inLanes": [
+    "handler",
+    "handler-by-object",
+    "handler-after-object"
+   ]
+  },
+  {
+   "name": "library_result",
+   "when": {
+    "all": [
+     "LibMade"
+    ]
+   },
+   "inLanes": [
+    "middleware",
+    "middleware-by-object",
+    "middleware-after-object"
+   ]
+  },
+  {
+   "name": "zero_value",
+   "when": {
+    "mem": [
+     "Def"
+    ],
+    "defOps": [
+     "ConstructObject"
+    ]
+   },
+   "inLanes": [
+    "router",
+    "router-by-object",
+    "router-after-object",
+    "handler",
+    "handler-by-object",
+    "handler-after-object",
+    "middleware",
+    "middleware-by-object",
+    "middleware-after-object"
+   ]
+  },
+  {
+   "use": "unreached-ends",
+   "lanes": {
+    "router": "router",
+    "router-by-object": "router-by-object",
+    "router-after-object": "router-after-object",
+    "handler": "handler",
+    "handler-by-object": "handler-by-object",
+    "handler-after-object": "handler-after-object",
+    "middleware": "middleware",
+    "middleware-by-object": "middleware-by-object",
+    "middleware-after-object": "middleware-after-object"
+   }
+  }
+ ],
+ "breaks": [
+  {
+   "use": "route-breaks"
+  },
+  {
+   "kind": "not_modelled",
+   "reason": "NotBuilt",
+   "detail": "a router an allocation makes that no catalogue maker states (a library class's own construction, read inside the library): which routes it holds is not stored there",
+   "when": {"origins": ["OriginCreation"], "hasNot": [{"family": "makes", "adj": "in"}]},
+   "inLanes": ["router", "router-by-object", "router-after-object"],
+   "farKey": "self",
+   "far": "none_stored"
+  },
+  {
+   "kind": "dynamic_name",
+   "reason": "DynamicName",
+   "detail": "a route path, or a method, that is no one constant where it is given (a matcher accepting several methods)",
+   "when": {
+    "kinds": [
+     "wiring"
+    ],
+    "all": [
+     "DynamicName"
+    ],
+    "hasNot": [
+     {
+      "family": "instance",
+      "adj": "out"
+     }
+    ]
+   },
+   "farKey": "self",
+   "far": "none_stored"
+  },
+  {
+   "kind": "not_modelled",
+   "reason": "NotBuilt",
+   "detail": "a middleware that may be in front of the route: its router or its registration order against the route's is not stored (the row's form says which)",
+   "when": {
+    "kinds": [
+     "wiring"
+    ],
+    "has": [
+     {
+      "family": "wrapped-by",
+      "adj": "out",
+      "edge": {
+       "exact": "no"
+      }
+     }
+    ]
+   },
+   "farKey": "self",
+   "far": "none_stored"
+  },
+  {
+   "kind": "open_caller_set",
+   "reason": "OutsideCode",
+   "detail": "the chain may have more members: a router of the route is handed to code the index does not hold (chainOpen says how)",
+   "when": {
+    "kinds": [
+     "wiring"
+    ],
+    "chainCompleteness": [
+     "Open"
+    ]
+   },
+   "farKey": "self",
+   "far": "none_stored"
+  },
+  {
+   "kind": "dynamic_name",
+   "reason": "DynamicName",
+   "detail": "a registration inside a function some call of which passes no constant path or no known handler",
+   "when": {
+    "kinds": [
+     "wiring"
+    ],
+    "instCompl": [
+     "Open"
+    ]
+   },
+   "farKey": "self",
+   "far": "none_stored"
+  }
+ ],
+ "otherwise": {
+  "kind": "no_stored_hop",
+  "when": {
+   "kinds": [
+    "value",
+    "slot",
+    "memory"
+   ],
+   "none": [
+    "NoValue"
+   ]
+  },
+  "inLanes": [
+   "router",
+   "router-by-object",
+   "router-after-object",
+   "handler",
+   "handler-by-object",
+   "handler-after-object",
+   "middleware",
+   "middleware-by-object",
+   "middleware-after-object"
+  ]
+ }
+}

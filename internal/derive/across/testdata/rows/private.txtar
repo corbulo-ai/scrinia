@@ -1,0 +1,53 @@
+Private objects (plan O7): an object created here that is never exposed and never one of several members of an access's base has variables of its own. A private object written and read with a call between: the call reaches none of its cells, so the read is Exact and has no other-code row, and the call's set does not list its cell (across). An object passed to a call is exposed, so it is not private: the read after the call reads the call and is closed (passed). Two private objects of one type have separate cells: a write of one is no definition of the other's (two).
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func h() {}
+
+func keep(t *T) {}
+
+func across() int {
+	t := &T{}
+	t.n = 1
+	h()
+	return t.n
+}
+
+func passed() int {
+	t := &T{}
+	t.n = 1
+	keep(t)
+	return t.n
+}
+
+func two() int {
+	a := &T{}
+	b := &T{}
+	a.n = 1
+	b.n = 2
+	return a.n
+}
+-- want a.go across --
+== across
+L11 `t.n` after entry strong
+L13 `t.n` reads L11 `t.n` definite
+L13 `t.n` exact
+no L13 `t.n` reads call L12 `h()`
+no L12 `h()` after L11 `t.n`
+object alloc L10 `T{}` single private
+object alloc L10 `T{}` owns Field
+-- want a.go passed --
+== passed
+L20 `t.n` reads L18 `t.n` definite
+L20 `t.n` reads call L19 `keep(t)`
+L20 `t.n` closed
+object alloc L17 `T{}` single exposed
+-- want a.go two --
+== two
+L28 `a.n` reads L26 `a.n` definite
+no L28 `a.n` reads L27 `b.n`
+L28 `a.n` exact
+object alloc L24 `T{}` single private
+object alloc L25 `T{}` single private

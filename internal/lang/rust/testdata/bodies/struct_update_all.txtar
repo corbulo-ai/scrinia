@@ -1,0 +1,28 @@
+why: a struct update writing no field (S { ..base }, capnp's Reader::reborrow: Self { ..*self }) copies every field of
+     the base: CopyMembers.All. It failed body validation as an Except copy with nothing excluded. One writing a
+     field copies the others: Except.
+-- Cargo.toml --
+[package]
+name = "su"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#[derive(Clone, Copy)]
+pub struct R {
+    a: u32,
+    b: u32,
+}
+
+impl R {
+    pub fn reborrow(&self) -> R {
+        R { ..*self }
+    }
+
+    pub fn with_a(&self, a: u32) -> R {
+        R { a, ..*self }
+    }
+}
+-- want R.reborrow --
+L9 `..*self` ops: CopyMembers.All
+-- want R.with_a --
+L13 `..*self` ops: CopyMembers.Except

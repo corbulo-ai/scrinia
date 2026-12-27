@@ -1,0 +1,23 @@
+# The summaries of chi's registrations: what the call does with its handler or its function.
+# Read at v5.2.5; the rules state v5.0.12 to v5.2.5: diffing mux.go, chain.go and chi.go of v5.0.12 and v5.2.3 against
+# v5.2.5 shows no change to what these lines say (v5.0.12 splits a method-prefixed Handle pattern with SplitN).
+# github.com/go-chi/chi (v1.5.0 to v4.1.2) is read at every release of that range: the verbs, HandleFunc, Handle, Use,
+# Group and chain are the same code in all of them, and Route, With and Mount state what these lines say (their own
+# lines below where they are listed by callee; the shared lines cite v5.2.5).
+# callee|flows|callback (invoked input|later|passed per parameter)|library lines and what they say
+# The verbs (Get, Head, Post, Put, Patch, Delete, Options, Connect, Trace) and HandleFunc share the line "verb";
+# a line whose callee has no receiver type (Handle, Mount, Use, With) is the Mux's and the Router's (mux.go:11: *Mux is
+# the module's implementation of Router).
+verb|arg 0 -> recv derived;arg 1 -> recv copy|arg 1|later|made;external Request|github.com/go-chi/chi/v5@v5.2.5 mux.go:155-157 (Get; its siblings 143-193 alike) and 121-123 (HandleFunc, through Handle 109-117): mx.handle(method, pattern, handlerFn); 416-437: handle panics on a pattern not starting with "/" and inserts pattern and handler into the mux's tree; the server calls the handler for each matching request with its ResponseWriter and the client's request
+github.com/go-chi/chi/v5.Mux#Route||arg 1||made|github.com/go-chi/chi/v5@v5.2.5 mux.go:272-280: panics on a nil fn; subRouter := NewRouter(); fn(subRouter) before returning; mounts it at the pattern and returns it
+github.com/go-chi/chi/v5.Router#Route||arg 1||made|github.com/go-chi/chi/v5@v5.2.5 mux.go:272-280: the interface's one implementation in the module is *Mux (chi.go:66-114 declares Router; mux.go:11 asserts *Mux implements it)
+github.com/go-chi/chi/v5.Mux#Group||arg 0||made|github.com/go-chi/chi/v5@v5.2.5 mux.go:262-268: im := mx.With(); if fn != nil { fn(im) }; return im
+github.com/go-chi/chi/v5.Router#Group||arg 0||made|github.com/go-chi/chi/v5@v5.2.5 mux.go:262-268: the interface's one implementation in the module is *Mux
+Handle|arg 0 -> recv derived;arg 1 -> recv copy|arg 1 .ServeHTTP|later|made;external Request|github.com/go-chi/chi/v5@v5.2.5 mux.go:109-117: Handle registers the handler for every method (mx.handle; a pattern with a method token goes through Method 127-133); 416-437: handle panics on a pattern not starting with "/" and inserts the handler into the tree; mux.go:441-479 routeHTTP calls the found handler's ServeHTTP(w, r)
+Mount|arg 0 -> recv derived;arg 1 -> recv copy|arg 1 .ServeHTTP|later|made;external Request|github.com/go-chi/chi/v5@v5.2.5 mux.go:289-340: panics on a nil handler or an existing pattern; registers mountHandler under pattern, pattern+"/" and pattern+"*"; 309-323: mountHandler shifts the route path and calls handler.ServeHTTP(w, r)
+Use|arg 0 -> recv copy|arg 0|later|below recv|github.com/go-chi/chi/v5@v5.2.5 mux.go:100-105: panics "all middlewares must be defined before routes on a mux" when mx.handler != nil, else appends to mx.middlewares; 513-515 updateRouteHandler (at the first route, 422-424): chain(mx.middlewares, http.HandlerFunc(mx.routeHTTP)); chain.go:36-49: the last middleware is called with the endpoint, each earlier one with the next one's result, so the first registered runs first
+With|arg 0 -> res 0 copy|arg 0|later|below recv|github.com/go-chi/chi/v5@v5.2.5 mux.go:236-257: returns a new inline Mux holding the middlewares (the parent's too when the parent is inline) and sharing the receiver's tree; 426-433: a route registered on it is inserted as Chain(mx.middlewares...).Handler(handler); chain.go:36-49 as for Use
+github.com/go-chi/chi.Mux#Route||arg 1||made|github.com/go-chi/chi@v4.1.2+incompatible mux.go:263-270: subRouter := NewRouter(); if fn != nil { fn(subRouter) } before returning; mx.Mount(pattern, subRouter), which panics on an existing pattern (279-283); returns it (v1.5.1-v1.5.5: panics on a nil fn instead)
+github.com/go-chi/chi.Router#Route||arg 1||made|github.com/go-chi/chi@v4.1.2+incompatible mux.go:263-270: the interface's one implementation in the module is *Mux (chi.go:67-115 declares Router; mux.go:11 asserts *Mux implements it)
+github.com/go-chi/chi.Mux#Group||arg 0||made|github.com/go-chi/chi@v4.1.2+incompatible mux.go:252-258: im := mx.With().(*Mux); if fn != nil { fn(im) }; return im
+github.com/go-chi/chi.Router#Group||arg 0||made|github.com/go-chi/chi@v4.1.2+incompatible mux.go:252-258: the interface's one implementation in the module is *Mux

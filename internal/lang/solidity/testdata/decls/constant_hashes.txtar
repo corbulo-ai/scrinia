@@ -1,0 +1,50 @@
+why: a constant initialised with keccak256 of a text states its value, as one initialised with a number does (Solidity
+     documentation, "Constant and Immutable State Variables": "the built-in functions keccak256, … are allowed").
+     A role is such a constant, and an event of a run names it by these 32 bytes. The values are the Keccak-256 of
+     the text's bytes, worked out apart from this code: PAUSER 0x5394…c14c, "" 0xc5d2…a470. Adjacent literals are one
+     text ("a" "b" is "ab": the hash is that of "ab"). A hash of anything that is no text written there has no value: a
+     variable, another constant, a number taken off it, sha256.
+-- src/Roles.sol --
+pragma solidity ^0.8.20;
+
+bytes32 constant FILE_ROLE = keccak256("MINTER_ROLE");
+
+contract Roles {
+    bytes32 internal constant PAUSER = keccak256("PAUSER");
+    bytes32 internal constant EMPTY = keccak256("");
+    bytes32 internal constant JOINED = keccak256("a" "b");
+    bytes32 internal constant AS_BYTES = keccak256(bytes("PAUSER"));
+    bytes32 internal constant PACKED = keccak256(abi.encodePacked("PAUSER"));
+    string internal constant NAME = "PAUSER";
+    bytes32 internal constant NAMED = keccak256(bytes(NAME));
+    bytes32 internal constant LESS = bytes32(uint256(keccak256("PAUSER")) - 1);
+    bytes32 internal constant OTHER = sha256("PAUSER");
+    bytes32 internal constant ENCODED = keccak256(abi.encode("PAUSER"));
+}
+-- want decls src/Roles.sol --
+file src/Roles.sol package  class Source cond -
+d0 Variable.Constant FILE_ROLE : [32]byte value 71998914331801701415977457805802827292338598818749192222732755537001613711014 [Exported ReadOnly] (Syntax, Exact)
+d1 TypeDecl.Class Roles [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d2 Variable.Constant PAUSER recv Roles : [32]byte parent d1 value 37803905014577634418276257257783581153267200005574436980410287639066771308876 [Exported ReadOnly] (Syntax, Exact)
+d3 Variable.Constant EMPTY recv Roles : [32]byte parent d1 value 89477152217924674838424037953991966239322087453347756267410168184682657981552 [Exported ReadOnly] (Syntax, Exact)
+d4 Variable.Constant JOINED recv Roles : [32]byte parent d1 value 47031396605147528054914598488171309961903015865005828027106251241798025761120 [Exported ReadOnly] (Syntax, Exact)
+d5 Variable.Constant AS_BYTES recv Roles : [32]byte parent d1 value 37803905014577634418276257257783581153267200005574436980410287639066771308876 [Exported ReadOnly] (Syntax, Exact)
+d6 Variable.Constant PACKED recv Roles : [32]byte parent d1 value 37803905014577634418276257257783581153267200005574436980410287639066771308876 [Exported ReadOnly] (Syntax, Exact)
+d7 Variable.Constant NAME recv Roles : string parent d1 value "PAUSER" [Exported ReadOnly] (Syntax, Exact)
+d8 Variable.Constant NAMED recv Roles : [32]byte parent d1 [Exported ReadOnly] (Syntax, Exact)
+d9 Variable.Constant LESS recv Roles : [32]byte parent d1 [Exported ReadOnly] (Syntax, Exact)
+d10 Variable.Constant OTHER recv Roles : [32]byte parent d1 [Exported ReadOnly] (Syntax, Exact)
+d11 Variable.Constant ENCODED recv Roles : [32]byte parent d1 [Exported ReadOnly] (Syntax, Exact)
+d12 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+attr Directive file solidity "^0.8.20"
+visibility d2 Internal
+visibility d3 Internal
+visibility d4 Internal
+visibility d5 Internal
+visibility d6 Internal
+visibility d7 Internal
+visibility d8 Internal
+visibility d9 Internal
+visibility d10 Internal
+visibility d11 Internal
+callable d12 role Init

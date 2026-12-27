@@ -1,0 +1,61 @@
+The value-flow run on fieldsPerObject (valueflow_objfields_test.go): a field's place is keyed by the object holding it.
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type CallOpts struct{ N int }
+
+type Deps struct {
+	Name        string
+	GetCallOpts func() *CallOpts
+}
+
+func depsA() Deps { return Deps{Name: "a", GetCallOpts: func() *CallOpts { return &CallOpts{1} }} }
+func depsB() Deps { return Deps{Name: "b", GetCallOpts: func() *CallOpts { return &CallOpts{2} }} }
+func depsC() *Deps {
+	d := &Deps{Name: "c"}
+	d.GetCallOpts = func() *CallOpts { return &CallOpts{3} }
+	return d
+}
+
+func useA(deps Deps) *CallOpts { return deps.GetCallOpts() }
+func useB(deps Deps) *CallOpts { return deps.GetCallOpts() }
+func useC(deps *Deps) *CallOpts { return deps.GetCallOpts() }
+func shared(deps Deps) *CallOpts { return deps.GetCallOpts() }
+
+func runA() {
+	d := depsA()
+	useA(d)
+	shared(d)
+	d.GetCallOpts()
+}
+
+func runB() {
+	d := depsB()
+	useB(d)
+	shared(d)
+	d.GetCallOpts()
+}
+
+func runC() {
+	d := depsC()
+	useC(d)
+	d.GetCallOpts()
+}
+
+func main() {
+	runA()
+	runB()
+	runC()
+	runD()
+}
+
+func useD(deps *Deps) *CallOpts { return deps.GetCallOpts() }
+
+func runD() {
+	d := Deps{Name: "d", GetCallOpts: func() *CallOpts { return &CallOpts{4} }}
+	useD(&d)
+}

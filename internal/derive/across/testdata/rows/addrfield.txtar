@@ -1,0 +1,20 @@
+Transfer row A4. An interior pointer to a field is the object extended by the field: a write through it is the field's cell.
+-- a.go --
+package m
+
+type In struct{ v int }
+type S struct{ in In }
+
+func f(s *S, x int) int {
+	p := &s.in
+	p.v = x
+	return s.in.v
+}
+-- want a.go f --
+== f
+L8 `p` origins interior L7 `s.in`
+L9 `s.in` origins interior L7 `s.in`
+object interior L7 `s.in` single given
+L9 `s.in.v` reads L8 `p.v`
+L9 `s.in.v` reads L8 `p.v` definite
+L9 `s.in.v` exact

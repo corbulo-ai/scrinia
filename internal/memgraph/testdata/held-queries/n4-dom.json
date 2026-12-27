@@ -1,0 +1,1 @@
+{"name": "n4-dom", "ask": "reach", "direction": "forward", "start": {"kinds": ["block"], "when": {"has": [{"family": "dom", "adj": "out", "to": {"pred": ["Truth"]}}]}}}

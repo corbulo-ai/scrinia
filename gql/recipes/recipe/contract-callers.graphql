@@ -1,0 +1,7 @@
+# Solidity: who may call each function that changes state, and what does it write?
+# words: solidity contract access control owner role onlyowner permission admin modifier inherited
+# read: "no test found" with complete true: no test of the caller. NotRead is never that.
+# read: `inherited` are the functions a library's contract gives it: they can be called too.
+{ functions(entry: Exported, language: "Solidity", stateEffect: [Mutating, Payable]) { total inheritedTotal complete gaps { reason place read }
+    rows(first: 1000) { name place callerTests { complete neverReturns text missing } ops(op: [FieldWrite, ElemWrite]) { rows { place access { path } } } }
+    inherited { name contract base callerTests { complete text } writes { complete rows { text } } } } }

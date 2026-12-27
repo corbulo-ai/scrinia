@@ -1,0 +1,5 @@
+# Which requests reach this code, and what stands in front of it?
+# words: route http api endpoint handler middleware auth authentication authorization reach attack surface entry exposed
+# read: `middleware` are the repository's own functions before the handler. The library's are not listed: `middlewareOpen`.
+{ routes { total complete rows(first: 200) { method path place handler { name place } middleware { name place } middlewareComplete middlewareOpen } }
+  function(name: "store.Remove") { function { reachable { result witness gaps { reason place read } } routes { total complete rows { method path } } } } }

@@ -1,0 +1,22 @@
+The value-flow run on closureEscapesToLibrary (valueflow_test.go TestValueFlow_closureEscapesToLibrary).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+import "sync"
+
+type H interface{ Serve() }
+
+type h1 struct{}
+
+func (h1) Serve() {}
+
+func main() {
+	var m sync.Map
+	m.Store("k", func(x H) { x.Serve() })
+	var x H = h1{}
+	x.Serve()
+}

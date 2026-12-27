@@ -1,0 +1,7 @@
+# What does CI run from outside the repository, is it pinned, and which secrets does it get?
+# words: ci workflow github actions supply chain pinned secret token permission publish release security
+# read: `by`: Commit or Digest is pinned, Name can change behind you. `rights` null: a setting of the repository decides.
+# trap: the output of a step that fetches secrets is not called a secret.
+{ programs(in: ".github/") { total complete rows(first: 2000) { name place properties(of: [Event, Right, Approval, Condition]) { property key value }
+    uses { complete gaps { place read } rights { key value } rows { reference by place secrets { complete rows { name key } } } }
+    publishes { rows { what place command credentials { rows { kind name } } } } } } }

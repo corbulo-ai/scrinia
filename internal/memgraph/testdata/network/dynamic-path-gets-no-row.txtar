@@ -1,0 +1,34 @@
+A URL that is one value from a caller (no constant segment) is matched to no route: no row, unmapped dynamic_name —
+never "matches everything".
+-- go.mod --
+module example.com/m
+
+go 1.25
+
+require github.com/go-chi/chi/v5 v5.2.5
+-- web/client.go --
+package web
+
+import "net/http"
+
+func Fetch(u string) (*http.Response, error) {
+	return http.Get(u) // @call
+}
+-- api/server.go --
+package api
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+)
+
+func getUser(w http.ResponseWriter, r *http.Request) {}
+
+func Serve() error {
+	r := chi.NewRouter()
+	r.Get("/users/{id}", getUser)
+	return http.ListenAndServe(":8080", r)
+}
+-- want --
+@call unmapped dynamic_name

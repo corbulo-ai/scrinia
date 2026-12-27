@@ -1,0 +1,32 @@
+{
+  "name": "wait-limits", "extends": "origins",
+  "set": [{"where": {"via": "library result"}, "drop": true}, {"where": {"via": "operand"}, "drop": true}],
+  "settled": [
+    {"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitMade", "EffectLimitKept"]}},
+    {"family": "operand", "adj": "in", "edge": {"aux": ["RoleFlow"]},
+      "to": {"ops": ["Call"], "has": [{"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitMade", "EffectLimitKept"]}}]}},
+    {"family": "operand", "adj": "in", "edge": {"aux": ["RoleFlow"]}, "to": {"ops": ["Call"], "waits": ["EffectLimitNone"]}}
+  ],
+  "rules+": [
+    {"via": "operand of an operation that computes nothing", "family": "operand", "adj": "in",
+      "from": {"sources": ["Operands"], "none": ["AwaitPromise"], "notOps": ["Operator"]}, "edge": {"aux": ["RoleFlow"]}, "member": "enter"},
+    {"via": "element of what it makes", "family": "operand", "adj": "in", "from": {"origin": "yes"}, "edge": {"aux": ["RoleStored"]}},
+    {"via": "a value whose limits end the call too", "family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectWaitWithin"]}},
+    {"via": "made with a limit", "family": "operand", "adj": "in", "from": {"ops": ["Extract"]}, "edge": {"aux": ["RoleFlow"]},
+      "to": {"has": [{"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitMade"]}}]}},
+    {"via": "made with the limits of another", "family": "operand", "adj": "in", "from": {"ops": ["Extract"]}, "edge": {"aux": ["RoleFlow"]},
+      "to": {"has": [{"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitKept"]}}],
+        "hasNot": [{"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitMade"]}}]}},
+    {"via": "the value whose limits it has", "family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitKept"]}}
+  ],
+  "ends+": [
+    {"name": "limited", "when": {"has": [{"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitMade"]}}]}},
+    {"name": "target", "when": {"waits": ["EffectLimitNone"]}},
+    {"name": "target", "when": {"has": [{"family": "operand", "adj": "in", "edge": {"aux": ["RoleFlow"]}, "to": {"ops": ["Call"], "waits": ["EffectLimitNone"]}}]}},
+    {"name": "computed", "when": {"ops": ["Operator"]}},
+    {"name": "library_result", "when": {"sources": ["Call"], "has": [{"family": "lib-flow", "adj": "in"}], "not": {"waits": ["EffectLimitNone"]},
+      "hasNot": [{"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitMade", "EffectLimitKept", "EffectWaitWithin"]}},
+        {"family": "operand", "adj": "in", "edge": {"aux": ["RoleFlow"]}, "to": {"waits": ["EffectLimitNone"]}},
+        {"family": "operand", "adj": "in", "edge": {"aux": ["RoleFlow"]}, "to": {"has": [{"family": "effect-operand", "adj": "out", "edge": {"aux": ["EffectLimitMade", "EffectLimitKept", "EffectWaitWithin"]}}]}}]}}
+  ]
+}

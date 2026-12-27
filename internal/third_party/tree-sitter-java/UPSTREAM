@@ -1,0 +1,12 @@
+Repository: https://github.com/tree-sitter/tree-sitter-java
+Revision: v0.23.5
+Regeneration: src/ is generated from grammar.js with tree-sitter-cli 0.24.4
+(`tree-sitter generate --abi 14`), which reproduces the upstream parser.c
+byte for byte before any local grammar change.
+Local changes:
+- grammar.js spread_parameter: type annotations of a variable arity parameter
+  stand before its ellipsis (JLS 8.4.1, `String @NonNull... names`).
+  test/corpus/expressions.txt covers it.
+- bindings/go/parser_fingerprint.go (tools/semantic-grammars/generate.py)
+  digests src/parser.c: CGo does not track sources included from outside the
+  package directory.

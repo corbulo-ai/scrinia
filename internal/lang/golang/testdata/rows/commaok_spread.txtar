@@ -1,0 +1,36 @@
+rows: S10 E21 E13 E25 S14
+ledger: A-050 A-122 A-108 A-130
+why: a comma-ok map read yields (value, present) and never panics; each slot is extracted then defined. A
+     spread call passes the slice itself as the variadic parameter and keeps its static target (the old index
+     demoted it to a candidate set). An if without else branches to its then block and to the join.
+-- p.go --
+package p
+
+func sum(xs ...int) int
+
+func f(m map[string][]int) int {
+	v, ok := m["a"]
+	if !ok {
+		return 0
+	}
+	return sum(v...)
+}
+-- want f --
+local m map[string][]int param
+local v []int var
+local ok bool var
+L5 `func f(m map[string][]int) int` ops: Param.Positional
+L6 `m` ops: Use
+L6 `"a"` ops: Literal
+L6 `m["a"]` ops: ElemRead.MapIndexOk Extract Extract
+L6 `v` ops: Define.Reference
+L6 `ok` ops: Define.Copy
+L7 `ok` ops: Use
+L7 `!ok` ops: Operator.Not branch
+L8 `0` ops: Literal
+L10 `sum` ops: FuncRef.Function
+L10 `v` ops: Use
+L10 `sum(v...)` ops: Call.Plain
+L10 `sum(v...)` flag Spread
+L8 `return 0` ops: return
+L10 `return sum(v...)` ops: return

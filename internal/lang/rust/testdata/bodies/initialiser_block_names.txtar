@@ -1,0 +1,32 @@
+why: the initialiser of a const or static declared in a body reads the names of the blocks around it (Reference,
+     "Block expressions": an item of a block shadows the module's of the same name in the whole block): the struct
+     and the function here are the block's, not the module's. Checked with rustc 1.99.1 --edition 2021 --crate-type lib.
+-- Cargo.toml --
+[package]
+name = "initn"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Limit(pub u64);
+
+pub const fn start() -> u64 {
+    1
+}
+
+pub fn local() -> u64 {
+    struct Limit {
+        n: u64,
+    }
+    const fn start() -> u64 {
+        2
+    }
+    static FIRST: Limit = Limit { n: start() };
+    FIRST.n
+}
+
+pub static OUTER: Limit = Limit(start());
+-- want init:src/lib.rs --
+L14 `Limit { n: start() }` type lib.local::Limit
+L14 `start` names initn/lib.local::start
+L18 `Limit(start())` type lib.Limit
+L18 `start` names initn/lib.start

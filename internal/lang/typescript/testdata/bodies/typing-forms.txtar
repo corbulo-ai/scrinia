@@ -1,0 +1,162 @@
+rows: 160 201 202
+why: a name a pattern binds has the type of the part of the destructured value it receives (whatever the
+     pattern's own translation does with the value): an object pattern's member, a pair pattern's member (renamed),
+     an array pattern's element (a tuple's slot), a defaulted part without undefined; the pattern's type is its
+     parameter's or declarator's. Utility types with concrete operands reduce for member access: Partial<T>'s
+     members are T's or undefined, Record<K, V> reads V for any member or computed key (named on Record),
+     ReturnType<F> is F's result.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022"}}
+-- a.ts --
+interface P { a: number; b?: string[]; c: { d: boolean } }
+declare function mk(): P;
+export function f({ a, b = [], c: { d } }: P, [x, y]: [string, number], r: Record<string, P>, p: Partial<P>,
+  q: ReturnType<typeof mk>) {
+  b.push(x);
+  r["k"].a;
+  r[x].c;
+  p.a;
+  q.c;
+  return [a, d, y];
+}
+-- want f --
+local ~ a.ts.P param
+local ~ (string, float64) param
+local r globalThis.Record[string, a.ts.P] param
+local p globalThis.Partial[a.ts.P] param
+local q globalThis.ReturnType[?a.ts.mk] param
+local a float64 var
+local b []string var
+local d bool var
+local x string var
+local y float64 var
+L3 `{ a, b = [], c: { d } }: P` ops: Param.Positional
+L3 `{ a, b = [], c: { d } }: P` prov Syntax Exact
+L3 `{ a, b = [], c: { d } }: P` type a.ts.P
+L3 `[x, y]: [string, number]` ops: Param.Positional
+L3 `[x, y]: [string, number]` prov Syntax Exact
+L3 `[x, y]: [string, number]` type (string, float64)
+L3 `r: Record<string, P>` ops: Param.Positional
+L3 `r: Record<string, P>` prov Syntax Exact
+L3 `r: Record<string, P>` type globalThis.Record[string, a.ts.P]
+L3 `p: Partial<P>` ops: Param.Positional
+L3 `p: Partial<P>` prov Syntax Exact
+L3 `p: Partial<P>` type globalThis.Partial[a.ts.P]
+L4 `q: ReturnType<typeof mk>` ops: Param.Positional
+L4 `q: ReturnType<typeof mk>` prov Syntax Exact
+L4 `q: ReturnType<typeof mk>` type globalThis.ReturnType[?a.ts.mk]
+L3 `a` ops: FieldRead Define.Reference
+L3 `a` may-panic NilDeref
+L3 `a` prov Typed Open UncheckedType
+L3 `a` type float64
+L3 `a` names a.ts.P.a
+L3 `a` prov Syntax Exact
+L3 `b = []` ops: FieldRead Literal Operator.Eq Merge.ShortCircuit branch jump.next
+L3 `b = []` may-panic NilDeref
+L3 `b = []` prov Typed Open UncheckedType
+L3 `b = []` type []string
+L3 `b = []` names a.ts.P.b
+L3 `b = []` prov Syntax Exact
+L3 `b = []` type undefined
+L3 `b = []` type bool
+L3 `b = []` type ?
+L3 `[]` ops: ConstructCollection.SliceLiteral
+L3 `[]` prov Syntax Exact
+L3 `[]` type []?
+L3 `b` ops: Define.Reference
+L3 `b` prov Syntax Exact
+L3 `c: { d }` ops: FieldRead
+L3 `c: { d }` may-panic NilDeref
+L3 `c: { d }` prov Typed Open UncheckedType
+L3 `c: { d }` type interface{d bool}
+L3 `c: { d }` names a.ts.P.c
+L3 `d` ops: FieldRead Define.Reference
+L3 `d` may-panic NilDeref
+L3 `d` prov Typed Open UncheckedType
+L3 `d` type bool
+L3 `d` names d
+L3 `d` prov Syntax Exact
+L3 `x` ops: Literal ElemRead.Index Define.Reference
+L3 `x` prov Syntax Exact
+L3 `x` type float64
+L3 `x` may-panic NilDeref
+L3 `x` prov Typed Open UncheckedType
+L3 `x` type string
+L3 `y` ops: Literal ElemRead.Index Define.Reference
+L3 `y` prov Syntax Exact
+L3 `y` type float64
+L3 `y` may-panic NilDeref
+L3 `y` prov Typed Open UncheckedType
+L5 `b` ops: Use
+L5 `b` prov Syntax Exact
+L5 `b` type []string
+L5 `b.push` ops: FuncRef.Method
+L5 `b.push` prov Typed Open UncheckedType
+L5 `b.push` type func(...string) float64
+L5 `b.push` names globalThis.Array.push
+L5 `x` ops: Use
+L5 `x` prov Syntax Exact
+L5 `x` type string
+L5 `b.push(x)` ops: Call.Plain
+L5 `b.push(x)` may-panic NilDeref
+L5 `b.push(x)` prov Typed Open UncheckedType
+L5 `b.push(x)` type float64
+L6 `r` ops: Use
+L6 `r` prov Syntax Exact
+L6 `r` type globalThis.Record[string, a.ts.P]
+L6 `r["k"]` ops: FieldRead
+L6 `r["k"]` may-panic NilDeref
+L6 `r["k"]` prov Typed Open UncheckedType
+L6 `r["k"]` type a.ts.P
+L6 `r["k"]` names globalThis.Record.k
+L6 `r["k"].a` ops: FieldRead
+L6 `r["k"].a` may-panic NilDeref
+L6 `r["k"].a` prov Typed Open UncheckedType
+L6 `r["k"].a` type float64
+L6 `r["k"].a` names a.ts.P.a
+L7 `r` ops: Use
+L7 `r` prov Syntax Exact
+L7 `r` type globalThis.Record[string, a.ts.P]
+L7 `x` ops: Use
+L7 `x` prov Syntax Exact
+L7 `x` type string
+L7 `r[x]` ops: ElemRead.Member
+L7 `r[x]` may-panic NilDeref
+L7 `r[x]` prov Syntax Exact
+L7 `r[x]` type a.ts.P
+L7 `r[x].c` ops: FieldRead
+L7 `r[x].c` may-panic NilDeref
+L7 `r[x].c` prov Typed Open UncheckedType
+L7 `r[x].c` type interface{d bool}
+L7 `r[x].c` names a.ts.P.c
+L8 `p` ops: Use
+L8 `p` prov Syntax Exact
+L8 `p` type globalThis.Partial[a.ts.P]
+L8 `p.a` ops: FieldRead
+L8 `p.a` may-panic NilDeref
+L8 `p.a` prov Typed Open UncheckedType
+L8 `p.a` type float64 | undefined
+L8 `p.a` names a.ts.P.a
+L9 `q` ops: Use
+L9 `q` prov Syntax Exact
+L9 `q` type globalThis.ReturnType[?a.ts.mk]
+L9 `q.c` ops: FieldRead
+L9 `q.c` may-panic NilDeref
+L9 `q.c` prov Typed Open UncheckedType
+L9 `q.c` type interface{d bool}
+L9 `q.c` names a.ts.P.c
+L10 `[a, d, y]` ops: ConstructCollection.SliceLiteral
+L10 `[a, d, y]` prov Syntax Exact
+L10 `[a, d, y]` type []?
+L10 `a` ops: Use Literal ElemWrite.Index
+L10 `a` prov Syntax Exact
+L10 `a` type float64
+L10 `d` ops: Use Literal ElemWrite.Index
+L10 `d` prov Syntax Exact
+L10 `d` type bool
+L10 `d` type float64
+L10 `y` ops: Use Literal ElemWrite.Index
+L10 `y` prov Syntax Exact
+L10 `y` type float64
+L10 `return [a, d, y];` ops: return
+L4 `typeof mk` unresolved Type typeof mk MissingType

@@ -1,0 +1,1 @@
+{"name": "q092-plan-divisions", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"opSub": ["Quo", "Rem"]}}}

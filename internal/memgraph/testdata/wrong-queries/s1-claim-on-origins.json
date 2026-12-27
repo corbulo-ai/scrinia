@@ -1,0 +1,2 @@
+{"wrong": "trajectories and claim are a follow's (ask origins)", "name": "wrong-s1-claim-ask", "ask": "origins", "direction": "backward",
+  "trajectories": "end", "rules": [{"via": "operand", "family": "operand", "adj": "in"}]}

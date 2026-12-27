@@ -1,0 +1,25 @@
+The value-flow run on openReceiverResultOpen (valueflow_test.go TestValueFlow_openReceiverResultOpen).
+-- go.mod --
+module m
+
+go 1.23
+-- lib/lib.go --
+package lib
+
+import "net"
+
+type addr struct{}
+
+func (addr) Network() string { return "" }
+func (addr) String() string  { return "" }
+
+type conn struct{ net.Conn }
+
+func (conn) RemoteAddr() net.Addr { return addr{} }
+
+func Cancel(c net.Conn) string {
+	a := c.RemoteAddr()
+	return a.Network()
+}
+
+func New() net.Conn { return conn{} }

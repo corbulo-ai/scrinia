@@ -1,0 +1,24 @@
+The value-flow run on openCalleeResultOpen (valueflow_test.go TestValueFlow_openCalleeResultOpen).
+-- go.mod --
+module m
+
+go 1.23
+-- lib/lib.go --
+package lib
+
+type Plan interface{ SetNext() }
+
+type p1 struct{}
+
+func (*p1) SetNext() {}
+
+type Map struct{ Wraps []func() Plan }
+
+func (m *Map) Plan() {
+	for _, f := range m.Wraps {
+		w := f()
+		w.SetNext()
+	}
+}
+
+func New() *Map { return &Map{Wraps: []func() Plan{func() Plan { return &p1{} }}} }

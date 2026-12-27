@@ -1,0 +1,122 @@
+why: events (the old path corpus's event-declarations case as input; Solidity documentation, "Events"): an event is
+     a record a contract appends to the log, declared at file level (Registered), in an interface (Unstaked) or in a
+     contract; each is TypeDecl.Event (anonymous flagged), its parameters fields in order (indexed flagged, unnamed
+     ones `_`); two events of one name (Recorded overloads) are two declarations. Bases are written
+     IStakeEvents, Outside; their rows are reversed (precedence: Outside 0, IStakeEvents 1), as solc linearises
+     StakeLedger, Outside, IStakeEvents. No state variables: no layout. The
+     free function register is a Callable.Function of the file. Checked with solc 0.8.28.
+-- src/contracts/Outside.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract Outside {
+    event Inherited(uint256 id);
+}
+-- src/contracts/StakeLedger.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+import "./Outside.sol";
+
+event Registered(address indexed account);
+
+interface IStakeEvents {
+    event Unstaked(address indexed user, uint256 indexed validatorId, uint256 amount);
+}
+
+contract StakeLedger is IStakeEvents, Outside {
+    struct Info {
+        uint256 amount;
+    }
+
+    event Staked(address indexed signer, uint256 indexed validatorId, uint nonce, uint256 amount, uint256 total, bytes signerPubkey);
+    event Moved(uint from, int delta, bytes32[] proofs) anonymous;
+    event Recorded(Info info);
+    event Recorded(Info info, uint256 at);
+
+    function stake(uint256 id, uint256 amount, bytes calldata key) external {
+        emit Staked(msg.sender, id, 1, amount, amount, key);
+        emit Registered(msg.sender);
+    }
+
+    function unstake(uint256 id) external {
+        emit Unstaked(msg.sender, id, 0);
+        emit IStakeEvents.Unstaked(msg.sender, id, 0);
+        emit Moved({from: id, delta: 1, proofs: new bytes32[](0)});
+        emit Recorded(Info(id), block.timestamp);
+        emit Inherited(id);
+    }
+}
+
+function register(address account) {
+    emit Registered(account);
+}
+-- want decls src/contracts/Outside.sol --
+file src/contracts/Outside.sol package  class Source cond -
+d0 TypeDecl.Class Outside [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 TypeDecl.Event Inherited recv Outside parent d0 [Exported] (Syntax, Exact)
+d2 Field.Named id recv Outside.Inherited : uint256 parent d1 order 0 [Exported] (Syntax, Exact)
+attr Directive file solidity "^0.8.0"
+attr EventTopic d1 Inherited(uint256) "e8879be5f408550a56ba833008f546e0e16142545670aef05408ffb2833ce35a"
+-- want decls src/contracts/StakeLedger.sol --
+file src/contracts/StakeLedger.sol package  class Source cond -
+d0 Import.Dot * -> src/contracts/Outside.sol [Exported] (Resolved, Exact)
+d1 TypeDecl.Event Registered [Exported] (Syntax, Exact)
+d2 Field.Named account recv Registered : address parent d1 order 0 [Exported Indexed] (Syntax, Exact)
+d3 TypeDecl.Interface IStakeEvents [Exported Outside Nominal] (Syntax, Exact)
+d4 TypeDecl.Event Unstaked recv IStakeEvents parent d3 [Exported] (Syntax, Exact)
+d5 Field.Named user recv IStakeEvents.Unstaked : address parent d4 order 0 [Exported Indexed] (Syntax, Exact)
+d6 Field.Named validatorId recv IStakeEvents.Unstaked : uint256 parent d4 order 1 [Exported Indexed] (Syntax, Exact)
+d7 Field.Named amount recv IStakeEvents.Unstaked : uint256 parent d4 order 2 [Exported] (Syntax, Exact)
+d8 TypeDecl.Class StakeLedger [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d9 Base.Extends _ : Outside.sol.Outside parent d8 order 0 (Syntax, Exact)
+d10 Base.Extends _ : StakeLedger.sol.IStakeEvents parent d8 order 1 (Syntax, Exact)
+d11 TypeDecl.Struct Info recv StakeLedger parent d8 [Exported] (Syntax, Exact)
+d12 Field.Named amount recv StakeLedger.Info : uint256 parent d11 order 0 [Exported] (Syntax, Exact)
+d13 TypeDecl.Event Staked recv StakeLedger parent d8 [Exported] (Syntax, Exact)
+d14 Field.Named signer recv StakeLedger.Staked : address parent d13 order 0 [Exported Indexed] (Syntax, Exact)
+d15 Field.Named validatorId recv StakeLedger.Staked : uint256 parent d13 order 1 [Exported Indexed] (Syntax, Exact)
+d16 Field.Named nonce recv StakeLedger.Staked : uint256 parent d13 order 2 [Exported] (Syntax, Exact)
+d17 Field.Named amount recv StakeLedger.Staked : uint256 parent d13 order 3 [Exported] (Syntax, Exact)
+d18 Field.Named total recv StakeLedger.Staked : uint256 parent d13 order 4 [Exported] (Syntax, Exact)
+d19 Field.Named signerPubkey recv StakeLedger.Staked : []byte parent d13 order 5 [Exported] (Syntax, Exact)
+d20 TypeDecl.Event Moved recv StakeLedger parent d8 [Exported Anonymous] (Syntax, Exact)
+d21 Field.Named from recv StakeLedger.Moved : uint256 parent d20 order 0 [Exported] (Syntax, Exact)
+d22 Field.Named delta recv StakeLedger.Moved : int256 parent d20 order 1 [Exported] (Syntax, Exact)
+d23 Field.Named proofs recv StakeLedger.Moved : [][32]byte parent d20 order 2 [Exported] (Syntax, Exact)
+d24 TypeDecl.Event Recorded recv StakeLedger parent d8 [Exported] (Syntax, Exact)
+d25 Field.Named info recv StakeLedger.Recorded : StakeLedger.sol.StakeLedger.Info parent d24 order 0 [Exported] (Syntax, Exact)
+d26 TypeDecl.Event Recorded recv StakeLedger parent d8 [Exported] (Syntax, Exact)
+d27 Field.Named info recv StakeLedger.Recorded : StakeLedger.sol.StakeLedger.Info parent d26 order 0 [Exported] (Syntax, Exact)
+d28 Field.Named at recv StakeLedger.Recorded : uint256 parent d26 order 1 [Exported] (Syntax, Exact)
+d29 Callable.Method stake recv StakeLedger : func(uint256, uint256, calldata []byte) parent d8 [Exported HasBody Outside] (Syntax, Exact)
+d30 Param.Receiver this : StakeLedger.sol.StakeLedger parent d29 order 0 (Syntax, Exact)
+d31 Param.Positional id : uint256 parent d29 order 0 (Syntax, Exact)
+d32 Param.Positional amount : uint256 parent d29 order 1 (Syntax, Exact)
+d33 Param.Positional key : calldata []byte parent d29 order 2 (Syntax, Exact)
+d34 Callable.Method unstake recv StakeLedger : func(uint256) parent d8 [Exported HasBody Outside] (Syntax, Exact)
+d35 Param.Receiver this : StakeLedger.sol.StakeLedger parent d34 order 0 (Syntax, Exact)
+d36 Param.Positional id : uint256 parent d34 order 0 (Syntax, Exact)
+d37 Callable.Constructor constructor recv StakeLedger : func() parent d8 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d38 Param.Receiver this : StakeLedger.sol.StakeLedger parent d37 order 0 (Syntax, Exact)
+d39 Callable.Function register : func(address) [Exported HasBody] (Syntax, Exact)
+d40 Param.Positional account : address parent d39 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.0"
+attr EventTopic d1 Registered(address) "2d3734a8e47ac8316e500ac231c90a6e1848ca2285f40d07eaa52005e4b3a0e9"
+attr EventTopic d4 Unstaked(address,uint256,uint256) "7fc4727e062e336010f2c282598ef5f14facb3de68cf8195c2f23e1454b2b74e"
+attr EventTopic d13 Staked(address,uint256,uint256,uint256,uint256,bytes) "070462f09e1fcdd39ee7dbe9165c6a369557b03057a6d820c84a600208b9b26d"
+attr EventTopic d24 Recorded((uint256)) "3536a572578ab3bed8b6678a68ec8491881080d1496dfb3baf54a891dfb6f3c2"
+attr EventTopic d26 Recorded((uint256),uint256) "479c5395a4cf355f5806d645c1ba00ae0d4ab924289c70d7dd818ac66553c36b"
+attr Selector d29 stake(uint256,uint256,bytes) "48c35d46"
+attr Selector d34 unstake(uint256) "2e17de78"
+visibility d29 External
+visibility d34 External
+visibility d39 Internal
+effect d29 Mutating
+effect d34 Mutating
+effect d37 Mutating
+effect d39 Mutating
+callable d29
+callable d34
+callable d37
+callable d39

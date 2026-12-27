@@ -1,0 +1,142 @@
+rows: 164 190 196 220 221 222 224 225 148 325
+why: in an assignment pattern each target that is no pattern is evaluated before its value is read (ECMA-262
+     KeyedDestructuringAssignmentEvaluation, IteratorDestructuringAssignmentEvaluation: lref first), then the
+     value (and its default) is stored there: o.p and o.q evaluate o first, then read and write the member; a name
+     is assigned (a module binding is the unit's global). A rest property's target is evaluated before the rest
+     object is made. A var pattern assigns the binding hoisted to the function (undefined at entry). A catch
+     parameter pattern destructures the caught value; a for…of head pattern destructures each element.
+-- a.js --
+let a, b;
+export function f(o, xs) {
+  [o.p, a = 1] = xs;
+  ({ x: o.q, y: { z: b }, ...o.r } = o);
+  var { v } = o;
+  return v;
+}
+export function c() {
+  try {
+    g();
+  } catch ({ message }) {
+    return message;
+  }
+}
+export function l(xs) {
+  for (const [k, { w }] of xs) {}
+}
+-- want f --
+local o ? param
+local xs ? param
+local v ? var
+L2 `o` ops: Param.Positional
+L2 `o` prov Syntax Exact
+L2 `o` type ?
+L2 `xs` ops: Param.Positional
+L2 `xs` prov Syntax Exact
+L2 `xs` type ?
+L2 `function f(o, xs) { …` ops: Literal Define.Reference
+L2 `function f(o, xs) { …` prov Syntax Exact
+L2 `function f(o, xs) { …` type undefined
+L3 `xs` ops: Use
+L3 `xs` prov Syntax Exact
+L3 `xs` type ?
+L3 `o` ops: Use
+L3 `o` prov Syntax Exact
+L3 `o` type ?
+L3 `o.p` ops: IterNext.Protocol IterElem Literal Literal Merge.ShortCircuit Merge.ShortCircuit FieldWrite.Reference branch jump.next jump.next
+L3 `o.p` flag Overloadable
+L3 `o.p` may-panic NilDeref
+L3 `o.p` prov Syntax Exact
+L3 `o.p` type bool
+L3 `o.p` type ?
+L3 `o.p` type undefined
+L3 `o.p` names p
+L3 `a = 1` ops: IterNext.Protocol IterElem Literal Merge.ShortCircuit Literal Operator.Eq Merge.ShortCircuit branch branch jump.next jump.next branch jump.next
+L3 `a = 1` flag Overloadable
+L3 `a = 1` may-panic NilDeref
+L3 `a = 1` prov Syntax Exact
+L3 `a = 1` type bool
+L3 `a = 1` type ?
+L3 `a = 1` type undefined
+L3 `1` ops: Literal
+L3 `1` prov Syntax Exact
+L3 `1` type float64
+L3 `a` ops: GlobalWrite.Reference
+L3 `a` prov Syntax Exact
+L3 `a` names a.js.a
+L4 `o`#3 ops: Use
+L4 `o`#3 prov Syntax Exact
+L4 `o`#3 type ?
+L4 `o`#1 ops: Use
+L4 `o`#1 prov Syntax Exact
+L4 `o`#1 type ?
+L4 `x: o.q` ops: FieldRead
+L4 `x: o.q` may-panic NilDeref
+L4 `x: o.q` prov Syntax Exact
+L4 `x: o.q` type ?
+L4 `x: o.q` names x
+L4 `o.q` ops: FieldWrite.Reference
+L4 `o.q` may-panic NilDeref
+L4 `o.q` prov Syntax Exact
+L4 `o.q` names q
+L4 `y: { z: b }` ops: FieldRead
+L4 `y: { z: b }` may-panic NilDeref
+L4 `y: { z: b }` prov Syntax Exact
+L4 `y: { z: b }` type ?
+L4 `y: { z: b }` names y
+L4 `z: b` ops: FieldRead
+L4 `z: b` may-panic NilDeref
+L4 `z: b` prov Syntax Exact
+L4 `z: b` type ?
+L4 `z: b` names z
+L4 `b` ops: GlobalWrite.Reference
+L4 `b` prov Syntax Exact
+L4 `b` names a.js.b
+L4 `o`#2 ops: Use
+L4 `o`#2 prov Syntax Exact
+L4 `o`#2 type ?
+L4 `...o.r` ops: ConstructObject.Pointer CopyMembers.Except
+L4 `...o.r` prov Syntax Exact
+L4 `...o.r` type ?
+L4 `...o.r` may-panic NilDeref
+L4 `o.r` ops: FieldWrite.Reference
+L4 `o.r` may-panic NilDeref
+L4 `o.r` prov Syntax Exact
+L4 `o.r` names r
+L5 `o` ops: Use
+L5 `o` prov Syntax Exact
+L5 `o` type ?
+L5 `v` ops: FieldRead Assign.Reference
+L5 `v` may-panic NilDeref
+L5 `v` prov Syntax Exact
+L5 `v` type ?
+L5 `v` names v
+L6 `v` ops: Use
+L6 `v` prov Syntax Exact
+L6 `v` type ?
+L6 `return v;` ops: return
+-- want c --
+local message ? var
+L10 `g` ops: FuncRef.Function
+L10 `g` prov Resolved Open MissingDependency
+L10 `g` type ?
+L10 `g` names globalThis.g
+L10 `g()` ops: Call.Plain
+L10 `g()` prov Resolved Open MissingDependency
+L10 `g()` type ?
+L11 `catch ({ message }) { …` ops: Catch
+L11 `catch ({ message }) { …` prov Syntax Exact
+L11 `catch ({ message }) { …` type ?
+L11 `message` ops: FieldRead Define.Reference
+L11 `message` may-panic NilDeref
+L11 `message` prov Syntax Exact
+L11 `message` type ?
+L11 `message` names message
+L12 `message` ops: Use
+L12 `message` prov Syntax Exact
+L12 `message` type ?
+L8 `{ …` ops: Literal return
+L8 `{ …` prov Syntax Exact
+L8 `{ …` type undefined
+L9 `try { …` ops: jump.next jump.next
+L12 `return message;` ops: return
+L9 `try { …` region Try handler

@@ -1,0 +1,80 @@
+why: roles (R9): fn main at the root of a binary target and of the build script is the program's entry (Main); a
+     library's pub fn main is no entry. #[test] functions are the test runner's TestEntry, #[bench] its Benchmark
+     (in the cfg(test) module, whose items carry the condition test). #[tokio::main] and #[tokio::test] are
+     attributes only (the catalogue states their entries later): an async fn is Async either way. The test crate,
+     named by extern crate (sysroot, no artifact yet), is Open MissingDependency, as are paths into it. #[bench] and
+     #![feature(test)] are nightly-only. The harness classifies files without a tree (no Cargo.toml is seen), so
+     build.rs is class Source here; its class Tooling is the census fixture's (e2e classify/rust_cargo_layout); the stable parts were checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+-- build.rs --
+fn main() {}
+-- src/main.rs --
+fn main() {}
+
+#[tokio::main]
+async fn serve() {}
+
+fn helper() {}
+-- src/lib.rs --
+#![feature(test)]
+extern crate test;
+
+pub fn main() {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn works() {}
+
+    #[bench]
+    fn speed(b: &mut test::Bencher) {}
+
+    #[tokio::test]
+    async fn async_works() {}
+}
+-- want decls build.rs --
+file build.rs package build-script class Source cond -
+d0 Callable.Function main : func() [HasBody] (Syntax, Exact)
+visibility d0 Private
+callable d0 role Main
+-- want decls src/main.rs --
+file src/main.rs package app class Source cond -
+d0 Callable.Function main : func() [HasBody] (Syntax, Exact)
+d1 Callable.Function serve : func() [HasBody Async Generator] (Syntax, Exact)
+d2 Callable.Function helper : func() [HasBody] (Syntax, Exact)
+attr Macro d1 tokio::main ""
+opaque o0 Region UnexpandedMacro row 325
+visibility d0 Private
+visibility d1 Private
+visibility d2 Private
+callable d0 role Main
+callable d1
+callable d2
+-- want decls src/lib.rs --
+file src/lib.rs package app class Source cond -
+d0 Import.Plain test -> test (Resolved, Open, MissingDependency)
+d1 Callable.Function main : func() [Exported HasBody Outside] (Syntax, Exact)
+d2 Namespace tests cond test (Syntax, Exact)
+d3 Callable.Function tests::works : func() cond test [HasBody] (Syntax, Exact)
+d4 Callable.Function tests::speed : func(*test.Bencher) cond test [HasBody] (Syntax, Exact)
+d5 Param.Positional b : *test.Bencher parent d4 order 0 [ReadOnly] (Syntax, Exact)
+d6 Callable.Function tests::async_works : func() cond test [HasBody Async Generator] (Syntax, Exact)
+attr Directive file feature "(test)"
+attr Directive d3 test ""
+attr Directive d4 bench ""
+attr Macro d6 tokio::test ""
+opaque o0 Region UnexpandedMacro row 325
+unresolved Import test MissingDependency
+unresolved Type test::Bencher MissingDependency
+visibility d1 Public
+visibility d3 Private
+visibility d4 Private
+visibility d6 Private
+callable d1
+callable d3 role TestEntry
+callable d4 role Benchmark
+callable d6

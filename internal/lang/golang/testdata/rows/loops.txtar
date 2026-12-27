@@ -1,0 +1,71 @@
+rows: S18 S13 S04
+ledger: A-077 A-066 A-067 A-042
+why: a three-clause loop runs its init once, tests in a head block, runs the body, then the post statement,
+     and jumps back to the head; continue goes to the post block and break to the after block. A loop without
+     a condition has no head test: its body is its head, and its after block exists only when something breaks
+     out of it. A label names a block; a labeled break leaves the labeled loop. Regions are recorded when their
+     statement ends (inner before outer).
+-- p.go --
+package p
+
+func f(n int) int {
+	s := 0
+	for i := 0; i < n; i++ {
+		if i == 3 {
+			continue
+		}
+		s += i
+	}
+	for s < 100 {
+		s *= 2
+	}
+outer:
+	for {
+		for {
+			break outer
+		}
+	}
+	return s
+}
+-- want f --
+local n int param
+local s int var
+local i int var
+L3 `func f(n int) int` ops: Param.Positional
+L4 `0` ops: Literal
+L4 `s` ops: Define.Copy
+L5 `0` ops: Literal
+L5 `i`#1 ops: Define.Copy
+L5 `i`#2 ops: Use
+L5 `n` ops: Use
+L5 `i < n` ops: Operator.Lt branch
+L6 `i` ops: Use
+L6 `3` ops: Literal
+L6 `i == 3` ops: Operator.Eq branch
+L9 `s` ops: Use Assign.Copy
+L9 `i` ops: Use
+L9 `s += i` ops: Operator.Add
+L5 `i`#3 ops: Use Assign.Copy
+L5 `i++` ops: Literal Operator.Add
+L11 `s` ops: Use
+L11 `100` ops: Literal
+L11 `s < 100` ops: Operator.Lt branch
+L12 `s` ops: Use Assign.Copy
+L12 `2` ops: Literal
+L12 `s *= 2` ops: Operator.Mul
+L20 `s` ops: Use
+L5 `for i := 0; i < n; i++ { …` ops: jump.next jump.back
+L5 `for i := 0; i < n; i++ { …` region ForLoop
+L11 `for s < 100 { …` ops: jump.next
+L11 `for s < 100 { …` region ForLoop
+L7 `continue` ops: jump.continue
+L5 `{ …` ops: jump.next
+L11 `{ …` ops: jump.back
+L14 `outer: …` ops: jump.next
+L14 `outer: …` region Labeled label outer
+L15 `for { …` ops: jump.next
+L15 `for { …` region InfiniteLoop label outer
+L16 `for { …` ops: jump.next
+L16 `for { …` region InfiniteLoop
+L17 `break outer` ops: jump.break
+L20 `return s` ops: return

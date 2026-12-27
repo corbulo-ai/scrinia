@@ -1,0 +1,77 @@
+Moved from the old path corpus (typescript/for-of-loop-targets): what an iteration hands out. for…of
+over an array or a tuple reads the array's elements (driver's decision 2, as Go's range over a slice): the element
+bound to the loop target is what the array's element memory holds — a parameter's elements are what the callers put
+there (a read of the given array's elements, never the array `items` itself); a literal's are its element values;
+a fresh empty array has none. (Any other iterated value runs its iterator method: link's implicit row at the step.)
+-- loops.ts --
+interface Item { close(): void; name: string; tags: string[] }
+
+function use(...values: unknown[]): void {}
+
+export function closeAll(items: Item[], index: Record<string, Item>): void {
+  for (const item of items) {
+    item.close();
+  }
+  for (let key in index) {
+    use(key);
+  }
+  for (const { name, tags: [first, ...rest] } of items) {
+    use(name, first, rest);
+  }
+  let last: Item | undefined;
+  for (last of items) {
+    last.close();
+  }
+  use(last);
+}
+
+export function withDefaults(items: Item[]): void {
+  for (const { name = "unnamed" } of items) {
+    use(name);
+  }
+}
+
+export function describe(run: () => void): string {
+  try {
+    run();
+    return "ok";
+  } catch ({ message = "unknown" }) {
+    return String(message);
+  }
+}
+-- arrays.ts --
+export interface Item { close(): void }
+export function fromLiteral(a: Item, b: Item): Item | undefined {
+  const pair = [a, b];
+  for (const it of pair) {
+    return it;
+  }
+  return undefined;
+}
+export function fromTuple(a: Item, b: Item): Item | undefined {
+  const pair: [Item, Item] = [a, b];
+  for (const it of pair) {
+    return it;
+  }
+  return undefined;
+}
+export function fromEmpty(): Item | undefined {
+  const none: Item[] = [];
+  for (const it of none) {
+    return it;
+  }
+  return undefined;
+}
+-- want arrays.ts fromLiteral --
+== fromLiteral
+only L5 `it` returns: param a, param b
+-- want arrays.ts fromTuple --
+== fromTuple
+only L12 `it` returns: param a, param b
+-- want arrays.ts fromEmpty --
+== fromEmpty
+only L19 `it` returns:
+-- want loops.ts closeAll --
+== closeAll
+only L7 `item` origins: read L6 `for (const item of items) { …`
+no L7 `item` origins param items

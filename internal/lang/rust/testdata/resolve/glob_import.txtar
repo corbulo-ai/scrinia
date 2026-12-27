@@ -1,0 +1,53 @@
+Glob imports and use trees (Reference, "Use declarations"): `use std::collections::*;` brings every public name of
+std::collections into scope (a glob import); a use tree `{self, b::*}` is one import per leaf: `self` binds the
+module a itself, `b::*` globs a::b; `{fmt, io::{self, Read as R}}` binds fmt, io and R (an alias). `use x as _`
+imports a trait for its methods without binding a name. `extern crate alloc;` binds the sysroot crate alloc, and
+`extern crate serde as sd;` binds the dependency under an alias: its root, read from serde's stub (R22); with no
+Cargo.lock the stub's version is assumed: Open StubVersion (as Go's stub imports). An import is a declaration of the scope that holds
+it: one inside the inline module m names m as its scope.
+-- want --
+unit globs/lib lib src/lib.rs edition=2021
+unit globs/lib#test lib-test src/lib.rs edition=2021
+file globs/lib src/lib.rs crate owned
+file globs/lib src/a.rs crate::a owned
+file globs/lib src/a/b.rs crate::a::b owned
+file globs/lib#test src/lib.rs crate member
+file globs/lib#test src/a.rs crate::a member
+file globs/lib#test src/a/b.rs crate::a::b member
+dep globs/lib#test globs/lib
+decl src/lib.rs:1 import-plain alloc -> alloc exact
+decl src/lib.rs:2 import-alias sd -> serde open:StubVersion
+decl src/lib.rs:3 namespace a exact
+decl src/lib.rs:4 import-dot * -> std collections exact
+decl src/lib.rs:5 import-plain a -> globs/lib a exact
+decl src/lib.rs:5 import-dot * -> globs/lib a::b exact
+decl src/lib.rs:6 import-plain fmt -> alloc fmt exact
+decl src/lib.rs:6 import-plain io -> std io exact
+decl src/lib.rs:6 import-alias R -> alloc io::read::Read exact
+decl src/lib.rs:7 import-blank _ -> core fmt::Write exact
+decl src/lib.rs:8 namespace m exact
+decl src/lib.rs:9 import-dot * in m -> globs/lib a::b exact
+decl src/a.rs:1 namespace b in a exact
+-- Cargo.toml --
+[package]
+name = "globs"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = "1"
+-- src/lib.rs --
+extern crate alloc;
+extern crate serde as sd;
+mod a;
+use std::collections::*;
+use crate::a::{self, b::*};
+use std::{fmt, io::{self, Read as R}};
+use std::fmt::Write as _;
+mod m {
+    use crate::a::b::*;
+}
+-- src/a.rs --
+pub mod b;
+-- src/a/b.rs --
+pub struct B;

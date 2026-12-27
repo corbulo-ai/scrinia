@@ -1,0 +1,1 @@
+{"name": "q122-related-files", "ask": "reach", "direction": "forward", "start": {"kinds": ["callable"], "when": {"decl": ["example.com/m.Grade"]}}, "rules": [{"via": "calls", "family": "call", "adj": "out", "from": {"kinds": ["callable"]}, "to": {"kinds": ["callable"]}, "stop": true}]}

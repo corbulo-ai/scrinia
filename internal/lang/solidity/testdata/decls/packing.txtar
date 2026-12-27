@@ -1,0 +1,208 @@
+why: storage layout (Solidity documentation, "Layout of State Variables in Storage", "Layout of Transient Storage",
+     "Contract Storage Layout Base Slot"): variables of the most base contract first (the linearisation reversed),
+     packed from slot 0 in declaration order; an item that does not fit in what remains of a slot starts the next;
+     a mapping, a dynamic array, bytes and string take one whole slot; a struct and a static array start a new slot,
+     and the item after them starts a new slot (a struct's members pack inside it: Pair is 2 slots); constants and
+     immutables take no slot; an enum of up to 256 members takes 1 byte, a contract-typed variable 20; transient
+     variables are laid out the same way in their own space from slot 0; `layout at` moves the base slot. Each contract
+     states its whole layout, one row per variable it holds, inherited ones included (Packed holds Base's a, b, c, flag
+     and its own), storage then transient; `layout at` is the contract's storage base row. Checked with solc --storage-layout: Packing.sol with 0.7.6 and
+     0.8.28 (identical), Transient.sol with 0.8.28, At.sol with 0.8.39. A public constant and a public immutable have
+     getters.
+-- src/Packing.sol --
+pragma solidity >=0.7.0 <0.9.0;
+
+contract Base {
+    uint128 internal a;
+    uint128 internal b;
+    uint256 internal c;
+    bool internal flag;
+}
+
+contract Packed is Base {
+    struct Pair {
+        uint64 x;
+        uint64 y;
+        address who;
+    }
+    enum Mode { Off, On }
+
+    uint256 public constant LIMIT = 100;
+    uint256 public immutable created;
+    address internal owner;
+    Mode internal mode;
+    mapping(address => uint256) internal balances;
+    uint8 internal small;
+    uint256[] internal list;
+    Pair internal pair;
+    uint8 internal tail;
+    uint32[3] internal triple;
+    bytes internal blob;
+    Base internal peer;
+
+    constructor() {
+        created = block.timestamp;
+    }
+}
+-- src/Transient.sol --
+pragma solidity ^0.8.28;
+
+contract Guarded {
+    uint256 internal count;
+    uint256 transient lock;
+    bool transient entered;
+    address transient caller;
+    bool internal open;
+}
+-- src/At.sol --
+pragma solidity ^0.8.29;
+
+contract Moved layout at 0x10 {
+    uint128 internal a;
+    uint256 internal b;
+}
+-- want decls src/Packing.sol --
+file src/Packing.sol package  class Source cond -
+d0 TypeDecl.Class Base [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 Field.Named a recv Base : uint128 parent d0 order 0 [Exported] (Syntax, Exact)
+d2 Field.Named b recv Base : uint128 parent d0 order 1 [Exported] (Syntax, Exact)
+d3 Field.Named c recv Base : uint256 parent d0 order 2 [Exported] (Syntax, Exact)
+d4 Field.Named flag recv Base : bool parent d0 order 3 [Exported] (Syntax, Exact)
+d5 Callable.Method <init> recv Base : func() parent d0 [HasBody Synthetic] (Syntax, Exact)
+d6 Param.Receiver this : Packing.sol.Base parent d5 order 0 (Syntax, Exact)
+d7 Callable.Constructor constructor recv Base : func() parent d0 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d8 Param.Receiver this : Packing.sol.Base parent d7 order 0 (Syntax, Exact)
+d9 TypeDecl.Class Packed [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d10 Base.Extends _ : Packing.sol.Base parent d9 order 0 (Syntax, Exact)
+d11 TypeDecl.Struct Pair recv Packed parent d9 [Exported] (Syntax, Exact)
+d12 Field.Named x recv Packed.Pair : uint64 parent d11 order 0 [Exported] (Syntax, Exact)
+d13 Field.Named y recv Packed.Pair : uint64 parent d11 order 1 [Exported] (Syntax, Exact)
+d14 Field.Named who recv Packed.Pair : address parent d11 order 2 [Exported] (Syntax, Exact)
+d15 TypeDecl.Enum Mode recv Packed parent d9 [Exported] (Syntax, Exact)
+d16 Variant Off recv Packed.Mode parent d15 value 0 [Exported] (Syntax, Exact)
+d17 Variant On recv Packed.Mode parent d15 value 1 [Exported] (Syntax, Exact)
+d18 Variable.Constant LIMIT recv Packed : uint256 parent d9 value 100 [Exported ReadOnly] (Syntax, Exact)
+d19 Callable.ImplicitGetter LIMIT recv Packed : func() uint256 parent d9 [Exported HasBody Outside] (Syntax, Exact)
+d20 Param.Receiver this : Packing.sol.Packed parent d19 order 0 (Syntax, Exact)
+d21 Result.Unnamed _ : uint256 parent d19 order 0 (Syntax, Exact)
+d22 Field.Named created recv Packed : uint256 parent d9 order 0 [Exported ReadOnly] (Syntax, Exact)
+d23 Callable.ImplicitGetter created recv Packed : func() uint256 parent d9 [Exported HasBody Outside] (Syntax, Exact)
+d24 Param.Receiver this : Packing.sol.Packed parent d23 order 0 (Syntax, Exact)
+d25 Result.Unnamed _ : uint256 parent d23 order 0 (Syntax, Exact)
+d26 Field.Named owner recv Packed : address parent d9 order 1 [Exported] (Syntax, Exact)
+d27 Field.Named mode recv Packed : Packing.sol.Packed.Mode parent d9 order 2 [Exported] (Syntax, Exact)
+d28 Field.Named balances recv Packed : map[address]uint256 parent d9 order 3 [Exported] (Syntax, Exact)
+d29 Field.Named small recv Packed : uint8 parent d9 order 4 [Exported] (Syntax, Exact)
+d30 Field.Named list recv Packed : []uint256 parent d9 order 5 [Exported] (Syntax, Exact)
+d31 Field.Named pair recv Packed : Packing.sol.Packed.Pair parent d9 order 6 [Exported] (Syntax, Exact)
+d32 Field.Named tail recv Packed : uint8 parent d9 order 7 [Exported] (Syntax, Exact)
+d33 Field.Named triple recv Packed : [3]uint32 parent d9 order 8 [Exported] (Syntax, Exact)
+d34 Field.Named blob recv Packed : []byte parent d9 order 9 [Exported] (Syntax, Exact)
+d35 Field.Named peer recv Packed : Packing.sol.Base parent d9 order 10 [Exported] (Syntax, Exact)
+d36 Callable.Constructor constructor recv Packed : func() parent d9 [Exported HasBody Outside] (Syntax, Exact)
+d37 Param.Receiver this : Packing.sol.Packed parent d36 order 0 (Syntax, Exact)
+d38 Callable.Method <init> recv Packed : func() parent d9 [HasBody Synthetic] (Syntax, Exact)
+d39 Param.Receiver this : Packing.sol.Packed parent d38 order 0 (Syntax, Exact)
+d40 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+attr Directive file solidity ">=0.7.0 <0.9.0"
+attr Selector d19 LIMIT() "af8214ef"
+attr Selector d23 created() "325a19f1"
+visibility d1 Internal
+visibility d2 Internal
+visibility d3 Internal
+visibility d4 Internal
+visibility d5 Private
+visibility d18 Public
+visibility d19 External
+visibility d22 Public
+visibility d23 External
+visibility d26 Internal
+visibility d27 Internal
+visibility d28 Internal
+visibility d29 Internal
+visibility d30 Internal
+visibility d31 Internal
+visibility d32 Internal
+visibility d33 Internal
+visibility d34 Internal
+visibility d35 Internal
+visibility d38 Private
+effect d5 Mutating
+effect d7 Mutating
+effect d19 View
+effect d23 View
+effect d36 Mutating
+effect d38 Mutating
+slot d0 Packing.sol.Base.a Storage 0 offset 0
+slot d0 Packing.sol.Base.b Storage 0 offset 16
+slot d0 Packing.sol.Base.c Storage 1 offset 0
+slot d0 Packing.sol.Base.flag Storage 2 offset 0
+slot d9 Packing.sol.Base.a Storage 0 offset 0
+slot d9 Packing.sol.Base.b Storage 0 offset 16
+slot d9 Packing.sol.Base.c Storage 1 offset 0
+slot d9 Packing.sol.Base.flag Storage 2 offset 0
+slot d9 Packing.sol.Packed.owner Storage 2 offset 1
+slot d9 Packing.sol.Packed.mode Storage 2 offset 21
+slot d9 Packing.sol.Packed.balances Storage 3 offset 0
+slot d9 Packing.sol.Packed.small Storage 4 offset 0
+slot d9 Packing.sol.Packed.list Storage 5 offset 0
+slot d9 Packing.sol.Packed.pair Storage 6 offset 0
+slot d9 Packing.sol.Packed.tail Storage 8 offset 0
+slot d9 Packing.sol.Packed.triple Storage 9 offset 0
+slot d9 Packing.sol.Packed.blob Storage 10 offset 0
+slot d9 Packing.sol.Packed.peer Storage 11 offset 0
+callable d5
+callable d7
+callable d19
+callable d23
+callable d36
+callable d38
+callable d40 role Init
+-- want decls src/Transient.sol --
+file src/Transient.sol package  class Source cond -
+d0 TypeDecl.Class Guarded [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 Field.Named count recv Guarded : uint256 parent d0 order 0 [Exported] (Syntax, Exact)
+d2 Field.Named lock recv Guarded : uint256 parent d0 order 1 [Exported] (Syntax, Exact)
+d3 Field.Named entered recv Guarded : bool parent d0 order 2 [Exported] (Syntax, Exact)
+d4 Field.Named caller recv Guarded : address parent d0 order 3 [Exported] (Syntax, Exact)
+d5 Field.Named open recv Guarded : bool parent d0 order 4 [Exported] (Syntax, Exact)
+d6 Callable.Method <init> recv Guarded : func() parent d0 [HasBody Synthetic] (Syntax, Exact)
+d7 Param.Receiver this : Transient.sol.Guarded parent d6 order 0 (Syntax, Exact)
+d8 Callable.Constructor constructor recv Guarded : func() parent d0 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d9 Param.Receiver this : Transient.sol.Guarded parent d8 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.28"
+visibility d1 Internal
+visibility d2 Internal
+visibility d3 Internal
+visibility d4 Internal
+visibility d5 Internal
+visibility d6 Private
+effect d6 Mutating
+effect d8 Mutating
+slot d0 Transient.sol.Guarded.count Storage 0 offset 0
+slot d0 Transient.sol.Guarded.open Storage 1 offset 0
+slot d0 Transient.sol.Guarded.lock Transient 0 offset 0
+slot d0 Transient.sol.Guarded.entered Transient 1 offset 0
+slot d0 Transient.sol.Guarded.caller Transient 1 offset 1
+callable d6
+callable d8
+-- want decls src/At.sol --
+file src/At.sol package  class Source cond -
+d0 TypeDecl.Class Moved [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 Field.Named a recv Moved : uint128 parent d0 order 0 [Exported] (Syntax, Exact)
+d2 Field.Named b recv Moved : uint256 parent d0 order 1 [Exported] (Syntax, Exact)
+d3 Callable.Method <init> recv Moved : func() parent d0 [HasBody Synthetic] (Syntax, Exact)
+d4 Param.Receiver this : At.sol.Moved parent d3 order 0 (Syntax, Exact)
+d5 Callable.Constructor constructor recv Moved : func() parent d0 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d6 Param.Receiver this : At.sol.Moved parent d5 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.29"
+visibility d1 Internal
+visibility d2 Internal
+visibility d3 Private
+effect d3 Mutating
+effect d5 Mutating
+slot d0 At.sol.Moved.a Storage 16 offset 0
+slot d0 At.sol.Moved.b Storage 17 offset 0
+storage-base d0 16
+callable d3
+callable d5

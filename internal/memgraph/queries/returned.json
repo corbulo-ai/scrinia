@@ -1,0 +1,27 @@
+{
+  "name": "returned",
+  "ask": "follow",
+  "direction": "forward",
+  "rules": [
+    {
+      "via": "owns",
+      "family": "owns",
+      "adj": "out",
+      "from": {"kinds": ["callable"], "deriveStatus": ["Complete"]},
+      "to": {"kinds": ["value"], "has": [{"family": "return", "adj": "out"}]}
+    }
+  ],
+  "ends": [
+    {"name": "target", "when": {"kinds": ["value"]}}
+  ],
+  "breaks": [
+    {
+      "kind": "absent",
+      "fromAttr": "deriveReason",
+      "detail": "its derived facts are absent: what it returns is not stored",
+      "when": {"kinds": ["callable"], "deriveStatus": ["Absent"]},
+      "farKey": "self",
+      "far": "none_stored"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+why: a struct naming one field twice under one condition is rustc's error E0124 (Reference, "Structs": field names
+     are unique). libc 0.2.161's fuchsia no_align.rs writes `__align` twice in pthread_rwlock_t, in a configuration
+     (not libc_align) rustc never builds; the index keeps every configuration, so it reads it. Both fields are
+     declared, in order: the first as written, the repeat keyed by its ordinal and Open TypeCheckError (the code
+     does not compile there), so the unit is not refused for one key held twice and nothing is dropped. Fields of
+     one name under different conditions (cfg_variant_members) are not repeats. ok is the control.
+-- Cargo.toml --
+[package]
+name = "dupfield"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct lock {
+    __align: [u32; 0],
+    __align: [u64; 0],
+}
+
+pub struct ok {
+    __align: [u32; 0],
+}
+-- want decls src/lib.rs --
+file src/lib.rs package dupfield class Source cond -
+d0 TypeDecl.Struct lock [Exported Outside] (Syntax, Exact)
+d1 Field.Named __align recv lock : [0]uint32 parent d0 order 0 (Syntax, Exact)
+d2 Field.Named __align recv lock : [0]uint64 parent d0 order 1 (Syntax, Open, TypeCheckError)
+d3 TypeDecl.Struct ok [Exported Outside] (Syntax, Exact)
+d4 Field.Named __align recv ok : [0]uint32 parent d3 order 0 (Syntax, Exact)
+visibility d0 Public
+visibility d1 Private
+visibility d2 Private
+visibility d3 Public
+visibility d4 Private

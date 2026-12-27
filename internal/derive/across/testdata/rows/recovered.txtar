@@ -1,0 +1,77 @@
+The recovered-return block (spec 6 row 45 (ii), (iii)): where a function with a defer statement returns after a deferred call recovered a panic. No edge enters it; the panic can come after any op, so at its start every variable's node is a merge at the block ("recovered merge") whose inputs are the entry and every definition of the variable in the rest of the body ("recovered-merge-in"). Its cleanup op (anchored at the closing brace) runs the deferred calls after that merge; a read of a named result whose storage is a cell reads the merge and the cleanup op (named); its exit set ("recovered-exit") is part of the exit join, so the join merges the normal exit's nodes with the recovered block's (named, unnamed, state). A deferred call that cannot recover leaves the block dead: no recovered rows (plain).
+-- a.go --
+package m
+
+type S struct{ n int }
+
+func named(a, b int) (q int) {
+	defer func() {
+		if recover() != nil {
+			q = -2
+		}
+	}()
+	q = -1
+	q = a / b
+	return q
+}
+
+func unnamed(p *int) int {
+	defer func() { recover() }()
+	return *p
+}
+
+func state(s *S, f func()) {
+	defer func() { recover() }()
+	s.n = 1
+	f()
+	s.n = 2
+}
+
+func plain(s *S) {
+	defer func() {}()
+	s.n = 1
+}
+-- want a.go named --
+== named
+L14 `}` reads recovered merge
+L14 `}` reads call L14 `}`
+L14 `}` after recovered merge
+recovered-merge-in entry
+recovered-merge-in L5 `func named(a, b int) (q int)`
+recovered-merge-in L11 `q`
+recovered-merge-in L12 `q`
+recovered-merge-in L13 `return q`
+recovered-merge-in call L13 `return q`
+merge-other recovered merge
+recovered-exit recovered merge
+recovered-exit call L14 `}`
+exits 1
+exit exit merge
+exit-merge-in recovered merge
+exit-merge-in call L14 `}`
+exit-merge-in L13 `return q`
+exit-merge-in call L13 `return q`
+-- want a.go unnamed --
+== unnamed
+L19 `}` after recovered merge
+only recovered-merge-in: entry, call L18 `return *p`
+only recovered-exit: call L19 `}`
+exits 1
+exit-merge-in call L18 `return *p`
+exit-merge-in call L19 `}`
+-- want a.go state --
+== state
+L26 `}` after recovered merge
+only recovered-merge-in: entry, L23 `s.n`, L25 `s.n`, call L21 `{ …`, call L24 `f()`
+only recovered-exit: recovered merge, call L26 `}`
+exits 1
+exit exit merge
+exit-merge-in recovered merge
+exit-merge-in call L26 `}`
+exit-merge-in L25 `s.n`
+exit-merge-in call L21 `{ …`
+-- want a.go plain --
+== plain
+only exit: L30 `s.n`, call L28 `{ …`
+only recovered-merge-in:
+only recovered-exit:

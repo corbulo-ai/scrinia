@@ -1,0 +1,11 @@
+rows: 160 177
+why: a regular expression literal is a RegExp (ECMA-262 RegularExpressionLiteral); a module const initialised by
+     one is declared a RegExp by its initialiser, so a read of it in a function is typed and its test call
+     resolves to RegExp.test.
+-- a.ts --
+const WORD = /\w+/g;
+export function f(s: string) {
+  return WORD.test(s);
+}
+-- want f --
+L3 `WORD` type globalThis.RegExp

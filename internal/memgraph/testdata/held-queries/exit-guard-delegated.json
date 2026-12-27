@@ -1,0 +1,1 @@
+{"name": "exit-guard-delegated", "ask": "find", "start": {"kinds": ["value"], "when": {"ops": ["Call"], "has": [{"family": "exit-guard", "adj": "out", "to": {"exits": ["Branch"]}}]}}}

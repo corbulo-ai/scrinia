@@ -1,0 +1,26 @@
+{
+  "name": "calls", "ask": "follow", "direction": "forward",
+  "lanes": ["value", "through"],
+  "rules": [
+    {"via": "in function", "family": "owns", "adj": "in", "from": {"kinds": ["value"]}, "to": {"kinds": ["callable"]}, "inLanes": ["value"]},
+    {"via": "owns", "family": "owns", "adj": "out", "from": {"kinds": ["callable"]}, "inLanes": ["value"]},
+    {"via": "calls", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxNone": ["Creation"]}, "to": {"kinds": ["callable"], "not": {"entryKind": ["Main", "Init", "TestEntry"]}, "hasNot": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "stop": false, "inLanes": ["value"]},
+    {"via": "dispatch candidate", "family": "call", "adj": "out", "from": {"kinds": ["callable"], "repo": "no"}, "to": {"kinds": ["callable"], "not": {"entryKind": ["Main", "Init", "TestEntry"]}, "hasNot": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "stop": false, "inLanes": ["value"]},
+    {"via": "calls", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxNone": ["Creation"]}, "to": {"kinds": ["callable"], "entryKind": ["Main", "Init", "TestEntry"]}, "stop": true, "inLanes": ["value"]},
+    {"via": "dispatch candidate", "family": "call", "adj": "out", "from": {"kinds": ["callable"], "repo": "no"}, "to": {"kinds": ["callable"], "entryKind": ["Main", "Init", "TestEntry"]}, "stop": true, "inLanes": ["value"]},
+    {"via": "calls", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxNone": ["Creation"]}, "to": {"kinds": ["callable"], "has": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "stop": true, "inLanes": ["value"]},
+    {"via": "dispatch candidate", "family": "call", "adj": "out", "from": {"kinds": ["callable"], "repo": "no"}, "to": {"kinds": ["callable"], "has": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "stop": true, "inLanes": ["value"]},
+    {"via": "called through the value made at", "family": "creation-call", "adj": "in", "from": {"kinds": ["value"]}, "to": {"kinds": ["value"]}, "lane": "through", "inLanes": ["value"]},
+    {"via": "the function of the value", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["callable"], "not": {"entryKind": ["Main", "Init", "TestEntry"]}, "hasNot": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "inLanes": ["through"], "lane": "value", "stop": false},
+    {"via": "the function of the value", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["callable"], "entryKind": ["Main", "Init", "TestEntry"]}, "inLanes": ["through"], "lane": "value", "stop": true},
+    {"via": "the function of the value", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["callable"], "has": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "inLanes": ["through"], "lane": "value", "stop": true}
+  ],
+  "ends": [
+    {"name": "called", "when": {"kinds": ["callable"]}}
+  ],
+  "breaks": [
+    {"kind": "open_dispatch", "reason": "OpenDispatch", "when": {"kinds": ["value"], "all": ["OpenDispatch"]}, "farKey": "self", "candidates": [{"via": "dispatch node", "family": "link", "adj": "out", "edge": {"kinds": "@call-edge-kinds"}}]},
+    {"kind": "open_dispatch", "reason": "OpenDispatch", "detail": "an indirect call: which callable runs is not stored", "when": {"kinds": ["value"], "all": ["Indirect"], "sub": {"query": "callee-query", "closed": "no"}}, "farKey": "self", "far": "none_stored"},
+    {"kind": "absent", "fromAbsent": true, "when": {"all": ["Absent"]}, "farKey": "self", "far": "none_stored"}
+  ]
+}

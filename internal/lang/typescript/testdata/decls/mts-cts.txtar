@@ -1,0 +1,30 @@
+rows: 308
+why: .mts and .cts are TypeScript modules whose format the extension forces (ES module, CommonJS); the old index
+     did not claim them. export = in a .cts exports the module value (here the binding x, which nothing writes
+     after its declaration). A default import of a CommonJS module binds its module value (Node's ES-module
+     loader and esModuleInterop agree), so b in c.mts is b.cts's x. Specifiers name the emitted .mjs/.cjs files,
+     which map to the sources (nodenext).
+-- a.mts --
+export const m = 1;
+-- b.cts --
+const x = 1;
+export = x;
+-- c.mts --
+import { m } from './a.mjs';
+import b from './b.cjs';
+-- want surface b.cts --
+default exact b.cts.x
+export= exact b.cts.x
+-- want decls b.cts --
+file b.cts package b.cts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Variable.Global x value 1 [Exported ReadOnly] (Syntax, Exact)
+attr Export d1 export= ""
+visibility d1 Public
+callable d0 role Init
+-- want decls c.mts --
+file c.mts package c.mts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member m -> a.mts.m (Resolved, Exact)
+d2 Import.Member b -> b.cts.x (Resolved, Exact)
+callable d0 role Init

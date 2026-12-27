@@ -1,0 +1,55 @@
+Which operand of an effect call is what (spec 7 S-6): a rule names the role of an operand — the path, the data, the
+query and its parameters, the command and its arguments, the URL, the format, the template's data — and the call has
+one row per label of the rule and role operand (a variadic parameter: one per argument). A call whose rule labels it
+and does not say its roles are complete has a row Unstated: "no path operand" is never read from silence. A rule
+with roles and no label (a formatting call) has rows with no label.
+H11e (library re-read from source): exec.Command also reads PATH and stats files through LookPath (os/exec
+exec.go:440-450, lp_unix.go:52-86), so it carries File and EnvRead beside ProcExec, one row per label and role
+operand; it leaves the command with no context and five of its fields unset (exec.go:398-402): LimitNone, and one
+MadeUnset a field. os.Hostname also reads /proc/sys/kernel/hostname (os/sys_linux.go:12-53): File beside EnvRead.
+-- a.go --
+package m
+
+import (
+	"database/sql"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"text/template"
+)
+
+func file(name string, data []byte) error { return os.WriteFile(name, data, 0o600) }
+
+func run(bin, arg string) *exec.Cmd { return exec.Command(bin, "-v", arg) }
+
+func fetch(url string) (*http.Response, error) { return http.Get(url) }
+
+func query(db *sql.DB, q string, id int) (*sql.Rows, error) { return db.Query(q, id) }
+
+func format(f string, n int) string { return fmt.Sprintf(f, n) }
+
+func render(t *template.Template, w *os.File, data any) error { return t.Execute(w, data) }
+
+func host() (string, error) { return os.Hostname() }
+-- want a.go file --
+== file
+only L12 `os.WriteFile(name, data, 0o600)` role: File Path L12 `name`, File Data L12 `data`, File Mode L12 `0o600`
+-- want a.go run --
+== run
+only L14 `exec.Command(bin, "-v", arg)` role: ProcExec Command L14 `bin`, ProcExec CommandArg L14 `"-v"`, ProcExec CommandArg L14 `arg`, File Command L14 `bin`, File CommandArg L14 `"-v"`, File CommandArg L14 `arg`, EnvRead Command L14 `bin`, EnvRead CommandArg L14 `"-v"`, EnvRead CommandArg L14 `arg`, ProcExec WaitNothing -, File WaitNothing -, EnvRead WaitNothing -, ProcExec LimitNone -, File LimitNone -, EnvRead LimitNone -, ProcExec MadeUnset -.os/exec.Cmd.Stdin, ProcExec MadeUnset -.os/exec.Cmd.Stdout, ProcExec MadeUnset -.os/exec.Cmd.Stderr, ProcExec MadeUnset -.os/exec.Cmd.WaitDelay, ProcExec MadeUnset -.os/exec.Cmd.Cancel, File MadeUnset -.os/exec.Cmd.Stdin, File MadeUnset -.os/exec.Cmd.Stdout, File MadeUnset -.os/exec.Cmd.Stderr, File MadeUnset -.os/exec.Cmd.WaitDelay, File MadeUnset -.os/exec.Cmd.Cancel, EnvRead MadeUnset -.os/exec.Cmd.Stdin, EnvRead MadeUnset -.os/exec.Cmd.Stdout, EnvRead MadeUnset -.os/exec.Cmd.Stderr, EnvRead MadeUnset -.os/exec.Cmd.WaitDelay, EnvRead MadeUnset -.os/exec.Cmd.Cancel
+-- want a.go fetch --
+== fetch
+only L16 `http.Get(url)` role: Network URL L16 `url`, Network Method - GET, Network WaitOwner -.net/http.DefaultClient, Network WaitOwner -.net/http.DefaultTransport, Network WaitConnect -.30, Network WaitUnlimited -
+-- want a.go query --
+== query
+only L18 `db.Query(q, id)` role: Store Query L18 `q`, Store QueryParam L18 `id`
+-- want a.go format --
+== format
+only L20 `fmt.Sprintf(f, n)` role: - Format L20 `f`
+-- want a.go render --
+== render
+only L22 `t.Execute(w, data)` role: - TemplateData L22 `data`
+-- want a.go host --
+== host
+only L24 `os.Hostname()` role: EnvRead Unstated -, File Unstated -

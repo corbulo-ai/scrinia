@@ -1,0 +1,96 @@
+rows: 230 232 233 235 237 370
+why: under jsx react an element is a call of the classic factory React.createElement(tag, props or null,
+     ...children) (tsc --jsx react): the factory is a dotted name bound in the file, here React's default import
+     of an export = module (the module), so createElement and Fragment are the module's members; key is an
+     ordinary prop; a fragment's tag is React.Fragment; an element without attributes passes null. The @jsx and
+     @jsxFrag pragmas name another factory and fragment factory (h, Frag: imported bindings); a spread child is
+     the call's spread argument. No runtime module is imported (the classic runtime makes no implicit import).
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "jsx": "react"}}
+-- package.json --
+{"name": "app", "dependencies": {"react": "^19.2.0"}, "devDependencies": {"@types/react": "^19.2.0"}}
+-- package-lock.json --
+{"lockfileVersion": 3, "packages": {"": {"name": "app"}, "node_modules/react": {"version": "19.2.4"}, "node_modules/@types/react": {"version": "19.2.14"}}}
+-- a.tsx --
+import React from 'react';
+export function A(x) {
+  return <div key="1">{x}<>t</></div>;
+}
+-- h.tsx --
+/** @jsx h */
+/** @jsxFrag Frag */
+import { h, Frag } from './lib';
+export const e = <p>{...xs}</p>;
+export const g = <>a</>;
+-- lib.ts --
+export function h() {}
+export const Frag = 1;
+-- want A --
+local x ? param
+L2 `x` ops: Param.Positional
+L2 `x` prov Syntax Exact
+L2 `x` type ?
+L3 `<div key="1">{x}<>t</></div>` ops: FuncRef.Function ConstructObject.Pointer Call.Plain
+L3 `<div key="1">{x}<>t</></div>` prov Resolved Exact
+L3 `<div key="1">{x}<>t</></div>` type ?
+L3 `<div key="1">{x}<>t</></div>` names npm:react.createElement
+L3 `<div key="1">{x}<>t</></div>` prov Syntax Exact
+L3 `<div key="1">{x}<>t</></div>` flag Implicit
+L3 `div` ops: Literal
+L3 `div` prov Syntax Exact
+L3 `div` type string
+L3 `"1"` ops: Literal
+L3 `"1"` prov Syntax Exact
+L3 `"1"` type string
+L3 `key="1"` ops: FieldWrite.Reference
+L3 `key="1"` prov Syntax Exact
+L3 `key="1"` names key
+L3 `x` ops: Use
+L3 `x` prov Syntax Exact
+L3 `x` type ?
+L3 `<>t</>` ops: FuncRef.Function GlobalRead Literal Call.Plain
+L3 `<>t</>` prov Resolved Exact
+L3 `<>t</>` type ?
+L3 `<>t</>` names npm:react.createElement
+L3 `<>t</>` names npm:react.Fragment
+L3 `<>t</>` prov Syntax Exact
+L3 `<>t</>` type nil
+L3 `<>t</>` flag Implicit
+L3 `t` ops: Literal
+L3 `t` prov Syntax Exact
+L3 `t` type string
+L3 `return <div key="1">{x}<>t</></div>;` ops: return
+-- want init:h.tsx --
+L4 `<p>{...xs}</p>` ops: FuncRef.Function Literal Call.Plain
+L4 `<p>{...xs}</p>` prov Resolved Exact
+L4 `<p>{...xs}</p>` type ?
+L4 `<p>{...xs}</p>` names lib.ts.h
+L4 `<p>{...xs}</p>` prov Syntax Exact
+L4 `<p>{...xs}</p>` type nil
+L4 `<p>{...xs}</p>` flag Spread
+L4 `<p>{...xs}</p>` flag Implicit
+L4 `p` ops: Literal
+L4 `p` prov Syntax Exact
+L4 `p` type string
+L4 `xs` ops: GlobalRead
+L4 `xs` prov Resolved Open MissingDependency
+L4 `xs` type ?
+L4 `xs` names globalThis.xs
+L4 `e` ops: GlobalWrite.Reference
+L4 `e` prov Syntax Exact
+L4 `e` names h.tsx.e
+L5 `<>a</>` ops: FuncRef.Function GlobalRead Literal Call.Plain
+L5 `<>a</>` prov Resolved Exact
+L5 `<>a</>` type ?
+L5 `<>a</>` names lib.ts.h
+L5 `<>a</>` names lib.ts.Frag
+L5 `<>a</>` prov Syntax Exact
+L5 `<>a</>` type nil
+L5 `<>a</>` flag Implicit
+L5 `a` ops: Literal
+L5 `a` prov Syntax Exact
+L5 `a` type string
+L5 `g` ops: GlobalWrite.Reference
+L5 `g` prov Syntax Exact
+L5 `g` names h.tsx.g
+L1 `/** @jsx h */ …` ops: return

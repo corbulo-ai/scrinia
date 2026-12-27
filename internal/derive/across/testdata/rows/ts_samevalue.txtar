@@ -1,0 +1,42 @@
+Same value in TypeScript and JavaScript, whose declared types the run time does not check. A regular
+expression literal creates a new RegExp object on every evaluation (ECMA-262 §13.2.7.3), each with its own
+lastIndex, flags g or y or none: two literals are two values (regexes). A member read runs whatever the object holds
+under the name at run time: a getter implementing a declared property (an interface property, a class's property a
+getter of a subclass or of a structurally typed object provides) yields a value per read (OrdinaryGet calls it each
+time), so two reads of a declared property are two values unless the property is proven an own data property
+(reads). Controls that merge: two calls of the deterministic toLowerCase on a string literal (its receiver proven
+primitive, String.prototype.toLowerCase reads nothing else), and two string literals of one text.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "strict": true}}
+-- a.ts --
+export function regexes(s: string): number {
+  const a = /x/g;
+  const b = /x/g;
+  const c = /y/;
+  const d = /y/;
+  a.exec(s);
+  c.exec(s);
+  return b.lastIndex + (c === d ? 1 : 0);
+}
+export interface I { n: number }
+export class C { m = 1 }
+export function reads(o: I, k: C): boolean {
+  return o.n === o.n && k.m === k.m;
+}
+export function controls(): boolean {
+  const x = "AB".toLowerCase();
+  const y = "AB".toLowerCase();
+  return x === y && "ab" === "ab";
+}
+-- want a.ts regexes --
+== regexes
+no L2 `/x/g` same L3 `/x/g`
+no L4 `/y/` same L5 `/y/`
+-- want a.ts reads --
+== reads
+no L13 `o.n`#1 same L13 `o.n`#2
+no L13 `k.m`#1 same L13 `k.m`#2
+-- want a.ts controls --
+== controls
+L16 `"AB".toLowerCase()` same L17 `"AB".toLowerCase()`
+L18 `"ab"`#1 same L18 `"ab"`#2

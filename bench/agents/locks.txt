@@ -1,0 +1,2 @@
+In the non-test Go code of this repository, find every place that takes a mutex (Lock or RLock) while the same goroutine may already hold another mutex, on some path. The outer mutex may have been taken in the same function or in a function that calls it, at any distance. Count only locks taken by code of this repository, not inside its dependencies. Leave out *_test.go and the directories test/ and plugin/test/.
+Answer with one line per inner lock and nothing else after the list: inner/file.go:LINE <- outer/file.go:LINE

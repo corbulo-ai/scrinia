@@ -1,0 +1,2 @@
+{"wrong": "aux: \"jump\" is no aux value of family cflow", "name": "wrong-s4-cflow-step", "ask": "follow", "direction": "forward",
+  "rules": [{"via": "control flow", "family": "cflow", "adj": "out", "edge": {"aux": ["jump"]}}]}

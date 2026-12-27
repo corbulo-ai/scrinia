@@ -1,0 +1,41 @@
+Relative imports (solc documentation, "Import Path Resolution"): an import path that starts with ./ or ../ is
+relative: it is joined to the directory of the importing source unit and normalised, so "../b/B.sol" from
+src/a/A.sol names src/b/B.sol, "./C.sol" names src/a/C.sol and "./../b/./B.sol" from src/a/C.sol names src/b/B.sol.
+A whole-file import `import "f";` brings every global name of f into the importing file's global scope
+(import-dot); every Solidity import is visible to the files importing the importer (solc's global symbols include
+the imported ones: exported). No foundry.toml or remappings.txt: one default project at the checkout root. No
+import cycle: one unit per source unit, after the units it imports. The pragma's version range decides the
+arithmetic: ^0.8.20 admits only versions >= 0.8.0, whose arithmetic is checked; a file with no version pragma is
+unstated (the compiler chosen decides).
+-- want --
+unit src/a/A.sol project=. default
+unit src/a/C.sol project=. default
+unit src/b/B.sol project=. default
+file src/a/A.sol src/a/A.sol
+file src/a/C.sol src/a/C.sol
+file src/b/B.sol src/b/B.sol
+dep src/a/A.sol src/a/C.sol
+dep src/a/A.sol src/b/B.sol
+dep src/a/C.sol src/b/B.sol
+import src/a/A.sol:2 ../b/B.sol -> src/b/B.sol relative
+import src/a/A.sol:3 ./C.sol -> src/a/C.sol relative
+import src/a/C.sol:1 ./../b/./B.sol -> src/b/B.sol relative
+decl src/a/A.sol:2 import-dot * -> src/b/B.sol exported exact
+decl src/a/A.sol:3 import-dot * -> src/a/C.sol exported exact
+decl src/a/C.sol:1 import-dot * -> src/b/B.sol exported exact
+pragma src/a/A.sol:1 solidity ^0.8.20
+pragma src/b/B.sol:1 solidity ^0.8.20
+arith src/a/A.sol checked
+arith src/a/C.sol unstated
+arith src/b/B.sol checked
+-- src/a/A.sol --
+pragma solidity ^0.8.20;
+import "../b/B.sol";
+import "./C.sol";
+contract A is B, C {}
+-- src/a/C.sol --
+import "./../b/./B.sol";
+contract C is B {}
+-- src/b/B.sol --
+pragma solidity ^0.8.20;
+contract B {}

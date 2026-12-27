@@ -1,0 +1,4 @@
+{
+  "name": "literal-origins", "extends": "origins",
+  "stopUnlessEnds": ["literal", "global_outside"]
+}

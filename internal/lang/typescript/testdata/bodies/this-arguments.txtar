@@ -1,0 +1,58 @@
+rows: 153 165
+why: a plain function's this is its receiver (whatever the call supplies); the arguments object of a sloppy
+     script function aliases its parameters (ECMA-262 CreateMappedArgumentsObject), so it is not modeled: a value
+     of every parameter, Open DynamicName. In a script (no module syntax) this at top level is the global object in
+     sloppy mode, so an arrow's lexical this there is not modeled either (DynamicCode). with (o) resolves every
+     name in its body on o first: the statement is not modeled (DynamicName), its object still evaluated.
+-- a.js --
+function f(a) { return arguments[0] + this; }
+const g = () => this;
+function w(o) { with (o) { p; } }
+-- want f --
+local this ? receiver
+local a ? param
+local arguments ? var
+L1 `function f(a) { return arguments[0] + this; }` ops: Param.Receiver OpaqueValue Define.Reference
+L1 `function f(a) { return arguments[0] + this; }` prov Syntax Exact
+L1 `function f(a) { return arguments[0] + this; }` type ?
+L1 `function f(a) { return arguments[0] + this; }` prov Syntax Open DynamicName
+L1 `a` ops: Param.Positional
+L1 `a` prov Syntax Exact
+L1 `a` type ?
+L1 `arguments` ops: Use
+L1 `arguments` prov Syntax Exact
+L1 `arguments` type ?
+L1 `0` ops: Literal
+L1 `0` prov Syntax Exact
+L1 `0` type float64
+L1 `arguments[0]` ops: ElemRead.Member
+L1 `arguments[0]` may-panic NilDeref
+L1 `arguments[0]` prov Syntax Exact
+L1 `arguments[0]` type ?
+L1 `this` ops: Use
+L1 `this` prov Syntax Exact
+L1 `this` type ?
+L1 `arguments[0] + this` ops: Operator.Add
+L1 `arguments[0] + this` prov Typed Open UncheckedType
+L1 `arguments[0] + this` type ?
+L1 `return arguments[0] + this;` ops: return
+L1 `function f(a) { return arguments[0] + this; }` opaque Value DynamicName row 160
+-- want g --
+L2 `this` ops: OpaqueValue return
+L2 `this` prov Syntax Open DynamicCode
+L2 `this` type ?
+L2 `this` opaque Value DynamicCode row 165
+-- want w --
+local o ? param
+L3 `o`#1 ops: Param.Positional
+L3 `o`#1 prov Syntax Exact
+L3 `o`#1 type ?
+L3 `o`#2 ops: Use
+L3 `o`#2 prov Syntax Exact
+L3 `o`#2 type ?
+L3 `with (o) { p; }` ops: OpaqueStmt
+L3 `with (o) { p; }` prov Syntax Open DynamicName
+L3 `{ with (o) { p; } }` ops: Literal return
+L3 `{ with (o) { p; } }` prov Syntax Exact
+L3 `{ with (o) { p; } }` type undefined
+L3 `with (o) { p; }` opaque Region DynamicName row 153

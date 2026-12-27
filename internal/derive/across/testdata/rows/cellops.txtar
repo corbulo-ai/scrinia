@@ -1,0 +1,49 @@
+Three access corrections (spec 2 C6): an append writes through its own value, the old array or the fresh one (app); a close writes the channel's element cell with no value, so a receive after it reads the close, not the send before it (closed); a conversion from bytes to a string reads the bytes' elements (str); a slice-to-array conversion reads the slice's elements, then writes the fresh array's (arr).
+-- a.go --
+package m
+
+func app(xs []int, v int) int {
+	ys := append(xs, v)
+	return ys[0]
+}
+
+func closed(v int) int {
+	ch := make(chan int, 1)
+	ch <- v
+	close(ch)
+	return <-ch
+}
+
+func str(n byte) string {
+	bs := make([]byte, 2)
+	bs[0] = n
+	return string(bs)
+}
+
+func arr(xs []int, v int) int {
+	xs[0] = v
+	a := [2]int(xs)
+	return a[0]
+}
+-- want a.go app --
+== app
+L5 `ys[0]` reads L4 `append(xs, v)`
+no L5 `ys[0]` reads L4 `append(xs, v)` definite
+L5 `ys` origins param xs
+L5 `ys` origins alloc L4 `append(xs, v)`
+only L4 `append(xs, v)` self: param xs, alloc L4 `append(xs, v)`
+-- want a.go closed --
+== closed
+L12 `<-ch` reads L11 `close(ch)`
+no L12 `<-ch` reads L10 `ch <- v`
+L11 `close(ch)` after L10 `ch <- v`
+L12 `<-ch` closed
+-- want a.go str --
+== str
+L18 `string(bs)` reads L17 `bs[0]`
+L18 `string(bs)` closed
+-- want a.go arr --
+== arr
+L23 `[2]int(xs)` reads L22 `xs[0]`
+L24 `a[0]` reads L23 `a`
+no L24 `a[0]` reads L23 `[2]int(xs)`

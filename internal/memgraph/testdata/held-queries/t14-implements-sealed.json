@@ -1,0 +1,1 @@
+{"name": "t14-implements-sealed", "ask": "reach", "direction": "forward", "start": {"kinds": ["decl"], "when": {"has": [{"family": "implements", "adj": "out", "to": {"decl": ["example.com/m.sealed"]}}]}}}

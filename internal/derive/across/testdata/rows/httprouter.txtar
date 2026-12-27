@@ -1,0 +1,29 @@
+httprouter wiring (spec 5 row 48): routes by method, by a method argument, and of a plain http handler function.
+The router has no groups and no middleware: a path is the whole route.
+-- a.go --
+package m
+
+import (
+	"net/http"
+
+	"github.com/julienschmidt/httprouter"
+)
+
+func h(w http.ResponseWriter, r *http.Request, ps httprouter.Params) {}
+
+func plain(w http.ResponseWriter, r *http.Request) {}
+
+func routes() *httprouter.Router {
+	r := httprouter.New()
+	r.GET("/a/:id", h)
+	r.Handle("POST", "/b", h)
+	r.HandlerFunc("GET", "/c", plain)
+	return r
+}
+-- want a.go routes --
+== routes
+only L14 `httprouter.New()` item: Router - on - handler - Exact makes result #0
+only L15 `r.GET("/a/:id", h)` item: Route Get "/a/:id" on result L14 `httprouter.New()` handler function h is h Exact Absolute
+only L16 `r.Handle("POST", "/b", h)` item: Route Post "/b" on result L14 `httprouter.New()` handler function h is h Exact Absolute
+only L17 `r.HandlerFunc("GET", "/c", plain)` item: Route Get "/c" on result L14 `httprouter.New()` handler function plain is plain Exact Absolute
+only L15 `r.GET("/a/:id", h)` passes: L15 `h` #0 built Copy later, L15 `h` #1 outside Request Copy later, L15 `h` #2 outside Path Copy later

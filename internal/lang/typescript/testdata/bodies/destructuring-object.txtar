@@ -1,0 +1,132 @@
+rows: 164 210 220 222 223 224 225
+why: an object pattern reads each property of the value in order (ECMA-262 PropertyBindingInitialization): a
+     shorthand or a named key (an identifier, a quoted string, a number) is the named member, a computed key is
+     evaluated where it stands and reads a dynamic member (ElemMember); reading a member of null or undefined
+     throws (NilDeref). A default is evaluated only when the value read is undefined (=== undefined: null does not
+     trigger it) and merges with it. A rest property is a fresh object holding every own member of the value but
+     the ones the pattern names, a defaulted one included (CopyMembers Except); when a key is computed, which member it excludes is known only
+     at run time (Open, DynamicName). A nested pattern destructures the member it reads.
+-- a.js --
+export function f(o, k) {
+  const { a, b: c, "q-k": d, 0: z, [k]: e = 1, g = 2, ...r } = o;
+  return r;
+}
+export function n(o) {
+  const { user: { id }, ...rest } = o;
+  return id;
+}
+-- want f --
+local o ? param
+local k ? param
+local a ? var
+local c ? var
+local d ? var
+local z ? var
+local e ? var
+local g ? var
+local r ? var
+L1 `o` ops: Param.Positional
+L1 `o` prov Syntax Exact
+L1 `o` type ?
+L1 `k` ops: Param.Positional
+L1 `k` prov Syntax Exact
+L1 `k` type ?
+L2 `o` ops: Use
+L2 `o` prov Syntax Exact
+L2 `o` type ?
+L2 `a` ops: FieldRead Define.Reference
+L2 `a` may-panic NilDeref
+L2 `a` prov Syntax Exact
+L2 `a` type ?
+L2 `a` names a
+L2 `b: c` ops: FieldRead
+L2 `b: c` may-panic NilDeref
+L2 `b: c` prov Syntax Exact
+L2 `b: c` type ?
+L2 `b: c` names b
+L2 `c` ops: Define.Reference
+L2 `c` prov Syntax Exact
+L2 `"q-k": d` ops: FieldRead
+L2 `"q-k": d` may-panic NilDeref
+L2 `"q-k": d` prov Syntax Exact
+L2 `"q-k": d` type ?
+L2 `"q-k": d` names q-k
+L2 `d` ops: Define.Reference
+L2 `d` prov Syntax Exact
+L2 `0: z` ops: FieldRead
+L2 `0: z` may-panic NilDeref
+L2 `0: z` prov Syntax Exact
+L2 `0: z` type ?
+L2 `0: z` names 0
+L2 `z` ops: Define.Reference
+L2 `z` prov Syntax Exact
+L2 `k` ops: Use
+L2 `k` prov Syntax Exact
+L2 `k` type ?
+L2 `[k]: e = 1` ops: ElemRead.Member
+L2 `[k]: e = 1` may-panic NilDeref
+L2 `[k]: e = 1` prov Syntax Exact
+L2 `[k]: e = 1` type ?
+L2 `e = 1` ops: Literal Operator.Eq Merge.ShortCircuit branch jump.next
+L2 `e = 1` prov Syntax Exact
+L2 `e = 1` type undefined
+L2 `e = 1` type bool
+L2 `e = 1` type ?
+L2 `1` ops: Literal
+L2 `1` prov Syntax Exact
+L2 `1` type float64
+L2 `e` ops: Define.Reference
+L2 `e` prov Syntax Exact
+L2 `g = 2` ops: FieldRead Literal Operator.Eq Merge.ShortCircuit branch jump.next
+L2 `g = 2` may-panic NilDeref
+L2 `g = 2` prov Syntax Exact
+L2 `g = 2` type ?
+L2 `g = 2` names g
+L2 `g = 2` type undefined
+L2 `g = 2` type bool
+L2 `2` ops: Literal
+L2 `2` prov Syntax Exact
+L2 `2` type float64
+L2 `g` ops: Define.Reference
+L2 `g` prov Syntax Exact
+L2 `...r` ops: ConstructObject.Pointer CopyMembers.Except
+L2 `...r` prov Syntax Exact
+L2 `...r` type ?
+L2 `...r` may-panic NilDeref
+L2 `...r` prov Syntax Open DynamicName
+L2 `r` ops: Define.Reference
+L2 `r` prov Syntax Exact
+L3 `r` ops: Use
+L3 `r` prov Syntax Exact
+L3 `r` type ?
+L3 `return r;` ops: return
+-- want n --
+local o ? param
+local id ? var
+local rest ? var
+L5 `o` ops: Param.Positional
+L5 `o` prov Syntax Exact
+L5 `o` type ?
+L6 `o` ops: Use
+L6 `o` prov Syntax Exact
+L6 `o` type ?
+L6 `user: { id }` ops: FieldRead
+L6 `user: { id }` may-panic NilDeref
+L6 `user: { id }` prov Syntax Exact
+L6 `user: { id }` type ?
+L6 `user: { id }` names user
+L6 `id` ops: FieldRead Define.Reference
+L6 `id` may-panic NilDeref
+L6 `id` prov Syntax Exact
+L6 `id` type ?
+L6 `id` names id
+L6 `...rest` ops: ConstructObject.Pointer CopyMembers.Except
+L6 `...rest` prov Syntax Exact
+L6 `...rest` type ?
+L6 `...rest` may-panic NilDeref
+L6 `rest` ops: Define.Reference
+L6 `rest` prov Syntax Exact
+L7 `id` ops: Use
+L7 `id` prov Syntax Exact
+L7 `id` type ?
+L7 `return id;` ops: return

@@ -1,0 +1,27 @@
+Transfer row C7. A deferred call applies at each exit, after the body's last write: the function leaves t.n zero.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func reset(t *T) { t.n = 0 }
+
+func f(t *T, v int) {
+	defer reset(t)
+	t.n = v
+}
+
+func g(t *T) int {
+	t.n = 1
+	defer reset(t)
+	return t.n
+}
+-- want a.go f --
+== f
+L9 `t.n` after entry
+-- want a.go reset --
+== reset
+-- want a.go g --
+== g
+L15 `t.n` reads L13 `t.n`
+no L15 `t.n` reads call L14 `reset(t)`

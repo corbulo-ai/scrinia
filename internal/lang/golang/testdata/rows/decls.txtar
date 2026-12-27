@@ -1,0 +1,115 @@
+rows: D01 D03 D06 D07 D08 D09 D10 D11 D12 E04 E22
+ledger: A-001 A-002 A-007 A-008 A-009 A-010 A-011 A-015 A-016 A-019 A-020 A-022 A-023 A-024 A-026 A-027 A-029 A-032 A-034 A-036 A-038 A-144
+why: declarations in source order: imports first (binding name, target package), then each spec and function
+     with its type parameters, receiver, parameters and results; a type declaration's type is its underlying
+     type; constants carry their value (iota counts within the block); doc comments become Doc attributes and
+     a struct tag one attribute per key. The file's package-variable initialisers run in the file init scope,
+     the last callable; dot-imported names resolve like qualified ones.
+-- p.go --
+package p
+
+import (
+	_ "embed"
+	. "errors"
+	"fmt"
+	str "strings"
+)
+
+// Max is the most.
+const Max = 10
+
+const (
+	A Kind = iota
+	B
+)
+
+// Kind is a kind.
+type Kind int
+
+var G = fmt.Sprint(Max)
+
+type T struct {
+	N int `json:"n,omitempty"`
+	Kind
+}
+
+type I interface {
+	M() error
+}
+
+type L[E any] []E
+
+type Alias = T
+
+func (t *T) Get() int { return t.N }
+
+func init() {}
+
+func use() {
+	_ = str.ToUpper
+	_ = New
+}
+-- want decls p.go --
+file p.go package p class Source cond -
+d0 Import.Blank _ -> embed
+d1 Import.Dot . -> errors
+d2 Import.Plain fmt -> fmt
+d3 Import.Alias str -> strings
+d4 Variable.Constant Max : untyped int value 10 [Exported Outside]
+d5 Variable.Constant A : p.Kind value 0 [Exported Outside]
+d6 Variable.Constant B : p.Kind value 1 [Exported Outside]
+d7 TypeDecl.Defined Kind : int [Exported Outside]
+d8 Variable.Global G : string [Exported Outside]
+d9 TypeDecl.Struct T : struct{N int; p.Kind} [Exported Outside]
+d10 Field.Named N : int parent d9 order 0 [Exported Outside ReflectWritable]
+d11 Field.Embedded Kind : p.Kind parent d9 order 1 [Exported Outside ReflectWritable]
+d12 TypeDecl.Interface I : interface{M func() error} [Exported Outside]
+d13 Callable.InterfaceMethod M recv I : func() error parent d12 [Exported Outside]
+d14 TypeDecl.Defined L : []E [Exported Generic Outside]
+d15 TypeParam E : any parent d14 order 0
+d16 TypeDecl.Alias Alias : p.T [Exported Outside]
+d17 Callable.Method Get recv T : func() int [Exported HasBody Outside]
+d18 Param.Receiver t : *p.T parent d17 order 0
+d19 Result.Unnamed _ : int parent d17 order 0
+d20 Callable.InitFunc init recv p.go : func() [HasBody]
+d21 Callable.Function use : func() [HasBody]
+d22 Callable.PackageInit _ recv p.go [HasBody]
+attr Doc d4 - "Max is the most."
+attr Doc d7 - "Kind is a kind."
+attr StructTag d10 json "n,omitempty"
+visibility d4 Public
+visibility d5 Public
+visibility d6 Public
+visibility d7 Public
+visibility d8 Public
+visibility d9 Public
+visibility d10 Public
+visibility d11 Public
+visibility d12 Public
+visibility d13 Public
+visibility d14 Public
+visibility d16 Public
+visibility d17 Public
+visibility d21 Package
+callable d17
+callable d20 role Init
+callable d21
+callable d22 role Init
+-- want T.Get --
+local t *p.T receiver
+L36 `func (t *T) Get() int` ops: Param.Receiver
+L36 `t` ops: Use
+L36 `t.N` ops: FieldRead
+L36 `t.N` may-panic NilDeref
+L36 `return t.N` ops: return
+-- want use --
+L41 `ToUpper` ops: FuncRef.Function
+L42 `New` ops: FuncRef.Function
+L40 `{ …` ops: return
+-- want init:p.go --
+L21 `Sprint` ops: FuncRef.Function
+L21 `Max` ops: Literal Convert.ToInterface
+L21 `Max` flag Implicit
+L21 `fmt.Sprint(Max)` ops: ConstructCollection.Variadic Call.Plain
+L21 `G` ops: GlobalWrite.Copy
+L1 `package p …` ops: return

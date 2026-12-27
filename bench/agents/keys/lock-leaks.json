@@ -1,0 +1,1 @@
+{"must": ["plugin/dnstap/listener.go:201", "plugin/dynupdate/store.go:176", "plugin/file/zone.go:168", "plugin/file/zone.go:190", "plugin/kubernetes/controller.go:418", "plugin/loadbalance/weighted.go:162", "plugin/loop/loop.go:104", "plugin/loop/loop.go:75", "plugin/pkg/log/listener.go:72", "plugin/pkg/log/listener.go:87"], "may": []}

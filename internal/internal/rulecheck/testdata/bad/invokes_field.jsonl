@@ -1,0 +1,1 @@
+{"pkg": "example.com/lib", "recv": "Server", "name": "Serve", "module": "example.com/lib", "versions": {"min": "v1.0.0", "max": "v1.0.0"}, "summary": {"params": 1, "results": 0, "invokes": [{"kind": "recv", "field": "Name"}]}, "sources": ["example.com/lib@v1.0.0 c.go:21-22: Serve calls the handler s.H with n"]}

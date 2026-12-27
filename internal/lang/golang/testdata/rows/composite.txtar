@@ -1,0 +1,56 @@
+rows: E07 E08 E23
+ledger: A-096 A-097 A-098 A-099 A-137
+why: a composite literal creates a fresh object or collection, then writes each element in source order (its
+     index or key first, then its value); a fresh object cannot be nil and a literal's indices are in range, so
+     those writes carry no panic marks. An elided element type is a nested literal of the element type.
+-- p.go --
+package p
+
+type P struct{ X, Y int }
+
+func f(y int) []P {
+	a := P{X: 1, Y: y}
+	b := &P{2, y}
+	m := map[string]int{"a": 1}
+	arr := [2]int{1, 2}
+	_ = m
+	_ = arr
+	return []P{a, *b, {X: 3}}
+}
+-- want f --
+local y int param
+local a p.P var
+local b *p.P var
+local m map[string]int var
+local arr [2]int var
+L5 `func f(y int) []P` ops: Param.Positional
+L6 `P{X: 1, Y: y}` ops: ConstructObject.Value
+L6 `1` ops: Literal
+L6 `X: 1` ops: FieldWrite.Copy
+L6 `y` ops: Use
+L6 `Y: y` ops: FieldWrite.Copy
+L6 `a` ops: Define.Copy
+L7 `P{2, y}` ops: ConstructObject.Pointer
+L7 `2` ops: Literal FieldWrite.Copy
+L7 `y` ops: Use FieldWrite.Copy
+L7 `b` ops: Define.Reference
+L8 `map[string]int{"a": 1}` ops: ConstructCollection.MapLiteral
+L8 `"a"` ops: Literal
+L8 `1` ops: Literal
+L8 `"a": 1` ops: ElemWrite.Map
+L8 `m` ops: Define.Reference
+L9 `[2]int{1, 2}` ops: ConstructCollection.ArrayLiteral
+L9 `1` ops: Literal Literal ElemWrite.Index
+L9 `2` ops: Literal Literal ElemWrite.Index
+L9 `arr` ops: Define.Copy
+L10 `m` ops: Use
+L11 `arr` ops: Use
+L12 `[]P{a, *b, {X: 3}}` ops: ConstructCollection.SliceLiteral
+L12 `a` ops: Literal Use ElemWrite.Index
+L12 `*b` ops: Literal Load ElemWrite.Index
+L12 `*b` may-panic NilDeref
+L12 `b` ops: Use
+L12 `{X: 3}` ops: Literal ConstructObject.Value ElemWrite.Index
+L12 `3` ops: Literal
+L12 `X: 3` ops: FieldWrite.Copy
+L12 `return []P{a, *b, {X: 3}}` ops: return

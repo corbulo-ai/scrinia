@@ -1,0 +1,45 @@
+A workspace root's [patch.crates-io] that Cargo does not apply: the patched package scorer is version 0.4.0, which does
+not satisfy app's requirement "0.3" (^0.3: >=0.3.0, <0.4.0), so Cargo takes scorer from crates.io as without the patch.
+Answers from the source: app's library does not depend on the checkout's scorer; `use scorer::score` names the
+crates.io package scorer (no stub of it: unresolved, as any crates.io dependency without a stub).
+-- want --
+unit scorer/lib lib scorer/src/lib.rs edition=2021
+unit scorer/lib#test lib-test scorer/src/lib.rs edition=2021
+unit app/lib lib app/src/lib.rs edition=2021
+unit app/lib#test lib-test app/src/lib.rs edition=2021
+file scorer/lib scorer/src/lib.rs crate owned
+file scorer/lib#test scorer/src/lib.rs crate member
+file app/lib app/src/lib.rs crate owned
+file app/lib#test app/src/lib.rs crate member
+dep scorer/lib#test scorer/lib
+dep app/lib#test app/lib
+decl app/src/lib.rs:1 import-plain score -> scorer score open:MissingDependency
+-- Cargo.toml --
+[workspace]
+members = ["scorer", "app"]
+
+[patch.crates-io]
+scorer = { path = "scorer" }
+-- scorer/Cargo.toml --
+[package]
+name = "scorer"
+version = "0.4.0"
+edition = "2021"
+-- scorer/src/lib.rs --
+pub fn score(n: u32) -> u32 {
+    n * 2
+}
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+scorer = "0.3"
+-- app/src/lib.rs --
+use scorer::score;
+
+pub fn run() -> u32 {
+    score(3)
+}

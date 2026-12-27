@@ -1,0 +1,83 @@
+rows: 58 80 84 85 86 87 89 90 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 114 81 82 83
+why: type syntax maps to model types without evaluating anything (old case 32: no type position creates a
+     run-time fact; the import('./m') type is resolved through the configuration like a type-only import).
+     Literal types keep their value (number literals are binary64, -2 included), T[] and Array<T> are the same
+     sequence type, readonly arrays are read-only sequences, a tuple keeps its slots (the optional and rest marks
+     are its slot flags), a rest parameter of a function type is variadic, a constructor type is an object type
+     with one construct signature, and an indexed access P['k'] selects the member k of P. typeof, keyof,
+     template-literal, conditional (with infer) and mapped types need evaluation the index does not do: each is
+     TypeUnresolved with an unresolved record (MissingType); typeof x names the value x it queries (a reader
+     that evaluates it reads x's declared type). The mapped-type modifiers ?:, +?: and -?: sit inside
+     mapped types.
+-- tsconfig.json --
+{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler"}}
+-- m.ts --
+export interface P { k: string }
+export const x = 1;
+-- a.ts --
+import type { P } from './m';
+type Q = import('./m').P;
+type R = typeof x;
+type S = keyof P;
+type T = P['k'];
+type U = `id-${string}`;
+type V<X extends string> = X extends `${infer H}!` ? H : never;
+type W = { [K in keyof P]: P[K] };
+type W2 = { [K in keyof P]?: P[K] };
+type W3 = { [K in keyof P]+?: P[K] };
+type W4 = { [K in keyof P]-?: P[K] };
+type L = 'a' | 1 | -2 | true | null | undefined;
+type Tu = [string, number?, ...boolean[]];
+type Fn = (a: P, b?: number, ...c: string[]) => void;
+type Ctor = new (s: string) => P;
+type Arr = Array<P> | P[] | (readonly number[]);
+type I = P & { extra: bigint };
+let x: symbol;
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Import.Member P -> m.ts.P [TypeOnly] (Resolved, Exact)
+d2 TypeDecl.Alias Q : m.ts.P [TypeOnly] (Syntax, Exact)
+d3 TypeDecl.Alias R : ?a.ts.x [TypeOnly] (Syntax, Exact)
+d4 TypeDecl.Alias S : ? [TypeOnly] (Syntax, Exact)
+d5 TypeDecl.Alias T : m.ts.P::k [TypeOnly] (Syntax, Exact)
+d6 TypeDecl.Alias U : ? [TypeOnly] (Syntax, Exact)
+d7 TypeDecl.Alias V : ? [Generic TypeOnly] (Syntax, Exact)
+d8 TypeParam X : string parent d7 order 0 (Syntax, Exact)
+d9 TypeDecl.Alias W : ? [TypeOnly] (Syntax, Exact)
+d10 TypeDecl.Alias W2 : ? [TypeOnly] (Syntax, Exact)
+d11 TypeDecl.Alias W3 : ? [TypeOnly] (Syntax, Exact)
+d12 TypeDecl.Alias W4 : ? [TypeOnly] (Syntax, Exact)
+d13 TypeDecl.Alias L : literal "a" | literal 1 | literal -2 | literal true | nil | undefined [TypeOnly] (Syntax, Exact)
+d14 TypeDecl.Alias Tu : (string, float64, []bool) [TypeOnly] (Syntax, Exact)
+d15 TypeDecl.Alias Fn : func(m.ts.P, float64, ...string) void [TypeOnly] (Syntax, Exact)
+d16 TypeDecl.Alias Ctor : interface{new func(string) m.ts.P} [TypeOnly] (Syntax, Exact)
+d17 TypeDecl.Alias Arr : []m.ts.P | []m.ts.P | readonly []float64 [TypeOnly] (Syntax, Exact)
+d18 TypeDecl.Alias I : m.ts.P & interface{extra bigint} [TypeOnly] (Syntax, Exact)
+d19 Variable.Global x : symbol (Syntax, Exact)
+unresolved Type typeof x MissingType
+unresolved Type keyof P MissingType
+unresolved Type `id-${string}` MissingType
+unresolved Type X extends `${infer H}!` ? H : never MissingType
+unresolved Type { [K in keyof P]: P[K] } MissingType
+unresolved Type { [K in keyof P]?: P[K] } MissingType
+unresolved Type { [K in keyof P]+?: P[K] } MissingType
+unresolved Type { [K in keyof P]-?: P[K] } MissingType
+visibility d2 Private
+visibility d3 Private
+visibility d4 Private
+visibility d5 Private
+visibility d6 Private
+visibility d7 Private
+visibility d9 Private
+visibility d10 Private
+visibility d11 Private
+visibility d12 Private
+visibility d13 Private
+visibility d14 Private
+visibility d15 Private
+visibility d16 Private
+visibility d17 Private
+visibility d18 Private
+visibility d19 Private
+callable d0 role Init

@@ -1,0 +1,87 @@
+A virtual workspace (no [package] in the root manifest: it builds nothing itself) with members = ["crates/*"]: two
+member packages. core-lib inherits version and edition from [workspace.package] (edition 2021) and its serde
+requirement from [workspace.dependencies]. tool depends on core-lib by path under the name corelib (package =
+"core-lib" renames it), so `use corelib::...` names core-lib's library crate. Cargo's targets: core-lib has a library
+(src/lib.rs) and so the library's unit-test build (cfg(test), a separate unit sharing the library's files); tool has
+one binary (src/main.rs) and no library. Order: the library before its test build and before tool's binary, which
+depends on it. Imports resolve: core-lib's re-export names its own model::Item; tool's corelib::model::Item names
+it through core-lib's export surface (Resolved, Exact); serde is outside the workspace and read from its stub
+(R22; no Cargo.lock, so a version of the 1.x line, assumed: Open StubVersion): serde's root re-exports, inside its
+crate_root!() (expanded, R14), serde_core's trait Serialize, which the import names (the type namespace's binding;
+serde_derive's derive macro of the same name is the macro namespace's).
+-- want --
+unit core-lib/lib lib crates/core-lib/src/lib.rs edition=2021
+unit core-lib/lib#test lib-test crates/core-lib/src/lib.rs edition=2021
+unit tool/bin/tool bin crates/tool/src/main.rs edition=2021
+file core-lib/lib crates/core-lib/src/lib.rs crate owned
+file core-lib/lib crates/core-lib/src/model.rs crate::model owned
+file core-lib/lib#test crates/core-lib/src/lib.rs crate member
+file core-lib/lib#test crates/core-lib/src/model.rs crate::model member
+file tool/bin/tool crates/tool/src/main.rs crate owned
+dep core-lib/lib#test core-lib/lib
+dep tool/bin/tool core-lib/lib
+decl crates/core-lib/src/lib.rs:1 namespace model exact
+decl crates/core-lib/src/lib.rs:2 import-reexport Item -> core-lib/lib model::Item exact
+decl crates/tool/src/main.rs:1 import-plain Item -> core-lib/lib model::Item exact
+decl crates/tool/src/main.rs:2 import-plain Serialize -> serde_core ser::Serialize open:StubVersion
+-- Cargo.toml --
+[workspace]
+members = ["crates/*"]
+resolver = "2"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+
+[workspace.dependencies]
+serde = "1.0"
+-- Cargo.lock --
+version = 3
+
+[[package]]
+name = "core-lib"
+version = "0.2.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "serde"
+version = "1.0.197"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3fb1c873e1b9b056a4dc4c0c198b24c3ffa059243875552b2bd0933b1aee4ce2"
+
+[[package]]
+name = "tool"
+version = "0.2.0"
+dependencies = [
+ "core-lib",
+ "serde",
+]
+-- crates/core-lib/Cargo.toml --
+[package]
+name = "core-lib"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+-- crates/core-lib/src/lib.rs --
+pub mod model;
+pub use model::Item;
+-- crates/core-lib/src/model.rs --
+pub struct Item;
+-- crates/tool/Cargo.toml --
+[package]
+name = "tool"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+corelib = { path = "../core-lib", package = "core-lib" }
+serde = "1"
+-- crates/tool/src/main.rs --
+use corelib::model::Item;
+use serde::Serialize;
+
+fn main() {}

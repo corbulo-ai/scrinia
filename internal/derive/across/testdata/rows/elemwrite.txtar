@@ -1,0 +1,23 @@
+Transfer row M4. Element writes, append and copy define the element cell, always weakly; append's result is never a single object.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func arr(a []int, v int) int {
+	a[1] = v
+	return a[0]
+}
+
+func app(xs []*T, t *T) *T { return append(xs, t)[0] }
+
+func cp(dst, src []int) { copy(dst, src) }
+-- want a.go arr --
+== arr
+L7 `a[0]` reads L6 `a[1]`
+L6 `a[1]` after entry
+-- want a.go app --
+== app
+only L10 `append(xs, t)` origins: param xs, alloc L10 `append(xs, t)`
+-- want a.go cp --
+== cp

@@ -1,0 +1,51 @@
+The value-flow run on mapOfHandlers (valueflow_contents_test.go TestValueFlow_mapOfHandlers).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type handler interface{ serve(p string) }
+
+type h1 struct{}
+
+func (h1) serve(string) {}
+
+type h2 struct{}
+
+func (h2) serve(string) {}
+
+type h3 struct{}
+
+func (h3) serve(string) {}
+
+type router struct {
+	routes map[string]handler
+	funcs  map[string]func(string)
+}
+
+func newRouter() *router {
+	r := &router{routes: map[string]handler{}, funcs: map[string]func(string){}}
+	r.routes["a"] = h1{}
+	r.routes["b"] = &h2{}
+	r.funcs["x"] = hello
+	return r
+}
+
+func hello(string) {}
+
+func (r *router) dispatch(p string) {
+	if h, ok := r.routes[p]; ok {
+		h.serve(p)
+	}
+	for _, f := range r.funcs {
+		f(p)
+	}
+}
+
+func main() {
+	newRouter().dispatch("a")
+	var other handler = h3{}
+	other.serve("")
+}

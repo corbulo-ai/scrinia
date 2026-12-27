@@ -1,0 +1,1 @@
+{"name": "locals-address", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"ops": ["AddrLocal"], "local": ["mu"]}}}

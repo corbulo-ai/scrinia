@@ -1,0 +1,39 @@
+The value-flow run on escapeReasons (valueflow_escape_test.go TestValueFlow_escapeReasons): each callable's escape
+carries the reason of where its value went.
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+import "sync"
+
+func a() {}
+
+func b() {}
+
+func c() {}
+
+type H interface{ Do(f func()) }
+
+// stored through a pointer: who reads it is not followed (NoPointsTo)
+func set(p *func()) { *p = a }
+
+// handed to a call whose receiver code outside the repository gives: any implementer runs (OpenDispatch)
+func Use(h H) { h.Do(b) }
+
+func main() {
+	var f func()
+	set(&f)
+	f()
+	var m sync.Map
+	m.Store("k", c) // kept by the library (OutsideCode)
+}
+-- web/package.json --
+{"name": "web", "version": "1.0.0"}
+-- web/tsconfig.json --
+{"compilerOptions": {"strict": true}}
+-- web/g.ts --
+import { ext } from "not-in-checkout";
+export function viaExternal(): void { ext(() => 2) }

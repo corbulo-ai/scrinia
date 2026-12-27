@@ -1,0 +1,25 @@
+rows: D04 E20
+ledger: A-004
+why: import "C" binds foreign code: the file is built only with cgo, its preamble is the import's doc, and
+     C.name is opaque foreign code named at its site.
+-- p.go --
+package p
+
+// #include <stdio.h>
+import "C"
+
+func Put() { C.puts(nil) }
+-- want decls p.go --
+file p.go package p class Source cond cgo
+d0 Import.Foreign C -> C
+d1 Callable.Function Put : func() [Exported HasBody Outside]
+attr Doc d0 - "#include <stdio.h>"
+visibility d1 Public
+callable d1
+-- want Put --
+L6 `nil` ops: Literal
+L6 `C.puts(nil)` ops: OpaqueCall.Plain
+L6 `C.puts(nil)` prov Syntax Open
+L6 `C.puts(nil)` opaque Call ForeignCode row 60
+L6 `C.puts(nil)` unresolved Callee C.puts ForeignCode
+L6 `{ C.puts(nil) }` ops: return

@@ -1,0 +1,46 @@
+rows: S12 S10
+ledger: A-063 A-064 A-065 A-037 A-049
+why: named results start at zero; return with values in a function with named results first assigns them
+     (so deferred code sees the values), then returns the result variables; a bare return returns them as
+     they are; a call filling several results is extracted slot by slot. Unnamed results return the values.
+-- p.go --
+package p
+
+func two() (int, error) { return 1, nil }
+
+func f() (n int, err error) {
+	n, err = two()
+	if n > 0 {
+		return
+	}
+	return two()
+}
+
+func g(x int) (int, error) {
+	return x, nil
+}
+-- want two --
+L3 `1` ops: Literal
+L3 `nil` ops: Literal
+L3 `return 1, nil` ops: return
+-- want f --
+local n int result
+local err error result
+L5 `func f() (n int, err error)` ops: Zero Define.Copy Zero Define.Reference
+L6 `two` ops: FuncRef.Function
+L6 `two()` ops: Call.Plain Extract Extract
+L6 `n` ops: Assign.Copy
+L6 `err` ops: Assign.Reference
+L7 `n` ops: Use
+L7 `0` ops: Literal
+L7 `n > 0` ops: Operator.Gt branch
+L8 `return` ops: Use Use return
+L10 `two` ops: FuncRef.Function
+L10 `two()` ops: Call.Plain Extract Extract
+L10 `return two()` ops: Assign.Copy Assign.Reference Use Use return
+-- want g --
+local x int param
+L13 `func g(x int) (int, error)` ops: Param.Positional
+L14 `x` ops: Use
+L14 `nil` ops: Literal
+L14 `return x, nil` ops: return

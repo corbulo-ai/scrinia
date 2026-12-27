@@ -1,0 +1,30 @@
+why: integer overflow (Reference, "Overflow"): + - * <<, >> and unary - on integers panic only in builds that check
+     overflow (debug, overflow-checks = true) and wrap otherwise: OverflowChecked, the value Exact; a signed / or %
+     overflows (MIN / -1) in every build: Overflow (with DivideByZero). Controls: wrapping_add (a method: its own
+     rule), float arithmetic, carry no overflow mark. Checked with rustc 1.99.1 --edition 2021.
+-- Cargo.toml --
+[package]
+name = "ovf"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn arith(a: i32, b: i32, u: u8) -> i32 {
+    let s = a + b;
+    let d = a / b;
+    let n = -a;
+    let mut m = u;
+    m *= 2;
+    let w = a.wrapping_add(b);
+    let f = 1.5f64 + 2.0;
+    s + d + n + m as i32 + w + f as i32
+}
+-- want arith --
+L2 `a + b` may-panic OverflowChecked
+no L2 `a + b` prov Syntax Open BuildModeDependent
+L3 `a / b` may-panic Overflow
+L3 `a / b` may-panic DivideByZero
+no L3 `a / b` may-panic OverflowChecked
+L4 `-a` may-panic OverflowChecked
+L6 `m *= 2` may-panic OverflowChecked
+no L7 `a.wrapping_add(b)` may-panic OverflowChecked
+no L8 `1.5f64 + 2.0` may-panic OverflowChecked

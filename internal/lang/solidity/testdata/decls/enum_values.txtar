@@ -1,0 +1,85 @@
+why: an enum (the old path corpus's enum-values case as input; Solidity documentation, "Enums"): TypeDecl.Enum, its
+     members Variants valued 0, 1, 2, 3 in declaration order; an enum-typed state variable takes 1 byte, so buyer packs
+     after it in slot 0 at offset 1; both public, so both have getters (stage returns the enum: uint8 in the ABI).
+     Checked with solc 0.8.28.
+-- src/contracts/Escrow.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Escrow {
+    enum Stage { Funding, Locked, Released, Refunded }
+
+    Stage public stage;
+    address public buyer;
+
+    function isLocked() public view returns (bool) {
+        return stage == Stage.Locked;
+    }
+
+    function finished() public view returns (bool) {
+        return stage == Stage.Released || stage == Stage.Refunded;
+    }
+
+    function release() external {
+        require(stage == Stage.Locked, "not locked");
+        stage = Stage.Released;
+    }
+}
+-- want decls src/contracts/Escrow.sol --
+file src/contracts/Escrow.sol package  class Source cond -
+d0 TypeDecl.Class Escrow [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 TypeDecl.Enum Stage recv Escrow parent d0 [Exported] (Syntax, Exact)
+d2 Variant Funding recv Escrow.Stage parent d1 value 0 [Exported] (Syntax, Exact)
+d3 Variant Locked recv Escrow.Stage parent d1 value 1 [Exported] (Syntax, Exact)
+d4 Variant Released recv Escrow.Stage parent d1 value 2 [Exported] (Syntax, Exact)
+d5 Variant Refunded recv Escrow.Stage parent d1 value 3 [Exported] (Syntax, Exact)
+d6 Field.Named stage recv Escrow : Escrow.sol.Escrow.Stage parent d0 order 0 [Exported] (Syntax, Exact)
+d7 Callable.ImplicitGetter stage recv Escrow : func() Escrow.sol.Escrow.Stage parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d8 Param.Receiver this : Escrow.sol.Escrow parent d7 order 0 (Syntax, Exact)
+d9 Result.Unnamed _ : Escrow.sol.Escrow.Stage parent d7 order 0 (Syntax, Exact)
+d10 Field.Named buyer recv Escrow : address parent d0 order 1 [Exported] (Syntax, Exact)
+d11 Callable.ImplicitGetter buyer recv Escrow : func() address parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d12 Param.Receiver this : Escrow.sol.Escrow parent d11 order 0 (Syntax, Exact)
+d13 Result.Unnamed _ : address parent d11 order 0 (Syntax, Exact)
+d14 Callable.Method isLocked recv Escrow : func() bool parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d15 Param.Receiver this : Escrow.sol.Escrow parent d14 order 0 (Syntax, Exact)
+d16 Result.Unnamed _ : bool parent d14 order 0 (Syntax, Exact)
+d17 Callable.Method finished recv Escrow : func() bool parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d18 Param.Receiver this : Escrow.sol.Escrow parent d17 order 0 (Syntax, Exact)
+d19 Result.Unnamed _ : bool parent d17 order 0 (Syntax, Exact)
+d20 Callable.Method release recv Escrow : func() parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d21 Param.Receiver this : Escrow.sol.Escrow parent d20 order 0 (Syntax, Exact)
+d22 Callable.Method <init> recv Escrow : func() parent d0 [HasBody Synthetic] (Syntax, Exact)
+d23 Param.Receiver this : Escrow.sol.Escrow parent d22 order 0 (Syntax, Exact)
+d24 Callable.Constructor constructor recv Escrow : func() parent d0 [Exported HasBody Outside Synthetic] (Syntax, Exact)
+d25 Param.Receiver this : Escrow.sol.Escrow parent d24 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.20"
+attr Selector d7 stage() "c040e6b8"
+attr Selector d11 buyer() "7150d8ae"
+attr Selector d14 isLocked() "a4e2d634"
+attr Selector d17 finished() "bef4876b"
+attr Selector d20 release() "86d1a69f"
+visibility d6 Public
+visibility d7 External
+visibility d10 Public
+visibility d11 External
+visibility d14 Public
+visibility d17 Public
+visibility d20 External
+visibility d22 Private
+effect d7 View
+effect d11 View
+effect d14 View
+effect d17 View
+effect d20 Mutating
+effect d22 Mutating
+effect d24 Mutating
+slot d0 Escrow.sol.Escrow.stage Storage 0 offset 0
+slot d0 Escrow.sol.Escrow.buyer Storage 0 offset 1
+callable d7
+callable d11
+callable d14
+callable d17
+callable d20
+callable d22
+callable d24

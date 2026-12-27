@@ -1,0 +1,17 @@
+# path sha256 module min..max validator — one line per hunted rule file under rules/ (spec 20 §9.1); a file not listed,
+# or listed with another hash, module or range, fails the load. path is <language>/<module path, escaped as the module
+# cache escapes it>/<min>_<max>.jsonl; validator is rulecheck@<commit> that passed the file with 0 findings.
+go/github.com/jackc/pgx/v5/v5.8.0_v5.8.0.jsonl bbf3b5e2a47ad86ad33d6accb18b561de43078db0efd4113ba08a0fb19dd232c github.com/jackc/pgx/v5 v5.8.0..v5.8.0 rulecheck@808884092
+go/github.com/stretchr/testify/v1.11.1_v1.11.1.jsonl 422ba5f88af190820415a897a7bda3c83f3e349a9db0dd98ba7a74ed48985b99 github.com/stretchr/testify v1.11.1..v1.11.1 rulecheck@808884092
+go/go.temporal.io/sdk/v1.39.0_v1.39.0.jsonl a0e4bbe5e6b6fa6cb5946c056f27ea771b666709a06b902dc311ae2c1a8f6304 go.temporal.io/sdk v1.39.0..v1.39.0 rulecheck@747f06540
+rust/std/1.99.1_1.99.1.jsonl d735f64b9ea932b809ead4224091678c96093ed88bd398a67ee5ffb6cb156368 std 1.99.1..1.99.1 rulecheck@294ff3188
+solidity/@openzeppelin/contracts/5.7.0_5.7.0.jsonl 29d0c39039888fe853eccdea4fb7cc3aa906569a8caaceb6aa66107814f4299f @openzeppelin/contracts 5.7.0..5.7.0 rulecheck@d531796c3
+rust/serde_json/1.0.154_1.0.154.jsonl 7108a9dc0c619b28e6e9f4588a7dc6be4e575260bbfe97c94c04a710f4a6f54d serde_json 1.0.154..1.0.154 rulecheck@9f17ad7de
+rust/anyhow/1.0.104_1.0.104.jsonl 3d3d92477d3274bf6f278b34c0afc3c7bc36662ef2a56118926ff46606ea3be7 anyhow 1.0.104..1.0.104 rulecheck@9f17ad7de
+rust/reqwest/0.13.5_0.13.5.jsonl 38ebbdc75819488309c561899c8ab85209b15279d884f567713563e64f565b6f reqwest 0.13.5..0.13.5 rulecheck@66f9b2eca
+solidity/@rari-capital/solmate/6.0.0_6.0.0.jsonl 3a27160db0d2282b979c752c6064c5e2ba66d8b56c371c289aa1ff12725be9be @rari-capital/solmate 6.0.0..6.0.0 rulecheck@d531796c3
+solidity/solady/0.1.26_0.1.26.jsonl 3b292ef35e0437f18d66ded32ae42bd682e1ded3fea4aa920f628e6208d254ce solady 0.1.26..0.1.26 rulecheck@d531796c3
+rust/tokio/1.54.1_1.54.1.jsonl 78d7ce99307e26772829d4bac632efdda63fb8043745b4a7f9171f4692387b03 tokio 1.54.1..1.54.1 rulecheck@ed3e37e5b
+go/std/go1.25.7_go1.25.7.jsonl c8e2c122ea4090d5076abcf0843ca10178de51b64071040ef0fb4e42ac934f0a std go1.25.7..go1.25.7 rulecheck@ce3067c84
+go/github.com/golang-jwt/jwt/v5/v5.3.1_v5.3.1.jsonl 1f2faa1bc2387966a4b83a7696bf7999dd5ba4bf3e38d92a1a5c1326d5b69d30 github.com/golang-jwt/jwt/v5 v5.3.1..v5.3.1 rulecheck@808884092
+go/golang.org/x/crypto/v0.47.0_v0.47.0.jsonl 3e58b610f2c95cb557cee2bd8b36b745ca075b6312a1473228ef8d1c34bf18a2 golang.org/x/crypto v0.47.0..v0.47.0 rulecheck@808884092

@@ -1,0 +1,53 @@
+rows: D07
+ledger: A-011
+why: the unit fragment states, per named struct or array type the unit declares, per instantiation its code names
+     and per library type one of them holds, the types it holds in place (the direct ones: a struct or array field,
+     an embedded struct, and through an unnamed array or struct what that holds): never what it points to. A type
+     with a member whose type could not be established says so (unknown MissingType), and so does a generic type
+     before it is instantiated. What is inside a type's members is their own rows': the rows close by following them
+     (sync.Mutex holds internal/sync.Mutex and sync.noCopy in place: the library types a type holds have rows here).
+-- p.go --
+package p
+
+import (
+	"sync"
+
+	"github.com/x/ext"
+)
+
+type Lv struct{ n int }
+
+type Config struct {
+	URL   string
+	Level Lv
+}
+
+type Ptr struct{ Level *Lv }
+
+type Arr struct{ Levels [2]Lv }
+
+type Emb struct {
+	Lv
+	mu sync.Mutex
+}
+
+type Lib struct{ T ext.T }
+
+type Box[T any] struct{ v T }
+
+var boxed Box[Lv]
+
+type Grid [3]Config
+-- want unit --
+layout internal/sync.Mutex:
+layout p.Arr: [2]p.Lv, p.Lv
+layout p.Box[T any]: unknown MissingType
+layout p.Box[p.Lv]: p.Lv
+layout p.Config: p.Lv
+layout p.Emb: p.Lv, sync.Mutex
+layout p.Grid: p.Config
+layout p.Lib: unknown MissingType
+layout p.Lv:
+layout p.Ptr:
+layout sync.Mutex: internal/sync.Mutex, sync.noCopy
+layout sync.noCopy:

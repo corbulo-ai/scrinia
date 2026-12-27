@@ -1,0 +1,9 @@
+# Solidity: which calls to other contracts can be followed by a write of storage?
+# words: solidity contract reentrancy external call effects checks storage modifier delegatecall
+# next: first list the calls that leave the contract (Call: another contract; StaticCall can write nothing; Own stays inside):
+#   scrinia ask -json '{ ops(op: [Call], language: "Solidity", in: "contracts/") { complete rows(first: 100000) { place runsAs } } }' | grep -o '"place":"[^"]*","runsAs":"Call"'
+# next: then ask this of those lines, several in one document, each under its own name (a: at(…) b: at(…)).
+# read: `then` goes on through callees, overrides and the body a modifier wraps.
+# trap: the arguments of an event or an error count as field writes: read what each witness writes.
+{ a: at(place: "store/store.go:33", op: [Call]) { rows { place runsAs callee { name } owner { name }
+    then(op: [FieldWrite, ElemWrite], claim: SomePath, assume: [OutsideReturns]) { result witness } } } }

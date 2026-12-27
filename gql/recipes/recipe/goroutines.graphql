@@ -1,0 +1,6 @@
+# What is started to run beside the rest, how often, and does its panic end the program?
+# words: goroutine thread spawn async concurrent worker panic recover loop leak limit
+# read: `loops` are those of the function itself. A start before a `return` or `break` in a loop runs once: read it.
+# next: ask `recovered` of the function started: Refuted, a panic there ends the program.
+{ ops(effect: [Spawn, Schedule]) { total complete rows(first: 500) { place mode owner { name } callee { name place } loops { region rounds { is } } callbacks { when function { name place } } } }
+  one: function(name: "main") { function { recovered { result witness gaps { reason place read } } } } }

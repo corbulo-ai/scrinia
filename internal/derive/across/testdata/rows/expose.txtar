@@ -1,0 +1,63 @@
+Exposure: an object is exposed from the first op that gives it to other code. A read uses the other-code variable only where its object is exposed: before keep(t) a call does not reach t's cells (before: Exact); after it every call does (after: closed). An object given to a callee that stores it in a package variable is exposed from that call, so a later write and a call between it and the read leave the read closed, never Exact (escaped).
+-- a.go --
+package m
+
+type T struct{ n int }
+
+var g *T
+
+func mk() int { return 1 }
+
+func keep(t *T) {}
+
+func stash(t *T) { g = t }
+
+func poke() { g.n = 2 }
+
+func before() int {
+	t := &T{}
+	t.n = 1
+	mk()
+	x := t.n
+	keep(t)
+	return x
+}
+
+func after() int {
+	t := &T{}
+	t.n = 1
+	keep(t)
+	mk()
+	return t.n
+}
+
+func escaped() int {
+	t := &T{}
+	stash(t)
+	t.n = 1
+	poke()
+	return t.n
+}
+-- want a.go before --
+== before
+L19 `t.n` reads L17 `t.n` definite
+L19 `t.n` exact
+no L19 `t.n` reads call L18 `mk()`
+object alloc L16 `T{}` single exposed
+-- want a.go after --
+== after
+L29 `t.n` reads L26 `t.n` definite
+L29 `t.n` reads call L28 `mk()`
+L28 `mk()` after call L27 `keep(t)`
+L29 `t.n` closed
+object alloc L25 `T{}` single exposed
+-- want a.go escaped --
+== escaped
+L37 `t.n` reads L35 `t.n` definite
+L37 `t.n` reads call L36 `poke()`
+L37 `t.n` closed
+no L37 `t.n` exact
+object alloc L33 `T{}` single exposed
+-- want a.go poke --
+== poke
+L13 `g` origins read L13 `g`

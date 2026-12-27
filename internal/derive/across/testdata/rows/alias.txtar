@@ -1,0 +1,94 @@
+Objects read from state (D2): two reads of one cell with nothing between them name one object; a read whose own row is a definite write with nothing between takes exactly the written value; a read through a base of several members is its own object, and in a loop names many. A local written whole from what a caller gave is given, so a pointer read from it is an object read from state (copied); an object stored into a given object is exposed (stash). Two objects created here and never exposed have cells of their own: a write of one is no definition of the other's (locals).
+-- a.go --
+package m
+
+type T struct{ n int }
+
+type S struct{ x *T }
+
+func twoReads(s *S) int {
+	a := s.x
+	b := s.x
+	a.n = 1
+	b.n = 2
+	return a.n
+}
+
+func kept(s *S) int {
+	t := &T{}
+	s.x = t
+	return s.x.n
+}
+
+func loop(n *S2) *S2 {
+	for n.next != nil {
+		n = n.next
+	}
+	return n.other
+}
+
+type S2 struct{ next, other *S2 }
+
+func copied(p *S) int {
+	var s S
+	s = *p
+	return s.x.n
+}
+
+func stash(s *S) int {
+	t := &T{}
+	s.x = t
+	return t.n
+}
+
+func params(p, q *T) int {
+	p.n = 1
+	q.n = 2
+	return p.n
+}
+
+func locals() int {
+	a := &T{}
+	b := &T{}
+	a.n = 1
+	b.n = 2
+	return a.n
+}
+-- want a.go twoReads --
+== twoReads
+L10 `a` origins read L8 `s.x`
+L11 `b` origins read L8 `s.x`
+L12 `a` origins read L8 `s.x`
+object read L8 `s.x` single given
+L12 `a.n` reads L11 `b.n` definite
+L12 `a.n` exact
+-- want a.go kept --
+== kept
+only L18 `s.x` origins: alloc L16 `T{}`
+-- want a.go loop --
+== loop
+only L25 `n` origins: param n, read L23 `n.next`
+object read L23 `n.next` many given
+-- want a.go copied --
+== copied
+object storage s single given private
+L33 `s.x` origins read L33 `s.x`
+only L33 `s` origins: storage s
+-- want a.go stash --
+== stash
+object alloc L37 `T{}` single exposed
+L38 `s` origins param s
+-- want a.go params --
+== params
+L45 `p.n` reads L44 `q.n`
+L44 `q.n` after L43 `p.n`
+L45 `p.n` closed
+no L45 `p.n` exact
+no L45 `p.n` reads L44 `q.n` definite
+-- want a.go locals --
+== locals
+no L53 `a.n` reads L52 `b.n`
+L53 `a.n` reads L51 `a.n` definite
+L53 `a.n` exact
+object alloc L49 `T{}` single private
+object alloc L50 `T{}` single private

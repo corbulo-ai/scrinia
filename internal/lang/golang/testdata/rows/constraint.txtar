@@ -1,0 +1,16 @@
+rows: D02
+ledger: A-003
+why: a file's presence condition is its //go:build expression and its file-name suffix together; the
+     constraint as written is kept as an attribute.
+-- p_linux.go --
+//go:build amd64
+
+package p
+
+func f() {}
+-- want decls p_linux.go --
+file p_linux.go package p class Source cond (amd64 && linux)
+d0 Callable.Function f : func() [HasBody]
+attr BuildConstraint file - "amd64"
+visibility d0 Package
+callable d0

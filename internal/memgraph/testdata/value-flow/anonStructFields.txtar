@@ -1,0 +1,84 @@
+The value-flow run on anonStructFields (valueflow_anonfields_test.go).
+-- go.mod --
+module m
+
+go 1.23
+-- lib/lib.go --
+package lib
+
+func Legacy(n int) int { return n }
+
+func store1(newTxn func(int) int) int { return newTxn(1) }
+func store2(newTxn func(int) int) int { return newTxn(2) }
+func store3(newTxn func(int) int) int { return newTxn(3) }
+func store4(newTxn func(int) int) int { return newTxn(4) }
+func store5(newTxn func(int) int) int { return newTxn(5) }
+func store6(newTxn func(int) int) int { return newTxn(6) }
+-- lib/lib_test.go --
+package lib
+
+import (
+	"fmt"
+	"testing"
+)
+
+func TestMapPositional(t *testing.T) {
+	for name, tc := range map[string]struct {
+		n      int
+		newTxn func(int) int
+	}{"a": {1, Legacy}} {
+		t.Run(name, func(t *testing.T) { store1(tc.newTxn) })
+	}
+}
+
+func TestSliceCaptured(t *testing.T) {
+	cases := []struct {
+		name   string
+		newTxn func(int) int
+	}{{"a", Legacy}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { store2(c.newTxn) })
+	}
+}
+
+func TestSliceCapturedLocal(t *testing.T) {
+	cases := []struct {
+		label string
+		mk    func(int) int
+	}{{"a", func(n int) int { return n + 1 }}}
+	for _, c := range cases {
+		f := func() { store3(c.mk) }
+		f()
+	}
+}
+
+func TestNested(t *testing.T) {
+	type outer struct{ in struct{ g func(int) int } }
+	var o outer
+	o.in.g = Legacy
+	f := func() { store4(o.in.g) }
+	f()
+}
+
+func TestPrinted(t *testing.T) {
+	cases := []struct {
+		name string
+		h    func(int) int
+	}{{"a", Legacy}}
+	for _, c := range cases {
+		fmt.Println(c)
+		t.Run(c.name, func(t *testing.T) { store5(c.h) })
+	}
+}
+
+func TestAddressed(t *testing.T) {
+	cases := []struct {
+		name string
+		k    func(int) int
+	}{{"a", Legacy}}
+	p := &cases[0].k
+	*p = Legacy
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { store6(c.k) })
+	}
+}

@@ -1,0 +1,17 @@
+The value-flow run on exportedParamOpen (valueflow_test.go TestValueFlow_exportedParamOpen).
+-- go.mod --
+module m
+
+go 1.23
+-- lib/lib.go --
+package lib
+
+type Doer interface{ Do() }
+
+type impl struct{}
+
+func (impl) Do() {}
+
+func Use(d Doer) { d.Do() }
+
+func New() Doer { return impl{} }

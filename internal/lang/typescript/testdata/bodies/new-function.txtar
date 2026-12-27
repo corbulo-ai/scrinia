@@ -1,0 +1,26 @@
+rows: 200
+why: new F() of a function another module declares (express's new express.Router()) runs F itself with a fresh
+     object as this (ECMA-262 [[Construct]] of an ordinary function), and its value is what F returns when that is an
+     Object: make declares a result of an object type, so the value of new make() is the call's result, typed as the
+     call is (o.n reads its member). F has no constructor member: the callee is F. count returns a number, which is
+     no Object: it is read as any constructor is, new making its instance (as a constructor function whose
+     prototype carries the methods, e2e TestTSLibraryConstructedObjectMethod).
+-- a.ts --
+import { make, count } from './b';
+export function f() {
+  const o = new make();
+  const c = new count();
+  return o.n;
+}
+-- b.ts --
+export function make(): { n: number } { return { n: 1 }; }
+export function count(): number { return 1; }
+-- want f --
+L3 `make` ops: FuncRef.Function
+L3 `make` names b.ts.make
+L3 `new make()` ops: ConstructObject.New Call.Plain
+L3 `new make()` type ?
+L3 `new make()` type interface{n float64}
+L4 `count` names b.ts.count.constructor
+L4 `new count()` ops: ConstructObject.New Call.Plain
+L5 `o.n` type float64

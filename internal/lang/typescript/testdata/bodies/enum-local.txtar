@@ -1,0 +1,42 @@
+rows: 59 60 61
+why: an enum declared in a function is a variable of the function holding the object tsc emits for it where the
+     declaration stands (let M; (function (M) { M[M["X"] = k] = "X"; … })(M || (M = {}))): the variable's value,
+     else a fresh object defined to it; each member written in order, and a closure of the function reading M.Y
+     receives the variable. A const enum declared there has no object: K.Z is its constant and the closure reading
+     it holds nothing.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "module": "esnext", "moduleResolution": "bundler"}}
+-- a.ts --
+export function f(k: number) {
+  enum M { X = k, Y = 2 }
+  const enum K { Z = 1 }
+  const m = () => M.Y;
+  const z = () => K.Z;
+  return [m, z];
+}
+-- want f --
+local k float64 param
+local M ? var Captured
+local m func() ? var
+local z func() ? var
+L2 `enum M { X = k, Y = 2 }` ops: Use Convert.Coerce ConstructObject.Pointer Define.Reference Merge.ShortCircuit branch jump.next
+L2 `enum M { X = k, Y = 2 }` prov Syntax Exact
+L2 `k` ops: Use
+L2 `k` type float64
+L2 `X = k` ops: FieldWrite.Reference Literal ElemWrite.Member
+L2 `X = k` names a.ts.M.X
+L2 `Y = 2` ops: Literal FieldWrite.Reference Literal ElemWrite.Member
+L2 `Y = 2` names a.ts.M.Y
+L4 `() => M.Y` ops: Closure
+L4 `m` ops: Define.Reference
+L5 `() => K.Z` ops: Closure
+L5 `z` ops: Define.Reference
+-- want f.m --
+local M ? capture
+L4 `() => M.Y` ops: CaptureIn.ByReference
+L4 `M` ops: Use
+L4 `M.Y` ops: FieldRead return
+L4 `M.Y` names a.ts.M.Y
+-- want f.z --
+L5 `K.Z` ops: Literal return
+L5 `K.Z` type float64

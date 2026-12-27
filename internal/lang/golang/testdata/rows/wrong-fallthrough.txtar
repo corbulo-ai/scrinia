@@ -1,0 +1,27 @@
+rows: S13 S15
+ledger: A-069
+why: fallthrough jumps into the next clause's body (the old index stored it as a continue).
+-- p.go --
+package p
+
+func f(x int) int {
+	switch x {
+	case 1:
+		fallthrough
+	case 2:
+		return 2
+	}
+	return 0
+}
+-- want f --
+local x int param
+L3 `func f(x int) int` ops: Param.Positional
+L4 `x` ops: Use
+L5 `1` ops: Literal Operator.Eq branch
+L7 `2` ops: Literal Operator.Eq branch
+L8 `2` ops: Literal
+L10 `0` ops: Literal
+L6 `fallthrough` ops: jump.fallthrough
+L8 `return 2` ops: return
+L10 `return 0` ops: return
+L4 `switch x { …` region Switch

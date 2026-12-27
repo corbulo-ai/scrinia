@@ -1,0 +1,20 @@
+Transfer row A2. Taking a local's address makes its storage a cell: later uses of the local read it, and a callee's must-write through the pointer is strong.
+-- a.go --
+package m
+
+type T struct{ n int }
+
+func set(t *T, v int) { t.n = v }
+
+func f(v int) int {
+	var s T
+	p := &s
+	set(p, v)
+	return s.n
+}
+-- want a.go f --
+== f
+L10 `p` origins storage s
+L11 `s` origins storage s
+object storage s single exposed
+L11 `s.n` reads call L10 `set(p, v)`

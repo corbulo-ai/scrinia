@@ -1,0 +1,1 @@
+{"name": "c4-cdep-true", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"ops": ["Call"], "has": [{"family": "in-block", "adj": "out", "to": {"has": [{"family": "control", "adj": "in", "edge": {"kinds": ["CControlDep"], "aux": ["CTrue"]}, "to": {"exits": ["Branch"]}}]}}]}}}

@@ -1,0 +1,118 @@
+why: modifiers (Solidity documentation, "Function Modifiers"; the order solc runs them, solc 0.8.28 --ir, proof
+     solidity-order-3c). One stored body per written function and modifier. A modifier receives its continuation as
+     a parameter `_` (a function value); its placeholder statement `_;` calls it (Use, Call.Plain); code after it runs
+     when the continuation returns; a modifier with no `_` never runs the body (never: control returns without the
+     call), one with two calls it twice; `return` in a modifier leaves it. A modified function is the chain: it calls
+     modifier 1 on this (FuncRef.Method, resolved Exact: one modifier of the name, not virtual) with its arguments
+     and continuation 1 (a Closure of the function); continuation k evaluates modifier k+1's arguments — solc
+     evaluates them when that modifier is entered, after the previous modifier's code before `_` — and calls it with
+     continuation k+1; the last continuation is the body proper, which captures the function's parameters and result
+     cells by reference: its `return v` writes the result cells and leaves the continuation (the modifiers' code after
+     `_` still runs), and the function returns its result cells after modifier 1 returns. Control: limit has no
+     modifier: a plain body.
+-- src/Guarded.sol --
+pragma solidity ^0.8.24;
+
+contract Guarded {
+    address internal owner;
+    uint256 internal count;
+
+    modifier onlyOwner() {
+        require(msg.sender == owner, "owner");
+        _;
+    }
+
+    modifier atLeast(uint256 min, uint256 v) {
+        require(v >= min);
+        _;
+        count += 1;
+    }
+
+    modifier never() {
+        if (count > 0) return;
+    }
+
+    modifier twice() {
+        _;
+        _;
+    }
+
+    function one(uint256 v) external onlyOwner returns (uint256) {
+        return v;
+    }
+
+    function two(uint256 v) external onlyOwner atLeast(limit(), v) returns (uint256 r) {
+        if (v == 0) return 5;
+        r = v;
+    }
+
+    function blocked() external never returns (uint256 r) {
+        r = 1;
+    }
+
+    function again() external twice {
+        count += 2;
+    }
+
+    function limit() internal pure returns (uint256) { return 3; }
+}
+-- want Guarded.onlyOwner --
+local _ func() param
+L7 `modifier onlyOwner() { …` ops: Param.Receiver Param.Positional
+L9 `_` ops: Use Call.Plain
+L10 `}` ops: return
+-- want Guarded.atLeast --
+local min uint256 param
+local v uint256 param
+local _ func() param
+L14 `_` ops: Use Call.Plain
+L15 `count += 1` ops: Operator.Add
+L16 `}` ops: return
+-- want Guarded.never --
+local _ func() param
+L19 `count > 0` ops: Operator.Gt branch
+L19 `return;` ops: return
+L20 `}` ops: return
+-- want Guarded.twice --
+L23 `_` ops: Use Call.Plain
+no L23 `_` prov Syntax Open NotBuilt
+L24 `_` ops: Use Call.Plain
+L24 `_` prov Syntax Open NotBuilt
+-- want Guarded.one --
+L27 `onlyOwner` ops: Use FuncRef.Method Call.Plain
+L27 `onlyOwner` names src/Guarded.sol.Guarded.onlyOwner
+L27 `onlyOwner` prov Resolved Exact
+L27 `{ …` ops: Closure
+L27 `{ …` names src/Guarded.sol.Guarded.one#1
+L29 `}` ops: Use return
+-- want Guarded.one.closure1 --
+local v uint256 capture
+L28 `return v;` ops: Assign.Copy return
+L28 `v` ops: Use
+-- want Guarded.two --
+local r uint256 result Captured CapturedWritten
+L31 `onlyOwner` ops: Use FuncRef.Method Call.Plain
+L31 `atLeast(limit(), v)` ops: Closure
+L34 `}` ops: Use return
+-- want Guarded.two.closure1 --
+L31 `limit` ops: Use FuncRef.Method
+L31 `limit()` prov Resolved Exact
+L31 `v` ops: Use
+L31 `atLeast(limit(), v)` ops: CaptureIn.ByReference CaptureIn.ByReference CaptureIn.ByReference Use FuncRef.Method Call.Plain
+L31 `atLeast(limit(), v)` names src/Guarded.sol.Guarded.atLeast
+L31 `{ …` ops: Closure
+-- want Guarded.two.closure2 --
+L32 `v == 0` ops: Operator.Eq branch
+L32 `return 5;` ops: Assign.Copy return
+L32 `5` type uint256
+L33 `r` ops: Assign.Copy
+L34 `}` ops: return
+-- want Guarded.blocked --
+L36 `never` ops: Use FuncRef.Method Call.Plain
+L38 `}` ops: Use return
+-- want Guarded.blocked.closure1 --
+L37 `r` ops: Assign.Copy
+-- want Guarded.again.closure1 --
+L41 `count += 2` ops: Operator.Add
+-- want Guarded.limit --
+L44 `return 3;` ops: return

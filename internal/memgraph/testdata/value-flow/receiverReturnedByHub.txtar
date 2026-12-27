@@ -1,0 +1,29 @@
+The value-flow run on receiverReturnedByHub (valueflow_recv_test.go TestValueFlow_receiverReturnedByHub).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type Builder interface {
+	Set(n int) Builder
+	Build() int
+}
+
+type B struct{ n int }
+
+func (b *B) Set(n int) Builder { b.n = n; return b }
+
+func (b *B) Build() int { return b.n }
+
+var shared Builder
+
+func one() int { return shared.Set(1).Build() }
+
+func two() int { return shared.Set(2).Build() }
+
+func main() {
+	shared = &B{}
+	_ = one() + two()
+}

@@ -1,0 +1,1 @@
+{"name": "n5-role-bench", "ask": "reach", "direction": "forward", "start": {"kinds": ["callable"], "when": {"callableRole": ["Benchmark"]}}}

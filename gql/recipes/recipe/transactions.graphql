@@ -1,0 +1,7 @@
+# Which writes to the database run outside a transaction?
+# words: database transaction atomic commit rollback consistency store write partial
+# read: `storeTransactions` are the calls that begin one it may run in: empty and complete, it runs outside any.
+# trap: empty and not complete is not "outside": one BEGIN sent as a statement leaves open which connections are in a transaction.
+{ ops(writes: [Store], op: [Call]) { total complete rows(first: 500) { place owner { name } storeOpen
+    storeTransactions { total complete gaps { reason place read } rows { place } }
+    storeTouches { collection { name } mode outsideTransaction transactionKnown } } } }

@@ -1,0 +1,53 @@
+The value-flow run on libraryCallsAMethod (valueflow_library_test.go TestValueFlow_libraryCallsAMethod): register hands
+its handler to a library that calls its ServeHTTP. Epoch is a handler nothing makes.
+-- go.mod --
+module m
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	"net/http"
+	"sort"
+)
+
+type metrics struct{ served int }
+
+func (s *metrics) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.served++ }
+
+type gzip struct{ level int }
+
+func (g *gzip) ServeHTTP(w http.ResponseWriter, r *http.Request) { w.WriteHeader(g.level) }
+
+type epoch struct{ n int }
+
+func (e *epoch) ServeHTTP(w http.ResponseWriter, r *http.Request) { w.WriteHeader(e.n) }
+
+func register(mux *http.ServeMux, h http.Handler) {
+	mux.Handle("/", h)
+}
+
+type byAge []int
+
+func (b byAge) Len() int           { return len(b) }
+func (b byAge) Less(i, j int) bool { return b[i] < b[j] }
+func (b byAge) Swap(i, j int)      { b[i], b[j] = b[j], b[i] }
+
+type bySize []int
+
+func (b bySize) Len() int           { return len(b) }
+func (b bySize) Less(i, j int) bool { return b[i] > b[j] }
+func (b bySize) Swap(i, j int)      { b[i], b[j] = b[j], b[i] }
+
+func order(x sort.Interface) {
+	sort.Sort(x)
+}
+
+func main() {
+	mux := http.NewServeMux()
+	register(mux, &metrics{})
+	register(mux, &gzip{level: 3})
+	order(byAge{2, 1})
+	_ = http.ListenAndServe(":8080", mux)
+}

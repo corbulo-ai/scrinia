@@ -1,0 +1,63 @@
+why: an extern type (Reference "External blocks"; the extern_types feature, RFC 1861, which wasm_bindgen's extern
+     blocks use: `#[wasm_bindgen] extern "C" { pub type Modal; }`) declares a nominal type of foreign code with no
+     fields, layout or constructor known: a defined type with no underlying type, with the block's ABI and its own
+     then the block's attributes. The grammar parses `pub type Modal` as a syntax error before the `;`: it is read
+     as the extern type, not as a syntax gap. The block's functions name it as a type (a reference to it, a
+     result of it). Control: an ordinary struct and a function of it. Checked with rustc 1.99.1 --edition 2021
+     (nightly feature extern_types).
+-- Cargo.toml --
+[package]
+name = "ext"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+#![feature(extern_types)]
+
+pub struct Plain;
+
+extern "C" {
+    #[link_name = "Modal"]
+    pub type Modal;
+
+    type Hidden;
+
+    pub fn modal_new() -> &'static Modal;
+
+    pub fn show(this: &Modal);
+
+    fn peek(h: &Hidden) -> u8;
+}
+
+pub fn plain(p: &Plain) -> &Plain {
+    p
+}
+-- want decls src/lib.rs --
+file src/lib.rs package ext class Source cond -
+d0 TypeDecl.Struct Plain [Exported Outside] (Syntax, Exact)
+d1 TypeDecl.Defined Modal [Exported Outside] (Syntax, Exact)
+d2 TypeDecl.Defined Hidden (Syntax, Exact)
+d3 Callable.Function modal_new : func() readonly *lib.Modal [Exported Outside] (Syntax, Exact)
+d4 Result.Unnamed _ : readonly *lib.Modal parent d3 order 0 (Syntax, Exact)
+d5 Callable.Function show : func(readonly *lib.Modal) [Exported Outside] (Syntax, Exact)
+d6 Param.Positional this : readonly *lib.Modal parent d5 order 0 [ReadOnly] (Syntax, Exact)
+d7 Callable.Function peek : func(readonly *lib.Hidden) uint8 (Syntax, Exact)
+d8 Param.Positional h : readonly *lib.Hidden parent d7 order 0 [ReadOnly] (Syntax, Exact)
+d9 Result.Unnamed _ : uint8 parent d7 order 0 (Syntax, Exact)
+d10 Callable.Function plain : func(readonly *lib.Plain) readonly *lib.Plain [Exported HasBody Outside] (Syntax, Exact)
+d11 Param.Positional p : readonly *lib.Plain parent d10 order 0 [ReadOnly] (Syntax, Exact)
+d12 Result.Unnamed _ : readonly *lib.Plain parent d10 order 0 (Syntax, Exact)
+attr Directive file feature "(extern_types)"
+attr Directive d1 link_name "\"Modal\""
+attr Directive d1 extern "C"
+attr Directive d2 extern "C"
+attr Directive d3 extern "C"
+attr Directive d5 extern "C"
+attr Directive d7 extern "C"
+visibility d0 Public
+visibility d1 Public
+visibility d2 Private
+visibility d3 Public
+visibility d5 Public
+visibility d7 Private
+visibility d10 Public
+callable d10

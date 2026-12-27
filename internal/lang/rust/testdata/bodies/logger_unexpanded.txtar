@@ -1,0 +1,29 @@
+why: a logger macro whose crate's macros the unit does not read (tracing as a path dependency the checkout does not
+     hold: no stub, no source) is not expanded: an opaque call that names the macro — its crate and its path there,
+     with the invocation's "!" (tracing's info!, written bare after `use tracing::info` or as a path, and its
+     warn!) — so a catalogue rule can key on it; its arguments still run under the level branch. Control: a macro
+     of a crate that is no logger (another path dependency's emit!) names nothing. Checked with rustc 1.99.1
+     --edition 2021 against a local tracing crate exporting the three macros.
+-- Cargo.toml --
+[package]
+name = "keys"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tracing = { path = "../tracing" }
+other = { path = "../other" }
+-- src/lib.rs --
+use tracing::info;
+
+pub fn issue(key: &[u8]) -> usize {
+    info!("issued {:?}", key);
+    tracing::warn!("issued {:?}", key);
+    other::emit!("issued {:?}", key);
+    key.len()
+}
+-- want issue --
+L4 `info!("issued {:?}", key)` names tracing.info!
+L4 `key` ops: Use
+L5 `tracing::warn!("issued {:?}", key)` names tracing.warn!
+no L6 `other::emit!("issued {:?}", key)` names other.emit!

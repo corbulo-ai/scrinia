@@ -1,0 +1,66 @@
+why: field and element writes (the old index's case field-element-writes as input; answers from the source). An
+     indexed place of a Vec is an element read or write (std Vec's Index and IndexMut are element access); its
+     element type comes from the Vec's type argument; += reads then writes the element. The field read of
+     self.slots goes through the receiver reference. push is std Vec's method (Open MissingDependency, named by the type). A field of a
+     struct held by value in a local is written through the local's address (the write lands in p, not in a
+     copy: p is AddressTaken); the read after it reads p. Control: the reference self is read, not addressed.
+-- Cargo.toml --
+[package]
+name = "registry"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Registry {
+    slots: Vec<u32>,
+}
+
+impl Registry {
+    pub fn set(&mut self, index: usize, value: u32) {
+        self.slots[index] = value;
+    }
+
+    pub fn bump(&mut self, index: usize, delta: u32) {
+        self.slots[index] += delta;
+    }
+
+    pub fn add(&mut self, value: u32) {
+        self.slots.push(value);
+    }
+
+    pub fn get(&self, index: usize) -> u32 {
+        self.slots[index]
+    }
+}
+
+pub struct Pos {
+    pub x: u32,
+}
+
+pub fn moved(mut p: Pos) -> u32 {
+    p.x = 3;
+    p.x
+}
+-- want Registry.set --
+no L7 `self` ops: AddrLocal
+L7 `self.slots` ops: FieldRead
+L7 `self.slots` type alloc.vec::Vec[uint32]
+L7 `self.slots[index]` ops: ElemWrite.Index
+L7 `value` ops: Use
+-- want Registry.bump --
+L11 `self.slots[index]` ops: ElemRead.Index ElemWrite.Index
+L11 `self.slots[index]` type uint32
+L11 `self.slots[index] += delta` type uint32
+-- want Registry.add --
+L15 `self.slots.push(value)` ops: Call.Plain
+no L15 `self.slots.push(value)` prov Syntax Open MissingDependency
+L15 `push` names alloc.vec::Vec.push
+-- want Registry.get --
+L19 `self.slots[index]` ops: ElemRead.Index
+L19 `self.slots[index]` type uint32
+-- want moved --
+local p lib.Pos param AddressTaken
+L28 `p` ops: AddrLocal
+L28 `p.x` ops: FieldWrite.Copy
+L28 `p.x` names registry/lib.Pos.x
+L29 `p.x` ops: FieldRead
+L29 `p` ops: Use

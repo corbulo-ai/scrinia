@@ -1,0 +1,66 @@
+why: a macro_rules! expansion that ends in `;`, invoked in expression position. rustc ignores the trailing
+     semicolon there and the expansion's last expression is the invocation's value (the lint
+     semicolon_in_expressions_from_macros reports it: a warning up to rustc 1.9x, an error by default since,
+     allowed here), the form of a logger's `if log_enabled!(level) { … }` wrapper. nested: enabled!(level) expands
+     to inner!(level); and that to level > 2, the if's condition; plain: direct!(level) expands to level > 2;
+     bound: the same value bound by a let is a bool. Checked by running this program with rustc 1.99.1 --edition
+     2021: it prints 1 0 1 0 true.
+-- Cargo.toml --
+[package]
+name = "semi"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+#![allow(semicolon_in_expressions_from_macros)]
+macro_rules! inner {
+    ($level:expr) => {
+        $level > 2
+    };
+}
+
+macro_rules! enabled {
+    ($level:expr) => {
+        inner!($level);
+    };
+}
+
+macro_rules! direct {
+    ($level:expr) => {
+        $level > 2;
+    };
+}
+
+pub fn nested(level: u32) -> u32 {
+    if enabled!(level) {
+        return 1;
+    }
+    0
+}
+
+pub fn plain(level: u32) -> u32 {
+    if direct!(level) {
+        return 1;
+    }
+    0
+}
+
+pub fn bound(level: u32) -> bool {
+    let on = enabled!(level);
+    on
+}
+
+fn main() {
+    println!("{} {} {} {} {}", nested(3), nested(1), plain(3), plain(1), bound(3));
+}
+-- want nested --
+L21 `enabled!(level)` ops: Literal Operator.Gt branch
+L21 `enabled!(level)` flag Expanded
+L21 `level` ops: Use
+-- want plain --
+L28 `direct!(level)` ops: Literal Operator.Gt branch
+L28 `level` ops: Use
+-- want bound --
+L35 `enabled!(level)` ops: Literal Operator.Gt
+L35 `enabled!(level)` type bool
+L35 `on` ops: Define.Copy
+local on bool var

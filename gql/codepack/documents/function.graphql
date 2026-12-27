@@ -1,0 +1,22 @@
+# A function as a code package: its signature, doc and shape; its callers' call sites with the
+# guards each runs under and what each argument binds; its callees with their bodies (under the threshold) and the
+# calls they make; the blocks that leave it with what each returns; its switches and selects with no default arm;
+# the types it is declared with; whether an entry reaches it; the tests reaching it.
+# not asked: the origins of each caller's arguments (the site package asks them for one call)
+# not asked: the members of its similarity classes (their count is stated; the peers package shows them)
+{ function(name: "__NAME__") { candidates { name place endLine } nearest
+    function { name place endLine unit doc complexity nesting
+      parameters { total rows(first: 16) { name type kind default } }
+      results { total rows(first: 8) { name type } }
+      callers(tests: true) { total complete gaps { kind reason place }
+        rows(first: 8) { place owner { name place endLine } arguments { position binds { name } }
+          guards { total complete rows(first: 8) { place kind when distance calls { when call { place } } } } } }
+      callees { total complete gaps { kind reason place } rows(first: 16) { name place endLine
+        ops(op: [Call]) { total rows(first: 32) { place calleeComplete callee { name place } } } } }
+      ops(op: [Call]) { total rows(first: 64) { place calleeComplete dispatch callee { name place } } }
+      exits { total complete rows(first: 32) { exit returnOrigin first last } }
+      regions(hasDefault: false) { total rows(first: 16) { region hasDefault first last } }
+      types { total rows(first: 8) { name place kind fields { total rows(first: 32) { name place } } } }
+      reachable { result witness gaps { kind reason place } }
+      testedBy { total complete gaps { kind reason place } rows(first: 8) { name place endLine asserts } }
+      similar { total rows(first: 4) { basis key count complete } } } } }

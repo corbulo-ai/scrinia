@@ -1,0 +1,20 @@
+why: a binding of a wildcard pattern, name @ _ (the Reference, "Identifier patterns": the name binds the whole
+     value, _ matches anything). Reduced from grin's pool/src/types.rs (`e @ _ => PoolError::InvalidTx(e)`) and
+     nearcore's test-loop-tests (`status @ _ => panic!(…)`): the wildcard is no named node, so the sub-pattern was
+     read as the pattern itself and matched without end until the stack overflowed. e binds the scrutinee and
+     the arm tests nothing.
+-- Cargo.toml --
+[package]
+name = "captured"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn code(v: Option<i64>) -> i64 {
+    match v {
+        Some(0) => 0,
+        e @ _ => e.unwrap_or(1),
+    }
+}
+-- want code --
+local v core.option::Option[int64] param
+local e core.option::Option[int64] var

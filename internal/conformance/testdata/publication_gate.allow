@@ -1,0 +1,9 @@
+# The publication runs' callers of the traversal (TestPublicationGate, publication_gate_test.go): one
+# "file:func" per enclosing function. The list only shrinks: a relation computed once for every start replaces a
+# run's questions and deletes its lines; a new caller fails the gate.
+internal/memgraph/closer_run.go:(*Graph).SyncRun
+internal/memgraph/closer_run.go:(*closerOrigins).originOf
+internal/memgraph/persist_run.go:(*persistRun).libraryBoundary
+internal/memgraph/persist_run.go:(*persistRun).originEnds
+internal/memgraph/wiringroots.go:(*Graph).routerUses
+internal/memgraph/wiringrun.go:(*Graph).WiringRun

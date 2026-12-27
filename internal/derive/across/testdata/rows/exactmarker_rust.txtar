@@ -1,0 +1,44 @@
+A read is exact when its own row is a definite write and no write of another variable it uses lies between that
+write and the read. A load through a pointer uses the whole-write marker, which every whole write of an aggregate
+defines and which names no object; the write of a local's own storage (let g = ...) does not use it. The marker
+passes when its node reaching the load is before the write: in before, n's whole write (a Mutex is a struct
+value) precedes g's store, so *r reads g exactly; in between, n's whole write lies between g's store and the load,
+which the marker cannot tell from a write of g: not exact. g is handed to look after the read, so it is no
+private object (one would have variables of its own and use no marker).
+-- Cargo.toml --
+[package]
+name = "exactmarker"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+use std::sync::{Mutex, MutexGuard};
+
+pub fn look(_: &MutexGuard<i32>) {}
+
+pub fn before() -> i32 {
+    let m: Mutex<i32> = Mutex::new(2);
+    let n: Mutex<i32> = Mutex::new(3);
+    let g = m.lock().unwrap();
+    let r = &g;
+    let _h = n.lock();
+    let v = **r;
+    look(&g);
+    v
+}
+
+pub fn between() -> i32 {
+    let m: Mutex<i32> = Mutex::new(2);
+    let g = m.lock().unwrap();
+    let r = &g;
+    let n: Mutex<i32> = Mutex::new(3);
+    let _h = n.lock();
+    let v = **r;
+    look(&g);
+    v
+}
+-- want src/lib.rs before --
+== before
+L11 `*r` exact
+-- want src/lib.rs between --
+== between
+L22 `*r` closed

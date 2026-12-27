@@ -1,0 +1,1 @@
+{"name": "n2-constant-limit", "ask": "reach", "direction": "forward", "start": {"kinds": ["value"], "when": {"constant": ["example.com/m.limit"]}}}

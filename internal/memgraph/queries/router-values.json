@@ -1,0 +1,28 @@
+{
+  "name": "router-values", "ask": "origins", "direction": "backward", "matchSites": true,
+  "lanes": ["value", "by-object", "after-object"],
+  "rules": [
+    {"via": "router made by", "family": "makes", "adj": "in", "from": {"kinds": ["value"]}, "to": {"kinds": ["wiring"], "wiringKinds": ["Router", "Route", "Group", "With"]}, "stop": true},
+    {"via": "router returned by a use", "family": "makes", "adj": "in", "from": {"kinds": ["value"]}, "to": {"wiringKinds": ["Use", "Mount"]}},
+    {"via": "router the use is on", "family": "router-operand", "adj": "out", "from": {"kinds": ["wiring"], "wiringKinds": ["Use", "Mount"]}},
+    {"via": "embedded router in its object", "family": "operand", "adj": "in", "from": {"ops": ["AddrField"]}, "edge": {"aux": ["RoleBase"]}},
+    {"via": "a router a library call returns as its input (gorilla's Route.Methods returns its route)", "family": "lib-flow", "adj": "in",
+      "from": {"sources": ["Call"], "hasNot": [{"family": "makes", "adj": "in"}]}},
+    {"use": "callee-values/callee-value-rules"}
+  ],
+  "ends": [
+    {"name": "router", "when": {"kinds": ["wiring"], "wiringKinds": ["Router", "Route", "Group", "With"]}},
+    {"name": "allocation", "when": {"origins": ["OriginCreation"], "hasNot": [{"family": "makes", "adj": "in"}]}},
+    {"name": "function", "when": {"origins": ["OriginFunction"]}},
+    {"name": "literal", "when": {"ops": ["Literal"]}},
+    {"name": "zero_value", "when": {"ops": ["Zero"]}},
+    {"name": "zero_value", "when": {"all": ["MapMiss"]}},
+    {"use": "memory-ends"},
+    {"name": "library_result", "when": {"all": ["LibMade"], "hasNot": [{"family": "makes", "adj": "in"}]}},
+    {"name": "entry_input", "states": {"scope": "repository", "complete": "supplied by callers outside this repository"}, "when": {"sources": ["Param"], "ownerEntry": "yes"}},
+    {"name": "no_caller", "when": {"sources": ["Param"], "hasNot": "@element-bound-in"}, "alone": true},
+    {"use": "unreached-ends"}
+  ],
+  "breaks": [{"use": "callee-values/breaks"}],
+  "otherwise": {"kind": "no_stored_hop", "when": {"kinds": ["value", "slot", "memory"], "none": ["NoValue"]}}
+}

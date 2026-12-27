@@ -1,0 +1,2 @@
+{"wrong": "S3: queries/wrong-s3a.json end condition: ops (carried by value) on block", "name": "wrong-s3a", "ask": "origins", "direction": "backward", "matchSites": true,
+  "ends": [{"name": "condition", "when": {"kinds": ["block"], "ops": ["Call"]}}]}

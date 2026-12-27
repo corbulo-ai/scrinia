@@ -1,0 +1,37 @@
+cobra commands: a Command literal's run members are table rows keyed by the Use string's first word
+(command.go Name: Use up to the first space); a literal with no constant Use has rows with no key. Execute hands the
+receiver's command tree to cobra (the registration, table = the receiver): here the one object NewRoot's call
+returns, so the item is Exact (its rows are reached from that object by hops, as a route's router). AddCommand joins a child
+to its parent and has no row (no mount row exists: an under-claim). The library's declarations come from the
+shipped stub (cobra v1.10.2).
+-- a.go --
+package a
+
+import "github.com/spf13/cobra"
+
+func runServe(cmd *cobra.Command, args []string) error { return nil }
+
+func preRoot(cmd *cobra.Command, args []string) {}
+
+func NewRoot() *cobra.Command {
+	root := &cobra.Command{Use: "app", PersistentPreRun: preRoot}
+	serve := &cobra.Command{Use: "serve [addr]", RunE: runServe}
+	root.AddCommand(serve)
+	return root
+}
+
+func named(use string) *cobra.Command {
+	return &cobra.Command{Use: use, Run: func(cmd *cobra.Command, args []string) {}}
+}
+
+func Main() error { return NewRoot().Execute() }
+-- want a.go NewRoot --
+== NewRoot
+only L10 `PersistentPreRun: preRoot` item: TableRow - "app" on alloc L10 `cobra.Command{Use: "app", PersistentPreRun: preRoot}` handler function preRoot is preRoot Exact
+only L11 `RunE: runServe` item: TableRow - "serve" raw "serve [addr]" on alloc L11 `cobra.Command{Use: "serve [addr]", RunE: runServe}` handler function runServe is runServe Exact
+-- want a.go named --
+== named
+only L17 `Run: func(cmd *cobra.Command, args []string) {}` item: TableRow - ? on alloc L17 `cobra.Command{Use: use, Run: func(cmd *cobra.Command, args []string) {}}` handler closure L17 `func(cmd *cobra.Command, args []string) {}` is closure #1 Open DynamicName
+-- want a.go Main --
+== Main
+only L20 `NewRoot().Execute()` item: Register - on result L20 `NewRoot()` handler - table result L20 `NewRoot()` Exact

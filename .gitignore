@@ -1,0 +1,6 @@
+/scrinia
+/dist/
+*.test
+*.pprof
+__pycache__/
+/bench/results/*.failed.txt

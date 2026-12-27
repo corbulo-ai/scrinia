@@ -1,0 +1,75 @@
+The value-flow run on conversionOfItsType (valueflow_contents_test.go TestValueFlow_conversionOfItsType).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type I interface{ M() }
+
+type A struct{}
+
+type B A
+
+type X struct{}
+
+func (*A) M() {}
+
+func (*B) M() {}
+
+func (*X) M() {}
+
+func id(v any) any { return v }
+
+func main() {
+	xo := &X{}
+	_ = id(xo)
+	a := id(&A{}).(*A)
+	_ = (*B)(a)
+	var x I = xo
+	x.M()
+}
+-- gen.go --
+package main
+
+type C struct{}
+
+type D C
+
+func (*C) M() {}
+
+func (*D) M() {}
+
+func viaParam[T C](p *T) *D { return (*D)(p) }
+
+func useGeneric() {
+	c := &C{}
+	_ = viaParam(c)
+	var i I = c
+	i.M()
+}
+-- fn.go --
+package main
+
+type Iter interface{ Close() }
+
+type IterFunc func()
+
+func (f IterFunc) Close() { f() }
+
+func closeAll() {}
+
+type Other interface{ Run() }
+
+type RunFunc func()
+
+func (f RunFunc) Run() { f() }
+
+func useFunc() {
+	f := func() { closeAll() }
+	var r Other = RunFunc(f)
+	r.Run()
+	var it Iter = IterFunc(f)
+	it.Close()
+}

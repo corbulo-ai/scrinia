@@ -1,0 +1,15 @@
+{
+ "name": "object",
+ "extends": "origins",
+ "lanes+": ["forward", "held"],
+ "rules+": [
+  {"via": "def→use", "family": "def-use", "adj": "out", "from": {"kinds": ["value"]}, "inLanes": ["value", "by-object", "after-object", "forward"], "lane": "forward"},
+  {"via": "copied into", "family": "operand", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"aux": ["RoleFlow"]}, "to": {"sources": ["Operands"]}, "inLanes": ["value", "by-object", "after-object", "forward"], "lane": "forward"},
+  {"via": "taken from the tuple", "family": "operand", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"aux": ["RoleFlow"]}, "to": {"ops": ["Extract"]}, "inLanes": ["value", "forward"], "lane": "forward"},
+  {"via": "merge input", "family": "merge", "adj": "out", "from": {"kinds": ["value"]}, "inLanes": ["forward"]},
+  {"via": "argument → parameter", "family": "arg", "adj": "out", "from": {"kinds": ["value"]}, "label": "push", "inLanes": ["value", "by-object", "after-object", "forward"], "lane": "forward"},
+  {"via": "captured", "family": "capture", "adj": "out", "from": {"kinds": ["value"]}, "inLanes": ["value", "by-object", "after-object", "forward"], "lane": "forward"},
+  {"via": "the objects it may point to", "family": "origins", "adj": "out", "from": {"kinds": ["value"]}, "inLanes": ["value"], "lane": "held"},
+  {"via": "held in", "family": "members", "adj": "out", "from": {"kinds": ["set"]}, "inLanes": ["held"]}
+ ]
+}

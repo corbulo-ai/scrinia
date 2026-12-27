@@ -1,0 +1,6 @@
+{
+  "name": "store-collections", "extends": "store-reach", "ask": "follow",
+  "rules+": [
+    {"via": "touches", "family": "store-touch", "adj": "out", "from": {"kinds": ["value"]}, "to": {"kinds": ["collection"]}, "inLanes": ["value"], "lane": "collection", "stop": true}
+  ]
+}

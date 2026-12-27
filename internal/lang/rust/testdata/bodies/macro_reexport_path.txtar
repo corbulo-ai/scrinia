@@ -1,0 +1,148 @@
+why: a macro path through a re-export (the Reference, "Macros By Example": "Path-based scope"; the shape of
+     rocket 0.5.4's log.rs, whose #[macro_export] warn! forwards to $crate::log::private::warn! beside
+     `pub use log as private`). A #[macro_export] macro stands at its crate's root only, so util's
+     $crate::log::private::warn! is not util's own warn! (expanding it by itself recursed to the recursion limit,
+     its arguments growing by `target: "util",` at every level): the path goes through util's module log, whose
+     `pub use logger as private` re-exports the crate logger, and names logger's warn!, which calls logger's emit.
+     Inside util (ping) the path resolves through util's own use leaf; from app (run) through util's export
+     surface into logger's (app depends on logger too: a unit reads its direct dependencies' surfaces, so without
+     that dependency the inner call stays opaque). A glob re-export (`pub use logger::*` in glob) brings logger's alert! (ring). Control: hush! goes
+     through gated::private, a re-export under a condition: not one path, so its call is opaque (and never
+     util's own hush! or warn!). A #[macro_export] macro re-exported by its textual name (`pub use shout;` in
+     bytes::inner, as core's bstr/traits.rs does impl_partial_eq) is listed in util's surface there and in bytes,
+     so util::bytes::shout! from app is util's shout!. Checked with cargo 1.99.1 (main prints 7 8 8 9 12).
+-- Cargo.toml --
+[workspace]
+members = ["logger", "util", "app"]
+resolver = "2"
+-- logger/Cargo.toml --
+[package]
+name = "logger"
+version = "0.1.0"
+edition = "2021"
+-- logger/src/lib.rs --
+pub fn emit(target: &str, msg: &str) -> usize {
+    target.len() + msg.len()
+}
+
+#[macro_export]
+macro_rules! warn {
+    (target: $target:expr, $msg:expr) => {
+        $crate::emit($target, $msg)
+    };
+}
+
+#[macro_export]
+macro_rules! alert {
+    (target: $target:expr, $msg:expr) => {
+        $crate::emit($target, $msg)
+    };
+}
+-- util/Cargo.toml --
+[package]
+name = "util"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+loud = []
+
+[dependencies]
+logger = { path = "../logger" }
+-- util/src/lib.rs --
+pub mod log {
+    pub use logger as private;
+}
+
+pub mod glob {
+    pub use logger::*;
+}
+
+pub mod gated {
+    #[cfg(not(feature = "loud"))]
+    pub use logger as private;
+}
+
+#[macro_export]
+macro_rules! warn {
+    ($($t:tt)*) => {
+        $crate::log::private::warn!(target: "util", $($t)*)
+    };
+}
+
+#[macro_export]
+macro_rules! alert {
+    ($($t:tt)*) => {
+        $crate::glob::alert!(target: "util", $($t)*)
+    };
+}
+
+#[macro_export]
+macro_rules! hush {
+    ($($t:tt)*) => {
+        $crate::gated::private::warn!(target: "util", $($t)*)
+    };
+}
+
+pub fn ping() -> usize {
+    warn!("ping")
+}
+
+pub fn ring() -> usize {
+    alert!("ring")
+}
+
+pub fn quiet() -> usize {
+    hush!("quiet")
+}
+
+pub mod bytes {
+    pub use self::inner::shout;
+
+    pub mod inner {
+        #[macro_export]
+        macro_rules! shout {
+            ($msg:expr) => {
+                $crate::ping() + $msg.len()
+            };
+        }
+
+        pub use shout;
+    }
+}
+-- app/Cargo.toml --
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+util = { path = "../util" }
+logger = { path = "../logger" }
+-- app/src/main.rs --
+pub fn run() -> usize {
+    util::warn!("run")
+}
+
+pub fn loud() -> usize {
+    util::bytes::shout!("loud")
+}
+
+fn main() {
+    println!("{} {} {} {} {}", run(), util::ping(), util::ring(), util::quiet(), loud());
+}
+-- want ping --
+L36 `warn!("ping")` names logger/lib.emit
+L36 `warn!("ping")` flag Expanded
+-- want ring --
+L40 `alert!("ring")` names logger/lib.emit
+L40 `alert!("ring")` flag Expanded
+-- want quiet --
+L44 `hush!("quiet")` ops: OpaqueValue
+no L44 `hush!("quiet")` names logger/lib.emit
+-- want loud --
+L6 `util::bytes::shout!("loud")` names util/lib.ping
+L6 `util::bytes::shout!("loud")` flag Expanded
+-- want run --
+L2 `util::warn!("run")` names logger/lib.emit
+L2 `util::warn!("run")` flag Expanded

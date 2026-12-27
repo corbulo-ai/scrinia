@@ -1,0 +1,66 @@
+rows: 30 32 33 34 35 36 41 55 56 57 58 64 103 351
+why: a declare'd function or namespace has no code here (old case 2): its declarations are TypeOnly and its
+     members, implicitly exported in an ambient context, carry no body. An abstract method is a dispatch contract
+     without a body (old case 3); a declare'd field is type-only storage. Interface members and object-type
+     literals are types (old case 4): property, method, call, construct and index signatures are members of the
+     interface type, and the properties and methods are also member declarations of the interface; none is a
+     callable with a body. An interface's extends list is its inherited bases, one Base.Extends row each in order
+     (members inherited, a redeclared one overriding); its type keeps them embedded as its structure. This answer
+     changed because the old one was wrong: the bases were only embedded members of the type, which inherit
+     nothing overridable and declare no base.
+-- a.ts --
+declare function df(a: string): number;
+declare namespace dn {
+  function g(): void;
+  let v: string;
+}
+export abstract class A {
+  abstract am(x: number): void;
+  declare dx: string;
+}
+export interface I {
+  p: string;
+  q?(): void;
+  (x: number): string;
+  new (x: string): I;
+  [k: string]: unknown;
+}
+export type F = { a: number; m(): void };
+export interface J extends I, Partial<F> {}
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 Callable.Function df : func(string) float64 [TypeOnly] (Syntax, Exact)
+d2 Param.Positional a : string parent d1 order 0 (Syntax, Exact)
+d3 Result.Unnamed _ : float64 parent d1 order 0 (Syntax, Exact)
+d4 Namespace dn [TypeOnly] (Syntax, Exact)
+d5 Callable.Function g recv dn : func() void parent d4 [Exported] (Syntax, Exact)
+d6 Result.Unnamed _ : void parent d5 order 0 (Syntax, Exact)
+d7 Variable.Global v recv dn : string parent d4 [Exported] (Syntax, Exact)
+d8 TypeDecl.Class A [Exported] (Syntax, Exact)
+d9 Callable.Method am recv A : func(float64) void parent d8 [Exported TypeOnly Virtual] (Syntax, Exact)
+d10 Param.Receiver this : a.ts.A parent d9 order 0 (Syntax, Exact)
+d11 Param.Positional x : float64 parent d9 order 0 (Syntax, Exact)
+d12 Result.Unnamed _ : void parent d9 order 0 (Syntax, Exact)
+d13 Field.Named dx recv A : string parent d8 order 0 [Exported TypeOnly] (Syntax, Exact)
+d14 TypeDecl.Interface I : interface{p string; q? func() void; call func(float64) string; new func(string) a.ts.I; index map[string]unknown} [Exported TypeOnly] (Syntax, Exact)
+d15 Field.Named p recv I : string parent d14 order 0 [Exported] (Syntax, Exact)
+d16 Callable.InterfaceMethod q recv I : func() void parent d14 [Exported] (Syntax, Exact)
+d17 TypeDecl.Alias F : interface{a float64; m func() void} [Exported TypeOnly] (Syntax, Exact)
+d18 TypeDecl.Interface J : interface{a.ts.I; globalThis.Partial[a.ts.F]} [Exported TypeOnly] (Syntax, Exact)
+d19 Base.Extends _ : a.ts.I parent d18 order 0 (Syntax, Exact)
+d20 Base.Extends _ : globalThis.Partial[a.ts.F] parent d18 order 1 (Syntax, Exact)
+attr Export d8 A ""
+visibility d1 Private
+visibility d4 Private
+visibility d5 Public
+visibility d7 Public
+visibility d8 Public
+visibility d9 Public
+visibility d13 Public
+visibility d14 Public
+visibility d15 Public
+visibility d16 Public
+visibility d17 Public
+visibility d18 Public
+callable d0 role Init

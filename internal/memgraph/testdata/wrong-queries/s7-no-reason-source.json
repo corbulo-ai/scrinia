@@ -1,0 +1,2 @@
+{"wrong": "S7: queries/wrong-s7b.json break open_dispatch: no reason source", "name": "wrong-s7b", "ask": "origins", "direction": "backward", "matchSites": true,
+  "breaks": [{"kind": "open_dispatch", "when": {"all": ["OpenDispatch"]}, "farKey": "self", "far": "none_stored"}]}

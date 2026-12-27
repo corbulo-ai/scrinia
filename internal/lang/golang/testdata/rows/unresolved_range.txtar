@@ -1,0 +1,30 @@
+rows: S19 E20
+ledger: A-078 A-120
+why: ranging over a value whose type is unknown (an unresolved package's result) still loops over its body; which
+     kind of iteration it is (slice, map, channel, iterator function) is unknown, so the step is Open and its
+     variables have an unknown type, never a guessed one.
+-- p.go --
+package p
+
+import "github.com/x/y"
+
+func f() {
+	for _, t := range y.Tokens() {
+		_ = t
+	}
+}
+-- want f --
+local t ? var
+L6 `y.Tokens()` ops: OpaqueCall.Plain
+L6 `y.Tokens()` prov Syntax Open
+L6 `y.Tokens()` opaque Call MissingDependency row 60
+L6 `y.Tokens()` unresolved Callee github.com/x/y.Tokens MissingDependency
+L6 `for _, t := range y.Tokens() { …` ops: IterNext.Unknown jump.next branch
+L6 `for _, t := range y.Tokens() { …` prov Typed Open
+L6 `for _, t := range y.Tokens() { …` region RangeLoop
+L6 `t` ops: IterElem Define.Copy
+L6 `t` prov Typed Open
+L7 `t` ops: Use
+L7 `t` prov Typed Open
+L6 `{ …` ops: jump.back
+L5 `{ …` ops: return

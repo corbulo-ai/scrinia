@@ -1,0 +1,34 @@
+context.WithCancel and WithTimeout call methods of their parent (audit C07-F1): propagateCancel
+calls parent.Done() and parentCancelCtx calls parent.Value(&cancelCtxKey) (go1.25 src/context/context.go). The parent
+here is a repository *myCtx, whose Done writes a field: the library calls a method of the parent operand at each call
+(calls-method-of), never a closed call that touches nothing of it. Control: context.Background() takes no operand.
+-- a.go --
+package m
+
+import (
+	"context"
+	"time"
+)
+
+type myCtx struct{ done chan struct{} }
+
+func (m *myCtx) Deadline() (time.Time, bool) { return time.Time{}, false }
+func (m *myCtx) Done() <-chan struct{}       { m.done = make(chan struct{}); return m.done }
+func (m *myCtx) Err() error                  { return nil }
+func (m *myCtx) Value(key any) any           { return nil }
+
+func cancelOf(p *myCtx) context.CancelFunc {
+	_, cancel := context.WithCancel(p)
+	return cancel
+}
+
+func timeoutOf(p *myCtx) context.CancelFunc {
+	_, cancel := context.WithTimeout(p, time.Second)
+	return cancel
+}
+-- want a.go cancelOf --
+== cancelOf
+L16 `context.WithCancel(p)` calls-method-of L16 `p`
+-- want a.go timeoutOf --
+== timeoutOf
+L21 `context.WithTimeout(p, time.Second)` calls-method-of L21 `p`

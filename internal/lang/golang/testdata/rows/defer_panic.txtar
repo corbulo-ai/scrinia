@@ -1,0 +1,56 @@
+rows: S11 E18 E17 E22 E06
+ledger: A-061 A-062 A-095 A-114 A-117 A-124
+why: defer and go evaluate the callee and its arguments at the statement (Go spec, Defer statements, Go
+     statements); a method call evaluates the receiver, selects the method, then the arguments. A named result
+     starts at its zero value. panic takes an any, so its operand is converted. A call through a function
+     value may call nil; a closure literal cannot be nil. The closure writes the named result, so the result is
+     captured and written; recover yields the panic value.
+-- p.go --
+package p
+
+import "sync"
+
+func f(mu *sync.Mutex, w func(int)) (err error) {
+	mu.Lock()
+	defer mu.Unlock()
+	defer func() {
+		if r := recover(); r != nil {
+			err = nil
+		}
+	}()
+	go w(1)
+	panic("boom")
+}
+-- want f --
+local mu *sync.Mutex param
+local w func(int) param
+local err error result Captured CapturedWritten
+L5 `func f(mu *sync.Mutex, w func(int)) (err error)` ops: Param.Positional Param.Positional Zero Define.Reference
+L6 `mu` ops: Use
+L6 `mu.Lock` ops: FuncRef.Method
+L6 `mu.Lock()` ops: Call.Plain
+L7 `mu` ops: Use
+L7 `mu.Unlock` ops: FuncRef.Method
+L7 `mu.Unlock()` ops: Call.Defer
+L8 `func() { …` ops: Closure Call.Defer
+L13 `w` ops: Use
+L13 `1` ops: Literal
+L13 `w(1)` ops: Call.Spawn
+L13 `w(1)` may-panic NilDeref
+L14 `"boom"` ops: Literal Convert.ToInterface
+L14 `"boom"` flag Implicit
+L14 `panic("boom")` ops: Cleanup panic
+L15 `}` ops: Cleanup Use return.recovered
+-- want f.func1 --
+local err error capture
+local r any var
+L8 `func() { …` ops: CaptureIn.ByReference
+L9 `recover()` ops: Recover
+L9 `r`#1 ops: Define.Reference
+L9 `r`#2 ops: Use
+L9 `nil` ops: Literal
+L9 `r != nil` ops: Operator.Ne branch
+L10 `nil` ops: Literal
+L10 `err` ops: Assign.Reference
+L9 `{ …` ops: jump.next
+L8 `{ …` ops: return

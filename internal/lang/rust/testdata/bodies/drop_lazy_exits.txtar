@@ -1,0 +1,83 @@
+why: a finaliser region protects the blocks whose code runs while its droppable local is in scope, not the blocks
+     whose numbers fall in its range. A `loop`'s exit, a labelled block's exit and a branch's join are reserved by
+     the first break or arm that reaches them; when that break stands in the scope of a droppable binding (the
+     Err(e) arm's e below) the exit's code still runs after e is dropped, outside its region, and the Ok arm's
+     break enters it from outside. Checked with rustc 1.99.1 --edition 2021: retry(0, true) prints
+     "drop 7" then 0; retry(1, true) prints "drop 7" then 1. Control: the same loop whose Err payload has no Drop.
+-- Cargo.toml --
+[package]
+name = "lazyexit"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Guard {
+    pub id: u32,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        println!("drop {}", self.id);
+    }
+}
+
+fn attempt(fail: bool) -> Result<u32, Guard> {
+    if fail { Err(Guard { id: 7 }) } else { Ok(1) }
+}
+
+pub fn retry(k: u8, fail: bool) -> u32 {
+    let mut n = 0;
+    loop {
+        match attempt(fail) {
+            Err(e) => match k {
+                0 => break,
+                _ => {
+                    n += 1;
+                    if n > 3 { break } else { continue }
+                }
+            },
+            Ok(v) => {
+                n = v;
+                break;
+            }
+        }
+    }
+    n
+}
+
+pub fn labelled(fail: bool) -> u32 {
+    'out: {
+        if let Err(e) = attempt(fail) {
+            break 'out 0;
+        }
+        1
+    }
+}
+
+pub fn plain(k: u8, fail: bool) -> u32 {
+    let mut n = 0;
+    loop {
+        match attempt(fail).map_err(|e| e.id) {
+            Err(e) => match k {
+                0 => break,
+                _ => continue,
+            },
+            Ok(v) => {
+                n = v;
+                break;
+            }
+        }
+    }
+    n
+}
+-- want retry --
+L19 `e` region Try finally implicit
+L20 `break` names lazyexit/lib.<Guard as core::ops::drop::Drop>.drop
+L23 `break` names lazyexit/lib.<Guard as core::ops::drop::Drop>.drop
+L23 `continue` names lazyexit/lib.<Guard as core::ops::drop::Drop>.drop
+L17 `loop { …` region InfiniteLoop
+-- want labelled --
+L36 `'out: { …` region Labeled label 'out
+L37 `e` region Try finally implicit
+L38 `break 'out 0` names lazyexit/lib.<Guard as core::ops::drop::Drop>.drop
+-- want plain --
+no L48 `e` region Try finally implicit

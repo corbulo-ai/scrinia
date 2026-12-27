@@ -1,0 +1,25 @@
+The value-flow run on zeroValue (valueflow_cells_test.go TestValueFlow_zeroValue).
+-- go.mod --
+module m
+
+go 1.23
+-- main.go --
+package main
+
+type I interface{ M() }
+
+type T struct{}
+
+func (T) M() {}
+
+type U struct{}
+
+func (U) M() {}
+
+func use(i I) { i.M() }
+
+func main() {
+	var t T
+	use(t)
+	use(U{})
+}

@@ -1,0 +1,1 @@
+{"name": "q125-callers", "ask": "origins", "direction": "backward", "start": {"kinds": ["callable"], "when": {"decl": ["example.com/m.Grade"]}}, "rules": [{"via": "called by", "family": "call", "adj": "in", "from": {"kinds": ["callable"]}, "to": {"kinds": ["callable"]}, "stop": true}]}

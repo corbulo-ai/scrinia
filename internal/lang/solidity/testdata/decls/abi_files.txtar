@@ -1,0 +1,243 @@
+why: ABI files without a named source (S12; Solidity documentation, "Contract ABI Specification"). abi/Vault.json (a
+     plain ABI array; a *.json file below abi/) names its contract only by its file name, Vault. The one contract
+     Vault of the project may be what it describes, but nothing states it: the source contract does not implement
+     the ABI interface (link states a declared base Exact, and a name match is no proof), and the ABI's types are its
+     own. Its selectors and topics equal the source's (b6b55f25, 2da466a7…): a reader compares them. abi/IOracle.abi
+     (a *.abi file) and deployments/mainnet/Router.json (a hardhat-deploy deployment: its abi member, class Generated)
+     describe contracts with no source in the repository. Every ABI interface is Outside, so link's node for a call
+     through one is Open OutsideCode. Without a source scope the ABI's own types are the declarations' types:
+     elementary types and arrays by the language's mapper, a tuple an anonymous struct of its components (quote's q
+     and history). Two functions of one name (get) are two declarations; named outputs are named results; a legacy
+     entry (WETH: constant true, no stateMutability, before solc 0.5) is a view. Inputs are solc 0.8.28 --abi output
+     (WETH added in solc 0.4's form); every hash is solc 0.8.28 --hashes: deposit(uint256) b6b55f25,
+     Deposited(address,uint256) 2da466a7…42c4, get(bytes32) 8eaa6ac0, get(uint256) 9507d39a, latestRoundData()
+     feaf968c, quote((uint256,address),(uint256,address)[]) 78b43295, Expired(uint256) f80dbaea, Swapped 3a9a9f34…f71c,
+     swap(address[],uint256) b18834aa, WETH() ad5c4648, sweep(address) 01681a62. The artifact Gone names its source
+     contracts/Gone.sol, which is not in the checkout: an unresolved import (MissingDependency), and its types are
+     the ABI's own (contract IERC20 is an address).
+-- src/Vault.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+contract Vault {
+    event Deposited(address indexed who, uint256 amount);
+
+    function deposit(uint256 amount) external payable returns (bool) {}
+}
+-- abi/Vault.json --
+[
+ {
+  "anonymous": false,
+  "inputs": [
+   {
+    "indexed": true,
+    "internalType": "address",
+    "name": "who",
+    "type": "address"
+   },
+   {
+    "indexed": false,
+    "internalType": "uint256",
+    "name": "amount",
+    "type": "uint256"
+   }
+  ],
+  "name": "Deposited",
+  "type": "event"
+ },
+ {
+  "inputs": [
+   {
+    "internalType": "uint256",
+    "name": "amount",
+    "type": "uint256"
+   }
+  ],
+  "name": "deposit",
+  "outputs": [
+   {
+    "internalType": "bool",
+    "name": "",
+    "type": "bool"
+   }
+  ],
+  "stateMutability": "payable",
+  "type": "function"
+ }
+]
+-- abi/IOracle.abi --
+[{"inputs": [{"internalType": "bytes32", "name": "key", "type": "bytes32"}], "name": "get", "outputs": [{"internalType": "uint256", "name": "", "type": "uint256"}], "stateMutability": "view", "type": "function"}, {"inputs": [{"internalType": "uint256", "name": "id", "type": "uint256"}], "name": "get", "outputs": [{"internalType": "uint256", "name": "", "type": "uint256"}], "stateMutability": "view", "type": "function"}, {"inputs": [], "name": "latestRoundData", "outputs": [{"internalType": "uint80", "name": "roundId", "type": "uint80"}, {"internalType": "int256", "name": "answer", "type": "int256"}, {"internalType": "uint256", "name": "startedAt", "type": "uint256"}, {"internalType": "uint256", "name": "updatedAt", "type": "uint256"}, {"internalType": "uint80", "name": "answeredInRound", "type": "uint80"}], "stateMutability": "view", "type": "function"}, {"inputs": [{"components": [{"internalType": "uint256", "name": "price", "type": "uint256"}, {"internalType": "address", "name": "feed", "type": "address"}], "internalType": "struct IOracle.Quote", "name": "q", "type": "tuple"}, {"components": [{"internalType": "uint256", "name": "price", "type": "uint256"}, {"internalType": "address", "name": "feed", "type": "address"}], "internalType": "struct IOracle.Quote[]", "name": "history", "type": "tuple[]"}], "name": "quote", "outputs": [{"internalType": "bytes32", "name": "", "type": "bytes32"}], "stateMutability": "pure", "type": "function"}]
+-- deployments/mainnet/Router.json --
+{
+  "address": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+  "abi": [
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "deadline",
+          "type": "uint256"
+        }
+      ],
+      "name": "Expired",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "sender",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amountIn",
+          "type": "uint256"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "amountOut",
+          "type": "uint256"
+        }
+      ],
+      "name": "Swapped",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address[]",
+          "name": "path",
+          "type": "address[]"
+        },
+        {
+          "internalType": "uint256",
+          "name": "amountIn",
+          "type": "uint256"
+        }
+      ],
+      "name": "swap",
+      "outputs": [
+        {
+          "internalType": "uint256[]",
+          "name": "amounts",
+          "type": "uint256[]"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "constant": true,
+      "inputs": [],
+      "name": "WETH",
+      "outputs": [
+        {
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "payable": false,
+      "type": "function"
+    }
+  ],
+  "transactionHash": "0x00"
+}
+-- artifacts/contracts/Gone.sol/Gone.json --
+{"_format": "hh-sol-artifact-1", "contractName": "Gone", "sourceName": "contracts/Gone.sol", "abi": [{"inputs": [{"internalType": "contract IERC20", "name": "token", "type": "address"}], "name": "sweep", "outputs": [], "stateMutability": "nonpayable", "type": "function"}], "bytecode": "0x", "deployedBytecode": "0x", "linkReferences": {}, "deployedLinkReferences": {}}
+-- want decls src/Vault.sol --
+file src/Vault.sol package  class Source cond -
+d0 TypeDecl.Class Vault [Exported Outside Nominal NominalMembers] (Syntax, Exact)
+d1 TypeDecl.Event Deposited recv Vault parent d0 [Exported] (Syntax, Exact)
+d2 Field.Named who recv Vault.Deposited : address parent d1 order 0 [Exported Indexed] (Syntax, Exact)
+d3 Field.Named amount recv Vault.Deposited : uint256 parent d1 order 1 [Exported] (Syntax, Exact)
+d4 Callable.Method deposit recv Vault : func(uint256) bool parent d0 [Exported HasBody Outside] (Syntax, Exact)
+d5 Param.Receiver this : Vault.sol.Vault parent d4 order 0 (Syntax, Exact)
+d6 Param.Positional amount : uint256 parent d4 order 0 (Syntax, Exact)
+d7 Result.Unnamed _ : bool parent d4 order 0 (Syntax, Exact)
+attr Directive file solidity "^0.8.24"
+attr EventTopic d1 Deposited(address,uint256) "2da466a7b24304f47e87fa2e1e5a81b9831ce54fec19055ce277ca2f39ba42c4"
+attr Selector d4 deposit(uint256) "b6b55f25"
+visibility d4 External
+effect d4 Payable
+callable d4
+-- want decls abi/Vault.json --
+file abi/Vault.json package  class Source cond -
+d0 TypeDecl.Interface Vault [Exported Outside Nominal] (Syntax, Exact)
+d1 TypeDecl.Event Deposited recv Vault parent d0 [Exported] (Syntax, Exact)
+d2 Field.Named who recv Vault.Deposited : address parent d1 order 0 [Exported Indexed] (Syntax, Exact)
+d3 Field.Named amount recv Vault.Deposited : uint256 parent d1 order 1 [Exported] (Syntax, Exact)
+d4 Callable.InterfaceMethod deposit recv Vault : func(uint256) bool parent d0 [Exported] (Syntax, Exact)
+d5 Param.Positional amount : uint256 parent d4 order 0 (Syntax, Exact)
+d6 Result.Unnamed _ : bool parent d4 order 0 (Syntax, Exact)
+attr EventTopic d1 Deposited(address,uint256) "2da466a7b24304f47e87fa2e1e5a81b9831ce54fec19055ce277ca2f39ba42c4"
+attr Selector d4 deposit(uint256) "b6b55f25"
+visibility d4 External
+effect d4 Payable
+-- want decls abi/IOracle.abi --
+file abi/IOracle.abi package  class Source cond -
+d0 TypeDecl.Interface IOracle [Exported Outside Nominal] (Syntax, Exact)
+d1 Callable.InterfaceMethod get recv IOracle : func([32]byte) uint256 parent d0 [Exported] (Syntax, Exact)
+d2 Param.Positional key : [32]byte parent d1 order 0 (Syntax, Exact)
+d3 Result.Unnamed _ : uint256 parent d1 order 0 (Syntax, Exact)
+d4 Callable.InterfaceMethod get recv IOracle : func(uint256) uint256 parent d0 [Exported] (Syntax, Exact)
+d5 Param.Positional id : uint256 parent d4 order 0 (Syntax, Exact)
+d6 Result.Unnamed _ : uint256 parent d4 order 0 (Syntax, Exact)
+d7 Callable.InterfaceMethod latestRoundData recv IOracle : func() (uint80, int256, uint256, uint256, uint80) parent d0 [Exported] (Syntax, Exact)
+d8 Result.Named roundId : uint80 parent d7 order 0 (Syntax, Exact)
+d9 Result.Named answer : int256 parent d7 order 1 (Syntax, Exact)
+d10 Result.Named startedAt : uint256 parent d7 order 2 (Syntax, Exact)
+d11 Result.Named updatedAt : uint256 parent d7 order 3 (Syntax, Exact)
+d12 Result.Named answeredInRound : uint80 parent d7 order 4 (Syntax, Exact)
+d13 Callable.InterfaceMethod quote recv IOracle : func(struct{price uint256; feed address}, []struct{price uint256; feed address}) [32]byte parent d0 [Exported] (Syntax, Exact)
+d14 Param.Positional q : struct{price uint256; feed address} parent d13 order 0 (Syntax, Exact)
+d15 Param.Positional history : []struct{price uint256; feed address} parent d13 order 1 (Syntax, Exact)
+d16 Result.Unnamed _ : [32]byte parent d13 order 0 (Syntax, Exact)
+attr Selector d1 get(bytes32) "8eaa6ac0"
+attr Selector d4 get(uint256) "9507d39a"
+attr Selector d7 latestRoundData() "feaf968c"
+attr Selector d13 quote((uint256,address),(uint256,address)[]) "78b43295"
+visibility d1 External
+visibility d4 External
+visibility d7 External
+visibility d13 External
+effect d1 View
+effect d4 View
+effect d7 View
+effect d13 Pure
+-- want decls deployments/mainnet/Router.json --
+file deployments/mainnet/Router.json package  class Generated cond -
+d0 TypeDecl.Interface Router [Exported Outside Nominal] (Syntax, Exact)
+d1 TypeDecl.Error Expired recv Router parent d0 [Exported] (Syntax, Exact)
+d2 Field.Named deadline recv Router.Expired : uint256 parent d1 order 0 [Exported] (Syntax, Exact)
+d3 TypeDecl.Event Swapped recv Router parent d0 [Exported] (Syntax, Exact)
+d4 Field.Named sender recv Router.Swapped : address parent d3 order 0 [Exported Indexed] (Syntax, Exact)
+d5 Field.Named amountIn recv Router.Swapped : uint256 parent d3 order 1 [Exported] (Syntax, Exact)
+d6 Field.Named amountOut recv Router.Swapped : uint256 parent d3 order 2 [Exported] (Syntax, Exact)
+d7 Callable.InterfaceMethod swap recv Router : func([]address, uint256) []uint256 parent d0 [Exported] (Syntax, Exact)
+d8 Param.Positional path : []address parent d7 order 0 (Syntax, Exact)
+d9 Param.Positional amountIn : uint256 parent d7 order 1 (Syntax, Exact)
+d10 Result.Named amounts : []uint256 parent d7 order 0 (Syntax, Exact)
+d11 Callable.InterfaceMethod WETH recv Router : func() address parent d0 [Exported] (Syntax, Exact)
+d12 Result.Unnamed _ : address parent d11 order 0 (Syntax, Exact)
+attr Selector d1 Expired(uint256) "f80dbaea"
+attr EventTopic d3 Swapped(address,uint256,uint256) "3a9a9f34f5831e9c8ecb66ab3aa308b2ff31eaca434615f6c9cadc656a9af71c"
+attr Selector d7 swap(address[],uint256) "b18834aa"
+attr Selector d11 WETH() "ad5c4648"
+visibility d7 External
+visibility d11 External
+effect d7 Mutating
+effect d11 View
+-- want decls artifacts/contracts/Gone.sol/Gone.json --
+file artifacts/contracts/Gone.sol/Gone.json package  class Generated cond -
+d0 TypeDecl.Interface Gone [Exported Outside Nominal] (Syntax, Exact)
+d1 Callable.InterfaceMethod sweep recv Gone : func(address) parent d0 [Exported] (Syntax, Exact)
+d2 Param.Positional token : address parent d1 order 0 (Syntax, Exact)
+attr Selector d1 sweep(address) "01681a62"
+unresolved Import contracts/Gone.sol MissingDependency
+visibility d1 External
+effect d1 Mutating

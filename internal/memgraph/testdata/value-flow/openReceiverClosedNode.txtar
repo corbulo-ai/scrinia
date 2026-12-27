@@ -1,0 +1,36 @@
+The value-flow run on openReceiverClosedNode (valueflow_escape_test.go): a dispatch whose receiver is not known at a
+node no code outside the repository implements runs the stored candidates alone: what it is handed does not escape.
+-- go.mod --
+module m
+
+go 1.23
+-- a.go --
+package m
+
+type runner interface{ run(f func() int) int }
+
+type impl struct{}
+
+func (impl) run(f func() int) int { return f() }
+
+func a() int { return 1 }
+
+func useA(r runner) int { return r.run(a) }
+
+func b() int { return 2 }
+
+func apply(g func(func() int) int) int { return g(b) }
+
+func twice(f func() int) int { return f() + f() }
+
+func useApply() int { return apply(twice) }
+
+type Runner interface{ Run(f func() int) int }
+
+type Impl struct{}
+
+func (Impl) Run(f func() int) int { return f() }
+
+func c() int { return 3 }
+
+func useC(r Runner) int { return r.Run(c) }

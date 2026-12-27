@@ -1,0 +1,1 @@
+{"name": "t14-class-method", "ask": "reach", "direction": "forward", "start": {"kinds": ["decl"], "when": {"has": [{"family": "class-method", "adj": "out"}]}}}

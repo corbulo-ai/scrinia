@@ -1,0 +1,48 @@
+why: macros of other crates (the old index's case logger-macro-roles as input; log and tracing are dependencies read
+     from their stubs, R22, with no Cargo.lock: versions assumed). Their macros are macro_rules! the stubs carry, and
+     expand (R14): log's info! is the level test (lvl <= STATIC_MAX_LEVEL && lvl <= max_level()) and then
+     __private_api::log with format_args!(…) of the caller's arguments — so key is read, under that branch; format_args!
+     is core's, reached through log's re-export, and keeps its hand translation. tracing's warn! expands to its
+     callsite and enabled test (__macro_support::__is_enabled) and reads key in its value set and in its log
+     fallback (two reads). Ops of the macros' own tokens stand at the invocation, Expanded. println!/eprintln! are
+     std's (io::_print, io::_eprint). Control: the crate's own call trace(1) is Exact.
+-- Cargo.toml --
+[package]
+name = "keys"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+log = "0.4"
+tracing = "0.1"
+-- src/lib.rs --
+use log::info;
+use tracing::warn;
+
+fn trace(level: u8) -> u8 {
+    level
+}
+
+pub fn issue(key: &[u8]) -> usize {
+    info!("issued key {:?}", key);
+    warn!("issued key {:?}", key);
+    log::error!("issued key {:?}", key);
+    tracing::debug!("issued key {:?}", key);
+    println!("{:?}", key);
+    eprintln!("{:?}", key);
+    trace(1);
+    key.len()
+}
+-- want issue --
+L9 `key` ops: Use
+L9 `info!("issued key {:?}", key)` names log.__private_api::log
+L9 `info!("issued key {:?}", key)` names log.max_level
+L9 `info!("issued key {:?}", key)` flag Expanded
+L10 `key` ops: Use Use
+L10 `warn!("issued key {:?}", key)` names tracing.__macro_support::__is_enabled
+L10 `warn!("issued key {:?}", key)` flag Expanded
+L12 `key` ops: Use Use
+L13 `println!("{:?}", key)` names std.io::stdio::_print
+L14 `eprintln!("{:?}", key)` names std.io::stdio::_eprint
+L15 `trace` names keys/lib.trace
+no L15 `trace(1)` prov Syntax Open MissingDependency

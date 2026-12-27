@@ -1,0 +1,109 @@
+rows: 146 147 148 149 172 173 198 199 200
+why: try/catch/finally is two protected regions: the finaliser's (r0) and, inside
+     it, the handler's (r1); the try block is protected by r1, the handler by r0, the finaliser's exceptional copy
+     by neither. Every handler and finaliser block starts with Catch (the value in flight). The finaliser runs
+     inline before every normal exit: before the return inside the try (in a block outside both regions, so what
+     it raises is not caught by the handler) and at the statement's continuation. A catch without a binding still
+     catches. throw raises any value; new Error("no") evaluates the constructor and its argument, then makes the
+     object and runs the constructor on it (ECMA-262 EvaluateNew); its value is the object.
+     a, b and c are unbound and nothing in scope declares them: their calls are Open, MissingDependency.
+-- a.ts --
+export function t1() {
+  try {
+    a();
+    return 1;
+  } catch (e) {
+    b(e);
+  } finally {
+    c();
+  }
+  return 2;
+}
+export function t2(x) {
+  try {
+    if (x) throw new Error("no");
+  } catch {
+    return 0;
+  }
+  return 1;
+}
+-- want t1 --
+local e ? var
+L3 `a` ops: FuncRef.Function
+L3 `a` prov Resolved Open MissingDependency
+L3 `a` type ?
+L3 `a` names globalThis.a
+L3 `a()` ops: Call.Plain
+L3 `a()` prov Resolved Open MissingDependency
+L3 `a()` type ?
+L4 `1` ops: Literal
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L8 `c` ops: FuncRef.Function FuncRef.Function FuncRef.Function
+L8 `c` prov Resolved Open MissingDependency
+L8 `c` type ?
+L8 `c` names globalThis.c
+L8 `c()` ops: Call.Plain Call.Plain Call.Plain
+L8 `c()` prov Resolved Open MissingDependency
+L8 `c()` type ?
+L5 `catch (e) { …` ops: Catch jump.next
+L5 `catch (e) { …` prov Syntax Exact
+L5 `catch (e) { …` type ?
+L5 `e` ops: Define.Reference
+L5 `e` prov Syntax Exact
+L6 `b` ops: FuncRef.Function
+L6 `b` prov Resolved Open MissingDependency
+L6 `b` type ?
+L6 `b` names globalThis.b
+L6 `e` ops: Use
+L6 `e` prov Syntax Exact
+L6 `e` type ?
+L6 `b(e)` ops: Call.Plain
+L6 `b(e)` prov Resolved Open MissingDependency
+L6 `b(e)` type ?
+L7 `finally { …` ops: Catch panic
+L7 `finally { …` prov Syntax Exact
+L7 `finally { …` type ?
+L10 `2` ops: Literal
+L10 `2` prov Syntax Exact
+L10 `2` type float64
+L2 `try { …` ops: jump.next
+L4 `return 1;` ops: jump.next return
+L10 `return 2;` ops: return
+L2 `try { …` region Try finally
+L2 `try { …` region Try handler
+-- want t2 --
+local x ? param
+L12 `x` ops: Param.Positional
+L12 `x` prov Syntax Exact
+L12 `x` type ?
+L14 `x` ops: Use Convert.Coerce
+L14 `x` prov Syntax Exact
+L14 `x` type ?
+L14 `Error` ops: FuncRef.Method
+L14 `Error` prov Resolved Exact
+L14 `Error` type ?
+L14 `Error` names globalThis.Error.constructor
+L14 `"no"` ops: Literal
+L14 `"no"` prov Syntax Exact
+L14 `"no"` type string
+L14 `new Error("no")` ops: ConstructObject.New Call.Plain
+L14 `new Error("no")` prov Syntax Exact
+L14 `new Error("no")` type globalThis.Error
+L14 `new Error("no")` prov Resolved Exact
+L14 `new Error("no")` type ()
+L15 `catch { …` ops: Catch
+L15 `catch { …` prov Syntax Exact
+L15 `catch { …` type ?
+L16 `0` ops: Literal
+L16 `0` prov Syntax Exact
+L16 `0` type float64
+L18 `1` ops: Literal
+L18 `1` prov Syntax Exact
+L18 `1` type float64
+L13 `try { …` ops: jump.next jump.next
+L14 `if (x) throw new Error("no");` ops: branch
+L16 `return 0;` ops: return
+L14 `throw new Error("no");` ops: panic
+L18 `return 1;` ops: return
+L13 `try { …` region Try handler

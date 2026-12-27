@@ -1,0 +1,115 @@
+why: let patterns (the old index's case let-patterns as input; answers from the source and the Reference,
+     "Patterns"). A tuple pattern reads each slot of the tuple value; a struct pattern its fields — matched against
+     a reference (point: &Point), the binding is a reference to the field (default binding mode: x is &i64, the
+     field's address); a tuple-struct pattern its positional fields; an array pattern its elements; &copied loads
+     through the reference; let-else tests the variant and leaves through the else block. A literal takes the type
+     its context fixes (put's parameter); `let mut counter = 0` takes i64 from its compound assignment with an i64
+     sum (R16: inference from the function's own uses), so its compound assignments are typed. Err's and Ok's constructors are std's (Open). Checked with rustc 1.99.1.
+-- Cargo.toml --
+[package]
+name = "patterns"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct Point {
+    pub x: i64,
+    pub y: i64,
+}
+
+pub struct Pair(pub i64, pub i64);
+
+fn put(value: i64) -> Result<i64, String> {
+    if value < 0 {
+        return Err("negative".to_string());
+    }
+    Ok(value)
+}
+
+pub fn bind(point: &Point, pair: Pair, values: [i64; 2], maybe: Option<i64>) -> i64 {
+    let _ = put(point.x);
+    let _kept = put(point.y);
+    let plain = put(1);
+    let mut counter = 0;
+    let (a, b) = (point.x, point.y);
+    let Point { x, .. } = point;
+    let Pair(first, _) = pair;
+    let [low, high] = values;
+    let &copied = &a;
+    let Some(present) = maybe else {
+        return 0;
+    };
+    counter += a + b + x + first + low + high + copied + present;
+    if plain.is_ok() {
+        counter += 1;
+    }
+    counter
+}
+-- want bind --
+local point readonly *lib.Point param
+local pair lib.Pair param
+local values [2]int64 param
+local maybe core.option::Option[int64] param
+local plain core.result::Result[int64, alloc.string::String] var AddressTaken
+local counter int64 var
+local a int64 var AddressTaken
+local b int64 var
+local x *int64 var
+local first int64 var
+local low int64 var
+local high int64 var
+local copied int64 var
+local present int64 var
+L15 `point: &Point` ops: Param.Positional
+L16 `point.x` ops: FieldRead
+L16 `point.x` type int64
+L16 `point.x` names patterns/lib.Point.x
+L16 `put` ops: FuncRef.Function
+L16 `put` names patterns/lib.put
+L16 `put(point.x)` ops: Call.Plain
+L16 `put(point.x)` type core.result::Result[int64, alloc.string::String]
+L17 `_kept` ops: Define.Copy
+L18 `1` type int64
+L19 `0` ops: Literal
+L19 `0` type int64
+L19 `counter` ops: Define.Copy
+L20 `(point.x, point.y)` ops: ConstructCollection.ArrayLiteral
+L20 `(point.x, point.y)` type (int64, int64)
+L20 `point.x` ops: FieldRead Literal ElemWrite.Index
+L20 `a` ops: Literal ElemRead.Index Define.Copy
+L20 `a` type int64
+L21 `x` ops: AddrField Define.Reference
+L21 `x` type *int64
+L22 `first` ops: FieldRead Define.Copy
+L22 `first` names patterns/lib.Pair.0
+L23 `low` ops: Literal ElemRead.Index Define.Copy
+L23 `high` type int64
+L24 `&a` ops: AddrLocal
+L24 `&a` type readonly *int64
+L24 `&copied` ops: Load
+L24 `copied` ops: Define.Copy
+L25 `maybe` ops: Use
+L25 `Some(present)` ops: TypeAssert.Test TypeAssert.CaseBind branch
+L25 `present` ops: FieldRead Define.Copy
+L25 `present` names core.option::Option.Some.0
+L26 `return 0` ops: return
+L26 `0` type int64
+L28 `counter` ops: Use Assign.Copy
+L28 `counter += a + b + x + first + low + high + copied + present` ops: Operator.Add
+no L28 `counter += a + b + x + first + low + high + copied + present` prov Syntax Open MissingType
+L28 `counter += a + b + x + first + low + high + copied + present` type int64
+L28 `a + b` type int64
+L29 `plain.is_ok()` ops: Call.Plain branch
+no L29 `plain.is_ok()` prov Syntax Open MissingDependency
+L29 `is_ok` names core.result::Result.is_ok
+L29 `is_ok` ops: FuncRef.Method
+L32 `counter` ops: Use
+-- want put --
+L9 `value < 0` ops: Operator.Lt branch
+L9 `0` type int64
+L10 `Err("negative".to_string())` ops: ConstructObject.Value
+L10 `Err("negative".to_string())` type core.result::Result[int64, alloc.string::String]::Err
+no L10 `Err("negative".to_string())` prov Syntax Open MissingDependency
+L10 `"negative".to_string()` ops: Call.Plain FieldWrite.Reference
+L10 `return Err("negative".to_string())` ops: return
+L12 `Ok(value)` ops: ConstructObject.Value
+L12 `value` ops: Use FieldWrite.Copy

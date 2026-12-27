@@ -1,0 +1,2 @@
+{"wrong": "S8: queries/wrong-s8.json break open_caller_set candidate step 0 (known caller): family call read in leaves callable, the step starts at value", "name": "wrong-s8", "ask": "origins", "direction": "backward", "matchSites": true,
+  "breaks": [{"kind": "open_caller_set", "fromNode": true, "when": {"sources": ["Param"]}, "farKey": "self", "candidates": [{"via": "known caller", "family": "call", "adj": "in"}]}]}

@@ -1,0 +1,175 @@
+{
+  "name": "reachable",
+  "ask": "follow",
+  "direction": "backward", "claim": "some-path",
+  "rules": [
+    {
+      "via": "called at",
+      "family": "link",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ],
+        "ownerEntry": "no"
+      },
+      "edge": {
+        "kinds": "@call-edge-kinds",
+        "auxNone": [
+          "Creation"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "taken as a value at",
+      "family": "link",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ],
+        "ownerEntry": "no"
+      },
+      "edge": {
+        "kinds": "@call-edge-kinds",
+        "auxAll": [
+          "Creation"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "called through the value at",
+      "family": "creation-call",
+      "adj": "out",
+      "from": {
+        "kinds": [
+          "value"
+        ],
+        "has": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Creation"
+              ]
+            }
+          }
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "in",
+      "family": "owns",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "value"
+        ],
+        "hasNot": [
+          {
+            "family": "link",
+            "adj": "out",
+            "edge": {
+              "kinds": "@call-edge-kinds",
+              "auxAll": [
+                "Creation"
+              ]
+            }
+          }
+        ]
+      },
+      "to": {
+        "kinds": [
+          "callable"
+        ]
+      }
+    },
+    {
+      "via": "implements",
+      "family": "call",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ],
+        "repo": "yes",
+        "ownerEntry": "no"
+      },
+      "edge": {
+        "kinds": [
+          "KInterface"
+        ]
+      },
+      "to": {
+        "repo": "no"
+      }
+    }
+  ],
+  "ends": [
+    {
+      "name": "target",
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "ownerEntry": "yes"
+      }
+    }
+  ],
+  "breaks": [
+    {
+      "kind": "open_caller_set",
+      "fromNode": true,
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "repo": "yes",
+        "ownerEntry": "no",
+        "ownerOpen": "yes"
+      },
+      "farKey": "self",
+      "candidates": "@known-callers"
+    },
+    {
+      "kind": "open_caller_set",
+      "reason": "UsedAsValue",
+      "detail": "taken as a function value no stored row follows to its calls (passed to library code, or kept): who calls it through the value is not known",
+      "when": {
+        "kinds": ["value"],
+        "has": [{"family": "link", "adj": "out", "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}}],
+        "hasNot": [{"family": "creation-call", "adj": "out"}]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    },
+    {
+      "kind": "absent",
+      "fromAbsent": true,
+      "when": {
+        "all": [
+          "Absent"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
+    }
+  ]
+}

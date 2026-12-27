@@ -1,0 +1,28 @@
+Prev rows when a function's blocks are not in op order (per defining op, per variable it defines, the node before it). The inner return of the first branch is a block listed after the else branch's block and holds lower ops: the call in it defines the other-code variable, as the else branch's call does. Every definition has its row whatever the block order: the write after the branches is after the entry on its own variable (no write of t.b before it) and after the merge of the two calls on the other-code variable, and the read after it reads that write.
+-- a.go --
+package m
+
+type T struct{ a, b int }
+
+func h() error { return nil }
+
+func pick(c bool, t *T, v int) (int, error) {
+	if c {
+		if err := h(); err != nil {
+			return 0, h()
+		}
+	} else {
+		t.a = v
+		if err := h(); err != nil {
+			return 0, err
+		}
+	}
+	t.b = v
+	return t.b, nil
+}
+-- want a.go pick --
+== pick
+L13 `t.a` after entry
+L18 `t.b` after entry
+L18 `t.b` after merge
+L19 `t.b` reads L18 `t.b` definite

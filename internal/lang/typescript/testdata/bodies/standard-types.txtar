@@ -1,0 +1,188 @@
+rows: 160 198 201
+why: environment globals and lib members are read from the Standard types the configuration's scope holds (its
+     lib list, and @types/node as its types name node), every declaration of an identity in scope merged in scope
+     order (lib files in closure order, then @types/node). A value declared by two libs takes the first declared type
+     that needs no evaluation: navigator is lib.dom's Navigator (@types/node's is a conditional type). A member is
+     named on the interface that declares it, found own before inherited, breadth-first through the bases in
+     declaration order: Response.json() on Body (Response extends Body), includes on Array (es2016.array.include
+     merges into Array), getItem on Storage, a global's static on its constructor interface (Promise.all on
+     PromiseConstructor) or, for a declare var of a type literal, on typeof the global (Response.json). Calls yield
+     their signature's declared result with generics instantiated by direct inference (Array.from of a string[]
+     yields string[]); await yields the fulfilled type, which types the const it initialises.
+-- tsconfig.json --
+{"compilerOptions": {"target": "es2022", "lib": ["es2022", "dom"], "types": ["node"]}}
+-- a.ts --
+export async function f(u: string, xs: string[]) {
+  const r = await fetch(u);
+  r.json();
+  Response.json(1);
+  xs.includes("a");
+  localStorage.getItem("k");
+  navigator.clipboard;
+  Promise.all([]);
+  const ys = Array.from(xs);
+  ys.pop();
+  process.env.HOME;
+}
+-- want f --
+local u string param
+local xs []string param
+local r globalThis.Response var
+local ys []string var
+L1 `u: string` ops: Param.Positional
+L1 `u: string` prov Syntax Exact
+L1 `u: string` type string
+L1 `xs: string[]` ops: Param.Positional
+L1 `xs: string[]` prov Syntax Exact
+L1 `xs: string[]` type []string
+L2 `fetch` ops: FuncRef.Function
+L2 `fetch` prov Resolved Exact
+L2 `fetch` type func(globalThis.RequestInfo | globalThis.URL, globalThis.RequestInit) globalThis.Promise[globalThis.Response]
+L2 `fetch` names globalThis.fetch
+L2 `u` ops: Use
+L2 `u` prov Syntax Exact
+L2 `u` type string
+L2 `fetch(u)` ops: Call.Plain
+L2 `fetch(u)` prov Resolved Exact
+L2 `fetch(u)` type globalThis.Promise[globalThis.Response]
+L2 `await fetch(u)` ops: Await
+L2 `await fetch(u)` flag Overloadable
+L2 `await fetch(u)` prov Typed Open UncheckedType
+L2 `await fetch(u)` type globalThis.Response
+L2 `r` ops: Define.Reference
+L2 `r` prov Syntax Exact
+L3 `r` ops: Use
+L3 `r` prov Syntax Exact
+L3 `r` type globalThis.Response
+L3 `r.json` ops: FuncRef.Method
+L3 `r.json` prov Typed Open UncheckedType
+L3 `r.json` type func() globalThis.Promise[any]
+L3 `r.json` names globalThis.Body.json
+L3 `r.json()` ops: Call.Plain
+L3 `r.json()` may-panic NilDeref
+L3 `r.json()` prov Typed Open UncheckedType
+L3 `r.json()` type globalThis.Promise[any]
+L4 `Response` ops: GlobalRead
+L4 `Response` prov Resolved Exact
+L4 `Response` type globalThis.typeof Response
+L4 `Response` names globalThis.Response
+L4 `Response.json` ops: FuncRef.Method
+L4 `Response.json` prov Typed Open UncheckedType
+L4 `Response.json` type func(any, globalThis.ResponseInit) globalThis.Response
+L4 `Response.json` names globalThis.typeof Response.json
+L4 `1` ops: Literal
+L4 `1` prov Syntax Exact
+L4 `1` type float64
+L4 `Response.json(1)` ops: Call.Plain
+L4 `Response.json(1)` may-panic NilDeref
+L4 `Response.json(1)` prov Typed Open UncheckedType
+L4 `Response.json(1)` type globalThis.Response
+L5 `xs` ops: Use
+L5 `xs` prov Syntax Exact
+L5 `xs` type []string
+L5 `xs.includes` ops: FuncRef.Method
+L5 `xs.includes` prov Typed Open UncheckedType
+L5 `xs.includes` type func(string, float64) bool
+L5 `xs.includes` names globalThis.Array.includes
+L5 `"a"` ops: Literal
+L5 `"a"` prov Syntax Exact
+L5 `"a"` type string
+L5 `xs.includes("a")` ops: Call.Plain
+L5 `xs.includes("a")` may-panic NilDeref
+L5 `xs.includes("a")` prov Typed Open UncheckedType
+L5 `xs.includes("a")` type bool
+L6 `localStorage` ops: GlobalRead
+L6 `localStorage` prov Resolved Exact
+L6 `localStorage` type globalThis.Storage
+L6 `localStorage` names globalThis.localStorage
+L6 `localStorage.getItem` ops: FuncRef.Method
+L6 `localStorage.getItem` prov Typed Open UncheckedType
+L6 `localStorage.getItem` type func(string) string | nil
+L6 `localStorage.getItem` names globalThis.Storage.getItem
+L6 `"k"` ops: Literal
+L6 `"k"` prov Syntax Exact
+L6 `"k"` type string
+L6 `localStorage.getItem("k")` ops: Call.Plain
+L6 `localStorage.getItem("k")` may-panic NilDeref
+L6 `localStorage.getItem("k")` prov Typed Open UncheckedType
+L6 `localStorage.getItem("k")` type string | nil
+L7 `navigator` ops: GlobalRead
+L7 `navigator` prov Resolved Exact
+L7 `navigator` type globalThis.Navigator
+L7 `navigator` names globalThis.navigator
+L7 `navigator.clipboard` ops: FieldRead
+L7 `navigator.clipboard` may-panic NilDeref
+L7 `navigator.clipboard` prov Typed Open UncheckedType
+L7 `navigator.clipboard` type globalThis.Clipboard
+L7 `navigator.clipboard` names globalThis.Navigator.clipboard
+L8 `Promise` ops: GlobalRead
+L8 `Promise` prov Resolved Exact
+L8 `Promise` type globalThis.PromiseConstructor
+L8 `Promise` names globalThis.Promise
+L8 `Promise.all` ops: FuncRef.Method
+L8 `Promise.all` prov Typed Open UncheckedType
+L8 `Promise.all` type func(globalThis.Iterable[T | globalThis.PromiseLike[T]]) globalThis.Promise[[]globalThis.Awaited[T]]
+L8 `Promise.all` names globalThis.PromiseConstructor.all
+L8 `[]` ops: ConstructCollection.SliceLiteral
+L8 `[]` prov Syntax Exact
+L8 `[]` type []?
+L8 `Promise.all([])` ops: Call.Plain
+L8 `Promise.all([])` may-panic NilDeref
+L8 `Promise.all([])` prov Typed Open UncheckedType
+L8 `Promise.all([])` type globalThis.Promise[[]globalThis.Awaited[?]]
+L9 `Array` ops: GlobalRead
+L9 `Array` prov Resolved Exact
+L9 `Array` type globalThis.ArrayConstructor
+L9 `Array` names globalThis.Array
+L9 `Array.from` ops: FuncRef.Method
+L9 `Array.from` prov Typed Open UncheckedType
+L9 `Array.from` type func(globalThis.ArrayLike[T]) []T
+L9 `Array.from` names globalThis.ArrayConstructor.from
+L9 `xs` ops: Use
+L9 `xs` prov Syntax Exact
+L9 `xs` type []string
+L9 `Array.from(xs)` ops: Call.Plain
+L9 `Array.from(xs)` may-panic NilDeref
+L9 `Array.from(xs)` prov Typed Open UncheckedType
+L9 `Array.from(xs)` type []string
+L9 `ys` ops: Define.Reference
+L9 `ys` prov Syntax Exact
+L10 `ys` ops: Use
+L10 `ys` prov Syntax Exact
+L10 `ys` type []string
+L10 `ys.pop` ops: FuncRef.Method
+L10 `ys.pop` prov Typed Open UncheckedType
+L10 `ys.pop` type func() string | undefined
+L10 `ys.pop` names globalThis.Array.pop
+L10 `ys.pop()` ops: Call.Plain
+L10 `ys.pop()` may-panic NilDeref
+L10 `ys.pop()` prov Typed Open UncheckedType
+L10 `ys.pop()` type string | undefined
+L11 `process` ops: GlobalRead
+L11 `process` prov Resolved Exact
+L11 `process` type globalThis.NodeJS.Process
+L11 `process` names globalThis.process
+L11 `process.env` ops: FieldRead
+L11 `process.env` may-panic NilDeref
+L11 `process.env` prov Typed Open UncheckedType
+L11 `process.env` type globalThis.NodeJS.ProcessEnv
+L11 `process.env` names globalThis.NodeJS.Process.env
+L11 `process.env.HOME` ops: FieldRead
+L11 `process.env.HOME` may-panic NilDeref
+L11 `process.env.HOME` prov Typed Open UncheckedType
+L11 `process.env.HOME` type string | undefined
+L11 `process.env.HOME` names globalThis.NodeJS.ProcessEnv.HOME
+L1 `{ …` ops: Literal FuncRef.Method Call.Plain return
+L1 `{ …` prov Syntax Exact
+L1 `{ …` type undefined
+L1 `{ …` prov Resolved Exact
+L1 `{ …` type ?
+L1 `{ …` names globalThis.PromiseConstructor.resolve
+L1 `{ …` type globalThis.Promise[undefined]
+L1 `async function f(u: string, xs: string[]) { …` ops: Catch FuncRef.Method Call.Plain return
+L1 `async function f(u: string, xs: string[]) { …` prov Syntax Exact
+L1 `async function f(u: string, xs: string[]) { …` type ?
+L1 `async function f(u: string, xs: string[]) { …` prov Resolved Exact
+L1 `async function f(u: string, xs: string[]) { …` names globalThis.PromiseConstructor.reject
+L1 `async function f(u: string, xs: string[]) { …` type globalThis.Promise[?]
+L1 `async function f(u: string, xs: string[]) { …` region Try handler implicit

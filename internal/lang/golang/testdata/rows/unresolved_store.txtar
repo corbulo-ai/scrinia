@@ -1,0 +1,50 @@
+rows: E11 E07 S08
+ledger: A-102 A-096 A-047
+why: a store to a variable of a package nothing resolves is an opaque store of its value naming the variable; a
+     literal of an unresolved type keeps every element it spells, and the elements it cannot name (a map's keys and
+     values, a key the checker left untyped is the literal's own value, from syntax) are inputs of an opaque
+     record; &T{} of an unresolved T is a pointer to it; a field write through a
+     pointer whose type is unknown names the field as spelled, Open, and may dereference nil.
+-- p.go --
+package p
+
+import (
+	"github.com/x/jwt"
+	"github.com/x/y"
+)
+
+func f() {
+	y.V = 1
+	c := jwt.MapClaims{"sub": "u"}
+	_ = c
+	p := &y.T{}
+	p.N = 2
+}
+-- want f --
+local c ? var
+local p *? var
+L9 `1` ops: Literal
+L9 `y.V` ops: OpaqueStmt
+L9 `y.V` prov Syntax Open
+L9 `y.V` opaque Value MissingDependency row 51
+L9 `y.V` unresolved Package github.com/x/y.V MissingDependency
+L10 `jwt.MapClaims{"sub": "u"}` ops: ConstructObject.Value OpaqueStmt
+L10 `jwt.MapClaims{"sub": "u"}` prov Typed Open
+L10 `jwt.MapClaims{"sub": "u"}` prov Syntax Open
+L10 `jwt.MapClaims{"sub": "u"}` opaque Value MissingType row 47
+L10 `"sub"` ops: Literal
+L10 `"sub"` prov Syntax Exact
+L10 `"u"` ops: Literal
+L10 `c` ops: Define.Copy
+L10 `c` prov Typed Open
+L11 `c` ops: Use
+L11 `c` prov Typed Open
+L12 `y.T{}` ops: ConstructObject.Pointer
+L12 `y.T{}` prov Typed Open
+L12 `p` ops: Define.Reference
+L13 `p` ops: Use
+L13 `2` ops: Literal
+L13 `p.N` ops: FieldWrite.Copy
+L13 `p.N` may-panic NilDeref
+L13 `p.N` prov Syntax Open
+L8 `{ …` ops: return

@@ -1,0 +1,1 @@
+{"name": "w2-member-attribute", "ask": "find", "start": {"kinds": ["value"], "when": {"memberFlags": ["Attribute"], "ops": ["FieldWrite"]}}}

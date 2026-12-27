@@ -1,0 +1,22 @@
+rows: 317
+why: global { … } inside a declare module adds its members to the global scope (@types/node declares Buffer so,
+     in declare module "node:buffer"). The vendored grammar reads the word global there as a lone identifier: that
+     statement is a syntax gap (ParseRecovery), and the block after it is read as the global block it is, so B is a
+     member of global and y stays the module's.
+-- a.d.ts --
+declare module "x" {
+  global {
+    var B: number;
+  }
+  export const y: number;
+}
+-- want decls a.d.ts --
+file a.d.ts package a.d.ts class Source cond - dialect 4
+d0 Namespace "x" [TypeOnly] (Syntax, Exact)
+d1 Namespace global recv "x" parent d0 (Syntax, Exact)
+d2 Variable.Global B recv global : float64 parent d1 [Exported] (Syntax, Exact)
+d3 Variable.Global y recv "x" : float64 parent d0 [Exported ReadOnly] (Syntax, Exact)
+opaque o0 SyntaxGap ParseRecovery row 317
+visibility d0 Public
+visibility d2 Public
+visibility d3 Public

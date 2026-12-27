@@ -1,0 +1,5 @@
+# What each CI step runs from outside, whether that is pinned to a commit, with which rights and secrets, and on which event.
+{ programs(in: ".github/") { total complete rows(first: 2000) { name place
+    properties(of: [Event, Right, Approval]) { property key value }
+    uses { rows { reference by place secrets { rows { name key } } } }
+    publishes { rows { what place command } } } } }

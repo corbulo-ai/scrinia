@@ -1,0 +1,155 @@
+# One command a line, and after a tab what an answer shows of it (detect, TestWithoutKeys_commands). A script's command is stored the same way (internal/registry, TestShellOptions_commands)
+# but for its quotes; where it is not, a third column has what is stored, and a fourth says why. The secrets are made up.
+# options from the programs' help (forge, cast, anvil 1.8.5)
+cast wallet public-key --raw-private-key 0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988	cast wallet public-key --raw-private-key withheld
+cast wallet change-password a --unsafe-password made-up --unsafe-new-password made-up-too	cast wallet change-password a --unsafe-password withheld --unsafe-new-password withheld
+cast send --tempo.access-key 0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988 0x1	cast send --tempo.access-key withheld 0x1
+cast tempo import-access-key --access-key 0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988	cast tempo import-access-key --access-key withheld
+cast send --mnemonic-passphrase made-up 0x1	cast send --mnemonic-passphrase withheld 0x1
+anvil --mnemonic-seed-unsafe 1234	anvil --mnemonic-seed-unsafe withheld
+anvil -m "a b c" -p 1	anvil -m withheld -p 1
+cast block --jwt-secret made-up latest	cast block --jwt-secret withheld latest
+forge verify-contract -e made-up 0x4200000000000000000000000000000000000006	forge verify-contract -e withheld 0x4200000000000000000000000000000000000006
+cast wallet new-mnemonic -e made-up	cast wallet new-mnemonic -e withheld
+forge script S --session-private-key 0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988 -v	forge script S --session-private-key withheld -v
+# several values of one option (forge script)
+forge script S --private-keys made-up made-up-too -v	forge script S --private-keys withheld withheld -v
+forge script S --password made-up made-up-too -v	forge script S --password withheld withheld -v
+forge create --password made-up src/C.sol:C	forge create --password withheld src/C.sol:C
+# a key by its place
+cast wallet address 0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988	cast wallet address withheld
+cast wallet derive "one two three four five six seven eight nine ten eleven twelve"	cast wallet derive withheld
+cast wallet private-key "one two three four five six seven eight nine ten eleven twelve" 0	cast wallet private-key withheld 0
+# other programs
+curl -u me:made-up https://host.example/x	curl -u withheld https://host.example/x
+curl -sSu me:made-up https://host.example/x	curl -sSu withheld https://host.example/x
+mysql -pmade-up db	mysql -pwithheld db
+mysql -psecret-made-up db	mysql -pwithheld db
+docker login -u me -p made-up	docker login -u me -p withheld
+docker run -p 80:80 x	docker run -p 80:80 x
+buildah login -u me -p made-up host.example	buildah login -u me -p withheld host.example
+podman run --creds me:made-up --decryption-key key.pem:made-up -p 80:80 x	podman run --creds me:withheld --decryption-key key.pem:withheld -p 80:80 x
+podman build --creds=me:made-up .	podman build --creds=me:withheld .
+buildah build --creds me .	buildah build --creds me .
+# the value of an option called a key is hidden also where it is the key's file: less is shown than could be, and no key is
+buildah build --decryption-key key.pem .	buildah build --decryption-key withheld .
+skopeo copy --src-creds me:made-up --dest-registry-token made-up docker://a docker://b	skopeo copy --src-creds me:withheld --dest-registry-token withheld docker://a docker://b
+redis-cli -a made-up ping	redis-cli -a withheld ping
+openssl rsa -passin pass:made-up	openssl rsa -passin pass:withheld
+openssl rsa -passin env:PW	openssl rsa -passin env:PW
+tool --token made-up	tool --token withheld
+tool --api-key made-up	tool --api-key withheld
+cast tempo zone deposit --token 0x4200000000000000000000000000000000000006	cast tempo zone deposit --token 0x4200000000000000000000000000000000000006
+# headers
+curl -H "Authorization: Bearer made-up" https://host.example	curl -H "Authorization: Bearer withheld" https://host.example
+curl -H "x-api-key: made-up" https://host.example	curl -H "x-api-key: withheld" https://host.example
+curl -H "Authorization: Bearer $TOKEN" https://host.example	curl -H "Authorization: Bearer $TOKEN" https://host.example
+curl -H "Content-Type: application/json" https://host.example	curl -H "Content-Type: application/json" https://host.example
+cast block --rpc-headers "x-api-key: made-up" latest	cast block --rpc-headers "x-api-key: withheld" latest
+# addresses: the host stays
+git clone https://made-up@host.example/o/r	git clone https://withheld@host.example/o/r
+git clone https://me:made-up@host.example/o/r	git clone https://withheld@host.example/o/r
+git clone git@host.example:o/r	git clone git@host.example:o/r
+git clone https://$TOKEN@host.example/o/r	git clone https://$TOKEN@host.example/o/r
+cast block --rpc-url https://eth-mainnet.g.alchemy.com/v2/aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY	cast block --rpc-url https://eth-mainnet.g.alchemy.com/v2/withheld
+cast block --rpc-url=https://mainnet.infura.io/v3/0123456789abcdef0123456789abcdef	cast block --rpc-url=https://mainnet.infura.io/v3/withheld
+cast block --rpc-url https://rpc.ankr.com/eth/00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff	cast block --rpc-url https://rpc.ankr.com/eth/withheld
+cast block --rpc-url https://host.example/?access_token=made-up	cast block --rpc-url https://host.example/?access_token=withheld
+cast block --rpc-url https://eth-mainnet.g.alchemy.com/v2/$KEY	cast block --rpc-url https://eth-mainnet.g.alchemy.com/v2/$KEY
+cast block --rpc-url https://rpc.example/v2/mainnet	cast block --rpc-url https://rpc.example/v2/mainnet
+# a block explorer's address (EIP-3091: /block, /tx, /address, /token)
+open https://etherscan.io/tx/0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	open https://etherscan.io/tx/0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860
+open https://etherscan.io/block/0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860?a=1	open https://etherscan.io/block/0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860?a=1
+RPC_URL=https://mainnet.infura.io/v3/0123456789abcdef0123456789abcdef node a.js	RPC_URL=https://mainnet.infura.io/v3/withheld node a.js
+curl 'https://host.example/x?ref=1&api_key=made-up&page=2'	curl 'https://host.example/x?ref=1&api_key=withheld&page=2'	curl "https://host.example/x?ref=1&api_key=""withheld"	a script's word is cut from a value given to a secret's name on
+open https://etherscan.io/address/0x4200000000000000000000000000000000000006#code	open https://etherscan.io/address/0x4200000000000000000000000000000000000006#code
+# a path says where, not what
+KEY_FILE=/run/secrets/key node a.js	KEY_FILE=/run/secrets/key node a.js
+cast send --mnemonic ./keys/phrase.txt 0x1	cast send --mnemonic ./keys/phrase.txt 0x1
+# a hash, where the program is known to take one
+forge create C --salt=0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	forge create C --salt=0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860
+cast call --block 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860 0x1	cast call --block 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860 0x1
+cast receipt 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	cast receipt 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860
+# a text of a key's form: hidden wherever nothing says that it is a hash, an unknown program's word included
+node a.js 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	node a.js withheld
+node a.js --salt 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	node a.js --salt 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860
+cast send --private-key $KEY 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	cast send --private-key $KEY withheld
+cast tx 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860 --json	cast tx 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860 --json
+cast block 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	cast block 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860
+cast wallet sign --salt 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860 0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988	cast wallet sign --salt 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860 withheld
+cast logs --tx-hash 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	cast logs --tx-hash 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860
+anvil --fork-transaction-hash 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	anvil --fork-transaction-hash 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860
+cast receipt 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860 && node a.js 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	cast receipt 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860 && node a.js withheld
+forge script tx --private-key 0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988 0x5b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f48605b1d9e3a7c2f4860	forge script tx --private-key withheld withheld
+# an option of a file or a position that is named as a secret is
+cast send --password-file p --mnemonic-index 3 0x4200000000000000000000000000000000000006	cast send --password-file p --mnemonic-index 3 0x4200000000000000000000000000000000000006
+curl -b a=made-up -E me.pem:made-up https://host.example	curl -b a=withheld -E me.pem:withheld https://host.example
+curl -b cookies.txt -E me.pem https://host.example	curl -b cookies.txt -E me.pem https://host.example
+jest --passWithNoTests a	jest --passWithNoTests a
+forge test --fuzz-seed 0x1	forge test --fuzz-seed 0x1
+# a name says it of an option too, whatever the program
+node a.js --db-password made-up --deployer-key=made-up	node a.js --db-password withheld --deployer-key=withheld
+# a registry's setting, as npm's file has it
+npm config set //registry.example/:_authToken=made-up	npm config set //registry.example/:_authToken=withheld
+echo "//registry.example/:_authToken=made-up" >f	echo "//registry.example/:_authToken=withheld" >f
+echo "//registry.example/:_authToken=$T" >f	echo "//registry.example/:_authToken=$T" >f
+# a quantity of what is secret is none
+MAX_TOKENS=4096 TOKEN_TTL=1h TOKEN=4096 node a.js	MAX_TOKENS=4096 TOKEN_TTL=1h TOKEN=withheld node a.js
+node a.js --max-tokens 4096 --password-min-length=12 --token 4096	node a.js --max-tokens 4096 --password-min-length=12 --token withheld
+# a name with nothing given to it
+TOKEN= x	TOKEN= x
+x TOKEN=	x TOKEN=
+A= docker push a	A= docker push a
+TOKEN='' x	TOKEN='' x
+TOKEN="" x	TOKEN="" x
+x --password= y	x --password= y
+# lines name:password for a program that reads them
+echo me:made-up | chpasswd	echo me:withheld | chpasswd
+echo me:made-up | sudo chpasswd -e && echo a:b	echo me:withheld | sudo chpasswd -e && echo a:b
+chpasswd <<<"me:made-up"	chpasswd <<<me:withheld
+echo a:b | cat	echo a:b | cat
+# a secret a program reads from what is piped or passed to it
+echo made-up | docker login -u me --password-stdin host.example	echo withheld | docker login -u me --password-stdin host.example
+echo "made-up" | docker login --password-stdin host.example > f 2>&1	echo withheld | docker login --password-stdin host.example > f 2>&1
+echo made-up 2>&1 | sudo -S docker ps && echo beside	echo withheld 2>&1 | sudo -S docker ps && echo beside
+A=1 printf '%s' made-up | gh auth login --with-token	A=1 printf '%s' withheld | gh auth login --with-token
+{ echo made-up; echo made-up-too; } | gh secret set A	{ echo withheld; echo withheld; } | gh secret set A
+gh auth login --with-token <<<made-up	gh auth login --with-token <<<withheld
+gh auth login --with-token < f	gh auth login --with-token < f
+echo $T | docker login -u me --password-stdin	echo $T | docker login -u me --password-stdin
+echo a | docker login host.example	echo a | docker login host.example
+# a secret by its place
+cargo login --registry mine made-up	cargo login --registry mine withheld
+cargo login < f	cargo login < f
+aws configure set --profile p aws_secret_access_key made-up	aws configure set --profile p aws_secret_access_key withheld
+aws configure set region a	aws configure set region a
+npm config set //host.example/:_authToken made-up	npm config set //host.example/:_authToken withheld
+poetry config pypi-token.pypi made-up	poetry config pypi-token.pypi withheld
+kubectl create secret generic s --from-literal=a=made-up	kubectl create secret generic s --from-literal=a=withheld
+# a command whose result is the secret says where it is, and stays
+API_KEY="$(status --json | jq -r '.API_KEY')" node a.js	API_KEY="$(status --json | jq -r '.API_KEY')" node a.js
+curl -u "me:$(cat pw)" https://host.example	curl -u "withheld$(cat pw)" https://host.example
+tool --password "$(vault read --token made-up k)" x	tool --password "$(vault read --token withheld k)" x
+DB_PASSWORD=$(echo made-up) node a.js	DB_PASSWORD=withheld node a.js
+DB_PASSWORD="made-up$(cat pw)" node a.js	DB_PASSWORD="withheld$(cat pw)" node a.js
+export API_KEY="$(status --json)"	export API_KEY="$(status --json)"
+export DB_PASSWORD="$(cat pw)made-up"	export DB_PASSWORD="$(cat pw)withheld"
+export DB_PASSWORD=made-up"$(cat pw)"	export DB_PASSWORD=withheld"$(cat pw)"
+export DB_PASSWORD="$PW"	export DB_PASSWORD="$PW"
+export "DB_PASSWORD=$(cat pw)"	export "DB_PASSWORD=$(cat pw)"
+# quotes go where all of the value between them is hidden, and stay where some of it does
+export DB_PASSWORD="made-up"	export DB_PASSWORD=withheld
+export DB_URL="https://me:made-up@host.example/a b"	export DB_URL="https://withheld@host.example/a b"
+podman run --creds "me:$(cat pw)" x	podman run --creds "me:$(cat pw)" x
+podman run --creds "me:made-up$(cat pw)" x	podman run --creds "me:withheld$(cat pw)" x
+# a key everyone knows, of the phrase a developer's chain starts with: an answer says so, and not which one
+cast send --private-key 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 0x1	cast send --private-key withheld (published) 0x1
+cast send --private-key=ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 0x1	cast send --private-key=withheld (published) 0x1
+PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 forge script S	PRIVATE_KEY=withheld (published) forge script S
+cast send --private-key ${KEY:-0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988} 0x1	cast send --private-key ${KEY:-withheld} 0x1
+anvil -m "test test test test test test test test test test test junk"	anvil -m withheld (published)
+forge script S --private-keys 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988	forge script S --private-keys withheld (published) withheld
+forge script S --private-keys 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80,0x1f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a79881f2e3d4c5b6a7988	forge script S --private-keys withheld (published),withheld
+forge script S --private-keys 0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80,made-up	forge script S --private-keys withheld
+cast block --rpc-url https://ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80@eth.example.org latest	cast block --rpc-url https://withheld@eth.example.org latest
+cast block --rpc-url https://eth.example.org/v2/ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 latest	cast block --rpc-url https://eth.example.org/v2/withheld latest

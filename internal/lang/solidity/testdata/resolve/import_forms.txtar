@@ -1,0 +1,78 @@
+The four import forms (solc documentation, "Importing other Source Files"): `import "f";` brings every global name
+of f into the file (import-dot); `import "f" as N;` and `import * as N from "f";` bind N to the unit f
+(import-alias, target the unit); `import {A as B, C} from "f";` binds B and C to f's global names A and C
+(import-member). f's global names are its top-level declarations and every name it imports, so Point, imported
+from Mid.sol, which imports Lib.sol whole, is Lib.sol's Point; L, imported from Mid.sol, is the unit Lib.sol that Mid
+binds to L. Every form is visible to the importer's importers (exported). The target's kind: contracts, interfaces,
+libraries, structs, enums and user-defined value types are types; a free function a function; a file-level
+constant a constant; an error and an event are record types (their declaration form, testdata/decls). A name f
+does not declare (Missing) is refused by solc ("Declaration not found"): Open TypeCheckError, with an unresolved
+member record. Checked offline with solc 0.8.28 (without the Missing line it compiles; with it solc reports
+DeclarationError). Pragmas other than the version are stored as written (abicoder, experimental). Ranges: ^0.8.24
+checked; >=0.7.0 <0.9.0 mixed; ^0.8.0 checked.
+-- want --
+unit src/Lib.sol project=. default
+unit src/Mid.sol project=. default
+unit src/User.sol project=. default
+file src/Lib.sol src/Lib.sol
+file src/Mid.sol src/Mid.sol
+file src/User.sol src/User.sol
+dep src/Mid.sol src/Lib.sol
+dep src/User.sol src/Mid.sol
+dep src/User.sol src/Lib.sol
+import src/Mid.sol:2 ./Lib.sol -> src/Lib.sol relative
+import src/Mid.sol:3 ./Lib.sol -> src/Lib.sol relative
+import src/Mid.sol:4 ./Lib.sol -> src/Lib.sol relative
+import src/User.sol:2 ./Mid.sol -> src/Mid.sol relative
+import src/User.sol:3 ./Mid.sol -> src/Mid.sol relative
+import src/User.sol:4 ./Lib.sol -> src/Lib.sol relative
+decl src/Mid.sol:2 import-dot * -> src/Lib.sol exported exact
+decl src/Mid.sol:3 import-alias L -> src/Lib.sol exported exact
+decl src/Mid.sol:4 import-alias L2 -> src/Lib.sol exported exact
+decl src/User.sol:2 import-member Point -> src/Lib.sol Point (Type) exported exact
+decl src/User.sol:2 import-member S -> src/Lib.sol Side (Type) exported exact
+decl src/User.sol:2 import-member Unauthorized -> src/Lib.sol Unauthorized (Type) exported exact
+decl src/User.sol:2 import-member Moved -> src/Lib.sol Moved (Type) exported exact
+decl src/User.sol:2 import-member Price -> src/Lib.sol Price (Type) exported exact
+decl src/User.sol:2 import-member double -> src/Lib.sol double (Function) exported exact
+decl src/User.sol:2 import-member LIMIT -> src/Lib.sol LIMIT (Constant) exported exact
+decl src/User.sol:2 import-member Math -> src/Lib.sol Math (Type) exported exact
+decl src/User.sol:3 import-member L -> src/Lib.sol exported exact
+decl src/User.sol:3 import-member Mid -> src/Mid.sol Mid (Type) exported exact
+decl src/User.sol:4 import-member Missing -> src/Lib.sol Missing (Unknown) exported open:TypeCheckError
+unresolved src/User.sol:4 Member Missing TypeCheckError
+pragma src/Lib.sol:1 solidity ^0.8.24
+pragma src/Lib.sol:2 abicoder v2
+pragma src/Lib.sol:3 experimental ABIEncoderV2
+pragma src/Mid.sol:1 solidity >=0.7.0 <0.9.0
+pragma src/User.sol:1 solidity ^0.8.0
+arith src/Lib.sol checked
+arith src/Mid.sol mixed
+arith src/User.sol checked
+-- src/Lib.sol --
+pragma solidity ^0.8.24;
+pragma abicoder v2;
+pragma experimental ABIEncoderV2;
+struct Point { uint x; }
+enum Side { Buy, Sell }
+error Unauthorized(address who);
+event Moved(uint by);
+type Price is uint256;
+function double(uint x) pure returns (uint) { return 2 * x; }
+function unwrapPrice(Price p) pure returns (uint) { return Price.unwrap(p); }
+uint constant LIMIT = 10;
+library Math { function add(uint a, uint b) internal pure returns (uint) { return a + b; } }
+using {unwrapPrice} for Price global;
+interface IThing {}
+-- src/Mid.sol --
+pragma solidity >=0.7.0 <0.9.0;
+import "./Lib.sol";
+import "./Lib.sol" as L;
+import * as L2 from "./Lib.sol";
+contract Mid {}
+-- src/User.sol --
+pragma solidity ^0.8.0;
+import {Point, Side as S, Unauthorized, Moved, Price, double, LIMIT, Math} from "./Mid.sol";
+import {L, Mid} from "./Mid.sol";
+import {Missing} from "./Lib.sol";
+contract User {}

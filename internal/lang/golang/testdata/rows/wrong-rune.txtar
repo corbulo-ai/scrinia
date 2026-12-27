@@ -1,0 +1,10 @@
+rows: E05
+ledger: A-091
+why: a character literal is a rune constant (the old index stored it as a boundary).
+-- p.go --
+package p
+
+func f() rune { return 'x' }
+-- want f --
+L3 `'x'` ops: Literal
+L3 `return 'x'` ops: return

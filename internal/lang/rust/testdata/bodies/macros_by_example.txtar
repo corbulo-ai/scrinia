@@ -1,0 +1,127 @@
+why: macro_rules! expansion (R14; the Reference, "Macros By Example"), checked with rustc 1.99.1 --edition 2021 (and
+     nightly -Zunpretty=expanded for the expansions; hygiene(1) runs and returns 20). An expansion is translated like
+     source: its own tokens' ops stand at the invocation, flagged Expanded; the caller's tokens inside it stand at
+     their own text, unflagged. Item position: getters! (a repetition with a separator) declares one() and two(),
+     whose bodies return the caller's 1 and 2; table! (nested repetition) gives r1 the body 0 + 1 + 2 (the 1 and 2
+     the caller wrote); impl_value!(Meter) declares an inherent impl whose value(&self) reads self.0. Expression
+     position: count!(a b c) recurses (a tt-muncher) to 1u32 + (1u32 + (1u32 + 0u32)): four literals and three
+     additions, all the macro's, typed uint32. Hygiene (mixed-site): with_ten!(x + 1) expands to
+     { let x = 10; (x + 1) * x }; the macro's x is its own local (a second local named x), the caller's x in x + 1
+     is the parameter (typed uint32, unflagged); the macro's x is a u32 (R16: (x + 1) * x multiplies it by a u32). Statement position: define!(y = 5) binds y with the caller's name,
+     so y after it is that local (rustc: let y = 5; y + …). A closure in a macro's arguments: apply!(|v: u32| v + 1,
+     2) is (|v: u32| v + 1)(2); the closure is declared (closure_arg.closure1, its body v + 1) and called, no longer
+     an opaque NotBuilt value.
+-- Cargo.toml --
+[package]
+name = "mbe"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+macro_rules! getters {
+    ($($name:ident => $val:expr),* $(,)?) => {
+        $(pub fn $name() -> u32 { $val })*
+    };
+}
+
+getters!(one => 1, two => 2);
+
+macro_rules! table {
+    ($($row:ident: [$($cell:expr),*]);*) => {
+        $(pub fn $row() -> u32 { 0 $(+ $cell)* })*
+    };
+}
+
+table!(r1: [1, 2]; r2: []);
+
+pub struct Meter(pub u32);
+
+macro_rules! impl_value {
+    ($t:ty) => {
+        impl $t {
+            pub fn value(&self) -> u32 {
+                self.0
+            }
+        }
+    };
+}
+
+impl_value!(Meter);
+
+macro_rules! count {
+    () => { 0u32 };
+    ($head:tt $($tail:tt)*) => { 1u32 + count!($($tail)*) };
+}
+
+pub fn three() -> u32 {
+    count!(a b c)
+}
+
+macro_rules! with_ten {
+    ($e:expr) => {{
+        let x = 10;
+        $e * x
+    }};
+}
+
+pub fn hygiene(x: u32) -> u32 {
+    with_ten!(x + 1)
+}
+
+macro_rules! define {
+    ($n:ident = $v:expr) => {
+        let $n = $v;
+    };
+}
+
+pub fn caller_let() -> u32 {
+    define!(y = 5);
+    y + one() + two() + r1() + r2() + Meter(4).value() + three() + hygiene(1)
+}
+
+macro_rules! apply {
+    ($f:expr, $v:expr) => {
+        ($f)($v)
+    };
+}
+
+pub fn closure_arg() -> u32 {
+    apply!(|v: u32| v + 1, 2)
+}
+-- want three --
+L37 `count!(a b c)` ops: Literal Literal Literal Literal Operator.Add Operator.Add Operator.Add
+L37 `count!(a b c)` type uint32
+L37 `count!(a b c)` flag Expanded
+no L37 `count!(a b c)` prov Syntax Open UnexpandedMacro
+-- want hygiene --
+L48 `with_ten!(x + 1)` ops: Literal Define.Copy Use Operator.Mul
+L48 `with_ten!(x + 1)` flag Expanded
+L48 `x` ops: Use
+L48 `x` type uint32
+no L48 `x` flag Expanded
+L48 `x + 1` ops: Operator.Add
+local x uint32 param
+local x uint32 var
+-- want caller_let --
+L58 `5` ops: Literal
+L59 `y` ops: Use
+no L59 `y` unresolved Value y TypeCheckError
+local y uint32 var
+L59 `one` names mbe/lib.one
+-- want Meter.value --
+L29 `impl_value!(Meter)` ops: Param.Receiver Use FieldRead return
+L29 `impl_value!(Meter)` flag Expanded
+-- want one --
+L7 `getters!(one => 1, two => 2)` ops: return
+L7 `1` ops: Literal
+-- want r1 --
+L15 `table!(r1: [1, 2]; r2: [])` ops: Literal Operator.Add Operator.Add return
+L15 `1` ops: Literal
+L15 `2` ops: Literal
+no L15 `1` flag Expanded
+-- want closure_arg --
+L69 `apply!(|v: u32| v + 1, 2)` ops: Call.Plain
+L69 `|v: u32| v + 1` ops: Closure
+no L69 `|v: u32| v + 1` prov Syntax Open NotBuilt
+L69 `2` ops: Literal
+-- want closure_arg.closure1 --
+L69 `v + 1` ops: Operator.Add return

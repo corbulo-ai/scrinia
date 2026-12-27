@@ -1,0 +1,35 @@
+why: a blanket impl's parameters inside its self type are bound-checked too (Reference, "Trait and lifetime bounds"):
+     core's `impl<I: Iterator + ?Sized> Iterator for &mut I` gives no method to a &mut of a type that is no
+     Iterator. Only a self type that is the parameter itself was checked, so Iterator's filter matched every
+     autoref'd &mut receiver: beside the crate's own `Pick::filter(&mut self)` two methods matched (an ambiguity,
+     Open), and on a type with no filter of its own Iterator's was named, Typed. Found on diesel's table structs
+     (vaultwarden: `folders::table.filter(…)` named Iterator::filter).
+-- Cargo.toml --
+[package]
+name = "bounds"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub struct S;
+
+pub trait Pick {
+    fn filter(&mut self, n: i32) -> i32;
+}
+
+impl Pick for S {
+    fn filter(&mut self, n: i32) -> i32 {
+        n
+    }
+}
+
+pub struct T;
+
+pub fn run(mut s: S, mut t: T) -> i32 {
+    let a = s.filter(1);
+    let _b = t.by_ref();
+    a
+}
+-- want run --
+L16 `filter` names bounds/lib.<S as Pick>.filter
+no L16 `s.filter(1)` prov Syntax Open TypeCheckError
+no L17 `by_ref` names core.iter::traits::iterator::Iterator.by_ref
