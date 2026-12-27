@@ -26,5 +26,7 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4"
+      # The tests run each language's program by its release's name; setup-ruby installs only "ruby".
+      - run: ln -s ruby "$(dirname "$(command -v ruby)")/ruby3.4" && ruby3.4 --version
       - run: sudo apt-get update && sudo apt-get install -y clang-14 llvm-14-dev libclang-14-dev libc6-dev libstdc++-11-dev
       - run: make check
