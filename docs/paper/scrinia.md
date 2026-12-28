@@ -297,8 +297,9 @@ runs. All 15 runs of each side together:
 What stands out:
 
 - **The answers are steadier.** With Scrinia, the three runs gave exactly the same list in four of the five questions.
-  Without it, that happened once. In Prometheus, Claude alone found all 29 functions in one run and only 19 in the other two,
-  and nothing in those two answers showed that ten were missing.
+  Without it, that happened once. In Prometheus, Claude alone found all 29 functions in one run and only 19 in the other two.
+  One of those two answers was only the list. The other said that it had not followed functions passed as values, and named
+  two of the ten that were missing.
 - **It takes fewer steps.** Without Scrinia, an agent has to search again for every caller it finds. With it, the
   agent asks for the callers at any distance in one question, then reads
   the code it needs to check.
