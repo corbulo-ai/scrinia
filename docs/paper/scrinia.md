@@ -190,18 +190,18 @@ all three. The other three build their PostgreSQL statement while running, so th
 A lock lets one part of a program work while the others wait. If the code leaves without releasing it, everything
 behind it waits forever.
 
-CoreDNS takes a lock in 164 places. In 1.7 seconds, Scrinia shows that 146 of them release it on every path, and lists
-the other 18. The same question about Grafana, with 3.8 million lines and 820 such
-places, takes 8 seconds.
+CoreDNS takes a lock in 164 places. In 0.9 seconds, Scrinia shows that 136 of them release it on every path, and lists
+the other 28. Those aren't 28 bugs: in 20 of them the next line is a deferred unlock, and Scrinia couldn't follow every way
+the function can end. The same question about Grafana, with 3.8 million lines and 820 such places, takes 8 seconds.
 
 ### Find what can hang
 
 A network call without a time limit waits as long as the other side likes. The limit is often set far away from the
 call.
 
-Scrinia follows it there. In Prometheus, 490,000 lines, it takes 1.3 seconds to find five calls that have no limit
-anywhere. We read all five, and none has one. One is in Prometheus's own command line tool
-(`cmd/promtool/debug.go:38`).
+Scrinia follows it there. In Prometheus, 490,000 lines, it takes 1.3 seconds to find five network calls that
+can wait forever for an answer. We read all five, and none sets a limit. Three are `http.Get`, which limits only the
+connecting; one of those is in Prometheus's own command line tool (`cmd/promtool/debug.go:38`). Two are DNS lookups.
 
 ### Find what can crash
 
@@ -211,8 +211,8 @@ another function. Scrinia lists the places where it finds no such check:
 | Project | Places that read or cut a list | No check found | Time |
 |---|---|---|---|
 | jackson-core | 1,827 | 40 | 1.0 s |
-| CoreDNS | 1,106 | 81 | 2.3 s |
-| ripgrep | 410 | 194 | 2.0 s |
+| CoreDNS | 1,151 | 132 | 1.6 s |
+| ripgrep | 410 | 192 | 2.0 s |
 | Flask | 250 | 72 | 0.2 s |
 
 Not all of these are bugs. Some lists always have the same size, and some of the code is in tests. The list
@@ -231,12 +231,13 @@ the action to an exact commit prevents that.
 | OpenZeppelin Contracts | 56 | 1 |
 | Tokio | 186 | 0 |
 
-A text search can count those. Scrinia also knows which of them are given a secret: nine of Grafana's unpinned ones,
-found in 0.15 seconds. We checked those nine by reading the workflow files separately.
+A text search can count those. Scrinia also shows what each step is given. Nine of Grafana's unpinned actions get the
+repository's own token directly. When an earlier step fetches a key, from a vault for example, Scrinia shows the value
+being passed on but doesn't mark it as a secret. So nine is not the whole list.
 
 ### Check who can call a smart contract
 
-OpenZeppelin Contracts is a widely used library of smart contract code. For all 475 of its functions that can change
+OpenZeppelin Contracts is a widely used library of smart contract code. For all 492 of its functions that can change
 something, tests included, Scrinia lists what it knows about who is allowed to call them, in 6.5 seconds:
 
 | Function | Who may call it |

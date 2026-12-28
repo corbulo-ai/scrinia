@@ -16,11 +16,20 @@ It follows each question through functions, SQL, settings and deployment files, 
 
 ## Try it
 
-You need Linux or a Mac with Apple silicon, [Go](https://go.dev/dl/) 1.25 or later and a C compiler: gcc or clang on
-Linux; on a Mac the Xcode command line tools, which `xcode-select --install` installs. Windows is not supported.
+Scrinia runs on Linux and on Macs with Apple silicon. Windows is not supported. Download it:
 
 ```console
-$ go install github.com/corbulo-ai/scrinia/cmd/scrinia@latest
+$ curl -fL https://github.com/corbulo-ai/scrinia/releases/latest/download/scrinia-linux-amd64.tar.gz | tar -xz
+$ sudo mv scrinia-linux-amd64/scrinia /usr/local/bin/
+```
+
+On a Mac the name is `scrinia-macos-arm64`, on Linux with an ARM processor `scrinia-linux-arm64`. If you have
+[Go](https://go.dev/dl/) 1.25 or later and a C compiler, you can build it instead:
+`go install github.com/corbulo-ai/scrinia/cmd/scrinia@latest`.
+
+Then index a repository and look around:
+
+```console
 $ cd your/repository
 $ scrinia index
 $ scrinia overview
@@ -50,10 +59,10 @@ doesn't help. The [white paper](docs/paper/scrinia.md#7-experiments-with-coding-
 
 | Question | Asked of | Answer | Time |
 |---|---|---|---|
-| Which locks may never be released? | CoreDNS | 146 of 164 are released on every path, 18 to look at | 1.7 s |
-| Which network calls can wait forever? | Prometheus | five have no time limit anywhere, one of them in its own command line tool | 1.3 s |
-| Which outside CI actions are given a secret without being pinned? | Grafana | nine | 0.15 s |
-| Who may call each function that changes something? | OpenZeppelin Contracts | what is checked, for all 475 | 6.5 s |
+| Which network calls can wait forever for an answer? | Prometheus | it finds five, one of them in its own command line tool | 1.3 s |
+| What does deleting a note do to the database? | memos | 15 delete statements over five tables, five for each of its three databases | 2.1 s |
+| Who may call each function that changes something? | OpenZeppelin Contracts | what is checked, for all 492 | 6.5 s |
+| Which locks are released on every path? | CoreDNS | 136 of 164, and the other 28 to look at | 0.9 s |
 
 The same question on the same code gives the same answer every time, so it can also run in CI.
 
