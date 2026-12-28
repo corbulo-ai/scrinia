@@ -62,7 +62,14 @@ Grafana, with 3.8 million lines, is indexed in ten minutes. ([All measurements](
 
 ## Examples
 
-The examples are from [`examples/`](examples), a small Go service and its browser client.
+The examples are from [`examples/`](examples), a small Go service and its browser client. To try them, copy both out of this
+repository and make each a git repository of its own, because Scrinia indexes the whole repository a folder is in:
+
+```console
+$ cp -R examples/shop-api examples/shop-web /tmp && cd /tmp
+$ for shop in shop-api shop-web; do git -C $shop init -q && git -C $shop add . ; done
+$ cd shop-api && scrinia index
+```
 
 **Which ways lead to a deletion, and what stands in front of each?**
 
@@ -96,7 +103,7 @@ storeFields(named: ["orders.status"]) → a1 · 1 · complete
             a3.1  Post /orders/{id}/cancel  → example.com/shop-api.server.cancelOrder main.go:40  (registered at main.go:25)
 ```
 
-**Which handler does this browser call reach?** Index both repositories as one graph:
+**Which handler does this browser call reach?** Index both repositories as one graph, from the folder that holds them:
 
 ```console
 $ scrinia index -as shop shop-api shop-web
