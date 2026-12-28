@@ -2,8 +2,13 @@
 
 ## Install
 
-Scrinia runs on Linux and on Macs with Apple silicon. Windows is not supported. Go 1.25 or later and a C compiler
-are needed to build; on a Mac, `xcode-select --install` installs the compiler.
+Scrinia runs on Linux and on Macs with Apple silicon. Windows is not supported.
+
+Each [release](https://github.com/corbulo-ai/scrinia/releases) has the program ready to run: `scrinia-linux-amd64.tar.gz`,
+`scrinia-linux-arm64.tar.gz` and `scrinia-macos-arm64.tar.gz`, with their SHA-256 in `checksums.txt`. Unpack it and put
+`scrinia` on your `PATH`. On Linux it needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, RHEL 9).
+
+To build it, Go 1.25 or later and a C compiler are needed; on a Mac, `xcode-select --install` installs the compiler.
 
 ```console
 $ go install github.com/corbulo-ai/scrinia/cmd/scrinia@latest

@@ -16,11 +16,20 @@ It follows each question through functions, SQL, settings and deployment files, 
 
 ## Try it
 
-You need Linux or a Mac with Apple silicon, [Go](https://go.dev/dl/) 1.25 or later and a C compiler: gcc or clang on
-Linux; on a Mac the Xcode command line tools, which `xcode-select --install` installs. Windows is not supported.
+Scrinia runs on Linux and on Macs with Apple silicon. Windows is not supported. Download it:
 
 ```console
-$ go install github.com/corbulo-ai/scrinia/cmd/scrinia@latest
+$ curl -fL https://github.com/corbulo-ai/scrinia/releases/latest/download/scrinia-linux-amd64.tar.gz | tar -xz
+$ sudo mv scrinia-linux-amd64/scrinia /usr/local/bin/
+```
+
+On a Mac the name is `scrinia-macos-arm64`, on Linux with an ARM processor `scrinia-linux-arm64`. If you have
+[Go](https://go.dev/dl/) 1.25 or later and a C compiler, you can build it instead:
+`go install github.com/corbulo-ai/scrinia/cmd/scrinia@latest`.
+
+Then index a repository and look around:
+
+```console
 $ cd your/repository
 $ scrinia index
 $ scrinia overview
