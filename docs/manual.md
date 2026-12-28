@@ -2,13 +2,14 @@
 
 ## Install
 
-Go 1.25 or later and a C compiler are needed to build.
+Scrinia runs on Linux and on macOS, on Apple silicon and Intel. Windows is not supported. Go 1.25 or later and a C compiler
+are needed to build; on a Mac, `xcode-select --install` installs the compiler.
 
 ```console
 $ go install github.com/corbulo-ai/scrinia/cmd/scrinia@latest
 ```
 
-From a checkout, `make install` does the same and `make` builds `./scrinia`. It runs on Linux.
+From a checkout, `make install` does the same and `make` builds `./scrinia`.
 
 `scrinia doctor` lists the languages that can be read on this machine and what the others need
 ([languages.md](languages.md)).

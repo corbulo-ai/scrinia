@@ -56,6 +56,9 @@ jobs:
         with:
           ruby-version: "3.4.6" # as above
       - run: brew install llvm@14
+      # Connections from the Intel machines to the module proxy time out at times: a module it does not give comes from its
+      # own repository. go.sum holds for both.
+      - run: GOPROXY='https://proxy.golang.org|direct' go mod download
       - name: Homebrew's clang 14 is found and usable as it is
         run: go run ./cmd/scrinia doctor | tee doctor.txt && grep '^yes  C and C++ .*/llvm@14/bin/clang$' doctor.txt && rm doctor.txt
       # The tests run each program by its release's name. Homebrew installs clang 14 without it and off PATH. A script and no
