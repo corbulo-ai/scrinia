@@ -45,9 +45,9 @@ func languages() []language {
 		{"Ruby", "Ruby 3.4", "-ruby", []string{".rb"}, func(ctx context.Context, t *tools, given, _ string) error {
 			return first(candidates(given, "ruby3.4", "ruby"), &t.ruby, func(p string) error { return registry.CheckRuby(ctx, p) })
 		}},
-		{"C and C++", "clang 14 with its development headers (llvm-14-dev, libclang-14-dev)", "-clang", []string{".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"},
+		{"C and C++", "clang 14 with its development headers (" + clangPackages + ")", "-clang", []string{".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"},
 			func(ctx context.Context, t *tools, given, emitters string) error {
-				return first(candidates(given, "clang-14"), &t.clang, func(p string) error {
+				return first(candidates(given, clangPrograms...), &t.clang, func(p string) error {
 					cxx, cfg, err := besideClang(p)
 					if err != nil {
 						return err

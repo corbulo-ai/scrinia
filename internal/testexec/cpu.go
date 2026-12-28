@@ -3,7 +3,6 @@ package testexec
 import (
 	"runtime"
 	"slices"
-	"syscall"
 	"testing"
 	"time"
 
@@ -44,9 +43,9 @@ func ThreadCPUGrowth(t testing.TB, small, large func()) float64 {
 func cpuPerOp(t testing.TB, op func(), d time.Duration) time.Duration {
 	t.Helper()
 	threadCPU := func() time.Duration {
-		var ru syscall.Rusage
-		require.NoError(t, syscall.Getrusage(1, &ru)) // RUSAGE_THREAD
-		return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
+		cpu, err := ThreadCPU()
+		require.NoError(t, err)
+		return cpu
 	}
 	op()
 	start, calls := threadCPU(), 0

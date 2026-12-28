@@ -38,7 +38,9 @@ part of a text parsed alone at its own offsets, blank before it, costs the
 part's length instead of the text's, and gives the same nodes at the same byte
 offsets. `LanguageFunc` names a binding's `func() unsafe.Pointer` so code that
 does not import `unsafe` can pass one. Uses outside a measured call are
-unchanged apart from one thread-local test per allocation.
+unchanged apart from one thread-local test per allocation. macOS's
+`malloc/malloc.h` needs types its headers leave out under `_POSIX_C_SOURCE`:
+`measured.go` adds `-D_DARWIN_C_SOURCE` there.
 
 While the C library's allocator is installed (`SetAllocator` with no functions,
 the default) the `c_*_fn` wrappers call it directly. Upstream calls the Go

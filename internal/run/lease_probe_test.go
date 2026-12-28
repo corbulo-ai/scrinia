@@ -1,8 +1,12 @@
 package run
 
 import (
+	"bufio"
 	"errors"
+	"os"
+	"os/exec"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -48,4 +52,30 @@ func TestLeaseProbeNeverBlocksATakingRun(t *testing.T) {
 	}
 	stop.Store(true)
 	require.NoError(t, <-probeErr)
+}
+
+// The lease of a run in another process (TestHelperKilledRun, which blocks in its fifth unit) is seen as held and cannot
+// be taken, also after a probe opened and closed its file; when that process is killed the lease is free at once.
+func TestLeaseHeldByAnotherProcess(t *testing.T) {
+	root := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperKilledRun$", "--", root)
+	stdout, err := cmd.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, cmd.Start())
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	require.NoError(t, err)
+	require.Equal(t, "blocked\n", line)
+	out := testConfig(t, root).Out
+	for range 2 {
+		held, err := LeaseHeld(out)
+		require.NoError(t, err)
+		require.True(t, held)
+		_, err = takeLease(out, "r")
+		require.ErrorIs(t, err, ErrInFlight)
+	}
+	require.NoError(t, cmd.Process.Signal(syscall.SIGKILL))
+	require.Error(t, cmd.Wait())
+	held, err := LeaseHeld(out)
+	require.NoError(t, err)
+	require.False(t, held)
 }

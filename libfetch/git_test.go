@@ -211,7 +211,7 @@ func TestFetchGit_refused(t *testing.T) {
 		{"an answer that stops", o.item(commit), o.registries(), func([]byte) []byte { return []byte("000dpackfile\n000a\x03full\n0000") }, "the repository stops", true},
 		{"a path leaving the root", o.item(dotdotCommit), o.registries(), func([]byte) []byte { return packAnswer(o.pack(t, dotdotCommit, dotdot, blob)) }, "the pack is not whole", true},
 		{"a file and a directory of one name", o.item(twiceCommit), o.registries(), func([]byte) []byte { return packAnswer(o.pack(t, twiceCommit, twice, inner, blob)) }, "the pack is not whole", true},
-		{"an object of 1 GiB stated by a few bytes", o.item(commit), o.registries(), func([]byte) []byte { return packAnswer(hugeCommitPack(t)) }, "ut of memory", true},
+		{"an object of 1 GiB stated by a few bytes", o.item(commit), o.registries(), func([]byte) []byte { return packAnswer(hugeCommitPack(t)) }, pastGitMemory, true},
 		{"a path with a backslash", o.item(backslashCommit), o.registries(), nil, "names two different files", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

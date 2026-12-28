@@ -31,3 +31,65 @@ jobs:
       - run: ln -s ruby "$(dirname "$(command -v ruby)")/ruby3.4" && ruby3.4 --version
       - run: sudo apt-get update && sudo apt-get install -y clang-14 llvm-14-dev libclang-14-dev libc6-dev libstdc++-11-dev
       - run: make check
+
+  # The same checks on a Mac with Apple silicon.
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4.6" # as above
+      - run: brew install llvm@14
+      - name: Homebrew's clang 14 is found and usable as it is
+        run: go run ./cmd/scrinia doctor | tee doctor.txt && grep '^yes  C and C++ .*/llvm@14/bin/clang$' doctor.txt && rm doctor.txt
+      # The tests run each program by its release's name. Homebrew installs clang 14 without it and off PATH. A script and no
+      # link: clang looks for its own headers beside the path it was run by.
+      - run: |
+          mkdir "$RUNNER_TEMP/bin"
+          ln -s "$(command -v ruby)" "$RUNNER_TEMP/bin/ruby3.4"
+          for p in clang clang++ llvm-config; do
+            printf '#!/bin/sh\nexec "%s" "$@"\n' "$(brew --prefix llvm@14)/bin/$p" > "$RUNNER_TEMP/bin/$p-14"
+            chmod +x "$RUNNER_TEMP/bin/$p-14"
+          done
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: ruby3.4 --version && clang-14 --version && llvm-config-14 --version
+      - run: make check
+
+  # What somebody new does: install the command, index a small repository, ask it a question.
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go install ./cmd/scrinia
+      - run: scrinia version && scrinia doctor
+      - run: cp -R examples/shop-api "$RUNNER_TEMP/shop-api"
+      - run: time scrinia index
+        working-directory: ${{ runner.temp }}/shop-api
+      - name: Ask which functions delete a file, and compare the answer
+        working-directory: ${{ runner.temp }}/shop-api
+        run: |
+          time scrinia ask -json -no-hints '{ functions(calls: ["store.Remove"]) { complete rows { name place } } }' > answer.json
+          cat answer.json
+          jq -e '.data.functions == {"complete": true, "rows": [
+            {"name": "example.com/shop-api.server.deleteFile", "place": "main.go:46"},
+            {"name": "example.com/shop-api.server.cleanup", "place": "main.go:52"}]}' answer.json

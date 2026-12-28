@@ -1,13 +1,8 @@
 package main
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -77,80 +72,13 @@ func memory(given byteSize) (int64, error) {
 	return 0, usage("%s of memory is free and Scrinia needs %s at least: free some, or give -memory to run anyway", sized(free), sized(least))
 }
 
-// freeMemory is the memory a new program can take: the system's, or what is left of the limit of the container it runs in.
-func freeMemory() (int64, error) {
-	if runtime.GOOS != "linux" {
-		return 0, fmt.Errorf("not read on %s", runtime.GOOS)
-	}
-	f, err := os.Open("/proc/meminfo")
-	if err != nil {
-		return 0, err
-	}
-	free := int64(-1)
-	for sc := bufio.NewScanner(f); sc.Scan(); {
-		if v, ok := strings.CutPrefix(sc.Text(), "MemAvailable:"); ok {
-			kb, err := strconv.ParseInt(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(v), "kB")), 10, 64)
-			if err != nil {
-				return 0, errors.Join(fmt.Errorf("reading /proc/meminfo: %w", err), f.Close())
-			}
-			free = kb << 10
-		}
-	}
-	if err := f.Close(); err != nil {
-		return 0, err
-	}
-	if free < 0 {
-		return 0, errors.New("/proc/meminfo does not say")
-	}
-	left, limited, err := containerMemory("/sys/fs/cgroup")
-	if err != nil {
-		return 0, err
-	}
-	if limited && left < free {
-		free = left
-	}
-	return free, nil
-}
-
-// containerMemory is what is left of the memory limit of the control group at root, which in a container is the container's.
-func containerMemory(root string) (left int64, limited bool, err error) {
-	limit, ok, err := number(filepath.Join(root, "memory.max"))
-	if err != nil || !ok {
-		return 0, false, err
-	}
-	used, ok, err := number(filepath.Join(root, "memory.current"))
-	if err != nil || !ok {
-		return 0, false, err
-	}
-	return max(limit-used, 0), true, nil
-}
-
-// number is the number the file holds; ok is false where there is no such file or it says "max".
-func number(path string) (n int64, ok bool, err error) {
-	b, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, false, nil
-	}
-	if err != nil {
-		return 0, false, fmt.Errorf("reading the container's limit: %w", err)
-	}
-	s := strings.TrimSpace(string(b))
-	if s == "max" {
-		return 0, false, nil
-	}
-	if n, err = strconv.ParseInt(s, 10, 64); err != nil {
-		return 0, false, fmt.Errorf("reading %s: %w", path, err)
-	}
-	return n, true, nil
-}
-
 // diskShare is the most a run's cache, and its scratch files, may take: a quarter each of what is free, so a run never fills the disk.
 func diskShare(dir string) (int64, error) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return 0, fmt.Errorf("reading the free space of %s: %w", dir, err)
 	}
-	share := int64(st.Bavail) * st.Bsize / 4
+	share := int64(st.Bavail) * int64(st.Bsize) / 4 //nolint:unconvert // a uint32 on macOS
 	if share < 1 {
 		return 0, fmt.Errorf("the disk of %s is full", dir)
 	}

@@ -9,7 +9,7 @@
 | Python | Python 3.10 to 3.13 |
 | Java | a JDK 21 |
 | Ruby | Ruby 3.4 |
-| C, C++ | clang 14 with its development headers (`clang-14 llvm-14-dev libclang-14-dev`) |
+| C, C++ | clang 14 with its development headers (Debian and Ubuntu: `clang-14 llvm-14-dev libclang-14-dev`; macOS: `brew install llvm@14`) |
 
 The program is used to parse and resolve the code. The code itself is never run, and nothing is built or installed.
 

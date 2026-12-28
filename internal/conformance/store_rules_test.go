@@ -15,16 +15,18 @@ import (
 // onlyIn names the files allowed to import a package: unsafe only for zero-copy views;
 // syscall for mapping blobs, the store's writer leases (flock), the command's signals and the
 // executor's classifying an operating-system error as transient (run/execute_unit.go), a unit profile's CPU time
-// per phase (run/profile.go: getrusage), the command's free disk space (statfs), and a growth test's CPU time on its own thread
-// (testexec/cpu.go: getrusage RUSAGE_THREAD, which no wall clock gives); both
+// per phase (run/profile.go: getrusage), the command's free disk space (statfs) and, on macOS, free memory (sysctl), and a
+// growth test's CPU time on its own thread (testexec/threadcpu_linux.go: getrusage RUSAGE_THREAD, which no wall clock gives); both
 // for the held graph's spill file (memgraph/spill.go: a generation that does not fit the claim keeps its arrays in
 // a memory-mapped scratch file); golang.org/x/sys/unix for the run lease (an
-// open-file-description lock a watcher can test without taking it).
-var onlyIn = map[string][]string{"unsafe": {"internal/store/view.go", "internal/memgraph/spill.go"},
-	"syscall": {"internal/store/dir.go", "internal/store/drop.go", "internal/store/pins.go", "cmd/scrinia/main.go", "cmd/scrinia/machine.go",
+// open-file-description lock a watcher can test without taking it), a mapped blob's read-ahead (madvise,
+// which syscall has on Linux only) and macOS's clock of a thread's CPU time. cgo adds an
+// import of unsafe to a file that calls C (indexer/resident_darwin.go: the kernel's count of resident memory).
+var onlyIn = map[string][]string{"unsafe": {"internal/store/view.go", "internal/memgraph/spill.go", "indexer/resident_darwin.go"},
+	"syscall": {"internal/store/dir.go", "internal/store/drop.go", "internal/store/pins.go", "cmd/scrinia/main.go", "cmd/scrinia/machine.go", "cmd/scrinia/machine_darwin.go",
 		"internal/memgraph/spill.go", "internal/run/execute_unit.go", "internal/run/profile.go",
-		"internal/testexec/cpu.go"},
-	"golang.org/x/sys/unix": {"internal/run/lease.go"}}
+		"internal/testexec/threadcpu_linux.go"},
+	"golang.org/x/sys/unix": {"internal/run/lease.go", "internal/run/lease_linux.go", "internal/store/dir.go", "internal/testexec/threadcpu_darwin.go"}}
 
 // narrowFile is the one store file allowed to narrow integers (each conversion checked there).
 const narrowFile = "internal/store/narrow.go"

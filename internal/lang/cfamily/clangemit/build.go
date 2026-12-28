@@ -124,7 +124,11 @@ func (p *Plugin) build(ctx context.Context, out string) (rerr error) {
 		return err
 	}
 	args := append(append([]string(nil), p.flags...), "-fno-rtti", "-fPIC", "-shared", "-O1", src, "-o", tmp.Name())
-	cmd := exec.CommandContext(ctx, p.cxx, args...)
+	args = append(args, linkFlags...)
+	cmd, err := Command(ctx, p.cxx, args...)
+	if err != nil {
+		return err
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
