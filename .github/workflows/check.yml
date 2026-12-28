@@ -32,13 +32,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y clang-14 llvm-14-dev libclang-14-dev libc6-dev libstdc++-11-dev
       - run: make check
 
-  # The same checks on macOS: Apple silicon and Intel.
+  # The same checks on a Mac with Apple silicon.
   macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -56,9 +52,6 @@ jobs:
         with:
           ruby-version: "3.4.6" # as above
       - run: brew install llvm@14
-      # Connections from the Intel machines to the module proxy time out at times: a module it does not give comes from its
-      # own repository. go.sum holds for both.
-      - run: GOPROXY='https://proxy.golang.org|direct' go mod download
       - name: Homebrew's clang 14 is found and usable as it is
         run: go run ./cmd/scrinia doctor | tee doctor.txt && grep '^yes  C and C++ .*/llvm@14/bin/clang$' doctor.txt && rm doctor.txt
       # The tests run each program by its release's name. Homebrew installs clang 14 without it and off PATH. A script and no
@@ -79,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-26, macos-26-intel]
+        os: [ubuntu-22.04, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

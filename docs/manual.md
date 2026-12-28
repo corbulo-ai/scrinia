@@ -2,7 +2,7 @@
 
 ## Install
 
-Scrinia runs on Linux and on macOS, on Apple silicon and Intel. Windows is not supported. Go 1.25 or later and a C compiler
+Scrinia runs on Linux and on Macs with Apple silicon. Windows is not supported. Go 1.25 or later and a C compiler
 are needed to build; on a Mac, `xcode-select --install` installs the compiler.
 
 ```console

@@ -16,7 +16,7 @@ It follows each question through functions, SQL, settings and deployment files, 
 
 ## Try it
 
-You need Linux or a Mac (Apple silicon or Intel), [Go](https://go.dev/dl/) 1.25 or later and a C compiler: gcc or clang on
+You need Linux or a Mac with Apple silicon, [Go](https://go.dev/dl/) 1.25 or later and a C compiler: gcc or clang on
 Linux; on a Mac the Xcode command line tools, which `xcode-select --install` installs. Windows is not supported.
 
 ```console
