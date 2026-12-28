@@ -231,8 +231,9 @@ the action to an exact commit prevents that.
 | OpenZeppelin Contracts | 56 | 1 |
 | Tokio | 186 | 0 |
 
-A text search can count those. Scrinia also knows which of them are given a secret: nine of Grafana's unpinned ones,
-found in 0.15 seconds. We checked those nine by reading the workflow files separately.
+A text search can count those. Scrinia also shows what each step is given. Nine of Grafana's unpinned actions get the
+repository's own token directly. When an earlier step fetches a key, from a vault for example, Scrinia shows the value
+being passed on but doesn't mark it as a secret. So nine is not the whole list.
 
 ### Check who can call a smart contract
 

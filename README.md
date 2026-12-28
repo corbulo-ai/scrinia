@@ -59,8 +59,8 @@ doesn't help. The [white paper](docs/paper/scrinia.md#7-experiments-with-coding-
 
 | Question | Asked of | Answer | Time |
 |---|---|---|---|
-| Which network calls can wait forever for an answer? | Prometheus | five, one of them in its own command line tool | 1.3 s |
-| Which outside CI actions are given a secret without being pinned? | Grafana | nine | 0.15 s |
+| Which network calls can wait forever for an answer? | Prometheus | it finds five, one of them in its own command line tool | 1.3 s |
+| What does deleting a note do to the database? | memos | 15 delete statements over five tables, five for each of its three databases | 2.1 s |
 | Who may call each function that changes something? | OpenZeppelin Contracts | what is checked, for all 492 | 6.5 s |
 | Which locks are released on every path? | CoreDNS | 136 of 164, and the other 28 to look at | 0.9 s |
 
