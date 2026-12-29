@@ -44,7 +44,7 @@ func (e *Engine) accessOf(ctx context.Context, n *query.Node, path string) (*obj
 		}
 		h, name := v[:cut], v[cut+1:]
 		delete(o.vals, "variable")
-		o.lazy["variable"] = func(ctx context.Context, _ call) (any, error) { return e.fieldOf(ctx, h, name) }
+		o.lazy["variable"] = func(ctx context.Context, _ call) (any, error) { return e.fieldOf(ctx, nil, h, name) }
 	}
 	return o, nil
 }

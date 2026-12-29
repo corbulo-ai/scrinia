@@ -99,6 +99,9 @@ func (t *CallRoleTable) KeysOnly() *CallRoleTable {
 
 var errNoCallRoles = errors.New("the call role table is not configured for this reader")
 
+// CodeNoCallRoles is the code of the error of a field that asks a call's role of a reader that has no table of them.
+const CodeNoCallRoles = "no_call_roles"
+
 // errKeysOnly refuses a question of a call's role that the reader's table does not answer.
 var errKeysOnly = query.Refuse(query.InvalidArguments, errors.New("this reader has no table of call roles (source, sink, sanitizer, guard, gate, middleware): name the functions themselves, as in ops(callee: [\"os/exec.Command\"])"))
 

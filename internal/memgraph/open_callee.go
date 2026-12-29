@@ -285,6 +285,9 @@ func (o *openCallees) decide(n uint32, open *undecided) *undecided {
 		return nil
 	}
 	told := *open
+	if o.gr.Op[n] == model.OpOpaqueCall {
+		told.kind = "open_dispatch" // which function it runs is what is asked, not what a library's does
+	}
 	told.detail += o.gr.openCallText(n)
 	return &told
 }

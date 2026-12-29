@@ -22,8 +22,16 @@ func (e *Engine) opExprFields(o *obj, n *query.Node) {
 	if l, err := strconv.Atoi(attr(n, "arrayLength")); err == nil {
 		o.vals["arrayLength"] = l
 	}
+	o.vals["typeForm"], o.vals["iterSource"] = nilIfEmpty(attr(n, "typeForm")), nilIfEmpty(attr(n, "iterSource"))
+	// Of a call without it the arguments tell: only an Append has no other place for it.
+	o.vals["spread"] = nil
+	if spread := attr(n, "spread") != ""; spread || attr(n, "op") == "Append" {
+		o.vals["spread"] = spread
+	}
 	o.vals["sub"] = nilIfEmpty(attr(n, "opSub"))
 	o.vals["local"] = nilIfEmpty(attr(n, "local"))
+	o.lazy["definitions"] = func(ctx context.Context, _ call) (any, error) { return e.opDefinitions(ctx, o.hops, n) }
+	o.lazy["inputs"] = func(ctx context.Context, _ call) (any, error) { return e.opInputs(ctx, o.hops, n) }
 	h := n.Handle
 	o.lazy["operands"] = func(ctx context.Context, _ call) (any, error) {
 		s, err := e.rn.run(ctx, recipe{{Do: doNeighbours, Starts: []string{h}, Family: "operand", Dir: query.Backward}})

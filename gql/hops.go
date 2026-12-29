@@ -103,7 +103,8 @@ type hopBatch struct {
 	read  map[hopKey]map[string][]hopEdge // per hop, the rows read so far and what each reaches
 	far   *hopBatch                       // the nodes the rows' callbacks begin at: their owners are read together (callbacksOf)
 	// rowsRead is read for the hops asked with the rows from a row to itself (hopRows)
-	rowsRead map[hopKey]map[string][]hopEdge
+	rowsRead          map[hopKey]map[string][]hopEdge
+	defined, returned *definitions // what the values of the rows are taken from, and what the blocks among them return (batched)
 }
 
 // hopEdge is one edge of a hop: the node at its other end, what the edge states of it, its kind, and whether it is an
@@ -389,18 +390,26 @@ type callees struct {
 // opCalleesQuery is the stored callees question (memgraph/queries/callees.json) from calls, with one rule of its own:
 // the dispatch nodes the call's rows name (lane named, followed no further), whose method the call names and whose
 // candidates (or the methods of the type its receiver is created as) stand for it, so the method is never listed by
-// name.
+// name; and the function that an operation which makes a function value makes it of, whether a call of it is asked
+// with it or not.
 var opCalleesQuery = map[string]any{"ask": "follow", "extends": "callees", "lanes+": []string{"named"},
 	"rules+": []any{map[string]any{"via": "names the dispatch node", "family": "link", "adj": "out",
 		"from": map[string]any{"kinds": []string{"value"}}, "edge": map[string]any{"kinds": "@call-edge-kinds", "auxNone": []string{"Creation"}},
 		"to":      map[string]any{"kinds": []string{"callable"}, "repo": "no", "has": []any{map[string]any{"family": "call", "adj": "out"}}},
-		"inLanes": []string{"value"}, "lane": "named", "stop": true}},
+		"inLanes": []string{"value"}, "lane": "named", "stop": true},
+		map[string]any{"via": functionOfValue, "family": "link", "adj": "out",
+			"from": map[string]any{"kinds": []string{"value"}, "not": map[string]any{"ops": callOps}},
+			"edge": map[string]any{"kinds": "@call-edge-kinds", "auxAll": []string{"Creation"}}, "to": map[string]any{"kinds": []string{"callable"}},
+			"inLanes": []string{"value"}, "lane": "callee", "stop": true}},
 	"ends+": []any{map[string]any{"name": "called", "when": map[string]any{"kinds": []string{"callable"}}, "inLanes": []string{"named"}}}}
 
 // calleeEnds are the rules of the callees question (memgraph/queries/callees.json) whose far end is a callee; the
 // other rules lead to one (a dispatch node, a function value, the value a creation made).
 var calleeEnds = map[string]bool{"calls": true, "a method of the type the receiver is created as": true, "dispatch candidate": true,
-	"the function of the value": true}
+	functionOfValue: true}
+
+// functionOfValue is the rule from the operation that makes a function value to the function it is made of.
+const functionOfValue = "the function of the value"
 
 // calleesOfOps are the callees of each call of hs, by its handle: one run of the stored callees question from every
 // call (its rules from a call's value: the call rows it names, the candidates of the dispatch node a row names, the
@@ -432,23 +441,15 @@ func (e *Engine) calleesOfOps(ctx context.Context, hs []string) (map[string]*cal
 	}
 	w := wrap(sec)
 	ids := startIDs(sec, hs)
-	starts := map[string]bool{}
-	for _, id := range ids {
-		starts[id] = true
-	}
 	at := map[string]int{}
 	for i, id := range w.Result {
 		at[id] = i
 	}
-	// the answer's edges by the node they leave, in the rules' direction: a creation → call row is answered in its
-	// stored direction or against it, the call the end that is a start
+	// the answer's edges by the node they leave. Each has the question's direction (query.Edge), whatever its stored row
+	// has: a call leads to the operation that made what it calls, also where that one is asked too
 	next := map[string][]query.Edge{}
 	for _, ed := range sec.Edges {
-		from := ed.From
-		if ed.Kind == "called through the value made at" && starts[ed.To] {
-			from, ed.From, ed.To = ed.To, ed.To, ed.From
-		}
-		next[from] = append(next[from], ed)
+		next[ed.From] = append(next[ed.From], ed)
 	}
 	breaks := map[string][]query.Break{}
 	for _, b := range sec.Breaks {
@@ -463,10 +464,16 @@ func (e *Engine) calleesOfOps(ctx context.Context, hs []string) (map[string]*cal
 		dispatchers := map[string]bool{} // the names of the dispatch nodes the call's rows name
 		seen := map[string]bool{id: true}
 		queue := []string{id}
+		calls := slices.Contains(callOps, attr(&ns[i], "op"))
 		for len(queue) > 0 {
 			n := queue[0]
 			queue = queue[1:]
 			for _, ed := range next[n] {
+				// a call may itself make the function that another one runs: what it is made of is then no callee of the
+				// call that makes it, and what that call runs is none of the other
+				if ed.Kind == functionOfValue && n == id && calls || ed.Kind != functionOfValue && n != id && isValue(w.byID[n]) {
+					continue
+				}
 				if ed.Kind == "names the dispatch node" {
 					if d, ok := w.byID[ed.To]; ok {
 						dispatchers[d.Name] = true
@@ -524,6 +531,8 @@ func (e *Engine) calleesOfOps(ctx context.Context, hs []string) (map[string]*cal
 	}
 	return out, nil
 }
+
+func isValue(n *query.Node) bool { return n != nil && n.Kind == query.NodeValue }
 
 // startIDs are the node ids of the starts hs in answer s, by handle.
 func startIDs(s *query.Section, hs []string) map[string]string {

@@ -85,6 +85,14 @@ func (e *Engine) thenQuery(ctx context.Context, a map[string]any) (map[string]an
 		defs["cut"] = cut
 		rules = upTo("cut", cut, cutBy)
 	}
+	// some path goes on in a function that a library call runs before it returns. It ends with that function: the path
+	// past the call is the call's own
+	runs := map[string]any{"via": "invokes the callback", "family": "callback-entry", "adj": "out",
+		"edge": map[string]any{"aux": []string{"Now", "Each", "Maybe"}}, "inLanes": []string{"value", "after"}, "lane": "after"}
+	if cut != nil {
+		runs["from"] = map[string]any{"not": "@cut"}
+	}
+	rules = append(rules, runs)
 	breaks := append(target.breaks(match, nil), cflow)
 	if cut != nil {
 		breaks = append(breaks, cutBy.breaks(cut, nil, "may")...)
@@ -114,8 +122,9 @@ func (e *Engine) thenMatch(ctx context.Context, a map[string]any) (map[string]an
 	if xs := listArg(a, "effect"); len(xs) > 0 {
 		match["labels"] = xs
 	}
-	if xs := listArg(a, "op"); len(xs) > 0 {
-		match["ops"] = xs
+	ops := listArg(a, "op")
+	if len(ops) > 0 {
+		match["ops"] = ops
 	}
 	if xs := listArg(a, "callee"); len(xs) > 0 {
 		var err error
@@ -123,6 +132,12 @@ func (e *Engine) thenMatch(ctx context.Context, a map[string]any) (map[string]an
 			return nil, asked, err
 		}
 		match["name"] = asked.name
+		if len(ops) == 0 { // op says itself what is asked: FuncRef, the places that name a function
+			match["hasNot"] = []any{makesFunctionValue()}
+		}
+		if len(ops) == 0 || slices.ContainsFunc(ops, func(op string) bool { return slices.Contains(callOps, op) }) {
+			asked.given = append(asked.given, givenOutside(asked.name))
+		}
 	}
 	if len(match) == 1 {
 		return nil, asked, refuse("then takes callee, effect or op")
