@@ -1,0 +1,85 @@
+Java, a small service. main is the entry. After MAP a line says which kinds have a candidate there, written from
+the program; what the graph does not show is MISSED.
+Group: Ways in; Checks and secrets; At the same time; To and from outside; Side by side, and the end; Contracts; Settings, programs, delivery; The rest of the code
+-- src/main/java/m/Main.java --
+package m;
+
+import java.io.FileInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController // MAP program <clinit> behind; function <clinit> behind
+public class Main { // MAP function <init> behind
+    private static final int LIMIT = 10; // MISSED alike LIMIT
+    private static final Object LOCK = new Object(); // MAP lock LOCK; lock <monitorenter>
+    private static int hits;
+
+    public static void main(String[] args) throws Exception { // MAP program main; function main MISSED program-end main
+        new Thread(Main::hit).start(); // MAP task main; function main#0 behind
+        if (System.getenv("MODE") == null) { // MAP setting MODE
+            System.exit(1);
+        }
+        System.out.println(new Box().size() + new Bag().size() + token());
+    }
+
+    private static void hit() { // MAP function hit behind
+        synchronized (LOCK) {
+            hits++;
+        }
+    }
+
+    @PostMapping("/finish") // MAP built-text finish; function finish
+    public byte[] finish(@RequestBody String id) throws Exception { // MISSED route finish; signature finish; service-call finish; file finish; text-test finish
+        if (id.startsWith("..") || !MessageDigest.isEqual(id.getBytes(), token().getBytes())) {
+            return null;
+        }
+        Connection db = DriverManager.getConnection("jdbc:sqlite:app.db");
+        db.createStatement().execute("DELETE FROM runs WHERE id = " + id);
+        HttpClient.newHttpClient().send(
+            HttpRequest.newBuilder(URI.create("http://example.com/" + id)).build(), HttpResponse.BodyHandlers.ofString());
+        try (FileInputStream in = new FileInputStream("notes/" + id)) {
+            return in.readAllBytes();
+        }
+    }
+
+    @Scheduled(fixedRate = 1000) // MAP function tidy behind
+    public void tidy() { // MISSED job tidy
+        hit();
+    }
+
+    private static String token() { // MAP function token behind MISSED secret token
+        byte[] b = new byte[16];
+        new SecureRandom().nextBytes(b);
+        return new String(b);
+    }
+
+    interface Sized { // MAP alike Main$Sized
+        int size();
+    }
+
+    static class Box implements Sized { // MAP function <init> behind
+        public int size() { // MAP alike size; function size behind
+            return 1;
+        }
+    }
+
+    static class Bag implements Sized { // MAP function <init> behind
+        public int size() { // MAP function size behind
+            return LIMIT;
+        }
+    }
+
+    private static int dead(Sized s) { // MAP function dead behind
+        return s.size();
+    }
+}

@@ -1,0 +1,21 @@
+A method has a monitor and calls another one, of which the graph names one and says that these may not be all: a class that is not here may have its own, which waits or takes another lock. So the monitor is not called safe.
+-- Counter.java --
+public class Counter {
+    private int n;
+
+    public static void main(String[] args) {
+        Counter c = new Counter();
+        new Thread(() -> c.add(1)).start();
+        c.add(2);
+    }
+
+    void add(int by) {
+        synchronized (this) { // = Not finished: which locks a call takes
+            n = next(by);
+        }
+    }
+
+    int next(int by) {
+        return n + by;
+    }
+}

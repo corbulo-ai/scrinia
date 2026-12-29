@@ -1,0 +1,9 @@
+# rule 27: Tokens and keys cannot be guessed: they come from a random source made for secrets.
+# kind: proof
+# names: none; the callees are library functions of Go, JavaScript and Python that give random numbers or take a token. One of them has to exist in the repository.
+# limits: A character picked by a weak number (letters[rand.Intn(n)]) is not followed as its result, and a value handed back to a caller is not either, so Safe if is no all-clear: read every row of weak, its owner and goes. Tokens made from time or a counter, and too short ones, are not rows.
+{ weak: ops(callee: ["math/rand.Intn", "math/rand.Int", "math/rand.Read", "math/rand.Rand.Read", "math/rand.New", "Math.random", "random.choice"], op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_a_token: then(callee: ["net/http.SetCookie", "crypto/hmac.New", "net/url.Values.Set", "net/url.Values.Add", "jwt-go.Token.SignedString"], same: Result, claim: SomePath) { result witness }
+    goes: reach { complete rows { place op callee { name } } } } }
+  strong: ops(callee: ["crypto/rand.Read", "crypto/rand.Int"], op: [Call]) { total complete rows(first: 200) { id place resultUsed
+    must_be_looked_at: then(op: [Operator, Extract], same: Result, claim: EveryPath) { result witness } } } }

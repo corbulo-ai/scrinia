@@ -1,0 +1,8 @@
+# rule 225: First and last are treated right: nothing left out, nothing twice, nothing beyond the end.
+# kind: graph
+# (which element is the first or the last that should be handled is not in the code's facts; the graph gives start, step, end and comparison of every counting loop)
+# names: none
+# limits: A reader compares them: start 0 with < length is the whole list, start 1 or <= is the row to look at. Loops over a list without a counter always go from first to last and are no rows.
+# limits: Whether an index goes beyond the end is asked by the tool itself at the places under indexed; the batches of a list that is cut in pieces are not asked.
+{ counting: loops(counter: true) { total complete rows(first: 500) { region counted header { owner { name place } } counter { direction local start { literal source } step { sub source } bound { source } } test { place operator literal source } } }
+  indexed: ops(mayPanic: [IndexRange, SliceRange]) { total complete rows(first: 300) { id place mayPanic owner { name } } } }

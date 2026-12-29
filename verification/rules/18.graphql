@@ -1,0 +1,9 @@
+# rule 18: A check asks for the correct permission, and for every permission that is needed.
+# kind: proof
+# names: S3ApiController, auth.VerifyACL and auth.IsAdmin are of versitygw; put in the repository's own handlers and checks, and the position of the permission argument.
+# limits: The proof says that a check is asked on every way, not that it is the correct one: read asked, where permission gives the place of the literal each check asks for. A way that ends with an error before the check comes out Broken. A handler that needs two permissions, or whose check is in a middleware, has to be read.
+# checked: on one repository, 2 Broken read: 0 real, 2 false, 0 unclear.
+{ handlers: functions(named: "S3ApiController.*") { total complete rows(first: 100) { name place
+    must_ask: then(callee: ["auth.VerifyACL", "auth.IsAdmin"], claim: EveryPath) { result witness } } }
+  asked: ops(callee: ["auth.VerifyACL"], op: [Call]) { total complete rows(first: 200) { place owner { name } resultUsed
+    permission: origins(argument: 2) { complete rows { kind at { place literal } } } } } }

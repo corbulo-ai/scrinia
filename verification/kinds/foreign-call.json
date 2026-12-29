@@ -1,0 +1,34 @@
+{
+  "title": "Call to another contract",
+  "asked": [
+    "Foreign code never",
+    "A price or",
+    "The contract or",
+    "While something is",
+    "The guard against",
+    "A call to",
+    "One bad item"
+  ],
+  "languages": ["Solidity"],
+  "lists": ["calls"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"calls": "owner.callers.rows"} }
+  },
+  "order": {"text": "first those that most calls lead to", "by": [{"count": "callers", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "it can change nothing, there or here", "field": "runsAs", "in": ["StaticCall"]}
+  ],
+  "excluded": [
+    {"reason": "it stays in the contract", "field": "runsAs", "in": ["Own"]},
+    {"reason": "the language's own function", "field": "runsAs", "is": "null", "with": {"field": "runsAsOpen", "is": "null"}}
+  ],
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "search": [
+    "What the called contract may do in between, and what this one has written before and after."
+  ]
+}

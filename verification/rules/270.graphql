@@ -1,0 +1,6 @@
+# rule 270: A container does not run as root without need.
+# kind: graph   (programs are no operations or functions, the only places where must and never can stand)
+# names: none
+# limits: breaks the rule: a final stage or a service with no User, or with root or 0. No User means that the image decides, and an outside image may set one. Whether root is needed (a low port, the socket of docker under Mount) is judged by hand.
+# limits: A user given up later by the program itself, or by an entry script, is not seen.
+{ programs { total complete gaps { reason read } rows(first: 500) { name part place final properties(of: [User, Image, Build, BuildFile, Port, Mount, Entrypoint, Command]) { property key value isDefault place } } } }

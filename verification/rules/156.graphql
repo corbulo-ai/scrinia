@@ -1,0 +1,10 @@
+# rule 156: What arrives late or twice (an answer, a message) does not bring back an older state, nor write into something already closed.
+# kind: proof
+# names: none; the file callees are of the Go library
+# limits: asks the second half only: nothing is sent to a closed channel and nothing is written to a closed file. That a late or double message does not bring back an older state is not asked.
+# limits: the object must be the same one, so a channel closed in one task and written in another is not followed; for that ask closer of the sends. File rows are often Not finished.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ channels: ops(op: [ChanClose]) { total complete rows(first: 200) { id place
+    never_sent: then(op: [ChanSend, ChanClose], same: Subject, claim: SomePath) { result witness } } }
+  files: ops(callee: ["os.File.Close"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place mode
+    never_written: then(callee: ["os.File.Write", "os.File.WriteString", "os.File.ReadFrom"], same: Subject, claim: SomePath) { result witness } } } }

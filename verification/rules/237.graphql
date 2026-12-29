@@ -1,0 +1,6 @@
+# rule 237: Values that are combined have matching properties (shape, kind of number, place in memory, character set).
+# kind: graph   (it is about types and sizes of values, at which then does not look)
+# names: none
+# limits: narrowed: a value that is put into a smaller number type; mixed: a conversion between text and bytes or characters. Whether the value fits is judged by its guards. Units (seconds, cents), shapes of arrays and character sets are in no type and are not seen.
+{ narrowed: ops(op: [Convert], operator: ["Value", "Coerce"], width: ["8", "16", "32"]) { total complete rows(first: 1000) { place owner { name } type width operands { op { place type width } } guards { total complete } } }
+  mixed: ops(op: [Convert], operator: ["Reinterpret", "IntToString", "StringToRunes", "RunesToString"]) { total complete rows(first: 1000) { place owner { name } sub type operands { op { place type } } } } }

@@ -1,0 +1,10 @@
+# rule 177: A message is acknowledged only after its work is done and stored, and it is always acknowledged or given back.
+# kind: proof
+# names: all are of an example (babylonlabs-io/staking-api-service) and must be replaced: startQueueMessageProcessing.func is the function that takes messages, DeleteMessage acknowledges one, ReQueueMessage gives it back, Collection.InsertOne and .UpdateOne (MongoDB) are the work. For a client library name its calls (Channel.Ack, Delivery.Nack).
+# limits: `workers` asks that every way of the function answers a message; a loop that ends because no message came is such a way too and shows up in "Safe if". `acks` asks that no work follows the acknowledgement in the same function: in a loop the work of the next message follows too, which shows up in "Safe if" as well.
+# limits: That the work before the acknowledgement succeeded, not only ran, is not asked. A name with a dot in front (".Ack") is refused.
+# limits: Asynchronous Rust (lmnr) was not finished in 2 minutes for six rows.
+{ workers: functions(named: "startQueueMessageProcessing.func", match: Contains) { total complete rows(first: 100) { name place
+    must_be_answered: then(callee: ["DeleteMessage", "ReQueueMessage"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  acks: ops(callee: ["DeleteMessage"], match: EndsWith, op: [Call, OpaqueCall]) { total complete rows(first: 200) { id place owner { name }
+    never_work_after: then(callee: ["Collection.InsertOne", "Collection.UpdateOne"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } } } } }

@@ -1,0 +1,36 @@
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+struct Holder {
+    n: i32,
+}
+
+fn parts(x: u32, n: u32) -> u32 {
+    let a = x / n; // Gap MODEL Eq(n, 0)
+    a + x % n // Safe MODEL Eq(n, 0)
+}
+
+fn read(x: u32, y: i32, b: &Holder) -> i32 {
+    let a = y % b.n; // Gap MODEL Eq(n@11,12, 0)
+    a + (x as i32) % b.n // Safe MODEL Eq(n@11,12, 0)
+}
+
+fn given(x: i32, y: i32, b: &mut Holder) -> i32 {
+    let a = x / b.n; // Gap MODEL Eq(n@16, 0)
+    b.n = y;
+    a + x / b.n // Gap MODEL Eq(n@18, 0)
+}
+
+fn less(x: u32, mut n: u32) -> u32 {
+    let a = x / n; // Gap MODEL Eq(n, 0)
+    n = n - 1;
+    a + x / n // Gap MODEL Eq(SubWrapsStops(n, 1), 0)
+}
+
+fn main() {
+    println!("{}", parts(1, 1) + less(1, 2));
+    println!("{}", read(1, 1, &Holder { n: 1 }) + given(1, 1, &mut Holder { n: 1 }));
+}

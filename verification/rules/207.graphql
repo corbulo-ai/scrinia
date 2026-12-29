@@ -1,0 +1,9 @@
+# rule 207: What is written fits into the place it is written to.
+# kind: proof
+# names: none
+# limits: It shows that the number of elements that copy took over is looked at, since copy stops silently where the place is full. A copy into a place that was made in the right size is right and still Broken. Go only.
+# limits: Writes by index are under written: the tool itself asks of these places whether the index is inside. Columns that are too short for a text, and memory of C, are not asked.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ copied: ops(op: [CopyElems]) { total complete rows(first: 200) { id place source owner { name }
+    must_look_at_the_count: then(op: [Operator, Slice], same: Result, claim: EveryPath) { result witness } } }
+  written: ops(op: [ElemWrite], mayPanic: [IndexRange]) { total complete rows(first: 200) { id place mayPanic owner { name } } } }

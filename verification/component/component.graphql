@@ -1,0 +1,70 @@
+# rows(first:) is how much one answer holds, no limit: an answer that holds less than the total is refused.
+query locks($after: String) {
+  syncObjects(kind: [LockAcquire, RLockAcquire, LockTryAcquire, RLockTryAcquire]) { total complete rows(first: 10000, after: $after) {
+    id name place kind
+    taken: events(kind: [LockAcquire, RLockAcquire, LockTryAcquire, RLockTryAcquire]) { ...owners }
+    givenBack: events(kind: [LockRelease, RLockRelease]) { ...owners }
+  } }
+}
+
+# What a function calls and which locks it takes, wherever in it.
+query calls($name: String!) {
+  function(name: $name, match: Exact) { function { ...called } candidates { ...called } }
+}
+
+# The same with the order in which control goes through it.
+query flows($name: String!) {
+  function(name: $name, match: Exact) { function { ...flowing } candidates { ...flowing } }
+}
+
+query callers($name: String!) {
+  function(name: $name, match: Exact) { function { ...callers } candidates { ...callers } }
+}
+
+# Which assignments a tested variable has its value from.
+query truths($name: String!) {
+  conditions(owner: $name, match: Exact, kind: Truth, tests: true) { total complete rows(first: 100000) {
+    operands { id origins { total complete rows(first: 10000) { kind at { id } } } }
+  } }
+}
+
+# What gives a field or a variable that holds a lock, or leads to one, another value.
+query writers($name: String!, $match: NameMatch!, $file: String) {
+  fields(named: $name, match: $match, in: $file) { total complete rows(first: 10000) {
+    name place readOnly
+    writers { total complete rows(first: 100000) { op place events { kind } access { path root { op ownInstance } } owner { name kind } } }
+  } }
+}
+
+fragment owners on OpList { total complete rows(first: 10000) { owner { name fileClass reached testOnly } } }
+
+fragment callers on Function { name place entry reached testOnly
+  entries { total complete rows(first: 10000) { concurrent exact } }
+  callers { total complete rows(first: 10000) { id owner { name fileClass reached testOnly } } }
+}
+
+fragment called on Function { name place ops(op: [Call, OpaqueCall]) { total complete rows(first: 100000) { ...call } } }
+
+fragment flowing on Function { ...called
+  flow {
+    complete
+    gaps { kind reason place }
+    entry { id }
+    blocks { total complete rows(first: 100000) { id ops { id op local literal valueIdentity ownInstance mayPanic field { name place } operands { op { id } } } } }
+    edges { total complete rows(first: 100000) { from { id } to { id } resumes { id } kind exact order call { id } condition { ...tested children { ...tested children { ...tested } } } } }
+  }
+}
+
+fragment tested on Condition { kind operands { id } }
+
+fragment call on Op {
+  id place mode ownCall
+  callee { name place }
+  calleeComplete
+  calleeGaps { reason }
+  library { gaps }
+  callbacks { when function { name place } }
+  callbacksOpen
+  events { kind exact why object { id } }
+  operands { slot op { id } }
+}

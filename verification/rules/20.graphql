@@ -1,0 +1,8 @@
+# rule 20: Work done for a user has only that user's rights, also later in the background.
+# kind: proof
+# names: none; context.Background and context.TODO are of the Go library ("*.func*" is not needed: every started function is a row)
+# limits: It proves one part: work that is started beside the request does not begin with an empty context, in which the user is lost. A context that is kept but holds no user, and rights that were taken away since the start, are not seen. Work of the program itself (a timer, a clean-up) is a row too and may be Broken on purpose.
+# limits: Go only. Jobs that go through a queue or a database table carry the user in their data: which field that is has to be read by hand.
+{ started: ops(effect: [Spawn], op: [Call]) { total complete rows(first: 500) { id place owner { name routes { total complete } }
+    callee { name place
+      never_without_user: then(callee: ["context.Background", "context.TODO"], claim: SomePath) { result witness gaps { reason place } } } } } }

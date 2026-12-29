@@ -1,0 +1,7 @@
+# rule 7: Who somebody is does not rest on what the client merely claims.
+# kind: proof
+# names: none of a repository; the callees are of Go's net/http, fiber and gorilla/sessions. Those a repository does not use have to be left out if the graph refuses them, and another framework needs its own.
+# limits: A header value is followed into what remembers the user (context, Locals, session). A header that is first proved (a signature, a token that is parsed) and then remembered comes out the same as an unproved one: read the witness. Cookies, query parameters and body fields are not rows.
+# limits: Headers that are no identity (Content-Type) are rows too: read `header`. Who is trusted to set X-Forwarded-User (a proxy) is not in the code.
+{ claims: ops(callee: ["net/http.Header.Get"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place header: arguments { op { literal } }
+    never_identity: then(callee: ["context.WithValue", "Session.Save"], match: EndsWith, same: Result, claim: SomePath) { result witness gaps { reason place } } } } }

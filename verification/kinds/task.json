@@ -1,0 +1,39 @@
+{
+  "title": "Started or planned task",
+  "asked": [
+    "Several copies of",
+    "What arrives late",
+    "A timer, schedule",
+    "Work started in",
+    "How much runs",
+    "Code that runs later",
+    "The result does",
+    "A cancel reaches"
+  ],
+  "effects": ["Spawn", "Schedule"],
+  "lists": ["run", "started"],
+  "named": "callbacks.function.name",
+  "place": "place",
+  "functions": ["callbacks.function", "owner"],
+  "byList": {
+    "run": {"named": "callee.name", "functions": ["callee", "callbacks.function", "owner"]}
+  },
+  "counts": {
+    "beside": { "members": {"run": "events", "started": "events"}, "but": [
+      {"field": "kind", "in": ["Schedule"]}
+    ] },
+    "changes": { "members": {"run": "callee.ops.rows", "started": "callbacks.function.ops.rows"} }
+  },
+  "order": {"text": "first what runs beside the function that starts it, then what runs later; of each those that write the most outside themselves", "by": [{"count": "beside", "distinct": ["kind"]}, {"count": "changes", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "started inside a library", "field": "events", "is": "empty", "named": "callee.name", "lists": ["started"]}
+  ],
+  "unknown": [
+    {"text": "which function it starts", "field": "callbacks", "is": "empty", "lists": ["started"]},
+    {"text": "which function it starts", "field": "calleeComplete", "is": "false", "lists": ["run"]}
+  ],
+  "search": [
+    "Work that is put into a queue or a field and started elsewhere.",
+    "By name: Thread, submit, delay, apply_async, setTimeout, setInterval, a promise nobody waits for."
+  ]
+}

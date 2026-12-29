@@ -1,0 +1,18 @@
+{
+  "sync.Mutex.Lock": { "again": "no", "because": "the documentation of sync.Mutex: if the lock is in use, the call waits until it is available; it is not tied to who took it" },
+  "sync.RWMutex.Lock": { "again": "no", "because": "the documentation of sync.RWMutex: if the lock is taken for reading or writing, the call waits until it is available" },
+  "sync.RWMutex.RLock": { "again": "no", "behind": "yes", "because": "the documentation of sync.RWMutex: a call of Lock that waits keeps new readers out, so that a reader may not read again within" },
+  "java:java.lang.Object.<monitorenter>": { "again": "yes", "because": "the Java Language Specification 17.1: a thread may lock a monitor several times" },
+  "py:threading.Lock.__enter__": { "again": "no", "because": "the documentation of threading.Lock: once a thread has it, a further call waits until it is released" },
+  "py:threading.RLock.__enter__": { "again": "yes", "because": "the documentation of threading.RLock: the thread that has it may take it again, and the call then returns at once" },
+  "java:java.util.concurrent.locks.ReentrantLock.lock()": { "again": "yes", "because": "the documentation of ReentrantLock: if the current thread already holds the lock, the call returns immediately" },
+  "c++.std::mutex.lock": { "again": "no", "because": "ISO C++20 [thread.mutex.class]: undefined if the thread owns the mutex; nothing says that the call comes back" },
+  "c++.std::timed_mutex.lock": { "again": "no", "because": "ISO C++20 [thread.timedmutex.class]: undefined if the thread owns the mutex; nothing says that the call comes back" },
+  "c++.std::shared_mutex.lock": { "again": "no", "because": "ISO C++20 [thread.sharedmutex.class]: undefined if the thread owns the mutex in any way; nothing says that the call comes back" },
+  "c++.std::shared_timed_mutex.lock": { "again": "no", "because": "ISO C++20 [thread.sharedtimedmutex.class]: undefined if the thread owns the mutex in any way; nothing says that the call comes back" },
+  "c++.std::recursive_mutex.lock": { "again": "yes", "because": "ISO C++20 [thread.mutex.recursive]: a thread that owns the mutex may acquire further levels of ownership" },
+  "c++.std::recursive_timed_mutex.lock": { "again": "yes", "because": "ISO C++20 [thread.timedmutex.recursive]: a thread that owns the mutex may acquire further levels of ownership" },
+  "std.sync::poison::mutex::Mutex.lock": { "again": "no", "because": "the documentation of std::sync::Mutex: what a second lock by the thread that has it does is not said, but it does not return" },
+  "std.sync::poison::rwlock::RwLock.write": { "again": "no", "because": "the documentation of std::sync::RwLock: the call blocks until no other writer or reader has the lock, and may panic where the thread has it itself" },
+  "c.pthread_spin_lock": { "again": "no", "because": "POSIX.1-2017 pthread_spin_lock: undefined if the thread has the lock; nothing says that the call comes back" }
+}

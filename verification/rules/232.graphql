@@ -1,0 +1,7 @@
+# rule 232: A function does what its comment promises.
+# kind: graph
+# (a comment is text and the graph states no meaning of it; it gives the comment beside what the function does)
+# names: none
+# limits: A reader (or an agent) compares the comment with the effects, the calls and the results. Functions without a comment have doc empty and are no breach.
+# limits: Comments inside a function are not in the answer. The list is long: narrow it with in: or named:.
+{ promised: functions { total complete rows(first: 300) { name place doc returned { rows(first: 10) { op literal } } does: ops(effect: [Store, File, Network, LockAcquire, Spawn, ProcExec, NoReturn]) { total rows(first: 20) { place effect callee { name } } } } } }

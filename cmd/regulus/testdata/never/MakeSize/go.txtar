@@ -1,0 +1,40 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+func passed(n int) []int {
+	return make([]int, n) // = Broken
+}
+
+func tested(n int) []int {
+	if n < 0 || n > 100 {
+		return nil
+	}
+	return make([]int, n) // = Gap
+}
+
+func ofLength(a []int) []int {
+	return make([]int, len(a)) // = Gap
+}
+
+func less(a []int) []int {
+	return make([]int, len(a)-1) // = Broken
+}
+
+func room(n int) []int {
+	if n > 10 {
+		n = 10
+	}
+	return make([]int, 0, n) // = Broken
+}
+
+func written() []int {
+	return make([]int, 3)
+}
+
+func main() {
+	println(len(passed(-1)), len(tested(-1)), len(tested(5)), len(ofLength(nil)), len(less(nil)), len(room(-1)), len(written()))
+}

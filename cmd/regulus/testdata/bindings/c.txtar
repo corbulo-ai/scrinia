@@ -1,0 +1,41 @@
+Not of a number: it is true of 0 alone. And a number with a sign beside one without: it is converted before the two are
+compared or added, so -1 is above 1.
+-- main.c --
+static int notBroken(int a) {
+  int none = !a;
+  return 100 / none; // = Broken: Not
+}
+
+static int notSafe(int a) {
+  if (!a) {
+    return 0;
+  }
+  return 100 / a; // = Safe: Not
+}
+
+static int mixedBroken(int a, unsigned b) {
+  if (a > b) {
+    return 100 / (b - 1); // = Broken: Gt
+  }
+  return 0;
+}
+
+static int mixedSafe(int a, unsigned b) {
+  if (a < b) {
+    return 100 / (b - 1); // = Safe: Lt
+  }
+  return 0;
+}
+
+static int sumBroken(int a, unsigned b) {
+  return 100 / (a + b); // = Broken: Add
+}
+
+int main(int count, char **args) {
+  notBroken(3);
+  notSafe(count);
+  mixedBroken(-1, 1);
+  mixedSafe(-1, 1);
+  sumBroken(-1, 1);
+  return 0;
+}

@@ -1,0 +1,75 @@
+{
+  "title": "Counter, amount, position",
+  "asked": [
+    "What leaves one",
+    "What is booked",
+    "A contract never",
+    "In a sum",
+    "An amount of",
+    "What the code",
+    "Work that was",
+    "No more is",
+    "The count of",
+    "A number that may only",
+    "The mark"
+  ],
+  "effects": ["Atomic"],
+  "lists": ["fields", "variables", "elements", "atomicFields", "atomic"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "functions": ["writers.rows.owner"],
+  "byList": {
+    "elements": {"each": "operands", "named": "of.access.variable.name", "place": "of.access.variable.place", "placeElse": "of.place", "file": "of.access.variable.place", "functions": ["of.owner"]},
+    "atomic": {"named": "owner.name", "functions": ["owner"]},
+    "atomicFields": {"each": "operands.op.field", "placeElse": "of.of.place", "functions": ["of.of.owner"]},
+    "fields": {"each": "operands.op.field"}
+  },
+  "excluded": [
+    {"reason": "no field", "field": "name", "is": "null", "lists": ["fields", "atomicFields"]},
+    {"reason": "it holds text", "field": "of.of.type", "in": ["String"], "lists": ["fields"]},
+    {"reason": "what comes of it is not written back", "distinct": ["place"], "fewer": 1, "lists": ["fields"], "count": "writesBack"},
+    {"reason": "nothing adds to it or takes from it", "field": "writers.rows.operands.op.sub", "notIn": ["Add", "Sub"], "lists": ["variables"]},
+    {"reason": "it holds text", "field": "writers.rows.operands.op.type", "in": ["String"], "lists": ["variables"]},
+    {"reason": "inside a library", "field": "of.of.libraryFact", "is": "given", "lists": ["atomicFields"]},
+    {"reason": "listed by its field", "field": "operands.op.field.name", "is": "given", "lists": ["atomic"]},
+    {"reason": "a list or map of one function", "field": "of.access.variable.name", "is": "null", "lists": ["elements"]},
+    {"reason": "the key, not what is written", "field": "role", "notIn": ["RoleStored"], "lists": ["elements"]},
+    {"reason": "nothing adds to it or takes from it", "field": "op.sub", "notIn": ["Add", "Sub"], "lists": ["elements"]},
+    {"reason": "it holds text", "field": "op.type", "in": ["String"], "lists": ["elements"]}
+  ],
+  "counts": {
+    "writesBack": { "members": {"fields": "writers.rows"}, "but": [
+      {"field": "operands.op.id", "notAs": "of.of.of.id"}
+    ] },
+    "counting": { "members": {"fields": "writers.rows", "variables": "writers.rows"}, "but": [
+      {"field": "operands.op.id", "notAs": "of.of.of.id", "lists": ["fields"]},
+      {"field": "op", "notIn": ["FieldWrite", "ElemWrite", "GlobalWrite", "Invalidate"], "lists": ["fields"]},
+      {"field": "access", "is": "null", "with": {"field": "op", "in": ["FieldWrite", "ElemWrite"]}, "lists": ["fields"]},
+      {"field": "access.root.op", "in": ["ConstructObject", "ConstructCollection"], "lists": ["fields"]},
+      {"field": "owner.kind", "in": ["Constructor"], "lists": ["fields"]},
+      {"field": "operands.op.sub", "notIn": ["Add", "Sub"], "lists": ["variables"]},
+      {"field": "owner.kind", "in": ["PackageInit", "InitFunc"]}
+    ] },
+    "changes": { "members": {"fields": "writers.rows", "variables": "writers.rows", "elements": "of", "atomicFields": "of.of", "atomic": ""}, "but": [
+      {"field": "op", "notIn": ["FieldWrite", "ElemWrite", "GlobalWrite", "Invalidate"], "lists": ["fields"]},
+      {"field": "access", "is": "null", "with": {"field": "op", "in": ["FieldWrite", "ElemWrite"]}, "lists": ["fields"]},
+      {"field": "access.root.op", "in": ["ConstructObject", "ConstructCollection"], "lists": ["fields"]},
+      {"field": "owner.kind", "in": ["Constructor", "PackageInit", "InitFunc"], "lists": ["fields", "variables"]}
+    ] }
+  },
+  "order": {"text": "first those that most functions change", "by": [{"count": "changes", "distinct": ["owner.place"]}]},
+  "behind": [
+    {"text": "added to, and it is not known which field it is, nor whether what comes of it is written back", "field": "place", "is": "null", "lists": ["fields"]},
+    {"text": "counted only while it is made", "count": "counting", "distinct": ["place"], "fewer": 1},
+    {"text": "counted inside a library", "field": "libraryFact", "is": "given", "lists": ["atomic"], "named": "callee.name"}
+  ],
+  "unknown": [
+    {"text": "all that writes it", "field": "writers.complete", "is": "false", "lists": ["fields", "variables"]}
+  ],
+  "search": [
+    "Every number that is kept and goes up and down: balances, stock, quotas, sizes, numbers of users or of open things, versions, sequence numbers, positions in a file or a queue; in fields and in contracts.",
+    "A column that holds such a number: the tables give their columns with their types.",
+    "By name: count, total, balance, amount, used, remaining, limit, offset, cursor, version, seq, nonce; +=, ++, increment, F() in Python, AtomicInteger and AtomicLong in Java."
+  ]
+}

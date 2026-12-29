@@ -1,0 +1,10 @@
+# rule 138: What has expired, was deleted or is switched off is not accepted and not shown, and the times compared share one clock, time zone and unit.
+# kind: proof
+# names: LocationCache.Get (afreidah/s3-orchestrator) hands out things that can expire; cleanup_queue.next_retry is its column with a time. Both are of an example and must be replaced (sessions.expires_at, users.deleted_at): a column needs its full name.
+# limits: asks that whoever hands out such a thing reads the clock on every way. A way on which nothing was found needs no clock and comes out as Broken. That the comparison is the right way round, and in one zone and unit, is not asked.
+# limits: for the database the readers of a table and the uses of its expiry column as a filter are only listed: a table with readers whose expiry or deletion column nobody filters by has to be read.
+{ handed_out: functions(named: "LocationCache.Get", match: EndsWith) { total complete rows(first: 100) { name place
+    must_ask_clock: then(callee: ["time.Now", "time.Since", "time.Until"], match: Exact, claim: EveryPath) { result witness gaps { reason place } } } }
+  expiries: storeFields(named: ["cleanup_queue.next_retry"]) { total complete rows(first: 100) { qualifiedName type
+    readers { total complete rows(first: 20) { place owner { name } } }
+    filters: uses(role: [Key, Filter]) { total complete rows(first: 20) { place owner { name } } } } } }

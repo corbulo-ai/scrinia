@@ -1,0 +1,7 @@
+{
+  "leftOut": [
+    { "reason": "test or generated code", "classes": ["Test", "Generated"] },
+    { "reason": "code of a library", "classes": ["Vendored"] }
+  ],
+  "apart": ["Vendored", "Config"]
+}

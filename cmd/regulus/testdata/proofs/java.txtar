@@ -1,0 +1,91 @@
+Java. main is the entry. After MAP a line says what the map says of the places on it, written from the program.
+Rows: 1
+-- src/main/java/m/Main.java --
+package m;
+
+import java.util.Map;
+
+public final class Main {
+    static final class Box {
+        int v;
+    }
+
+    public static void main(String[] args) {
+        int n = args.length;
+        use(divide(n, n - 2));
+        use(deref(open(n)));
+        use(index(args, n));
+        use(narrow(n));
+        use(cast(n));
+        use(sized(n));
+        use(join("a"));
+        use(half(1.5));
+        use(shift(n, n));
+    }
+
+    private static void use(Object x) {
+    }
+
+    private static int divide(int a, int b) {
+        return a / b; // MAP 1.3 To verify
+    }
+
+    private static Box open(int n) {
+        return n > 2 ? null : new Box();
+    }
+
+    private static int deref(Box p) {
+        return p.v;
+    }
+
+    private static String index(String[] xs, int i) {
+        return xs[i];
+    }
+
+    private static byte narrow(int n) {
+        return (byte) n;
+    }
+
+    private static String cast(Object x) {
+        return (String) x;
+    }
+
+    // The index does not store the size an array is made of.
+    private static int[] sized(int n) {
+        return new int[n];
+    }
+
+    private static int shift(int a, int n) {
+        return a << n;
+    }
+
+    private static String join(String s) {
+        return s + s;
+    }
+
+    private static double half(double x) {
+        return x - 0.5;
+    }
+
+    // Nothing calls it, and nothing outside can.
+    private static int dead(int a, int b) {
+        return a / b; // MAP 1.3 No impact: not reached
+    }
+
+    // Only the test calls it.
+    static int forTests(int a, int b) {
+        return a / b; // MAP 1.3 No impact: only tests reach it
+    }
+}
+-- src/test/java/m/MainTest.java --
+package m;
+
+import org.junit.jupiter.api.Test;
+
+class MainTest {
+    @Test
+    void forTests() {
+        int three = Main.forTests(6, 2);
+        use(6 / three); // MAP 1.3 No impact: test or generated code
+    }
+}

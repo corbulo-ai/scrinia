@@ -1,0 +1,8 @@
+# rule 229: What callers outside rely on stays as it is.
+# kind: graph   (it compares two versions, and a proof is about one)
+# names: none
+# limits: run it on the index of the old and of the new version and compare names, parameters, results, routes and commands. A change of meaning with the same form is not seen; the shape of answers and of stored data is not in it.
+# limits: An application has no Exported function that others rely on; there only routes and entries count.
+{ exported: functions(entry: Exported) { total complete rows(first: 2000) { name place stableKey parameters { rows { name type hasDefault default } } results { rows { type } } } }
+  routes { total complete rows(first: 2000) { method path place } }
+  entries(kind: [Command, Consumer, RPC, Message, Query]) { total complete rows(first: 1000) { kind path place } } }

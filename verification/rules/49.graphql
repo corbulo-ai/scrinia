@@ -1,0 +1,8 @@
+# rule 49: A rate, tax, discount or fee is applied once, and to the right base.
+# kind: proof
+# names: all are Lido's: _settleLidoFees takes a fee, _computeModuleFee works one out; put in the functions of the repository that take or work out a fee, tax or discount (functions(named: "Fee") lists them)
+# limits: It shows that a fee is not taken a second time on the same way. A fee taken once for each element of a list comes out Broken and is right.
+# limits: Whether the base is the right one is not proved: bases gives what each fee is worked out from, for a reader. A fee added in a formula without a function of its own is no row.
+{ taken: ops(callee: ["VaultHub._settleLidoFees"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    never_taken_again: then(callee: ["VaultHub._settleLidoFees"], match: EndsWith, claim: SomePath) { result witness } } }
+  bases: ops(callee: ["StakingRouter._computeModuleFee"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { place owner { name } arguments { position op { source } binds { name } } } } }

@@ -1,0 +1,209 @@
+-- go.mod --
+module example.com/m
+
+go 1.22
+-- main.go --
+package main
+
+type s struct{ n int }
+
+var g int
+
+func direct(a *s) { a.n = 0 }
+
+func deeper(a *s) { direct(a) }
+
+func reset() { g = 0 }
+
+func same(x int, a *s) int {
+	if a.n != 0 {
+		return x / a.n // Safe MODEL Eq(n@14,15, 0) if Ne(n@14,15, 0)
+	}
+	return 0
+}
+
+func called(x int, a *s) int {
+	if a.n != 0 {
+		direct(a)
+		return x / a.n // Gap MODEL Eq(n@23, 0) if Ne(n@21, 0)
+	}
+	return 0
+}
+
+func further(x int, a *s) int {
+	if a.n != 0 {
+		deeper(a)
+		return x / a.n // Gap MODEL Eq(n@31, 0) if Ne(n@29, 0)
+	}
+	return 0
+}
+
+func second(x int, a, b *s) int {
+	if a.n != 0 {
+		b.n = 0
+		return x / a.n // Gap MODEL Eq(n@39, 0) if Ne(n@37, 0)
+	}
+	return 0
+}
+
+func waits(x int, a *s, c chan int) int {
+	if a.n != 0 {
+		<-c
+		return x / a.n // Gap MODEL Eq(n@47, 0) if Ne(n@45, 0)
+	}
+	return 0
+}
+
+func global(x int) int {
+	if g > 1 {
+		return x / g // Safe MODEL Eq(example.com/m.g@53,56,54, 0) if Gt(example.com/m.g@53,56,54, 1)
+	}
+	if g != 0 {
+		reset()
+		return x / g // Gap MODEL Eq(example.com/m.g@58, 0) if not Gt(example.com/m.g@53,56,54, 1) and Ne(example.com/m.g@53,56,54, 0)
+	}
+	return 0
+}
+
+func element(x int, xs []int) int {
+	ys := xs
+	if xs[0] != 0 {
+		x /= xs[0] // Safe MODEL Eq([]@65,66, 0) if Ne([]@65,66, 0)
+		ys[0] = 0
+		return x / xs[0] // Gap MODEL Eq([]@68, 0) if Ne([]@65,66, 0)
+	}
+	return 0
+}
+
+func captured(x int, ok bool) int {
+	n := x
+	f := func() { n = 0 }
+	if n != 0 {
+		x /= n // Gap MODEL Eq(OtherCode n@77, 0) if Ne(OtherCode n@76, 0)
+	}
+	if ok {
+		f()
+	}
+	return x / n // Gap MODEL Eq(OtherCode n@82, 0)
+}
+
+func addressed(x int) int {
+	n := 1
+	p := &n
+	*p = 0
+	return x / n // Gap MODEL Eq(OtherCode n@89, 0)
+}
+
+func replaced(x, n int) int {
+	if n == 0 {
+		n = 1
+	}
+	return x / n // Gap, else Safe MODEL Eq(Meet(n, Which(1, n)), 0)
+}
+
+func hidden(x int, c, d bool) int {
+	n := x
+	if c {
+		n := 5
+		println(n)
+	}
+	if d {
+		n = 3
+	}
+	return x / n // Gap MODEL Eq(Meet(Meet(x, Which(5, x)), Which(3, Meet(x, Which(5, x)))), 0)
+}
+
+func loops(x int, xs []int) int {
+	n, m := 1, 2
+	for _, v := range xs {
+		n += v
+		x /= n // Gap MODEL Eq(AddWraps(ByLoop n@113, IterElem@113), 0) if Untold @113
+		x /= m // Safe MODEL Eq(2, 0) if Untold @113
+	}
+	return x / n // Gap MODEL Eq(ByLoop n@113, 0) if not Untold @113
+}
+
+func widths(x int, y uint8, z int64) (r int) {
+	r += x / int(y+1)       // Gap MODEL Eq(ResizeWraps(AddWraps(y, 1)), 0)
+	r += x / (int(y) + 1)   // Safe MODEL Eq(AddWraps(ResizeWraps(y), 1), 0)
+	r += x / (x&7 | 1)      // Safe MODEL Eq(Or(And(x, 7), 1), 0)
+	r += x / (x << 3)       // Gap MODEL Eq(ShlWraps(x, 3), 0)
+	r += x / (x << y)       // Gap MODEL Eq(Operator Shl@126, 0)
+	r += x / int(z)         // Gap MODEL Eq(ResizeWraps(z), 0)
+	r += x / (int(z) / 2)   // Gap MODEL Eq(QuoWraps(ResizeWraps(z), 2), 0)
+	return r + x / (-x % 5) // Gap MODEL Eq(Rem(NegWraps(x), 5), 0)
+}
+
+func decided(x, y int, ok bool, ys []int) int {
+	switch {
+	case y == 0:
+		return 0
+	case len(ys) > 0 && ok:
+		return x / len(ys) // Safe MODEL Eq(Length@136, 0) if Both(Gt(Length@136, 0), ok)
+	}
+	if !(0 < y) || 'a' == y {
+		return x / y // Safe MODEL Eq(y, 0) if Either(Neither(Lt(0, y)), Eq(97, y))
+	}
+	return x / y // Safe MODEL Eq(y, 0) if not Either(Neither(Lt(0, y)), Eq(97, y))
+}
+
+func jumps(x int) int {
+	i := 0
+again:
+	i++
+	if i < x {
+		goto again
+	}
+	return x / i // Gap MODEL Eq(AddWraps(ByLoop i@148, 1), 0) if not Lt(AddWraps(ByLoop i@148, 1), x)
+}
+
+func mixed(x int, ok bool) int {
+	n, m := x, x
+	set := func() { n = 0 }
+	p := &m
+	if ok {
+		set()
+		*p = 0
+	} else {
+		n, m = 2, 2
+	}
+	x /= m // Gap MODEL Eq(OtherCode m@165, 0)
+	return x / n // Gap MODEL Eq(OtherCode n@166, 0)
+}
+
+func rounds(x int, a *s, xs []int) int {
+	prev := 1
+	if a.n != 0 {
+		for _, v := range xs {
+			x /= a.n // Gap MODEL Eq(n@173, 0) if Ne(n@171, 0) and Untold @172
+			x /= prev // Gap MODEL Eq(ByLoop prev@172, 0) if Ne(n@171, 0) and Untold @172
+			a.n--
+			prev = v
+		}
+	}
+	return x
+}
+
+func lengths(x int, m map[int]int, bytes []byte, xs []int) int {
+	if len(m) > 0 {
+		delete(m, 1)
+		x /= len(m) // Gap MODEL Eq(Length@185, 0) if Gt(Length@183, 0)
+	}
+	if len(xs) > 0 {
+		xs = xs[1:]
+		x /= len(xs) // Gap MODEL Eq(Length@189, 0) if Gt(Length@187, 0)
+	}
+	chars := "ab"
+	if len(bytes) > 0 {
+		chars = string(bytes)
+	}
+	return x / len(chars) // Gap MODEL Eq(Length@195, 0)
+}
+
+func main() {
+	println(lengths(1, nil, nil, nil))
+	println(mixed(1, true), rounds(1, &s{n: 1}, []int{1, 2}))
+	a := &s{n: 1}
+	println(same(1, a), called(1, a), further(1, a), second(1, a, a), waits(1, a, nil), global(1), element(1, []int{1}), captured(1, true))
+	println(addressed(1), replaced(1, 0), hidden(1, true, false), loops(1, nil), widths(1, 1, 1), decided(1, 1, true, nil), jumps(2))
+}

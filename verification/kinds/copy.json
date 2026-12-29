@@ -1,0 +1,29 @@
+{
+  "title": "Copy or conversion of an object",
+  "asked": [
+    "A name from",
+    "A copy, conversion",
+    "A partial update"
+  ],
+  "lists": ["copied"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"copied": "owner.callers.rows"} },
+    "into": { "members": {"copied": "owner.ops.rows"}, "but": [
+      {"field": "operands.op.id", "notAs": "of.operands.op.id"}
+    ] }
+  },
+  "order": {"text": "first those that most calls lead to", "by": [{"count": "callers", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "one object is copied whole, and nothing else into the same", "count": "into", "distinct": ["id"], "fewer": 2}
+  ],
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "search": [
+    "Functions that make one object out of another field by field, where a new field is easily forgotten; objects filled from the keys of a request.",
+    "By name: Clone, DeepCopy, copy, merge, assign, toDto, from, to_dict, convert."
+  ]
+}

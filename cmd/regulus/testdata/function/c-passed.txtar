@@ -1,0 +1,26 @@
+-- main.c --
+struct box { unsigned n; };
+
+unsigned outside(void);
+
+static unsigned parts(unsigned x, unsigned n) {
+    unsigned a = x / n; /* Gap MODEL Eq(n, 0) */
+    return a + x % n; /* Safe MODEL Eq(n, 0) */
+}
+
+static unsigned given(unsigned x, struct box *b) {
+    unsigned a = x / b->n; /* Gap MODEL Eq(n@11, 0) */
+    b->n = outside();
+    return a + x % b->n; /* Gap MODEL Eq(n@13, 0) */
+}
+
+static unsigned less(unsigned x, unsigned n) {
+    unsigned a = x / n; /* Gap MODEL Eq(n, 0) */
+    n--;
+    return a + x % n; /* Gap MODEL Eq(SubWraps(n, 1), 0) */
+}
+
+int main(void) {
+    struct box b = {1};
+    return (int)(parts(1, 1) + given(1, &b) + less(1, 2));
+}

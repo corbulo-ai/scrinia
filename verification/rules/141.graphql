@@ -1,0 +1,7 @@
+# rule 141: Nobody gets hold of an object before everything it needs is set.
+# kind: proof
+# names: none ("New" is how Go constructors are named)
+# limits: asks one part: after a constructor started a task it sets no field or package variable any more, which the task could find unset. A write of a field of another object counts too.
+# limits: handing the unfinished object to a registry, a map or a callback is not asked; nor constructors of another name (Make, Open, Start). The first 200 rows.
+{ shared_early: ops(effect: [Spawn], op: [Call], owner: "New", match: Contains) { total complete rows(first: 200) { id place owner { name }
+    never_set_late: then(op: [FieldWrite, GlobalWrite], claim: SomePath) { result witness gaps { reason place } } } } }

@@ -1,0 +1,5 @@
+# rule 106: The address in the code is the one the program has on that cluster.
+# kind: graph   (it compares addresses in files, which are no operations)
+# names: none
+# limits: Solana programs with declare_id and Anchor.toml only. What runs at the address now, and the address of the key file, are in no file.
+{ programs: programAddresses { total complete gaps { reason read } rows { program package declared { address place } listed { cluster address agrees when read place } deployKey { file inRepository } } } }

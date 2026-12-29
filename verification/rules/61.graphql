@@ -1,0 +1,8 @@
+# rule 61: Text from outside stays a value in a database query and never becomes part of the query itself.
+# kind: proof
+# (there is no must or never in the document: the tool itself asks of each row whose argument is run as a database command that it comes from nothing outside the program, notFrom, named sql_query in the result)
+# names: none
+# limits: only calls that the graph knows as running a text as a command: Go database/sql and pgx, and those its table of library calls has for other languages. A query builder, sqlx or an ORM is no row, so a repository without rows is not shown to be safe.
+# limits: where the text comes through a field, a function value or an exported function the result is Not finished.
+# checked: on one repository, no Broken and no Safe if: 2 Safe, 1 Not finished.
+{ ops(callRole: [sink], effect: [Store], op: [Call]) { total complete rows(first: 1000) { id place callRoles { kind arguments } } } }

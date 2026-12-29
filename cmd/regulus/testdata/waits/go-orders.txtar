@@ -1,0 +1,40 @@
+Two goroutines take two locks in opposite orders: each may have one and wait for the other. Neither waits for the first it takes, for the other one gives that back.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+var (
+	from, to sync.Mutex
+	n        int
+	done     sync.WaitGroup
+)
+
+func main() {
+	done.Add(2)
+	go there()
+	go back()
+	done.Wait()
+}
+
+func there() {
+	from.Lock() // = Safe
+	to.Lock()   // = Broken
+	n++
+	to.Unlock()
+	from.Unlock()
+	done.Done()
+}
+
+func back() {
+	to.Lock()   // = Safe
+	from.Lock() // = Broken
+	n--
+	from.Unlock()
+	to.Unlock()
+	done.Done()
+}

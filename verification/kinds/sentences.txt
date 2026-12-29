@@ -1,0 +1,273 @@
+Every way to make a change asks for the right to make exactly this change.
+Nobody reaches a protected action without being signed in.
+Users reach only what belongs to them (their account, tenant, company or room).
+Money is taken only from whoever asked for the transfer or agreed to it.
+The initial set-up can run only once, and nobody can run it before the people it is meant for.
+A request can set only the fields meant for it, so users cannot raise their own rights.
+Who somebody is does not rest on what the client merely claims.
+A signature or token is verified before its content is used, and the result decides what happens.
+We choose the key, the issuer and the signature method; the message does not.
+A response shows only what the user who asked for it may see.
+When a check says no, the work is not done.
+Checks run in the right order, before everything they protect.
+When access ends (expiry, logout, password change, block), every session, token and open connection loses it at once.
+The signature covers everything the code relies on afterwards.
+A token works only for the purpose and the client it was made for.
+The result of a check is used, and if the check fails or cannot run, the answer is no.
+What was checked is what gets used: the same object, the same address, the same request.
+A check asks for the correct permission, and for every permission that is needed.
+A refused or failed request has changed nothing.
+Work done for a user has only that user's rights, also later in the background.
+What a person approved is exactly what is carried out.
+No single role can do both halves of an action that needs two.
+Another website cannot make the user's browser act on our site, nor read our answers.
+Scripts, templates and plug-ins from outside can reach only what they were given.
+What serves only testing or debugging is not accepted in operation, also when the other side brings it.
+A one-time proof (code, token, nonce, signed permission) is accepted once, only before it expires, only for what and from whom it was meant, and testing and marking it are a single step.
+Tokens and keys cannot be guessed: they come from a random source made for secrets.
+Keys and passwords are not in the code, not guessable, and not chosen by a request.
+A secret is sent only to the host it is meant for.
+The certificate and the host name of the other side are checked.
+Cryptographic methods, lengths and modes are strong enough, and a weak one that is offered is refused.
+A number that may be used only once (a nonce) is never used twice with the same key.
+Passwords are stored with a slow hash and a salt.
+A signature or key has only one valid form.
+Neither the answer nor the time it takes shows whether a name or a secret was right.
+An error message shown outside gives away nothing internal.
+A file that is secret or will be run is closed to other users.
+A temporary file or folder is ours alone: nobody can foresee its name or create it first.
+The protections a library offers are switched on.
+Guessing is slowed down: wherever a secret is tested, the tries per person are limited, counted over all ways in.
+The function that runs is the one that was meant: no route hides another, and an override really overrides.
+What leaves one place arrives in the other, and a total equals the sum of its parts (money, shares, stock, quota).
+What is booked is what really moved: value received is measured, then booked or refused.
+A contract never owes more than it holds.
+In a sum or a count, nothing is counted twice and nothing is left out.
+An amount of zero or less is refused or does no harm.
+A limit that callers set to protect themselves is kept (smallest amount, highest fee, latest date).
+People can get their own money out, or end the contract, in every state.
+A rate, tax, discount or fee is applied once, and to the right base.
+What the code says is possible (a limit, a preview) is possible, and in the same amount.
+Work that was used is counted and paid for, also when it fails.
+No more is given than there is: a number with a limit (balance, stock, places, quota) never falls below zero or passes its limit, also when two take at once.
+The count of what is in use equals what is in use: every up has exactly one down, on every way.
+Two numbers that are added, compared or passed on have the same unit, scale and currency (seconds, milliseconds, cents, shares, decimals).
+What is lost by rounding is known and goes to the intended side, never to the caller of a contract, and the parts add up to the whole.
+The result of adding, multiplying, shifting or converting a number fits its type, or wraps on purpose, in the shipped build as in the tested one.
+Missing, zero, empty and false are kept apart where they mean different things.
+A value exactly at a limit falls on the intended side, in the same way wherever that limit is tested.
+Nothing is divided by zero.
+Values that mean the same compare as equal, and others do not (texts, objects, references, floating-point numbers).
+Text from outside stays a value in a database query and never becomes part of the query itself.
+When a program is started, text from outside is only an argument, never part of the command, an option or the environment.
+Text from outside never becomes program code or a template.
+Reading data from outside makes only the kinds of objects that are meant.
+A path from outside stays inside its folder, also through archives, uploads and links.
+Text is decoded and brought into one form before it is checked, and not changed afterwards.
+A filter catches every spelling of what it forbids.
+A check of a name, path or address matches at its boundaries, not somewhere in the middle.
+A name from outside never reaches an object's inner properties, such as its prototype.
+Reading data from outside does not load anything from elsewhere.
+A partial update leaves the fields it does not name as they were.
+A write touches only the rows it is meant for, never all of them.
+The server calls only allowed addresses, never inner ones, also after a redirect and after the name is resolved.
+Text from outside is escaped for the place in the page where it stands.
+Secrets and personal data are not logged, stored in clear or put into an answer.
+What is encoded, saved or sent is read back as the same thing, by older and newer versions too.
+What is stored in a column comes back the same (type, time zone, precision, missing or empty).
+A change of the stored format reaches every row, and rows in the old format are still read correctly.
+Two readers of the same bytes see the same messages, ending at the same place.
+What is reported as saved is on the disk.
+Broken, cut-off or oversized input is refused cleanly.
+Only allowed kinds of files are stored, under a name we choose.
+Input from outside is within the range that later code assumes, or is refused before anything is changed.
+All code that reads a fixed set of values knows every one of them, and a value that nobody handles is refused, or ignored on purpose.
+Code that reads a status takes each value for what it means: waiting or failed does not count as done.
+A copy, conversion or merge carries over everything that matters.
+A number or text turned into a value of a fixed set is really one of the set.
+The browser is redirected only to our own pages or to an allowed address.
+Text from outside cannot end a line or a field in a log, a protocol or a table file.
+A clock reading is never used as an identifier, or to order events between machines.
+Dates and times are computed in the right time zone, also when the clocks change and at the end of a month.
+Text is cut, counted and limited in the intended unit, never inside a character.
+Nothing is cut off silently (a long password, name, text or list).
+Text that is meant literally is not read as a pattern.
+Foreign code never runs on this contract's own storage.
+An inherited or library function opens up nothing that the contract itself protects.
+A price or voting weight read from elsewhere is fresh, comes from a known source, and cannot be manipulated within the same transaction.
+The contract or program that is called is a known one, not one the caller names.
+A deployment sets up, hands over and links the contracts in the right order, and leaves no gap in which somebody else can step in.
+A key that everybody knows never signs on a real chain, and a trial run sends nothing.
+The contract on the chain was built from this code, and its owner is the intended one.
+Code that runs on every block cannot stop the chain, and its work has a limit.
+The same input gives the same result on every machine and at every replay, whatever the clock, random numbers, the order of a map or local settings.
+What needs a vote cannot be done without one.
+Each variable of a contract has the place in storage that the proxy and the previous version give it.
+The address in the code is the one the program has on that cluster.
+A contract is set up the same on every chain, except where a difference is intended.
+A query changes nothing.
+What a contract reports in its events is what it did.
+What may happen or exist only once (start, set-up, payment, account, upgrade) does so once, however often it is called and also when many come at the same time, and nobody goes on before the first has finished.
+When many try to make the same thing at once, one thing results, and all go on with that one.
+The key of a stored value contains everything the value depends on, so that nobody gets somebody else's entry.
+What is meant for one person never comes out of a cache or an object shared by many.
+Two different things never get the same key, id or name, and one thing never gets two.
+A key is built in the same form when it is stored, looked up and removed.
+A status, phase or kind goes only through the allowed steps (paid, then shipped, never back), and a final one is never left.
+No status is a dead end: from every one that is not final there is a way on, also after a failure, a cancel or a restart.
+Undoing a step takes back exactly what the step did.
+A number that may only rise never falls or starts again (sequence, nonce, version, cursor).
+In each state only what is allowed there happens: a message is accepted, or a function run, only in its phase and time.
+Nothing more is done with something in an end state (cancelled, written off, expired).
+What is begun, taken or opened (lock, transaction, file, connection, timer, memory) is ended on every way out, also after a failure.
+What was taken once is given back only once, and only if it was taken.
+Only the owner ends a thing (transaction, stream, connection); code that was only lent it leaves it open.
+An object is used only between its start and its end: not before it is opened, not after it is closed or given back.
+What is announced as done, ready, closed or paid (a flag, a status, an event, a reply) is already true and stored, and is taken back if it fails.
+"Done" is reported only when every item is done.
+A flag such as "done", "started" or "paused" is set on every way it speaks of, and reset before the next round.
+What goes back into a pool, or serves the next request, carries nothing over from the previous user.
+What is changed for a while is put back to its former value on every way out.
+Changes that belong together (a list and its count, a value and its expiry, an order and its items) are made together or not at all, and nobody sees one of them new and the other old.
+After every operation a data structure is still intact (sorted, linked both ways, size equal to content).
+Everybody who needs to hear of a change hears of it.
+Nothing that cannot be taken back (message, call, file) happens inside a transaction, which may be rolled back or run again.
+All statements meant for a transaction run inside it, none beside it.
+A cached value, or one computed from others, is renewed or dropped whenever its source changes.
+Only complete and checked results go into a cache, never a failure or half an answer.
+What has expired, was deleted or is switched off is not accepted and not shown, and the times compared share one clock, time zone and unit.
+What is stored is also read where it should decide something.
+What is deleted is gone everywhere: no row, index, route, session, copy or file still points to it.
+Nobody gets hold of an object before everything it needs is set.
+Set-up has run before first use, however the object is made and in whatever order the modules load.
+A list or object that a type keeps for itself is not changed through a reference it gave out, was given, or shares with a copy.
+While something is being changed, code it calls cannot come back into it: the new state is written before control is handed over.
+The guard against re-entry stays closed the whole time, however the object was made.
+What was tested still holds when the code acts on it (limit, balance, permission, existence), though others run or a wait lies in between.
+Of two changes to one value at the same time, none is lost.
+The file that was tested is the file that is used.
+A decision rests on the present value, not on one read earlier.
+Two requests handled at the same time give what one after the other would give.
+State shared by several tasks is always used under the same lock, or in a single step.
+What a lock protects is not handed out and used after the lock is released.
+Tasks that must keep each other out take the same lock, not each a lock of its own.
+Several copies of the program running at once do not do the same work twice.
+Only the current holder of a lease acts, and only the holder gives it back.
+What arrives late or twice (an answer, a message) does not bring back an older state, nor write into something already closed.
+Locks are always taken in the same order, and none is taken again by the task that already holds it.
+No task waits, while it holds a lock, for something that may never come (an answer, a receiver, a program, foreign code).
+A thread that serves others (event loop, screen, small pool) never blocks.
+A task that waits for another part of the program is woken when the thing has happened, also when it failed, and no wake-up is lost because it came too early.
+Two runs of the same timed job do not get in each other's way.
+A timer, schedule or subscription runs as often as intended, and stops when it is cancelled or what it serves is gone.
+Work started in the background (task, thread, process) is waited for or told to stop, and it ends when told.
+The result of an asynchronous call is awaited before it is used, and its failure is handled.
+Everything sent between parts of the program is received, and nobody waits forever for a partner that has gone.
+Nothing is sent after the close, and only one side closes, once.
+How much runs, is lent out or is open at the same time is limited, and the limit is kept.
+Nothing is written under a read lock, and code that changes to the write lock allows for changes made in between.
+A reader of a file sees the old or the new content, never half of it.
+When a queue is full, what is thrown away is noticed, or thrown away on purpose.
+Code that runs later sees the values that were meant, not those a loop or another task has written since.
+The result does not depend on the order in which things happen to arrive (from a map, from tasks, from several channels).
+The same message, job or request arriving a second time has no second effect.
+Trying again does no harm if the first try had worked after all; the tries end, wait in between, start clean, and repeat only what may be repeated.
+When no answer comes, the program assumes neither success nor failure.
+A message tells only of a change that is stored, and every such change is told, also if the program dies in between.
+A message is acknowledged only after its work is done and stored, and it is always acknowledged or given back.
+The mark "processed up to here" never passes something that is not done yet.
+After a lost connection everything is as before: signed in again, nothing missed, nothing registered twice.
+Messages are handled in the order they were sent, where the order matters.
+A decision by vote counts enough votes, valid and from different voters, and a lost vote is not counted.
+Every wait ends: there is a limit on the whole wait, for something outside or for another part of the program.
+The answer of another service is checked (status, shape, size) before it is used or stored.
+A message that fails every time ends up where somebody sees it, and does not hold up the others.
+A failure that keeps repeating is not reported at every try.
+Time limits that depend on each other fit together: the inner one ends before the outer one, with all its tries, and a heartbeat comes before the listener gives up.
+A dead connection is noticed.
+All pools together stay under what the other side takes (connections, requests), and none has the size zero.
+Both sides of an exchange mean the same names, fields and types.
+A failure is reported to somebody who can act on it or try again, and does not look like a good answer.
+A call to another contract counts as done only when it is shown to have worked.
+A result that is reported as good is there: "nothing, and no error" is not taken for success.
+What is used instead after a failure is no weaker than the first choice.
+A failure is recognised for what it is ("not there" is not "could not ask").
+The error that is tested and returned is the one the last call gave.
+A result that says how far a call got is looked at (a count, "ok", a new value).
+After a failure, nothing is done that needed the success.
+One bad item, or one receiver that refuses, does not stop the others.
+If a function fails halfway, the state is as before or one that was planned for: the object is still usable, or marked as broken.
+After a transaction is rolled back, the program's memory keeps nothing of it.
+No request, message, job or other input from outside can crash or end the program or the task.
+On shutdown the program takes nothing new, finishes or gives back what is under way, writes its data, ends things in the order they depend on each other, and is not killed before that.
+After a failure that nobody handled, the program ends or recovers; it does not go on half done.
+A cancel reaches all the work below it and is not swallowed on the way.
+Clean-up runs after the last use, in the right order, not only at the end of a long loop, and its own failure is not lost.
+Reading or cutting a list, or taking its last element, stays inside its length, also when the list is empty.
+What is written fits into the place it is written to.
+Memory is filled before it is read.
+A value is there when it is used (not nil, null, None or undefined), and a map is made before it is written.
+The test comes before the use.
+The test looks at the value that is used afterwards.
+What the program keeps has an upper limit, or shrinks again, also when it all comes from one sender.
+A limit counts the whole, not only each piece.
+A limit holds on every way by which the same thing can come in.
+The work for one request grows no faster than the request.
+A pattern (regular expression) reads any text in reasonable time.
+How much is taken in from outside (body, unpacked data, picture, page) is limited before it is taken.
+A computed size is right, not negative, and does not overflow before memory is taken by it.
+Every loop comes nearer to its end with each round, and an outsider cannot raise the number of rounds at will.
+A function that calls itself comes to an end, and an outsider cannot make it go as deep as they like.
+A pointer, iterator, position or part of a collection is not used after the collection or memory has changed or moved.
+A value that is taken for a certain type is of that type.
+Callers give a function what it asks for: arguments, state, order of calls.
+Every element of a list is handled, none twice, also when one fails or the list is read page by page.
+First and last are treated right: nothing left out, nothing twice, nothing beyond the end.
+A collection is not changed while it is gone through.
+What the other functions of a group do (checks, calls, handling of failures), this one does too.
+A protection that was there before is still there.
+What callers outside rely on stays as it is.
+Two ways to do the same thing give the same answer.
+A function with a known definition (a formula, a rule of a protocol) gives what the definition says.
+A function does what its comment promises.
+A flag or option does what its name says when it is true, not the opposite.
+Every branch has its effect, once: none falls through into the next or skips what follows.
+A comparison compares two different things, not a value with itself.
+A list that is read as sorted, or in the order of dependence, is in that order.
+Values that are combined have matching properties (shape, kind of number, place in memory, character set).
+A default value is the same at every call.
+One decision uses one reading of the clock.
+Every implementation keeps what its interface or base class promises.
+Every argument reaches the parameter it is meant for, and none that is needed is missing.
+Every condition can come out true and can come out false.
+A comparison function given to a sort or a tree gives a proper order: never "before" in both directions.
+Two objects that are equal have the same hash, do not change while they are keys, and are equal in the sort order too.
+A number or name that must be the same in several places is the same.
+Code that somebody relies on is really run: some entry point leads to it.
+Hand-written assembly does what it is meant to do, and leaves memory and stack as the language expects.
+A missing, empty or wrong setting opens nothing: a protection that is not configured refuses, and this is reported at the start.
+A switch that turns a protection off is off wherever the program really runs.
+A setting has the effect it promises, on every way through the code.
+A workflow run that a stranger can start gets no secret and no right to write.
+Text from a stranger never becomes part of a command in a workflow.
+Secrets go only to code that cannot be changed unnoticed.
+Something is published only on our own events, after tests and approval.
+No entry point leads to a library function with a known vulnerability.
+What is downloaded is what was fixed (digest, version, origin).
+Every table and column in use exists after each schema change, and the version still running can live with the change.
+The old and the new version can run side by side during an upgrade.
+A start that fails halfway ends with an error, and no work is taken before the start is complete.
+A program gets work only when everything it needs is ready, and is not restarted only for being busy.
+A special value of a setting (0, -1, empty) keeps its meaning up to the place where it is used.
+Settings that are loaded again while the program runs all take effect, and no work under way is lost.
+All code that reads a setting reads it the same way (default, unit, meaning), and the default is the documented one.
+Every value a setting can be given is one the code accepts, a wrong one is refused when it is set, and somebody reads the setting.
+Every place that starts the program gives it all the variables it needs.
+The program's own limits fit into those it runs under (memory, open files, time).
+A setting that a script changes is changed before the program reads it, and what was to be replaced was there.
+A setting given in several places is the same everywhere, or differs on purpose.
+The image that is started is the one built from this code.
+A container does not run as root without need.
+What is shipped is compiled with the same checks it was tested with.
+The library versions used are the locked ones and fit the range asked for, and shipped code uses no library meant for tests.
+Loading a package has no effect outside the program.

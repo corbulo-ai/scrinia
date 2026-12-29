@@ -1,0 +1,35 @@
+C++. main is the entry. After MAP a line says what the map says of the places on it, written from the program. The
+headers of the library are not there, so the graph does not know every type that may have a field. A
+class that is derived from has two assignments and a clean-up the compiler makes; they stand on the class's line.
+Rows: 2
+-- main.cpp --
+#include <string>
+
+static int parse(const std::string& s) {
+    try {
+        return std::stoi(s);
+    } catch (const std::exception&) {
+        return 0;
+    }
+}
+
+struct base {
+    int v;
+    virtual int size() { return v; } // MAP 2.1 Excluded: the function has no parameter
+};
+
+struct small : base {
+    int a;
+    int b;
+    int size() override { return a; } // MAP 2.1 Excluded: the function has no parameter
+};
+
+static int both(base& x) { return x.size(); }
+
+int main() {
+    small s;
+    s.v = 1;
+    s.a = 1;
+    s.b = 1;
+    return parse("1") + both(s);
+}

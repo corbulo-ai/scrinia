@@ -1,0 +1,51 @@
+-- main.py --
+import os
+import pickle
+import sys
+
+from flask import Flask, request
+from sqlalchemy import create_engine, text
+
+app = Flask(__name__)
+db = create_engine("sqlite:///a.db").connect()
+
+
+@app.route("/joined")
+def joined():
+    name = request.args.get("name")
+    db.execute(text(f"SELECT * FROM users WHERE name = '{name}'"))  # = Broken
+    return ""
+
+
+@app.route("/passed")
+def passed():
+    db.execute(text("SELECT * FROM users WHERE name = :name"), {"name": request.args.get("name")})  # = Safe
+    return ""
+
+
+@app.route("/number")
+def number():
+    db.execute(text(f"SELECT * FROM users LIMIT {int(request.args['n'])}"))  # = Not finished
+    return ""
+
+
+@app.route("/objects", methods=["POST"])
+def objects():
+    pickle.loads(request.data)  # = Broken
+    return ""
+
+
+@app.route("/allowed")
+def allowed():
+    by = request.args["by"]
+    if by not in ("name", "age"):
+        return ""
+    db.execute(text("SELECT * FROM users ORDER BY " + by))  # = Not finished
+    return ""
+
+
+def main():
+    os.system("ls " + sys.argv[1])  # = Broken
+
+
+main()

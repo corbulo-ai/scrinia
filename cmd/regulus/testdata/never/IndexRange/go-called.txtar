@@ -1,0 +1,19 @@
+-- go.mod --
+module m
+
+go 1.25
+-- main.go --
+package main
+
+func first(a []int) int {
+	return a[0] // = Broken
+}
+
+func letter(word string) byte {
+	return word[0] // = Safe
+}
+
+func main() {
+	print(letter("nothing"))
+	print(first(nil))
+}

@@ -1,0 +1,8 @@
+# rule 41: The function that runs is the one that was meant: no route hides another, and an override really overrides.
+# kind: graph
+# (must and never speak of the ways after a row; which of two routes answers is a comparison of the list of routes with itself)
+# names: none
+# limits: Two rows with the same method and a path that fits both break the rule when the wider one ({id}, *) is registered first in a router that takes the first match; whether the router takes the first or the best match is not in the graph. Compare `path` by hand or with a script; `place` is where it is registered.
+# limits: Of overrides only one half is listed: under `unreached`, methods that nothing reaches, among them those that were meant to override and miss by a letter or a parameter type. That one of them was meant so is not in the code.
+{ routes { total complete gaps { reason place read } rows(first: 2000) { method path place handler { name place } } }
+  unreached: functions(kind: Method, reached: false, synthetic: false) { total complete rows(first: 1000) { name place } } }

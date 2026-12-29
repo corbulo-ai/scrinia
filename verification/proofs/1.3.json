@@ -1,0 +1,9 @@
+{
+  "number": "1.3",
+  "statement": "No division by zero.",
+  "lists": ["places"],
+  "place": "place",
+  "functions": ["owner"],
+  "needs": [{ "name": "the numbers divided", "field": "operands", "is": "empty" }],
+  "conditions": [{ "text": "the operands are numbers", "field": "open", "is": "given" }]
+}

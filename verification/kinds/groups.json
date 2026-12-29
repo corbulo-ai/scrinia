@@ -1,0 +1,11 @@
+[
+  { "name": "Ways in", "kinds": ["route", "job", "contract-function", "chain-entry"] },
+  { "name": "Checks and secrets", "kinds": ["check", "signature", "secret", "protection"] },
+  { "name": "State", "kinds": ["table", "transaction", "status", "changing-type", "variable", "cache", "counter", "opened", "clock"] },
+  { "name": "At the same time", "kinds": ["lock", "task", "channel"] },
+  { "name": "To and from outside", "kinds": ["service-call", "message", "file", "bytes", "built-text", "text-test", "copy"] },
+  { "name": "Side by side, and the end", "kinds": ["program-end", "alike", "order", "assembly"] },
+  { "name": "Contracts", "kinds": ["foreign-call", "contract-state", "deployment"] },
+  { "name": "Settings, programs, delivery", "kinds": ["setting", "program", "workflow", "library"] },
+  { "name": "The rest of the code", "kinds": ["function"] }
+]

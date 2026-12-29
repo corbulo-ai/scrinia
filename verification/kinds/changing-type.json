@@ -1,0 +1,44 @@
+{
+  "title": "Type whose fields change after it is made",
+  "asked": [
+    "Undoing a step",
+    "What goes back",
+    "What is changed",
+    "Changes that belong",
+    "After every operation",
+    "Everybody who needs",
+    "Nobody gets hold",
+    "Set-up has run",
+    "A list or",
+    "If a function"
+  ],
+  "lists": ["types"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "functions": ["fields.rows.writers.rows.owner"],
+  "excluded": [
+    {"reason": "it has no field", "field": "fields.rows", "is": "empty"}
+  ],
+  "counts": {
+    "changes": { "members": {"types": "fields.rows.writers.rows"}, "but": [
+      {"field": "op", "notIn": ["FieldWrite", "ElemWrite", "GlobalWrite", "Invalidate"]},
+      {"field": "access", "is": "null", "with": {"field": "op", "in": ["FieldWrite", "ElemWrite"]}},
+      {"field": "access.root.op", "in": ["ConstructObject", "ConstructCollection"]},
+      {"field": "owner.kind", "in": ["Constructor", "PackageInit", "InitFunc"]},
+      {"field": "field.place", "notAs": "of.place", "with": {"field": "operands.op.op", "in": ["ConstructObject"]}}
+    ] }
+  },
+  "order": {"text": "first those that most functions change", "by": [{"count": "changes", "distinct": ["owner.place"]}]},
+  "behind": [
+    {"text": "no write of a field of it is seen", "field": "fields.rows.writers.rows", "is": "empty"},
+    {"text": "nothing seen here changes a field of it after it is made", "distinct": ["owner.place"], "fewer": 1, "count": "changes"},
+    {"text": "one function changes one field of it after it is made, and nothing else does", "distinct": ["of.name", "owner.place"], "fewer": 2, "count": "changes"}
+  ],
+  "unknown": [
+    {"text": "all that writes its fields", "field": "fields.rows.writers.complete", "is": "false"}
+  ],
+  "search": [
+    "Every type or class whose fields are set again after an object of it is made, and the fields that are set together."
+  ]
+}

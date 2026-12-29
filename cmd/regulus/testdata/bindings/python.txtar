@@ -1,0 +1,44 @@
+Numbers with a fraction, truths and texts as what is divided by or into, and whole numbers that never lose a digit.
+-- main.py --
+def big_broken():
+    a = 4
+    return 100 // (a * a - 16)  # = Broken: BigInt
+
+
+def big_safe():
+    a = 4294967296
+    return 100 // (a * a)  # = Safe: BigInt
+
+
+def float_broken():
+    return 1 / 0.0  # = Broken: Float
+
+
+def float_safe():
+    return 1 / 0.5  # = Safe: Float
+
+
+def bool_broken():
+    return 1 / False  # = Broken: Bool
+
+
+def bool_safe():
+    return 1 / True  # = Safe: Bool
+
+
+def string_safe():
+    return 1 / "0"  # = Safe: String
+
+
+def collection_safe():
+    return 1 / [0]  # = Safe: ConstructCollection
+
+
+big_broken()
+big_safe()
+float_broken()
+float_safe()
+bool_broken()
+bool_safe()
+string_safe()
+collection_safe()

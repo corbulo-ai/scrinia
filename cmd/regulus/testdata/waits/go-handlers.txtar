@@ -1,0 +1,40 @@
+Two handlers of one server take two locks in opposite orders. More than two requests may run at a time, so one may also wait for the first lock that it takes: behind the two that wait for each other.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	"net/http"
+	"sync"
+)
+
+type server struct {
+	accounts, log sync.Mutex
+	n             int
+}
+
+func main() {
+	s := &server{}
+	http.HandleFunc("/pay", s.pay)
+	http.HandleFunc("/list", s.list)
+	http.ListenAndServe(":8080", nil)
+}
+
+func (s *server) pay(w http.ResponseWriter, r *http.Request) {
+	s.accounts.Lock() // = Broken
+	defer s.accounts.Unlock()
+	s.log.Lock() // = Broken
+	defer s.log.Unlock()
+	s.n++
+}
+
+func (s *server) list(w http.ResponseWriter, r *http.Request) {
+	s.log.Lock() // = Broken
+	defer s.log.Unlock()
+	s.accounts.Lock() // = Broken
+	defer s.accounts.Unlock()
+	s.n--
+}

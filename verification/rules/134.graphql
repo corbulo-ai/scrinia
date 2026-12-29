@@ -1,0 +1,8 @@
+# rule 134: Nothing that cannot be taken back (message, call, file) happens inside a transaction, which may be rolled back or run again.
+# kind: proof
+# names: none of a repository; the begins are named as database/sql, sqlx and pgx name them
+# limits: asks that between begin and commit or rollback no message is sent, no program started and no file changed by the usual calls. Network calls are named one by one (net/http, the AWS client for S3), because the statements of the transaction use the network too.
+# limits: what is called through a function value handed to the transaction (withTx(func...)) is only followed where the graph knows the function; the row is Not finished otherwise.
+{ begun: ops(callee: ["DB.Begin", "DB.BeginTx", "DB.Beginx", "DB.BeginTxx", "DB.MustBegin", "Conn.BeginTx", "Conn.Begin", "Pool.Begin", "Pool.BeginTx"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_told: then(effect: [Publish, ProcExec], claim: SomePath, before: {callee: ["Tx.Commit", "Tx.Rollback"], match: EndsWith}) { result witness gaps { reason place } }
+    never_called_out: then(callee: ["http.Client.Do", "http.Get", "http.Post", "s3.Client.PutObject", "s3.Client.DeleteObject", "os.Remove", "os.RemoveAll", "os.Rename", "os.WriteFile"], match: EndsWith, claim: SomePath, before: {callee: ["Tx.Commit", "Tx.Rollback"], match: EndsWith}) { result witness gaps { reason place } } } } }

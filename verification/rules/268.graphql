@@ -1,0 +1,7 @@
+# rule 268: A setting given in several places is the same everywhere, or differs on purpose.
+# kind: graph   (values in files are compared; they are no operations)
+# names: none
+# limits: rows with the same key and different values are compared by hand; whether a difference is on purpose is in no file. A value that is withheld cannot be compared, and .env files are always withheld.
+# limits: Keys of data files (is: Data) are paths in the file, so the same setting may have another key there.
+{ stated: fileSettings(in: ".") { total complete rows(first: 5000) { key is value literal withheld example refersTo place scope } }
+  given: programs { total complete gaps { reason read } rows(first: 500) { name part place env { complete rows { name value refersTo place } } } } }

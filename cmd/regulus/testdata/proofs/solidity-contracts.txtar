@@ -1,0 +1,67 @@
+Solidity. What is external is the entry. After MAP a line says what the map says of the places on it, written from the
+program. The contract's own line stands for the code that gives its variables their first values. Solidity
+has no choice of several cases, so 2.7 has no place, and no database, so 2.8 has none.
+Rows: 2
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/Main.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+interface Feed {
+    function price() external view returns (uint256);
+}
+
+contract Main {
+    uint256 public v;
+
+    constructor() {
+        v = 1;
+    }
+
+    function fill(uint256 n) external { // MAP 2.1 To verify, rests on: only the calls seen here
+        v = 10 / n;
+    }
+
+    function divide(uint256 a, uint256 b) external pure returns (uint256) { // MAP 2.1 To verify, rests on: only the calls seen here
+        return a / b;
+    }
+
+    function read(Feed feed) external view returns (uint256) {
+        try feed.price() returns (uint256 p) {
+            return p;
+        } catch {
+            return 0;
+        }
+    }
+
+    function plain(uint256 x) external pure returns (uint256) {
+        uint256 n = 0;
+        while (n < x) {
+            n = x;
+        }
+        return n;
+    }
+
+    function split(uint256 x) external pure returns (uint256) { // MAP 2.1 To verify, rests on: only the calls seen here
+        uint256 n = 0;
+        while (n < 3) {
+            n = 1 / x;
+        }
+        return n;
+    }
+}
+
+contract Small is Feed {
+    uint256 immutable only;
+    uint256 other;
+
+    constructor() {
+        only = 1;
+    }
+
+    function price() external view returns (uint256) { // MAP 2.1 Excluded: the function has no parameter
+        return only + other;
+    }
+}

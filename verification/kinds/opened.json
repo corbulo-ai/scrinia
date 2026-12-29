@@ -1,0 +1,35 @@
+{
+  "title": "Thing that is opened (file, connection, timer, listener)",
+  "asked": [
+    "What is begun",
+    "What was taken",
+    "Only the owner",
+    "An object is",
+    "After a lost",
+    "A dead connection",
+    "Clean-up runs after",
+    "All pools together"
+  ],
+  "events": ["Acquire", "GroupAdd"],
+  "lists": ["kept", "made"],
+  "byList": {
+    "kept": {"named": "name", "place": "place", "file": "place", "functions": ["events.rows.owner"]},
+    "made": {"named": "events.rows.callee.name", "place": "place", "file": "place", "functions": ["events.rows.owner"]}
+  },
+  "excluded": [
+    {"reason": "made in a function", "field": "kind", "in": ["Made"], "lists": ["kept"]},
+    {"reason": "a field or variable", "field": "kind", "notIn": ["Made"], "lists": ["made"]}
+  ],
+  "unknown": [
+    {"text": "where it is taken", "field": "events.rows", "is": "empty"},
+    {"text": "every place where it is taken", "field": "events.complete", "is": "false"}
+  ],
+  "search": [
+    "Every call that opens, starts, connects, subscribes or takes something that has to be ended, and all its ends.",
+    "By name: Open, open, connect, listen, subscribe, begin, acquire; addEventListener, setInterval, setTimeout, observe in TypeScript; NewTicker, NewTimer, os.Open, Dial in Go; mkstemp, NamedTemporaryFile, open in Python; new FileInputStream, getConnection in Java; fopen, malloc in C."
+  ],
+  "counts": {
+    "held": { "members": {"kept": "events.rows", "made": "events.rows"} }
+  },
+  "order": {"text": "first those that most functions hold", "by": [{"count": "held", "distinct": ["owner.place"]}]}
+}

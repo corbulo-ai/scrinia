@@ -1,0 +1,23 @@
+-- main.py --
+def passed(a, i):
+    return a[i]  # = Gap
+
+
+def tested(a, i):
+    if 0 <= i < len(a):
+        return a[i]  # = Gap
+    return 0
+
+
+def first(a):
+    if len(a) == 0:
+        return 0
+    return a[0]  # = Gap
+
+
+def written():
+    a = [1, 2]
+    return a[1]  # = Gap
+
+
+print(passed([1], 0), tested([1], 0), first([]), written())

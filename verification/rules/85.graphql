@@ -1,0 +1,10 @@
+# rule 85: Code that reads a status takes each value for what it means: waiting or failed does not count as done.
+# kind: proof
+# names: CircuitBreakerStore.state is s3-orchestrator's; put in the repository's own status fields.
+# limits: It shows that a status that is read is compared, on every way. Which value counts as done is not judged: read tested, where a "not equal to failed" that stands for done, or a value that nobody names, is the thing to look for.
+# limits: A status that is passed on, printed or returned is not compared here and does not come out Safe. A status in a column has to be asked at the calls that read it.
+# limits: "Safe if ... what is ended here is what was begun at the place that is looked at" means: something is compared, but it is not shown to be this value. Read such a row as not shown.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ reads: ops(field: ["CircuitBreakerStore.state"], op: [FieldRead]) { total complete rows(first: 100) { id place owner { name }
+    must_compared: then(op: [Operator], claim: EveryPath, same: Result) { result witness } } }
+  tested: conditions(field: "CircuitBreakerStore.state") { total complete rows(first: 100) { place operator literal branch { owner { name } } } } }

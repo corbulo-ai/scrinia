@@ -1,0 +1,9 @@
+# rule 78: A change of the stored format reaches every row, and rows in the old format are still read correctly.
+# kind: graph
+# (the steps of the schema and the statements that fill the rows are lists, no path is followed)
+# names: none
+# limits: A column with a later step (AlterField, or an AddField after the table's first) is a change of format: it needs a default, or a row in fills of a later migration. A Required one without default fails on a table that has rows.
+# limits: Changes inside a value (JSON, an encoding, a version byte) are not columns and not covered. Two schemas in the repository (a migration and a copy for a generator) show each column twice.
+{ columns: storeFields { total complete rows(first: 500) { qualifiedName type default flags constraints steps
+    readers { total complete rows(first: 10) { place owner { name } } } } }
+  fills: collections { rows(first: 300) { name steps accesses(mode: [Update]) { complete rows(first: 50) { place storeTouches { every } storeUses { field { qualifiedName } role value } } } } } }

@@ -1,0 +1,8 @@
+# rule 159: A thread that serves others (event loop, screen, small pool) never blocks.
+# kind: proof
+# names: none; the callees are of the Python and Node libraries, add those of the repository
+# limits: It shows that after an await, that is in a function which runs on the event loop, no call follows that blocks it. A blocking call before the first await, and one in a function that never awaits, is not found.
+# limits: Heavy computing, locks and database calls without await block as well and are not in the callees. Blocking work handed to a thread (to_thread) can come out Broken. Screens and small pools of other languages are not asked.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ on_the_loop: ops(op: [Await]) { total complete rows(first: 300) { id place owner { name }
+    never_blocks: then(callee: ["time.sleep", "requests.get", "requests.post", "requests.request", "subprocess.run", "subprocess.check_output", "urlopen", "readFileSync", "writeFileSync", "execSync", "spawnSync"], match: EndsWith, claim: SomePath) { result witness } } } }

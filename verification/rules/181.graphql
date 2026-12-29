@@ -1,0 +1,9 @@
+# rule 181: A decision by vote counts enough votes, valid and from different voters, and a lost vote is not counted.
+# kind: proof
+# names: Voting._executeVote, _canExecute, Vote.yea, Vote.nay, minAcceptQuorumPct and supportRequiredPct are of the Aragon voting contract (Lido)
+# limits: part: nothing is carried out without asking whether the votes are enough. That _canExecute compares with the right number is not proved; it is read from the guards.
+# limits: counted lists each write of a count with the conditions before it (a valid voter, not yet voted): whether one is missing is judged by hand.
+{ carried_out: functions(named: "Voting._executeVote", match: EndsWith) { total complete rows(first: 50) { name place
+    must_count: then(callee: ["_canExecute"], match: EndsWith, claim: EveryPath) { result witness } } }
+  counted: ops(field: ["Vote.yea", "Vote.nay"], op: [FieldWrite]) { total complete rows(first: 100) { place owner { name } guards { complete rows { place operator literal when distance source } } } }
+  compared: ops(field: ["Vote.minAcceptQuorumPct", "Vote.supportRequiredPct"], op: [FieldRead]) { total complete rows(first: 100) { place owner { name } } } }

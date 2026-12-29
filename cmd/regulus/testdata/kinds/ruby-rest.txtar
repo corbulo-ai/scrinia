@@ -1,0 +1,41 @@
+Ruby, a small service. The file's own code is the entry. After MAP a line says which kinds have a candidate there, written from
+the program; what the graph does not show is MISSED.
+Group: Ways in; Checks and secrets; At the same time; To and from outside; Side by side, and the end; Contracts; Settings, programs, delivery; The rest of the code
+-- Gemfile --
+source "https://rubygems.org" # MAP program Gemfile behind
+gem "sinatra", "4.0.0"
+-- main.rb --
+require "json" # MAP program rb
+require "net/http"
+require "securerandom"
+require "sinatra/base"
+
+LIMIT = 10 # MISSED alike ::LIMIT
+
+LOCK = Mutex.new # MAP lock LOCK
+
+class App < Sinatra::Base
+  post "/finish" do # MAP route /finish; function rb#0 MISSED service-call rb#0; file rb#0; bytes rb#0; built-text rb#0; text-test rb#0
+    body = JSON.parse(request.body.read)
+    halt 403 if body["id"].start_with?("..")
+    Net::HTTP.get(URI("http://example.com/" + body["id"]))
+    system("print " + body["id"])
+    File.read("notes/" + body["id"])
+  end
+end
+
+def token # MAP function Object#token behind MISSED secret token
+  SecureRandom.hex(16)
+end
+
+def count(text) # MAP function Object#count MISSED program-end count
+  exit 1 if text.empty?
+  LOCK.synchronize { text.to_i } # MAP function Object#count#0 behind
+end
+
+def dead(s) # MAP alike Object#dead behind; function Object#dead behind
+  s.size
+end
+
+Thread.new { count("7") } # MAP task rb#1; function rb#1 behind
+puts token, ENV["MODE"] # MAP setting nil

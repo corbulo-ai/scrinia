@@ -1,0 +1,30 @@
+{
+  "title": "Reader or writer of bytes",
+  "asked": [
+    "Reading data from outside makes",
+    "Reading data from outside does",
+    "What is encoded",
+    "Two readers of",
+    "Broken, cut-off or",
+    "How much is"
+  ],
+  "effects": ["Codec"],
+  "lists": ["coded", "stored"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"coded": "owner.callers.rows", "stored": "owner.callers.rows"} }
+  },
+  "order": {"text": "first those whose function has the most ways through it", "by": [{"number": "owner.complexity"}]},
+  "behind": [
+    {"text": "done inside a library", "field": "libraryFact", "is": "given", "named": "callee.name", "lists": ["coded"]}
+  ],
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "search": [
+    "Code that takes a length, a count or an end mark out of the bytes it reads.",
+    "By name: json.loads, pickle, yaml in Python; ObjectInputStream, ObjectMapper in Java; memcpy and the parsers of a protocol in C."
+  ]
+}

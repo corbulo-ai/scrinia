@@ -1,0 +1,10 @@
+# rule 99: A deployment sets up, hands over and links the contracts in the right order, and leaves no gap in which somebody else can step in.
+# kind: proof
+# names: PausableWithAccessControl is of the Chainlink project: put in the repository's own base contract that names the owner. The other callees are OpenZeppelin's.
+# limits: Covers that a constructor names an owner and that initialize runs once. A contract that needs no owner comes out Broken, and a base constructor whose code is outside the repository is often not followed. The order of the steps in a deployment script, and a gap between two transactions, are not covered: scripts only lists the commands.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ made: functions(kind: Constructor, language: "Solidity", synthetic: false) { total complete rows(first: 200) { name place
+    must_name_owner: then(callee: ["_grantRole", "_transferOwnership", "__Ownable_init", "__AccessControl_init", "AccessControlDefaultAdminRules.constructor", "Ownable.constructor", "PausableWithAccessControl.constructor", "PausableWithAccessControl.<init>"], claim: EveryPath) { result witness } } }
+  setUp: functions(named: "*.initialize", language: "Solidity") { total complete rows(first: 200) { name place
+    must_be_once: then(callee: ["initializer", "reinitializer", "onlyInitializing"], claim: EveryPath) { result witness } } }
+  scripts: commands { total complete rows { text place } } }

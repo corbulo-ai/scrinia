@@ -1,0 +1,7 @@
+# rule 104: What needs a vote cannot be done without one.
+# kind: proof
+# names: execute is the usual name of what carries a decision out; the callees are the vote tests of OpenZeppelin's Governor (state, _quorumReached) and Aragon (_canExecute). Put in the repository's own.
+# limits: It proves that the outcome of the vote is asked on every way, not that a "no" stops the action nor that the votes are counted right. Functions called execute that need no vote (an agent, a payment) come out Broken and are to be left out with in:. What else needs a vote has to be named by hand. Solidity only.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ decided: functions(named: "execute", match: Contains, language: "Solidity", entry: Exported) { total complete rows(first: 200) { name place callerTests { complete text }
+    must_be_voted: then(callee: ["_canExecute", "canExecute", "quorumReached", "_quorumReached", "state"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } } }

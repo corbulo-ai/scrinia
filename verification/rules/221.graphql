@@ -1,0 +1,10 @@
+# rule 221: A pointer, iterator, position or part of a collection is not used after the collection or memory has changed or moved.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that the bytes a reader or buffer lent out are not kept over its next change: any such change afterwards is Broken, whether the bytes are still used or were copied is not asked.
+# limits: grown asks the same of the address of an element, when a list grows later; the list is not compared, so another list counts too. Iterators and references of C++ and Java are not asked; Rust's compiler refuses them.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ lent: ops(callee: ["bufio.Scanner.Bytes", "bytes.Buffer.Bytes", "bufio.Reader.ReadSlice", "bufio.Reader.Peek"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_changed_under_it: then(callee: ["bufio.Scanner.Scan", "bytes.Buffer.Reset", "bytes.Buffer.Write", "bytes.Buffer.WriteString", "bufio.Reader.Read", "bufio.Reader.ReadSlice"], match: Exact, claim: SomePath) { result witness } } }
+  grown: ops(op: [AddrElem]) { total complete rows(first: 200) { id place owner { name }
+    never_grown_after: then(op: [Append], claim: SomePath) { result witness } } } }

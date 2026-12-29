@@ -1,0 +1,42 @@
+-- src/main/java/m/Main.java --
+package m;
+
+class Main {
+    static int always(int x) {
+        int n = 0;
+        return x / n; // Broken MODEL Eq(0, 0)
+    }
+
+    static int passed(int x, int n) {
+        return x / n; // Gap MODEL Eq(n, 0)
+    }
+
+    static int handled(int x, String s) {
+        int n = 0;
+        try {
+            n = Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return x / 0; // Gap MODEL Eq(0, 0) if Untold @17
+        }
+        return n == 0 ? 0 : x / n; // Safe MODEL Eq(Call@16, 0) if not Eq(Call@16, 0)
+    }
+
+    static int never(int x, int y, int n) {
+        if (y > 3 && y < 2) {
+            return x / n; // Safe MODEL Eq(n, 0) if Both(Gt(y, 3), Lt(y, 2))
+        }
+        return 0;
+    }
+
+    static int after(int x, int y) {
+        int n = y % 7;
+        if (n != 0) {
+            return x / n; // Safe MODEL Eq(Rem(y, 7), 0) if Ne(Rem(y, 7), 0)
+        }
+        return x % n; // Gap MODEL Eq(Rem(y, 7), 0) if not Ne(Rem(y, 7), 0)
+    }
+
+    public static void main(String[] args) {
+        System.out.println(always(1) + passed(1, args.length) + handled(1, "") + never(1, 1, 1) + after(1, 2));
+    }
+}

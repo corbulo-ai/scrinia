@@ -1,0 +1,6 @@
+# rule 191: A call to another contract counts as done only when it is shown to have worked.
+# kind: proof
+# names: none of a repository; the callees are Solidity's raw calls and the ERC-20 functions that answer with a bool. One of them has to exist in the repository.
+# limits: Shows that the result is looked at, not that a failure stops the change. SafeERC20 looks at it by itself and is no row. A call that succeeds because there is no code at the address is not told apart. A result used straight as a condition has no operator and may come out Broken: read resultUsed.
+{ calls: ops(callee: ["address.call", "address.send", "address.delegatecall", "address.staticcall", "IERC20.transfer", "IERC20.transferFrom", "IERC20.approve", "yul.call"], op: [Call, OpaqueCall], language: "Solidity") { total complete rows(first: 500) { id place runsAs resultUsed callee { name } owner { name }
+    must_be_looked_at: then(op: [Operator, Extract], same: Result, claim: EveryPath) { result witness } } } }

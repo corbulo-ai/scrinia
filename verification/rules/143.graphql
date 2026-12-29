@@ -1,0 +1,7 @@
+# rule 143: A list or object that a type keeps for itself is not changed through a reference it gave out, was given, or shares with a copy.
+# kind: proof
+# names: none; "Get", "List" and "All" are the usual names of functions that hand something out
+# limits: asks that what such a function returned is not changed by the caller: no element written, removed or appended. If the function returns a copy, a change is right, so read a Broken row.
+# limits: a change in a function that the caller hands it on to, one made through a copy of the variable, and lists that a type was given and keeps are not asked.
+{ given_out: ops(callee: ["*.Get*", "*.List*", "*.All*"], op: [Call]) { total complete rows(first: 300) { id place callee { name }
+    never_changed: then(op: [ElemWrite, Invalidate, Append], same: Result, claim: SomePath) { result witness } } } }

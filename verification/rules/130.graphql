@@ -1,0 +1,15 @@
+# rule 130: What is changed for a while is put back to its former value on every way out.
+# kind: proof
+# names: none; the callees are of the Go library and golang.org/x/term
+# limits: covers the terminal mode, signals, working directory, umask and environment. It asks that something is put back on every way, not that it is the former value.
+# limits: a program that sets the directory, the environment or its signals once for its whole life comes out as Broken and is right. Fields that are changed for a while are not asked.
+# limits: a way on which the change itself failed has nothing to put back: read the witness.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ raw_modes: ops(callee: ["term.MakeRaw"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_restore_terminal: then(callee: ["term.Restore"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  signals_taken: ops(callee: ["os/signal.Notify"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_stop_signals: then(callee: ["os/signal.Stop", "os/signal.Reset"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  directories: ops(callee: ["os.Chdir"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_go_back: then(callee: ["os.Chdir", "os.File.Chdir"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  settings_changed: ops(callee: ["os.Setenv", "syscall.Umask"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_set_back: then(callee: ["os.Setenv", "os.Unsetenv", "syscall.Umask"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } } }

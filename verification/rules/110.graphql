@@ -1,0 +1,12 @@
+# rule 110: What may happen or exist only once (start, set-up, payment, account, upgrade) does so once, however often it is called and also when many come at the same time, and nobody goes on before the first has finished.
+# kind: proof
+# names: none of a repository; Start, Stop, Close and Shutdown are the usual names of what happens once; add the repository's own.
+# limits: once asks for a run-once guard on every way; a function that does no harm the second time, or is only called once, comes out Broken. closed shows only that one run does not close a channel twice.
+# limits: After sync.Once.Do the others wait for the first; after CompareAndSwap they go on at once: with that one the last part of the rule is not kept, and the document does not tell. Payments and accounts are kept single by a unique key: see rule 114.
+# checked: on one repository, 2 Broken read: 1 real, 1 false, 0 unclear.
+{ once: functions(named: "Start", match: EndsWith) { total complete rows(first: 100) { name place
+    must_once: then(callee: ["sync.Once.Do", "sync/atomic.Bool.CompareAndSwap", "sync/atomic.Int32.CompareAndSwap"], match: Exact, claim: EveryPath) { result witness } } }
+  ended: functions(named: "Close", match: EndsWith) { total complete rows(first: 100) { name place
+    must_once: then(callee: ["sync.Once.Do", "sync/atomic.Bool.CompareAndSwap", "sync/atomic.Int32.CompareAndSwap"], match: Exact, claim: EveryPath) { result witness } } }
+  closed: ops(op: [ChanClose]) { total complete rows(first: 100) { id place
+    never_twice: then(op: [ChanClose], claim: SomePath, same: Subject) { result witness } } } }

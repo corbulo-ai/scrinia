@@ -1,0 +1,10 @@
+# rule 247: Hand-written assembly does what it is meant to do, and leaves memory and stack as the language expects.
+# kind: proof
+# names: none; the callees are the functions of Solidity's inline assembly
+# limits: asks two parts: a block of assembly does not end the whole call behind the function's back, and the answer of a raw call in it is looked at. A proxy that ends with return on purpose comes out as Broken.
+# limits: what a block computes, whether it leaves the free memory pointer right and stays inside its own memory is not asked; blocks lists its operations to read. Assembly of Go (.s files), C and Rust has no operations here, nor has code that is only yul.
+{ inside: ops(callee: ["yul.mstore", "yul.mstore8", "yul.sstore", "yul.mload", "yul.calldatacopy", "yul.returndatacopy"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_leaves: then(callee: ["yul.return", "yul.stop", "yul.selfdestruct"], match: EndsWith, claim: SomePath) { result witness } } }
+  calls: ops(callee: ["yul.call", "yul.delegatecall", "yul.staticcall", "yul.create", "yul.create2"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place
+    must_looked_at: then(op: [Operator], same: Result, claim: EveryPath) { result witness } } }
+  blocks: regions(kind: [Assembly]) { total complete rows(first: 200) { owner { name place } ops { place op literal callee { name } } } } }

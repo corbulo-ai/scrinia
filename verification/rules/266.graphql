@@ -1,0 +1,8 @@
+# rule 266: The program's own limits fit into those it runs under (memory, open files, time).
+# kind: graph   (programs are no operations or functions, the only places where must and never can stand; the limits are compared as numbers)
+# names: none
+# limits: under: what the program runs under. own: its limits of time, to compare with StopTime and TimeLimit; the number is the origin of the second argument, in nanoseconds for Go.
+# limits: Memory and open files that the program takes are not in the graph; only sizes it states (pools, GOMEMLIMIT in env) are.
+{ under: programs { total complete gaps { reason read } rows(first: 500) { name part place properties(of: [Memory, Limit, TimeLimit, StopTime, StopSignal]) { property key value isDefault place } env { complete rows { name value place } } } }
+  own: ops(callee: ["context.WithTimeout", "http.Server.Shutdown"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { place owner { name } callee { name } limit: origins(argument: 1) { complete rows { kind at { place literal } config { key } } } } }
+  sized: ops(callee: ["SetMaxOpenConns", "debug.SetMemoryLimit", "debug.SetMaxStack", "runtime.GOMAXPROCS"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { place first: origins(argument: 0) { complete rows { kind at { place literal } config { key } } } } } }

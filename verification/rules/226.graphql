@@ -1,0 +1,8 @@
+# rule 226: A collection is not changed while it is gone through.
+# kind: proof
+# names: none
+# limits: It shows that no key or element is removed in a round of a loop. The object is not compared, so removing from another collection is Broken too. Removing from the map that is gone through is allowed in Go and a fault in Python and Java.
+# limits: Adding is not asked, as filling another list in a loop is the usual case. Removals by a method (list.remove, Iterator.remove) are found only where the graph has them as Invalidate.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ rounds: ops(op: [IterElem, IterKey]) { total complete rows(first: 300) { id place owner { name language }
+    never_removed_from: then(op: [Invalidate], claim: SomePath, before: {op: [IterNext]}) { result witness } } } }

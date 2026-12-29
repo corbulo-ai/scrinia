@@ -1,0 +1,74 @@
+-- main.py --
+import asyncio
+import sys
+
+
+def begin(): print("begin")
+
+
+def finish(): print("finish")
+
+
+def burn(): print("burn")
+
+
+def paired(n: int):
+    begin()  # must: Safe, never: Safe
+    if n > 3:
+        finish()
+    if not n > 3:
+        finish()
+
+
+def plain():
+    begin()  # must: Safe, never: Safe
+    finish()
+
+
+def left(n: int):
+    begin()  # must: Broken, never: Safe
+    if n == 4:
+        finish()
+
+
+def burned():
+    begin()  # must: Safe, never: Broken
+    finish()
+    burn()
+
+
+def handed(f):
+    begin()  # must: Safe if, never: Safe if
+    f()
+
+
+async def work(): print("work")
+
+
+async def other(): return 1
+
+
+async def waited():
+    t = asyncio.create_task(work())  # awaited: Safe
+    await t
+
+
+# Something is waited for, but not what was started.
+async def dropped():
+    asyncio.create_task(work())  # awaited: Broken
+    return await other()
+
+
+async def tasks():
+    await waited()
+    await dropped()
+
+
+if __name__ == "__main__":
+    asyncio.run(tasks())
+    paired(1)
+    plain()
+    left(1)
+    burned()
+    handed(burn)
+    handed(finish)

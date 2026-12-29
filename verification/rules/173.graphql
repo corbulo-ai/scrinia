@@ -1,0 +1,9 @@
+# rule 173: The same message, job or request arriving a second time has no second effect.
+# kind: proof
+# names: StakingHandler is of an example (babylonlabs-io/staking-api-service) and must be replaced by the repository's own handlers. The callees are of the Go driver of MongoDB; put in what the repository writes with.
+# limits: It proves the stronger "the handler writes nothing at all" (never_effect), and "it changes nothing before it wrote a new record" (never_change_unasked), where a second record with the same key is refused by the database. A handler that is neither has to be read for what tells a second arrival. That the key of the record really is that of the message is not asked.
+# limits: An effect that is the same the second time (setting a state, an upsert) is no breach and is not told apart. The parameters of the handler are the rows of the second question, so each handler comes several times. Half of the rows came out Not finished within 20 s a place.
+{ handlers: functions(named: "StakingHandler", match: Contains) { total complete rows(first: 200) { name place
+    never_effect: then(callee: ["Collection.InsertOne", "Collection.UpdateOne"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } }
+    ops(op: [Param]) { total complete rows(first: 20) { id place
+      never_change_unasked: then(callee: ["Collection.UpdateOne"], match: EndsWith, claim: SomePath, before: {callee: ["Collection.InsertOne"], match: EndsWith}) { result witness gaps { reason place } } } } } } }

@@ -1,0 +1,970 @@
+What the lines of the table make of a program in Go. After MODEL a line says, of an entry of the table, what the model of its function
+holds there; a mark on the line of a function is of all of it. After CHAIN stand the functions that the model of a function has
+beside it, all of them; "no model" where nothing in the function can go wrong.
+-- go.mod --
+module example.com/m
+
+go 1.21
+
+require golang.org/x/sync v0.19.0
+-- main.go --
+package main
+
+import (
+	"archive/tar"
+	"context"
+	"database/sql"
+	"net/http"
+	"html/template"
+	"os"
+	"runtime"
+	"sync"
+
+	"example.com/m/chain"
+	"golang.org/x/sync/semaphore"
+)
+
+type box struct {
+	mu    sync.RWMutex
+	group sync.WaitGroup
+	count int
+	parts []int
+	names map[string]int
+	ch    chan int
+	next  *box
+}
+
+var total int
+
+func (b *box) alone() {
+	b.mu.Lock() // MODEL LockAcquire: take | check ended (LockAcquire) | check waits (LockAcquire)
+	b.count = 1 // MODEL FieldWrite: write FieldWrite count on
+	b.mu.Unlock() // MODEL LockRelease: give
+}
+
+func (b *box) shared() int {
+	b.mu.RLock() // MODEL RLockAcquire: share | check ended (RLockAcquire) | check waits (RLockAcquire)
+	defer b.mu.RUnlock() // MODEL RLockRelease: give
+	return b.count // MODEL FieldRead: read FieldRead count on
+}
+
+func (b *box) tried() {
+	if b.mu.TryLock() { // MODEL LockTryAcquire: try | check ended (LockTryAcquire)
+		b.mu.Unlock()
+	}
+	if b.mu.TryRLock() { // MODEL RLockTryAcquire: try | check ended (RLockTryAcquire)
+		b.mu.RUnlock()
+	}
+}
+
+func (b *box) together(n int) {
+	b.group.Add(2) // MODEL GroupAdd: count
+	go b.done() // MODEL SpawnStmt: start Call | runs f | , and its failure does ?
+	go b.done()
+	b.group.Wait() // MODEL Join: wait | check waits (Join)
+	total = 100 / n
+}
+
+func (b *box) done() {
+	b.group.Done() // MODEL GroupDone: step count
+	b.ch <- b.count // MODEL Send: forget
+	<-b.ch // MODEL Receive: forget
+	for range b.ch { // MODEL RangeReceive: forget
+	}
+	close(b.ch) // MODEL Close: forget | CloseInvalid: check never (CloseInvalid)
+	b.ch <- 1
+}
+
+func (b *box) fails(i, n int, by *int) int {
+	b.names["x"] = n // MODEL ElemWrite: write ElemWrite | NilMapWrite: check never (NilMapWrite) | = nothing)
+	part := b.parts[i] // MODEL ElemRead: read ElemRead | IndexRange: check never (IndexRange) | (i >= Length(
+	some := b.parts[i:n] // MODEL SliceRange: check never (SliceRange)
+	more := make([]int, n) // MODEL MakeSize: check never (MakeSize) | (n < 0)
+	part = part << i // MODEL NegativeShift: check never (NegativeShift) | (i < 0)
+	part = part / n // MODEL DivideByZero: check never (DivideByZero) | (n = 0)
+	*by = part // MODEL NilDeref: check never (NilDeref) | (by = nothing)
+	return *by + len(some) + len(more)
+}
+
+func (b *box) by(n int) int {
+	to := &b.count
+	*to = n // MODEL forget Store
+	return 100 / *to
+}
+
+// at names the place that it writes to; by does it through a variable, which is not followed to a place
+func (b *box) at(n int) int {
+	*(&b.count) = n // MODEL Store: write Store | on s
+	return 100 / *(&b.count) // MODEL Load: read Load | on s
+}
+
+func global(n int) int {
+	total = n // MODEL GlobalWrite: write GlobalWrite example.com/m.total | with n
+	return 100 / total // MODEL GlobalRead: read GlobalRead example.com/m.total on
+}
+
+// deep: the document reads eight levels of a condition, and this one has nine and the comparison.
+func deep(n int) int {
+	if !!!!!!!!!(n == 0) { // MODEL the condition has more levels than are read
+		return 100 / n
+	}
+	return 0
+}
+
+func less(n int) int {
+	if !!!!!!!(n == 0) { // MODEL NOT the condition has more levels than are read
+		return 100 / n
+	}
+	return 0
+}
+
+func sends(ch chan int, stop bool) { // MODEL Truth: next to 1 if stop
+	if stop {
+		close(ch)
+	}
+	ch <- 1 // MODEL SendOnClosed: check never (SendOnClosed)
+}
+
+// made: none of these is ever nothing.
+func made() int { // MODEL ChanMake: next to 1 if true | next to 2 unless true
+	b := &box{} // a new object
+	b.next = b // MODEL ConstructObject: check never (NilDeref) | holds by itself | NOT box = nothing
+	names := map[string]int{}
+	names["x"] = 1 // MODEL ConstructCollection: check never (NilMapWrite) | holds by itself
+	n := 3
+	by := &n
+	*by = 4 // MODEL AddrLocal: check never (NilDeref) | holds by itself
+	all := &total
+	*all = 5 // MODEL AddrGlobal: check never (NilDeref) | holds by itself
+	run := func() { n++ }
+	run() // MODEL Closure: check never (NilDeref) | holds by itself
+	ch := make(chan int, 1)
+	if ch != nil {
+		ch <- 1
+	}
+	return n
+}
+
+func ways(n int) int { // MODEL CNext: next to | CTrue: next to | CFalse: unless | CBack: back to | CReturn: leave with | CPanic: raise out | CBreak: next to | CContinue: next to | CGoto: next to | CFallthrough: next to
+	for i := 0; i < n; i++ {
+		if i == 3 {
+			continue
+		}
+		if i == 5 {
+			break
+		}
+	}
+	switch n {
+	case 1:
+		n++
+		fallthrough
+	case 2:
+		n += 2
+	default:
+		n = 7
+	}
+	if n > 100 {
+		goto out
+	}
+	if n < 0 {
+		panic("below 0")
+	}
+	n = global(n)
+out:
+	return 100 / n
+}
+
+func arms(b *box, stop chan bool) (n int) { // MODEL CSelectArm: next to | CDefault: next to | CCleanup: cleanup to
+	defer func() { recover() }()
+	select {
+	case n = <-b.ch:
+	case <-stop:
+	default:
+		n = 3
+	}
+	return 100 / n
+}
+
+func ends(n int) int {
+	if n == 0 {
+		os.Exit(1) // MODEL ProcessExit: no way on
+	}
+	if n == 1 {
+		runtime.Goexit() // MODEL GoroutineExit: way quit
+	}
+	return 100 / n
+}
+
+func outside(w http.ResponseWriter, r *http.Request) {
+	db, _ := sql.Open("pg", "")
+	db.Exec(r.FormValue("ask")) // MODEL sql_query: check notFrom (sql_query) | request_input: comes from none of Call net/http.Request.FormValue
+	db.Exec(os.Getenv("ASK")) // MODEL EnvRead: comes from none of Call net/http.Request.FormValue main.go | Call os.Getenv
+	names := tar.NewReader(r.Body)
+	next, _ := names.Next()
+	db.Exec(next.Name) // MODEL archive_entry_name: archive/tar.Reader.Next
+	template.New("x").Parse(r.FormValue("page")) // MODEL template_source: check notFrom (template_source) | comes from none of
+}
+
+func pay(ctx context.Context, db *sql.DB, name string) error {
+	tx, err := db.BeginTx(ctx, nil) // MODEL TxBegin: begin | check ended (TxBegin)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE paid SET n = 1 WHERE name = '" + name + "'"); err != nil { // MODEL sql_query: check notFrom (sql_query) | Update: step write
+		return tx.Rollback() // MODEL TxRollback: step undo
+	}
+	tx.Exec("INSERT INTO paid VALUES (1)") // MODEL Insert: step write
+	tx.Exec("DELETE FROM paid") // MODEL Delete: step write
+	tx.Query("SELECT n FROM paid") // MODEL Read: step read
+	return tx.Commit() // MODEL TxCommit: step keep
+}
+
+func read(name string) error {
+	f, err := os.Open(name) // MODEL Acquire: begin | check ended (Acquire)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+func limited(ctx context.Context, few *semaphore.Weighted) error {
+	if err := few.Acquire(ctx, 1); err != nil {
+		return err
+	}
+	few.Release(1) // MODEL Release: end
+	return nil
+}
+
+func main() {
+	chain.Main()
+	b := &box{ch: make(chan int, 1)}
+	b.alone()
+	b.shared()
+	b.tried()
+	b.together(len(os.Args))
+	n := 1
+	b.fails(1, len(os.Args), &n)
+	b.by(3)
+	b.at(3)
+	deep(n)
+	less(n)
+	global(1)
+	sends(b.ch, n > 1)
+	limited(context.Background(), semaphore.NewWeighted(2))
+	made()
+	ways(len(os.Args))
+	arms(b, nil)
+	ends(2)
+	http.HandleFunc("/", outside)
+	db, _ := sql.Open("pg", "")
+	pay(context.Background(), db, os.Args[0])
+	read("x")
+	stopping()
+	values()
+}
+-- ends.go --
+package main
+
+import (
+	"log"
+	"os"
+	"runtime"
+	"sync"
+)
+
+func stopping() {
+	b := &box{}
+	b.ends(1)
+	copied(1)
+	go b.stops(&sync.Mutex{})
+	go b.holds()
+	waits(2)
+	closes(2)
+	either(&sync.Mutex{}, 3)
+}
+
+func waits(n int) int {
+	if n == 0 {
+		select {} // the graph has no way from here
+	}
+	return 100 / n
+}
+
+func closes(n int) { // MODEL leave | raise out | NOT next to
+	defer func() { println(n) }() // it stops no failure
+	println(100 / n)
+}
+
+func (b *box) ends(n int) { // MODEL ends the program | NOT quit | NOT perhaps
+	b.mu.Lock() // MODEL LockAcquire: check ended (LockAcquire)
+	if n == 0 {
+		os.Exit(1) // MODEL ProcessExit: enter Call os.Exit | NOT raise
+	}
+	b.mu.Unlock()
+}
+
+func copied(n int) error { // MODEL ends the program
+	f, err := os.Open("in") // MODEL Acquire: check ended (Acquire)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		os.Exit(1)
+	}
+	return f.Close()
+}
+
+func (b *box) stops(other *sync.Mutex) { // MODEL quit out | quit to
+	b.mu.Lock() // MODEL LockAcquire: check ended (LockAcquire)
+	defer b.mu.Unlock() // MODEL LockRelease: give Call sync.RWMutex.Unlock
+	other.Lock()
+	stop(b.count) // MODEL runs f
+	other.Unlock()
+}
+
+func (b *box) holds() { // MODEL quit out
+	b.mu.Lock() // MODEL LockAcquire: check ended (LockAcquire)
+	stop(b.count)
+	b.mu.Unlock()
+}
+
+func stop(n int) { // MODEL quit out
+	if n == 0 {
+		runtime.Goexit() // MODEL GoroutineExit: enter Call runtime.Goexit | NOT raise
+	}
+}
+
+func either(m *sync.Mutex, n int) int {
+	m.Lock()
+	defer func() { println(n) }()
+	switch {
+	case n > 9:
+		log.Panic("too many") // MODEL Panic: enter Call log.Panic | NOT way
+	case n > 5:
+		over(n) // MODEL Mixed: runs f | NOT way next
+	}
+	m.Unlock()
+	return 100 / n
+}
+
+func over(n int) { // MODEL ends the program | raise out
+	if n > 7 {
+		os.Exit(1)
+	}
+	panic("over")
+}
+-- values.go --
+package main
+
+import (
+	"os"
+	"strings"
+)
+
+type shape interface{ area() int }
+
+func (b *box) area() int { return 100 / b.count }
+
+// A new object is nothing that was there before; a reference is never nothing.
+func fresh(b *box, n int) int { // MODEL ConstructObject: next to 1 if ([ConstructObject values.go:14] = b)
+	c := &box{count: n} // MODEL ConstructObject: make ConstructObject
+	if c == b {
+		return 100 / b.count
+	}
+	at := &n
+	*at = 3 // MODEL AddrLocal: holds by itself
+	to := &c.count
+	*to = 3 // MODEL AddrField: holds by itself
+	part := &c.parts[n]
+	*part = 3 // MODEL AddrElem: holds by itself
+	run := fresh
+	return run(b, 1) // MODEL FuncRef: holds by itself | Closure: runs f0 (b, 1)
+}
+
+// Loops: a key is of the collection that the loop goes over, an element is one that it holds, and each round may be the last.
+func loops(xs []int, ys []int, names map[string]*box, s string) int { // MODEL IterMore: next to 2 if ? | Eq: next to 10 if (KeyOf(names) = "a")
+	out := 0
+	for i := range xs { // MODEL IterNext: whether it goes on for one more round here
+		out += xs[i] // MODEL IterKey: KeyOf(xs) >= Length(xs)) or ((v9 < 0) and ?4))
+		out += ys[i] // MODEL IterKey: KeyOf(xs) >= Length(ys)) or ((v9 < 0) and ?4))
+	}
+	for _, x := range xs { // MODEL IterElem: read IterElem
+		out += 100 / x // MODEL IterElem: ([IterElem values.go:35] = 0)
+	}
+	for name, b := range names {
+		if name == "a" {
+			out += b.count // MODEL IterElem: ([IterElem values.go:38] = nothing)
+		}
+	}
+	for _, c := range s { // MODEL IterDerived: not used yet | the characters of a text and the names of members are not followed
+		out += 100 / int(c)
+	}
+	return out
+}
+
+// Texts are equal or not, and stay so; that of a text and an empty one is a test of the same kind.
+func texts(s, t string, n int) int { // MODEL Eq: next to 1 if (s = "") | next to 3 if (s != t) | Lt: (t < "m") | Len: (Length(s) > 2) | NOT ?2
+	if s == "" {
+		return 100 / n
+	}
+	if s != t && t < "m" {
+		return 100 / n
+	}
+	if len(s) > 2 && len(s) < 9 {
+		return int(s[n]) // MODEL IndexRange: ((n >= Length(s)) or ((n < 0) and ?1))
+	}
+	return 0
+}
+
+// The types of values: each question of one value is one, whoever asks it.
+func types(v shape, e any, n int) int { // MODEL TypeTest: next to 1 if ? | ToInterface: next to 5 if (e as another type
+	b, is := v.(*box) // MODEL TypeTest: whether it is of the type that is asked for when the program runs
+	if is {
+		return b.count // MODEL Extract: (Choice(?
+	}
+	c := e.(*box) // MODEL FailedAssertion: step use TypeAssert | TypeAssert: the variable e as the type that is asked for
+	if e == nil {
+		return 100 / n
+	}
+	var of any = c
+	if of == nil {
+		return 100 / n
+	}
+	return c.count
+}
+
+// What is made with a size has as many elements; what is made of a text is a new collection.
+func sizes(n int, s string) int { // MODEL StringToRunes: next to 3 if (false or false)
+	xs := make([]int, n)
+	xs[0] = 1 // MODEL RoleSize: (0 >= Length([ConstructCollection values.go:82], n))
+	bytes, runes := []byte(s), []rune(s) // MODEL StringToBytes: make Convert StringToBytes | StringToRunes: make Convert StringToRunes
+	if bytes == nil || runes == nil {
+		return 100 / n
+	}
+	four := [4]int(xs) // MODEL SliceToArray: make Convert
+	return four[n]
+}
+
+// The variables of a function that others made in it share: what one writes, the others find.
+func shares(n int) int { // CHAIN func1, func2, values
+	by, once := n, 3 // MODEL ByReference: state s0: by values.go:94, a Other, at first not known, one for each run of the function that declares it
+	run := func(d int) int { // CHAIN func2, shares, values
+		return d/by + d/once // MODEL CaptureIn: ([once values.go:95] = 0) | ByReference: ([by values.go:96] = 0)
+	}
+	by = 7 // MODEL ByReference: write Assign by on s
+	defer func() { by = 0 }()
+	return run(3) / by // MODEL FuncRef: enter Call example.com/m.shares.func1, runs f3 (3) | ByReference: ([by values.go:100] = 0)
+}
+
+// Each round of the loop has a variable of its own, and which one a function has is not known.
+func each(xs []int) int {
+	for i := 0; i < len(xs); i++ {
+		x := xs[i]
+		func() { x++ }()
+		println(100 / x) // MODEL something that refers to it may have given it another
+	}
+	return 0
+}
+
+// The graph names no function that the call may run, and says that these are all: which one runs is open all the same.
+var count = strings.Count
+
+func named(s string) int {
+	return 100 / count(s, "a") // MODEL Call: which function is called here | not followed ?1 (s, "a")
+}
+
+func values() {
+	b := &box{count: len(os.Args)}
+	fresh(b, 1)
+	loops(nil, nil, nil, os.Args[0])
+	texts(os.Args[0], "t", 1)
+	types(b, b, 1)
+	sizes(4, "text")
+	shares(2)
+	each([]int{1})
+	named("a")
+	b.area()
+}
+-- orders.go --
+package main
+
+import "os"
+
+// The number stands on the right, and the graph gives the test with it on the left.
+func turned(n, by int) int { // MODEL Gt: next to 1 if (0 < n) | Le: next to 3 if (-5 >= n)
+	if 0 < n {
+		return 1
+	}
+	if -5 >= n {
+		return 2
+	}
+	return 100 / by
+}
+
+func init() { turned(7, 8) }
+
+-- given.go --
+package main
+
+// The n of the branch is another variable: what it is given is not given to the one that is divided by.
+func outer(a int, up bool) int {
+	n := a
+	if up {
+		n := 7
+		print(n)
+	}
+	return 100 / n // MODEL Exact: (100 ÷ a)
+}
+
+// The first result is computed before the test that the second one takes: it stays the first.
+func both(n int, a, b bool) (int, bool) { // MODEL leave with (n + 1), (a
+	return n + 1, a && b
+}
+
+func divides(n int, a, b bool) int {
+	by, _ := both(n, a, b)
+	return 100 / by
+}
+
+// Which value n has where the function is left after a failure depends on how far it came.
+func last(a int) (n int) { // MODEL leave with Choice(?
+	defer func() { _ = recover() }()
+	n = 1
+	n = 100 / a
+	return n
+}
+
+func init() {
+	print(outer(1, true), last(3))
+	print(divides(1, true, false))
+}
+
+-- results.go --
+package main
+
+func pair() (int, int) {
+	return 1, 2
+}
+
+func through() (int, int) { // MODEL leave with [result 1 of example.com/m.pair
+	return pair()
+}
+
+func overThrough() int {
+	a, b := through()
+	return 10/a + 10/b
+}
+
+// The caller gets 0: the deferred call runs after the result is set, and before it is handed over.
+func emptied() (n int) { // MODEL next to 2 | read Use n on s0 | NOT leave with 1
+	defer func() { n = 0 }()
+	return 1
+}
+
+func overEmptied() int {
+	return 10 / emptied()
+}
+
+// The caller gets 1: the result has no name, so the deferred call changes only the local.
+func untouched() int { // MODEL leave with [n results.go:
+	n := 1
+	defer func() { n = 0 }()
+	return n
+}
+
+func overUntouched() int {
+	return 10 / untouched()
+}
+
+func twice(a int) (int, int) { // MODEL leave with a, a
+	return a, a
+}
+
+func overTwice(a int) int {
+	x, y := twice(a)
+	return 10/x + 10/y
+}
+
+func fixed(a int) (int, int) { // MODEL leave with 0, a
+	return 0, a
+}
+
+func overFixed(a int) int {
+	x, y := fixed(a)
+	return 10/x + 10/y
+}
+
+func init() {
+	print(overThrough(), overEmptied(), overUntouched(), overTwice(1), overFixed(1))
+}
+
+-- started.go --
+package main
+
+import (
+	"net/http"
+	"sort"
+	"time"
+)
+
+func set(n *int) {
+	*n = 0
+}
+
+// The started function may write n after the assignment that follows the start.
+func literal() int {
+	n := 5
+	go func() { n = 0 }()
+	n = 1
+	return 10 / n // MODEL read Use n on s | NOT ÷ 1)
+}
+
+func handed() int {
+	n := 5
+	go set(&n)
+	n = 1
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+func byName() int {
+	n := 5
+	p := &n
+	go func() { *p = 0 }()
+	n = 1
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+func laterOn() int {
+	n := 5
+	p := &n
+	time.AfterFunc(time.Second, func() { set(p) })
+	n = 1
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+func handled() int {
+	n := 5
+	p := &n
+	http.HandleFunc("/", func(http.ResponseWriter, *http.Request) { set(p) })
+	n = 1
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+func further() int {
+	n := 5
+	go func() {
+		func() { n = 0 }()
+	}()
+	n = 1
+	return 10 / n // MODEL read Use n on s | NOT ÷ 1)
+}
+
+// What run does with the function is not known.
+func passedOn(run func(func())) int {
+	n := 5
+	p := &n
+	run(func() { set(p) })
+	n = 1
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+// That the start comes after the read is not looked at.
+func before() int {
+	n := 1
+	x := 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+	go set(&n)
+	return x
+}
+
+// The function of the round before may still run.
+func rounds(k int) {
+	n := 1
+	for range k {
+		n = 1
+		print(10 / n) // MODEL read Use n on s | NOT ÷ 1)
+		go func() { n = 0 }()
+	}
+}
+
+// Nothing writes n beside: it is only read there.
+func onlyRead() int {
+	n := 1
+	go func() {
+		print(n)
+		func() { print() }()
+	}()
+	return 10 / n // MODEL Quo gives (10 ÷ 1)
+}
+
+// own starts what it is given, and keep holds on to it: both have come back, and n may still be written.
+func own(n *int) {
+	go set(n)
+}
+
+func byOwn() int {
+	n := 5
+	own(&n)
+	n = 1
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+func keep(in []*int, n *int) {
+	in[0] = n
+}
+
+func afterKept() int {
+	n, kept := 5, make([]*int, 1)
+	keep(kept, &n)
+	n = 1
+	set(kept[0])
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+// That set and Slice are done with n when they have come back is not looked at.
+func back() int {
+	n := 5
+	set(&n)
+	n = 1
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+func during() int {
+	n := 5
+	p := &n
+	sort.Slice([]int{2, 1}, func(i, j int) bool { set(p); return i < j })
+	n = 1
+	return 10 / n // MODEL Quo gives (10 ÷ ? | NOT ÷ 1)
+}
+
+func init() {
+	http.HandleFunc("/passed", func(_ http.ResponseWriter, r *http.Request) {
+		print(passedOn(r.Context().Value("run").(func(func()))))
+	})
+	print(literal(), handed(), byName(), laterOn(), handled(), further(), during(), onlyRead(), before(), byOwn(), afterKept(), back())
+	rounds(2)
+}
+
+-- handed.go --
+package main
+
+// The function that is called is handed over: it is one of the two that the calls of apply give.
+func apply(run func(int) int) int { // CHAIN quotient
+	return run(1) // MODEL Call: runs f2 (1), runs f3 (1)
+}
+
+func one(n int) int { return n }
+
+func two(n int) int { return n - 1 }
+
+func quotient() int { // CHAIN apply, one, two
+	return 100/apply(one) + 100/apply(two)
+}
+
+func init() { quotient() }
+-- unsaid.go --
+package main
+
+// Before asks for the element before the one that it tests: nothing says that there is one.
+func before(parts []int, i int) int {
+	if i >= len(parts) {
+		return 0
+	}
+	return parts[i-1] // MODEL Sub: (i - 1) >= Length(parts)) or (
+}
+
+func sized(n int) []int {
+	if n < 0 {
+		return nil
+	}
+	return make([]int, n) // MODEL ConstructCollection: ((n < 0) or ((n > ?
+}
+
+var at, by, of *box
+
+// Two call it: one has given the variable a value, the other has not.
+func present() int { // CHAIN gives MODEL GlobalRead: begun by a call unsaid.go:31
+	return at.count
+}
+
+func gives() int {
+	at = &box{}
+	return present()
+}
+
+func gone() int {
+	return present()
+}
+
+// The same with a function between.
+func far() int { // CHAIN alone MODEL GlobalRead: begun by a call unsaid.go:40
+	return by.count
+}
+
+func between() int {
+	return far()
+}
+
+func givesFar() int {
+	by = &box{}
+	return between()
+}
+
+func goneFar() int {
+	return between()
+}
+
+// The caller has the value given by another function.
+func filled() int { // CHAIN calls, fill
+	return of.count
+}
+
+func fill() {
+	of = &box{}
+}
+
+func calls() int {
+	fill()
+	return filled()
+}
+
+// What is given where it is declared is given by a function that runs before.
+var step = &box{count: 2}
+
+func steps() int { // CHAIN alone MODEL GlobalRead: begun by a call unsaid.go:74
+	return step.count
+}
+
+func init() {
+	_ = before(nil, 0) + len(sized(0)) + gives() + gone() + givesFar() + goneFar() + calls() + steps()
+}
+-- chain/chain.go --
+package chain
+
+import (
+	"errors"
+	"os"
+	"sync"
+)
+
+func size(n int) (int, error) { // CHAIN no model
+	if n > 10 {
+		return 0, errors.New("too many")
+	}
+	return n + 1, nil
+}
+
+// the divisor comes back from size, and size gets it from the callers of split
+func split(total, n int) int { // CHAIN Main, size
+	by, err := size(n)
+	if err != nil {
+		return 0
+	}
+	return total / by
+}
+
+type box struct {
+	mu    sync.Mutex
+	count int
+}
+
+func (b *box) reset() { // CHAIN Main, share
+	b.count = 0
+}
+
+// the divisor is what reset wrote
+func (b *box) share(total int) int { // CHAIN Main, reset
+	b.reset()
+	b.note(total)
+	return total / b.count
+}
+
+// note writes nothing that the check of share is about
+func (b *box) note(n int) { // CHAIN no model
+	println(n)
+}
+
+// the lock is given back in a callee
+func (b *box) work() { // CHAIN Main, give
+	b.mu.Lock()
+	b.give()
+}
+
+func (b *box) give() { // CHAIN Main, work
+	b.mu.Unlock()
+}
+
+// must leaves for what the check is about, so control comes past it only with the others
+func must(n int) { // CHAIN no model
+	if n == 0 {
+		panic("nothing")
+	}
+}
+
+func checked(n int) int { // CHAIN Main, must
+	must(n)
+	return 100 / n
+}
+
+// is answers about the value that is tested, first about nothing that the check depends on
+func is(n int) bool { return n != 0 } // CHAIN no model
+
+func ready() bool { return len(os.Args) > 1 } // CHAIN no model
+
+func tested(n int) int { // CHAIN Main, is
+	if ready() && is(n) {
+		return 100 / n
+	}
+	return 0
+}
+
+// each runs the function that it is given: only the one that a call of the chain gives
+func each(run func(int) int) int { // CHAIN Main
+	return run(3)
+}
+
+func half(n int) int { return n / 2 } // CHAIN no model
+
+func over(n int) int { // CHAIN each
+	return 100 / n
+}
+
+// a constant divisor: nothing outside the function decides it
+func fixed(n int) int { // CHAIN no model
+	return n / 4
+}
+
+func begin(done chan bool) { // CHAIN no model
+	done <- true
+}
+
+func Main() { // CHAIN no model
+	b := &box{}
+	b.share(split(3, len(os.Args)))
+	b.work()
+	checked(4)
+	tested(len(os.Args))
+	each(over)
+	each(half)
+	fixed(3)
+	begin(nil)
+	pick(5)
+}
+-- chain/one.go --
+//go:build one
+
+package chain
+
+func part(n int) int { return 0 } // CHAIN no model MODEL leave with 0
+-- chain/other.go --
+//go:build !one
+
+package chain
+
+func part(n int) int { return 3 } // CHAIN no model MODEL leave with 3
+-- chain/pick.go --
+package chain
+
+// pick calls one of two functions of one name, of which only one gives 0: they are two in the model
+func pick(n int) int { // CHAIN part, part
+	return n / part(n)
+}

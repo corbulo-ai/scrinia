@@ -1,0 +1,12 @@
+# rule 52: No more is given than there is: a number with a limit (balance, stock, places, quota) never falls below zero or passes its limit, also when two take at once.
+# kind: proof
+# names: IncrementQuota (what is given) and GetBackendAvailableSpace, WithinLimits (what asks for the limit) are s3-orchestrator's; put in the repository's own. looked needs none (sync/atomic of Go).
+# limits: taken shows that the limit was asked first in the same function; asked by a caller, it comes out Broken or Safe if. Not that the answer decides, nor that it is the right limit.
+# limits: looked shows that no atomic number is read and then written in two steps, which is how two takers pass a limit. For a number in a table the same is seen in the statement: columns lists the updates, where a Key or Filter on the amount, or a lock, makes it one step.
+# limits: "Safe if ... it is not so that something fails" at taken means: in the way that succeeds the limit is not asked. Read such a row as not asked.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ taken: functions(calls: ["Queries.IncrementQuota"]) { total complete rows(first: 100) { name place
+    never_unasked: then(callee: ["Queries.IncrementQuota"], claim: SomePath, before: {callee: ["Queries.GetBackendAvailableSpace", "WithinLimits"]}) { result witness } } }
+  looked: ops(callee: ["sync/atomic.Int64.Load", "sync/atomic.Int32.Load", "sync/atomic.Uint64.Load", "sync/atomic.LoadInt64", "sync/atomic.LoadInt32"], match: Exact, op: [Call]) { total complete rows(first: 100) { id place
+    never_two_steps: then(callee: ["sync/atomic.Int64.Store", "sync/atomic.Int64.Add", "sync/atomic.Int32.Store", "sync/atomic.Int32.Add", "sync/atomic.Uint64.Store", "sync/atomic.Uint64.Add", "sync/atomic.StoreInt64", "sync/atomic.AddInt64", "sync/atomic.StoreInt32", "sync/atomic.AddInt32"], match: Exact, claim: SomePath, same: Subject) { result witness } } }
+  columns: collections { total complete rows(first: 100) { name accesses(mode: [Update]) { complete rows(first: 50) { place owner { name } storeTouches { mode lock } storeUses { field { qualifiedName } role keyOp value } } } } } }

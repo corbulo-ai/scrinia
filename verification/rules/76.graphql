@@ -1,0 +1,9 @@
+# rule 76: What is encoded, saved or sent is read back as the same thing, by older and newer versions too.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: The proof is of one part: what cannot be read back is noticed (the error of the decoder is looked at on every way), so half-read data does not pass for the whole. That the value read is the value written is not stated: there is no word for the equality of two runs.
+# limits: For the rest the graph lists the hand-written pairs under `writers` and `readers`: a type with only one of them, or with different fields in the two, is a place to read. Older and newer versions are not in one index. An error that is only returned to the caller comes out Broken.
+{ decoded: ops(callee: ["encoding/json.Unmarshal", "encoding/json.Decoder.Decode", "encoding/xml.Unmarshal", "encoding/gob.Decoder.Decode", "encoding/binary.Read"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place resultUsed
+    must_be_looked_at: then(op: [Operator], same: Result, claim: EveryPath) { result witness gaps { reason place } } } }
+  writers: functions(named: "Marshal", match: Contains, kind: Method) { total complete rows(first: 200) { name place ops(op: [FieldRead]) { total complete rows(first: 100) { access { path } } } } }
+  readers: functions(named: "Unmarshal", match: Contains, kind: Method) { total complete rows(first: 200) { name place ops(op: [FieldWrite]) { total complete rows(first: 100) { access { path } } } } } }

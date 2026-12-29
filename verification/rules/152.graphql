@@ -1,0 +1,8 @@
+# rule 152: What a lock protects is not handed out and used after the lock is released.
+# kind: proof
+# names: none
+# limits: asks one part only: after a lock is given back, no element of a list or map is touched before a lock is taken again. The elements may have nothing to do with the lock, so read a Broken row.
+# limits: a protected list or map that is returned and used by the caller is only seen where the way goes on into the caller; list the returned fields with ops of recipe field-writes. The first 200 releases; reading of simple fields is not asked.
+# checked: on two repositories, 2 Broken read: 0 real, 2 false, 0 unclear.
+{ released: ops(callee: ["sync.Mutex.Unlock", "sync.RWMutex.Unlock", "sync.RWMutex.RUnlock", "locks.Lock.unlock", "locks.ReentrantLock.unlock", "threading.Lock.release"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place
+    never_elements: then(op: [ElemRead, ElemWrite, Append, CopyElems, IterNext, Invalidate], claim: SomePath, before: {effect: [LockAcquire]}) { result witness } } } }

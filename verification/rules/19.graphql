@@ -1,0 +1,7 @@
+# rule 19: A refused or failed request has changed nothing.
+# kind: proof
+# names: none of a repository; net/http.Error is how Go says no, another framework needs its own.
+# limits: It asks that no way leads from a change of the database to a refusal in the same function (called functions included, callers not): a store function that returns an error to a handler, which then refuses, is not followed. A change that is undone by the end of a transaction comes out Broken: read `inTransaction`, an empty and complete list means outside any.
+# limits: Changes of files, messages sent and values in memory are not asked; add their effect or callee.
+{ changes: ops(writes: [Store], op: [Call]) { total complete rows(first: 500) { id place owner { name } inTransaction: storeTransactions { total complete rows { place } }
+    never_refused_after: then(callee: ["net/http.Error"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } } } } }

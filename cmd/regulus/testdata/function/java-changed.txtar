@@ -1,0 +1,30 @@
+-- src/main/java/m/Main.java --
+package m;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** An object stays the same one where what it holds is changed: its length is not what it was. */
+class Main {
+    static int made(int x) {
+        List<Integer> xs = new ArrayList<>();
+        xs.add(1);
+        if (xs.size() > 0) {
+            xs.clear();
+            return x / xs.size(); // Gap MODEL Eq(Call@13, 0) if Gt(Call@11, 0)
+        }
+        return 0;
+    }
+
+    static int array(int x, int[] xs) {
+        if (xs.length > 0) {
+            xs[0] = 0;
+            return x / xs.length; // Safe MODEL Eq(Length@19, 0) if Gt(Length@19, 0)
+        }
+        return x / "ab".length(); // Gap MODEL Eq(Call@23, 0) if not Gt(Length@19, 0)
+    }
+
+    public static void main(String[] args) {
+        System.out.println(made(1) + array(1, new int[1]));
+    }
+}

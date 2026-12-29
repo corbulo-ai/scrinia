@@ -1,0 +1,53 @@
+-- src/main/java/m/Main.java --
+package m;
+
+public class Main {
+  static int passed(int[] a, int i) {
+    return a[i]; // = Gap
+  }
+
+  static int tested(int[] a, int i) {
+    if (i >= 0 && i < a.length) {
+      return a[i]; // = Gap
+    }
+    return 0;
+  }
+
+  static int above(int[] a, int i) {
+    if (i < a.length) {
+      return a[i]; // = Gap
+    }
+    return 0;
+  }
+
+  static int counted(int[] a) {
+    int n = 0;
+    for (int i = 0; i < a.length; i++) {
+      n += a[i]; // = Gap
+    }
+    return n;
+  }
+
+  static int last(int[] a) {
+    return a[a.length - 1]; // = Gap
+  }
+
+  static int lastOfSome(int[] a) {
+    if (a.length > 0) {
+      return a[a.length - 1]; // = Gap
+    }
+    return 0;
+  }
+
+  static int first(int[] a) {
+    if (a.length == 0) {
+      return 0;
+    }
+    return a[0]; // = Gap
+  }
+
+  public static void main(String[] args) {
+    int[] a = new int[0];
+    System.out.println(passed(a, 3) + tested(a, 1) + above(a, -1) + counted(a) + last(a) + lastOfSome(a) + first(a));
+  }
+}

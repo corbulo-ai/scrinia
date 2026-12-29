@@ -1,0 +1,9 @@
+# rule 172: The result does not depend on the order in which things happen to arrive (from a map, from tasks, from several channels).
+# kind: proof
+# names: none
+# limits: Go only, and only maps: it shows that a key taken in a loop is not put in a list, whose order would then differ from run to run. A list that is sorted afterwards is right and still Broken: sorted gives the calls that sort. Loops over a slice are rows too: read the type under over.
+# limits: The order in which tasks end or channels deliver, and a text or sum built up in the loop, are not asked.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ keys: ops(op: [IterKey], language: "Go") { total complete rows(first: 300) { id place owner { name } loops { over { op type } }
+    never_kept_in_that_order: then(op: [Append], claim: SomePath, same: Result) { result witness } } }
+  sorted: ops(callee: ["sort.Strings", "sort.Slice", "sort.SliceStable", "sort.Sort", "slices.Sort", "slices.SortFunc"], match: Exact, op: [Call]) { total complete rows(first: 300) { place owner { name } } } }

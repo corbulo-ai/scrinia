@@ -1,0 +1,29 @@
+Two threads take two monitors in opposite orders. What they run is written where they start, with an object of the function around it. The class may be extended, and the graph does not say of the object in a lambda that it is of this class itself.
+-- Main.java --
+public class Main {
+    private final Object first = new Object();
+    private final Object second = new Object();
+    private int n;
+
+    public static void main(String[] args) {
+        Main m = new Main();
+        new Thread(() -> m.up()).start();
+        new Thread(() -> m.down()).start();
+    }
+
+    void up() {
+        synchronized (first) { // = Safe if
+            synchronized (second) { // = Safe if
+                n++;
+            }
+        }
+    }
+
+    void down() {
+        synchronized (second) { // = Safe if
+            synchronized (first) { // = Safe if
+                n--;
+            }
+        }
+    }
+}

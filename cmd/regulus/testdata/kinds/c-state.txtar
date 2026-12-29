@@ -1,0 +1,39 @@
+C, a program with something of each kind of state. After MAP a line names the kinds and the candidates that it holds,
+after MISSED those the graph does not show there, both written from the program.
+The graph does not say where a field is declared that holds a list, so the list is a candidate where it is used.
+Group: State
+-- main.c --
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+enum phase { IDLE, BUSY };
+
+struct worker { /* MAP changing-type worker */
+    enum phase state; /* MISSED status state */
+    int runs; /* MAP counter runs */
+    int slots[3]; /* MAP cache slots behind */
+};
+
+static struct worker *shared; /* MAP variable shared */
+
+static void step(struct worker *w, const char *name) { /* MISSED clock step */
+    w->state = BUSY;
+    w->runs++;
+    w->slots[0] = w->slots[1]; /* MAP cache slots behind */
+    if (time(NULL) > 3) {
+        w->state = IDLE;
+    }
+    FILE *f = fopen(name, "r"); /* MISSED opened fopen */
+    if (f != NULL) {
+        fclose(f);
+    }
+}
+
+int main(int argc, char **argv) {
+    if (shared == NULL) {
+        shared = malloc(sizeof *shared);
+    }
+    step(shared, argv[0]);
+    return 0;
+}

@@ -1,0 +1,16 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query cleaned($after: String, $in: String) {
+  ops(in: $in, callRole: [sanitizer]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { id place callee { name } callRoles { kind } owner { ...function callers { total complete rows(first: 10000) { place } } } }
+  }
+}
+
+query handed($name: String = "", $in: String = "") {
+  cleaned: ops(callRole: [sanitizer], owner: $name, match: Exact, in: $in, tests: true) {
+    total complete
+    rows(first: 10000) { place op callee { name } callRoles { role kind why } resultUsed arguments { position op { op literal local field { name } } } }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

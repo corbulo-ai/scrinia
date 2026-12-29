@@ -1,0 +1,8 @@
+# rule 200: After a transaction is rolled back, the program's memory keeps nothing of it.
+# kind: proof
+# names: none of a repository; the begins are named as database/sql, sqlx and pgx name them
+# limits: asks the stronger "between begin and commit or rollback no field, package variable or element is written", so nothing has to be taken back. Writes of an object that is local to the transaction, such as a result being filled, count too and must be read.
+# limits: a function value handed to the transaction is only followed where the graph knows the function.
+# checked: on one repository, 2 Broken read: 0 real, 2 false, 0 unclear.
+{ opened_tx: ops(callee: ["DB.Begin", "DB.BeginTx", "DB.Beginx", "DB.BeginTxx", "DB.MustBegin", "Conn.BeginTx", "Conn.Begin", "Pool.Begin", "Pool.BeginTx"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_kept_in_memory: then(op: [FieldWrite, GlobalWrite, ElemWrite], claim: SomePath, before: {callee: ["Tx.Commit", "Tx.Rollback"], match: EndsWith}) { result witness gaps { reason place } } } } }

@@ -1,0 +1,8 @@
+# rule 33: Passwords are stored with a slow hash and a salt.
+# kind: proof
+# names: none; field names are the usual ones (a part is enough), callees are of Go and Node
+# limits: Only passwords held in a field or a package variable are rows; one that comes in as a parameter is not, so read fast for those. Whether a found password is a user's or one the program logs in with has to be read. The cost of the slow hash is only listed (origins of argument 1; it is the cost for GenerateFromPassword only).
+{ passwords: ops(op: [FieldRead, GlobalRead, Param], field: ["Password", "password", "passwd", "Passwd"]) { total complete rows(first: 300) { id place access { path }
+    never_fast: then(callee: ["crypto/sha1.New", "crypto/sha256.Sum256", "crypto/sha512.Sum512", "crypto/md5.New", "crypto/md5.Sum", "crypto.createHash", "hash.Hash.Write"], same: Result, claim: SomePath) { result witness } } }
+  slow: ops(callee: ["bcrypt.GenerateFromPassword", "bcrypt.CompareHashAndPassword", "scrypt.Key", "argon2.IDKey", "pbkdf2.Key"], op: [Call]) { total complete rows(first: 100) { place callee { name } origins(argument: 1) { complete rows { kind at { place literal } } } } }
+  fast: ops(callee: ["crypto/sha1.New", "crypto/md5.New"], op: [Call]) { total complete rows(first: 100) { place owner { name } } } }

@@ -1,0 +1,9 @@
+# rule 11: When a check says no, the work is not done.
+# kind: proof
+# names: none of a repository; net/http.Error is how Go says no, another framework needs its own (Ctx.AbortWithStatus, SendStatus).
+# limits: It begins where the "no" is sent and proves that no database or file work follows in the same function: this finds the forgotten return. A check whose "no" is never sent, or only logged, is no row. In a middleware the row does not show whether the next handler runs: add its call (ServeHTTP) to a callee list.
+# limits: Work that is meant to follow a refusal (an entry in the log of refusals, closing a file) counts too.
+# limits: never_let_through was answered by the graph only (open on stash), not by the solver yet.
+{ refusals: ops(callee: ["net/http.Error"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place owner { name }
+    never_work_after: then(effect: [Store, File], claim: SomePath) { result witness gaps { reason place } }
+    never_let_through: then(callee: ["Handler.ServeHTTP"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } } } } }

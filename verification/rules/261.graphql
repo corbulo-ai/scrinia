@@ -1,0 +1,11 @@
+# rule 261: A special value of a setting (0, -1, empty) keeps its meaning up to the place where it is used.
+# kind: graph   (it is about values, at which then does not look)
+# names: Config is the usual end of the name of the type that holds the settings
+# limits: tested: where 0, -1 or empty is told apart. used: timers and limits, with the setting that gives the value; one that reaches a timer without a test before it can fail there (a ticker of 0 panics).
+# limits: What the special value means is in the documentation only. A default that is put in place of 0 loses the meaning: read the rows of zero.
+{ zero: conditions(field: "Config", literal: "0") { total complete rows(first: 500) { place operator source operands { place owner { name } } } }
+  minus: conditions(field: "Config", literal: "-1") { total complete rows(first: 500) { place operator source } }
+  empty: conditions(field: "Config", literal: "") { total complete rows(first: 500) { place operator source } }
+  used: ops(callee: ["time.NewTicker", "time.NewTimer", "time.After", "context.WithTimeout"], match: Exact, op: [Call]) { total complete rows(first: 200) { place callee { name }
+    first: origins(argument: 0) { complete rows { kind at { place literal } config { key flag } } } second: origins(argument: 1) { complete rows { kind at { place literal } config { key flag } } }
+    guards { complete rows { place operator literal when } } } } }

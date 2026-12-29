@@ -1,0 +1,58 @@
+{
+  "title": "Variable of the program, or thing made at first use",
+  "asked": [
+    "What may happen",
+    "When many try",
+    "Set-up has run",
+    "What was tested",
+    "A decision rests"
+  ],
+  "events": ["Once"],
+  "lists": ["variables", "first", "once", "onceMade"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "functions": ["writers.rows.owner"],
+  "byList": {
+    "first": {"each": "tests.field", "placeElse": "of.place", "functions": ["of.owner"]},
+    "once": {"functions": ["events.rows.owner"]},
+    "onceMade": {"named": "events.rows.callee.name", "functions": ["events.rows.owner"]}
+  },
+  "counts": {
+    "own": { "members": {"variables": "writers.rows", "once": "events.rows", "onceMade": "events.rows"}, "but": [
+      {"field": "op", "notIn": ["FieldWrite", "ElemWrite", "GlobalWrite", "Invalidate"], "lists": ["variables"]},
+      {"field": "owner.kind", "in": ["PackageInit", "InitFunc"], "lists": ["variables"]}
+    ] },
+    "changes": { "members": {"variables": "writers.rows", "first": "writers.rows"}, "but": [
+      {"field": "op", "notIn": ["FieldWrite", "ElemWrite", "GlobalWrite", "Invalidate"]},
+      {"field": "access.root.op", "in": ["ConstructObject", "ConstructCollection"]},
+      {"field": "owner.kind", "in": ["Constructor", "PackageInit", "InitFunc"], "lists": ["variables"]}
+    ] },
+    "setsIt": { "members": {"first": "writers.rows"}, "but": [
+      {"field": "owner.place", "notAs": "of.of.owner.place"},
+      {"field": "op", "notIn": ["FieldWrite", "ElemWrite", "GlobalWrite", "Invalidate"]},
+      {"field": "access.root.op", "in": ["ConstructObject", "ConstructCollection"]}
+    ] }
+  },
+  "order": {"text": "first the program's own variables and what is made once, those that most functions set before the others", "by": [{"count": "own", "distinct": ["owner.place"]}]},
+  "behind": [
+    {"text": "tested for nothing, and it is not known which field or variable it is", "field": "place", "is": "null", "lists": ["first"]},
+    {"text": "no write of it is seen", "field": "writers.rows", "is": "empty", "lists": ["variables"]},
+    {"text": "tested for nothing, and nothing seen here gives it a value", "field": "writers.rows", "is": "empty", "lists": ["first"]},
+    {"text": "written only while the program or the module loads", "field": "writers.rows.owner.kind", "only": ["PackageInit", "InitFunc"], "lists": ["variables"]},
+    {"text": "tested for nothing, and the function that tests it does not set it", "distinct": ["place"], "fewer": 1, "lists": ["first"], "count": "setsIt"}
+  ],
+  "excluded": [
+    {"reason": "a function under a name", "field": "writers.rows.operands.op.op", "only": ["Closure", "FuncRef"], "lists": ["variables"]},
+    {"reason": "made in a function", "field": "kind", "in": ["Made"], "lists": ["once"]},
+    {"reason": "a field or variable", "field": "kind", "notIn": ["Made"], "lists": ["onceMade"]}
+  ],
+  "unknown": [
+    {"text": "all that writes it", "field": "writers.complete", "is": "false", "lists": ["variables"]},
+    {"text": "which field or variable is tested", "field": "place", "is": "null", "lists": ["first"]}
+  ],
+  "search": [
+    "Every variable outside any function that is written after the program has started, and every field that is tested for \"not there yet\" and then filled.",
+    "By name: getInstance, instance, init, ensure, lazy, once, setup; a test for None, null or undefined before the same thing is made."
+  ]
+}

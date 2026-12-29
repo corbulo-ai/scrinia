@@ -1,0 +1,11 @@
+# rule 103: The same input gives the same result on every machine and at every replay, whatever the clock, random numbers, the order of a map or local settings.
+# kind: proof
+# names: none
+# limits: It proves the stronger "the clock, random numbers and settings are not read at all", so a time read only for telemetry or a log comes out Broken or Safe if: read the witness. The order of a map is not in it: read under `loops` which `over` is a map. Floating point and goroutines are not asked.
+# limits: Most rows came out Not finished within 20 s a place (the calls of a chain framework are wide); narrow with in: to one module and give a place more time.
+{ hooks: functions(entry: BlockHook) { total complete rows(first: 200) { name place
+    never_local: then(effect: [TimeRead, RandomRead, EnvRead], claim: SomePath) { result witness gaps { reason place } }
+    loops { total complete rows { region over { place op type callee { name } } } } } }
+  messages: functions(entry: Message) { total complete rows(first: 500) { name place
+    never_local: then(effect: [TimeRead, RandomRead, EnvRead], claim: SomePath) { result witness gaps { reason place } }
+    loops { total complete rows { region over { place op type callee { name } } } } } } }

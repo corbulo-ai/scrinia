@@ -1,0 +1,10 @@
+# rule 129: What goes back into a pool, or serves the next request, carries nothing over from the previous user.
+# kind: proof
+# names: none; the pool and the resets are of the Go library. A type of the repository that is pooled needs its own reset added (Reset, Clear, init).
+# limits: asks that what comes out of a sync.Pool is reset on every way (must), and that nothing is written with it before (never). A program that resets before Put instead comes out as Broken: read `returned`.
+# limits: a reset by hand (b = b[:0], setting each field) is not known as one; other things that serve one request after the other are not asked.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ pooled: ops(callee: ["sync.Pool.Get"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    must_be_reset: then(callee: ["*.Reset", "*.Truncate"], claim: EveryPath) { result witness gaps { reason place } }
+    never_used_unreset: then(callee: ["*.Write", "*.WriteString", "*.Encode"], claim: SomePath, before: {callee: ["*.Reset", "*.Truncate"]}) { result witness } } }
+  returned: ops(callee: ["sync.Pool.Put"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { place mode owner { name callees { rows { name } } } } } }

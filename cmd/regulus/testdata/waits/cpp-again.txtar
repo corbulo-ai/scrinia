@@ -1,0 +1,31 @@
+A function takes a mutex that its caller has. A std::mutex does not allow that, and nothing says that the program goes on. A std::recursive_mutex knows the thread that has it and lets it go on.
+-- main.cpp --
+#include <mutex>
+
+static std::mutex once;
+static std::recursive_mutex often;
+static int total;
+
+static int value() {
+  once.lock();  // = Broken
+  int is = total;
+  once.unlock();
+  return is;
+}
+
+static int again() {
+  often.lock();  // = Safe
+  int is = total;
+  often.unlock();
+  return is;
+}
+
+int main() {
+  once.lock();  // = Safe
+  total = value() + 1;
+  once.unlock();
+  often.lock();  // = Safe
+  total = again() + 1;
+  often.unlock();
+  return 0;
+}

@@ -1,0 +1,9 @@
+# rule 94: Text that is meant literally is not read as a pattern.
+# kind: proof
+# names: fiber/v2.Ctx.* is the web library of an example (versity/versitygw): replace it by the request readers of yours; the other callees are of the Go library
+# limits: asks that a text from outside does not become a regular expression or a file pattern unquoted. A search that offers patterns on purpose comes out as Broken.
+# limits: the wildcards of SQL LIKE, of a store's key search and of a shell are not asked, nor strings of a settings file.
+{ given: ops(callRole: [source], op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_a_pattern: then(callee: ["regexp.Compile", "regexp.MustCompile", "regexp.MatchString", "path/filepath.Glob", "path/filepath.Match", "path.Match"], match: EndsWith, same: Result, claim: SomePath, before: {callee: ["regexp.QuoteMeta"], match: EndsWith, same: Result}) { result witness } } }
+  read: ops(callee: ["fiber/v2.Ctx.Params", "fiber/v2.Ctx.Query", "fiber/v2.Ctx.Get", "fiber/v2.Ctx.Body", "fiber/v2.Ctx.FormValue", "fiber/v2.Ctx.Path"], match: EndsWith, op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_a_pattern: then(callee: ["regexp.Compile", "regexp.MustCompile", "regexp.MatchString", "path/filepath.Glob", "path/filepath.Match", "path.Match"], match: EndsWith, same: Result, claim: SomePath, before: {callee: ["regexp.QuoteMeta"], match: EndsWith, same: Result}) { result witness } } } }

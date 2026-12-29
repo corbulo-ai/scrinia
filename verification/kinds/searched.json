@@ -1,0 +1,9 @@
+[
+  {"asked": "What a person approved", "search": "Look for a stored approval (a request, a plan, a consent), and compare what was shown and kept with what is read again when acting."},
+  {"asked": "A decision by vote", "search": "Look for votes, signatures or answers that are counted against a number needed, and for who may be counted."},
+  {"asked": "A function that calls itself", "search": "Follow each function that comes back to itself, alone or through others, and find what ends it and who decides the depth."},
+  {"asked": "A function with a known definition", "search": "Look for functions that compute a formula, a coding or a rule of a protocol, and read the definition beside them."},
+  {"asked": "Values that are combined", "search": "Look for calls that join two values (tables, matrices, buffers, texts), and compare the shape, kind, place or character set of both."},
+  {"asked": "A protection that was there before", "search": "Asked when there are two versions, as in a pull request: look for checks, locks and releases that the old version had and the new one has not."},
+  {"asked": "What callers outside rely on", "search": "Asked when there are two versions, as in a pull request: compare routes, public functions and message forms of both."}
+]

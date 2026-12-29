@@ -1,0 +1,8 @@
+# rule 55: What is lost by rounding is known and goes to the intended side, never to the caller of a contract, and the parts add up to the whole.
+# kind: proof
+# names: none
+# limits: It shows that the result of a division is not computed with again (a division before a multiplication loses the rest). Any later operator counts, a comparison too, and divisions of floating-point numbers are rows as well: read type.
+# limits: To which side a loss goes, and whether the parts add up to the whole, is not asked. A result that is returned and multiplied by the caller is not followed.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ divisions: ops(operator: ["Quo"], op: [Operator]) { total complete rows(first: 300) { id place type owner { name }
+    never_computed_on: then(op: [Operator], claim: SomePath, same: Result) { result witness } } } }

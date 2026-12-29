@@ -1,0 +1,6 @@
+# rule 170: When a queue is full, what is thrown away is noticed, or thrown away on purpose.
+# kind: graph
+# (the graph shows each select with a default arm and what each arm does; whether a dropped value is noticed is to be read in the arm of kind CDefault: no Log and no counter there means dropped silently)
+# names: none
+# limits: Go's select only; a library queue that drops by itself (a full nats or Kafka buffer, a ring buffer) is not listed. An arm shows only its first block, and whether the loss is on purpose is not in the code.
+{ tries: regions(kind: [Select], hasDefault: true) { total complete rows(first: 200) { id owner { name place } ops { op place } succs { kind to { id ops { op place callee { name } effect } } } } } }

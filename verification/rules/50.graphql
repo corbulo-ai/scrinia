@@ -1,0 +1,10 @@
+# rule 50: What the code says is possible (a limit, a preview) is possible, and in the same amount.
+# kind: proof
+# names: all are Lido's WstETH: getWstETHByStETH is the preview, wrap the action, getSharesByPooledEth the calculation both must use, ERC20._mint what is given. For an ERC-4626 vault: previewDeposit, deposit, _convertToShares, _mint.
+# limits: It shows that preview and action use the same calculation, and that nothing is given before it. That both hand it the same amount, round the same way and see the same state is not covered.
+# limits: A limit that is announced (maxDeposit, available places) but refused by another test of the action is not found: compare the conditions of both.
+{ previews: functions(named: "WstETH.getWstETHByStETH", match: EndsWith, language: "Solidity") { total complete rows(first: 20) { name place
+    must_same_calculation: then(callee: ["getSharesByPooledEth"], claim: EveryPath) { result witness } } }
+  actions: functions(named: "WstETH.wrap", match: EndsWith, language: "Solidity") { total complete rows(first: 20) { name place
+    must_same_calculation: then(callee: ["getSharesByPooledEth"], claim: EveryPath) { result witness }
+    never_given_before: then(callee: ["ERC20._mint"], claim: SomePath, before: {callee: ["getSharesByPooledEth"]}) { result witness } } } }

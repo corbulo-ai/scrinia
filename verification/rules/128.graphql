@@ -1,0 +1,9 @@
+# rule 128: A flag such as "done", "started" or "paused" is set on every way it speaks of, and reset before the next round.
+# kind: proof
+# names: none; the flags are of Go's sync/atomic
+# limits: asks flags of type atomic.Bool that are taken with CompareAndSwap: on every way they are set again by Store or Swap. To which value is not looked at; a flag for "once and never again" comes out as Broken and is right.
+# limits: flags that are plain fields are only listed: under `field_writes` take the rows whose literal is true or false, and compare those of one field. `then` cannot tell which field a write is of.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ taken_flags: ops(callee: ["sync/atomic.Bool.CompareAndSwap"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    must_reset: then(callee: ["sync/atomic.Bool.Store", "sync/atomic.Bool.Swap"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  field_writes: ops(op: [FieldWrite]) { total complete rows(first: 1000) { place owner { name } access { path variable { name } } operands { op { literal } } } } }

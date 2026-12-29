@@ -1,0 +1,9 @@
+# rule 171: Code that runs later sees the values that were meant, not those a loop or another task has written since.
+# kind: proof
+# names: none
+# limits: asks that after a task is started, its starter assigns no local any more before it waits; it does not tie the assigned local to the one the closure captured: compare with closures.captures.
+# limits: only assignments that the function still holds in memory are seen, and what the started task itself writes gives Safe if. Since Go 1.22 a loop variable is new in each round. Callbacks that run later without a task are only listed.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ started: ops(effect: [Spawn], op: [Call]) { total complete rows(first: 200) { id place loops { region }
+    never_changed: then(op: [Assign, Store], claim: SomePath, before: {effect: [Join]}) { result witness } } }
+  closures: ops(op: [Closure]) { total complete rows(first: 500) { place captures { local mode definitions { total rows(first: 5) { place op } } } } } }

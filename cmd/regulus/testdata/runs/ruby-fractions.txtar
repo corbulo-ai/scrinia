@@ -1,0 +1,15 @@
+-- main.rb --
+# A fraction divided by 0 is no failure, so that control came past the first division says nothing of n.
+def fraction(x, y, n)
+  a = x / n # = Gap
+  a + y / n # = Gap
+end
+
+# Nor does it here: nothing says that n is no fraction.
+def whole(y, n)
+  a = 7 / n # = Gap
+  a + y / n # = Gap
+end
+
+n = ARGV.length
+puts fraction(1.5, 1, n), fraction(Float(ARGV[0]), 1, n), whole(1, n)

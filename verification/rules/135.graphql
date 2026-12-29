@@ -1,0 +1,7 @@
+# rule 135: All statements meant for a transaction run inside it, none beside it.
+# kind: proof
+# names: none of a repository; the begins and the statements are named as database/sql, sqlx and pgx name them (DB, Conn, Pool). An ORM or another language needs its own added.
+# limits: it follows the ways from the begin to its commit or rollback; every statement on the pool in between counts as beside it, also one that is meant to be outside. A type of the repository that is itself called DB or Pool counts too.
+# limits: it does not tell which statements outside any transaction should have been in one; the list of those is the recipe `transactions`.
+{ begins: ops(callee: ["DB.Begin", "DB.BeginTx", "DB.Beginx", "DB.BeginTxx", "DB.MustBegin", "Conn.BeginTx", "Conn.Begin", "Pool.Begin", "Pool.BeginTx"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place callee { name }
+    never_beside: then(callee: ["DB.Exec", "DB.ExecContext", "DB.Query", "DB.QueryContext", "DB.QueryRow", "DB.QueryRowContext", "DB.Get", "DB.GetContext", "DB.Select", "DB.SelectContext", "DB.NamedExec", "DB.NamedExecContext", "DB.Queryx", "DB.QueryxContext", "Pool.Exec", "Pool.Query", "Pool.QueryRow"], match: EndsWith, claim: SomePath, before: {callee: ["Tx.Commit", "Tx.Rollback"], match: EndsWith}) { result witness gaps { reason place } } } } }

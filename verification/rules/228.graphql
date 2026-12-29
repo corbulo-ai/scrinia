@@ -1,0 +1,7 @@
+# rule 228: A protection that was there before is still there.
+# kind: graph   (it compares two versions, and a proof is about one)
+# names: none
+# limits: run it on the index of the old and of the new version and compare: a check, a middleware or a function (by stableKey) that is in the old list only was lost. stableKey does not depend on the position.
+# limits: Only checks of known libraries have a role; the own checks of the repository have to be added by name (ops(callee: ["..."])). A check that is still there but tests less is seen only in its guards.
+{ checks: ops(callRole: [guard, gate, sanitizer, middleware], op: [Call]) { total complete rows(first: 2000) { place callee { name } callRoles { kind } owner { name stableKey } } }
+  routes { total complete rows(first: 2000) { method path place handler { name stableKey } middlewareComplete middleware { name } } } }

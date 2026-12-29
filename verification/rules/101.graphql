@@ -1,0 +1,5 @@
+# rule 101: The contract on the chain was built from this code, and its owner is the intended one.
+# kind: graph   (it compares records in files with the checkout; what is on the chain now is in no file)
+# names: none
+# limits: Reads the deployment records in the repository (Foundry, Hardhat); without records there are no rows. sourceOf says whether the commit is this one, not that the bytes are equal. The owner is only what the recorded changes say, so ask the chain for both.
+{ onChain: deployments { total complete leftOut gaps { reason read } rows { contract chain address outcome sender commit sourceOf declaration { name place } candidates { name place } changes { change value role savedAt } places } } }

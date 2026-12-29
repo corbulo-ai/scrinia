@@ -1,0 +1,11 @@
+# rule 251: A workflow run that a stranger can start gets no secret and no right to write.
+# kind: graph
+# (workflow jobs are not operations or functions, the only places where must and never can stand)
+# names: none
+# limits: keep the jobs with Event pull_request_target, issues, issue_comment or workflow_run, then read Right, env and secrets. No Right stated: the repository's settings decide, which are in no file. Who approves an environment is in no file either.
+# limits: tried only on indexes that left out .github/ (a gap says so), so no workflow row was seen; ask an index that holds the workflow files. Rows of compose files and Dockerfiles may be there too.
+{ programs { total complete gaps { reason read } rows(first: 2000) { name part place
+    properties(of: [Event, Right, Condition, Approval, After]) { property key value literal refersTo isDefault place scope }
+    env { rows { name refersTo place } }
+    uses { complete gaps { place read } rights { key value isDefault } rows { reference by place secrets { complete rows { name key } } } }
+    publishes { gaps { place read } rows { what place command environment credentials { complete rows { kind name place } } } } } } }

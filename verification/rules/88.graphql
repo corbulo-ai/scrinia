@@ -1,0 +1,10 @@
+# rule 88: The browser is redirected only to our own pages or to an allowed address.
+# kind: proof
+# names: fiber/v2.Ctx.* is the web library of an example (versity/versitygw): replace it by the request readers of yours; the other callees are of the Go library; gin and echo are named beside it
+# limits: asks that no text from the request becomes the target before it is parsed. That the parsed address is then compared with an allowed one is not asked: a parse alone counts as enough.
+# limits: where the repository calls none of the redirect functions every row is Safe if: read it as nothing redirects here. A Location header that is set by hand and a redirect made in the browser are not asked.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ given: ops(callRole: [source], op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_the_target: then(callee: ["net/http.Redirect", "fiber/v2.Ctx.Redirect", "gin.Context.Redirect", "echo.Context.Redirect"], match: EndsWith, same: Result, claim: SomePath, before: {callee: ["net/url.Parse"], match: EndsWith, same: Result}) { result witness } } }
+  read: ops(callee: ["fiber/v2.Ctx.Params", "fiber/v2.Ctx.Query", "fiber/v2.Ctx.Get", "fiber/v2.Ctx.Body", "fiber/v2.Ctx.FormValue", "fiber/v2.Ctx.Path"], match: EndsWith, op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_the_target: then(callee: ["net/http.Redirect", "fiber/v2.Ctx.Redirect", "gin.Context.Redirect", "echo.Context.Redirect"], match: EndsWith, same: Result, claim: SomePath, before: {callee: ["net/url.Parse"], match: EndsWith, same: Result}) { result witness } } } }

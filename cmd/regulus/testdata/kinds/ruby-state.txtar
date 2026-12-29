@@ -1,0 +1,30 @@
+Ruby, a program with something of each kind of state. After MAP a line names the kinds and the candidates that it holds,
+after MISSED those the graph does not show there, both written from the program.
+The graph places a field in the first line of its class, and a variable of the program in the first line of the file.
+Group: State
+-- main.rb --
+class Worker # MAP changing-type Worker; status @mode; counter @runs; cache @seen; variable $shared; variable Worker behind
+  def initialize
+    @mode = "slow"
+    @runs = 0
+    @seen = {}
+  end
+
+  def step(name)
+    @mode = "fast" if @mode == "slow"
+    @runs += 1
+    @seen[name] = 1 unless @seen[name]
+    f = File.open(name) # MISSED opened open
+    f.close
+    Time.now # MISSED clock step
+  end
+end
+
+$shared = nil
+
+def get
+  $shared = Worker.new if $shared.nil?
+  $shared
+end
+
+get.step("a")

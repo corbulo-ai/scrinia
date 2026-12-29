@@ -1,0 +1,9 @@
+# rule 86: A copy, conversion or merge carries over everything that matters.
+# kind: graph
+# (that a copy is whole means that every field of the type is written, a comparison of two lists, which no must or never states)
+# names: JobSummary is of an example (gogrlx/grlx) and must be replaced by the type that is copied; the first two lists go by the names Copy and Clone
+# limits: compare fields with writers: a field that the copying function does not write is missing from the copy. A copy made by assigning the whole object writes no single field and is complete.
+# limits: copies of another name (To..., From..., merge) have to be asked by name; whether an inner list is shared or copied, and what a conversion rounds or cuts off, is not asked. No Copy or Clone function occurs in the example.
+{ copies: functions(named: "Copy") { total complete rows(first: 200) { name place reads: ops(op: [FieldRead]) { complete rows(first: 100) { field { name } } } writes: ops(op: [FieldWrite]) { complete rows(first: 100) { field { name } } } } }
+  clones: functions(named: "Clone") { total complete rows(first: 200) { name place reads: ops(op: [FieldRead]) { complete rows(first: 100) { field { name } } } writes: ops(op: [FieldWrite]) { complete rows(first: 100) { field { name } } } } }
+  types(named: "JobSummary") { total complete rows(first: 5) { name place fields { rows { name writers { complete rows(first: 20) { place owner { name } } } } } } } }

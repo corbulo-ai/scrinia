@@ -1,0 +1,187 @@
+# rows(first:) is how much one answer holds, no limit: an answer that holds less than the total is refused.
+query facts {
+  overview { languageProfile {
+    language wholeNumbers nothing typeExcludesNothing failure truth operatorRunsCode withoutResult
+  } }
+}
+
+# Functions that share a name, in one file or in several, are told apart by their stable key.
+query code($name: String!, $file: String, $roles: Boolean = false) {
+  functions(named: $name, in: $file, match: Exact, tests: true) { total complete gaps { ...missing } rows(first: 100000) {
+    ...named language fileClass reached testOnly async entry
+    entries { total complete gaps { ...missing } rows(first: 100000) { place kind concurrent } }
+    captures { ...captured }
+    returned { total complete gaps { ...missing } rows(first: 100000) { id } }
+    ops { total complete gaps { ...missing } rows(first: 1000000) { id calleeComplete callee { ...named } calleeGaps { ...missing } callbacks { when function { ...named } } callbacksOpen } }
+    flow {
+      complete
+      gaps { ...missing }
+      entry { id }
+      blocks { total complete gaps { ...missing } rows(first: 100000) { id exit tryRegion { catcher { id } } returned { id } joins { id local recovered inputs { ...input } } ops { ...operation } } }
+      edges { total complete gaps { ...missing } rows(first: 100000) { from { id } to { id } kind exact order call { id } condition { ...tested } } }
+    }
+  } }
+}
+
+# How a function may be left without coming back, and what it calls.
+query calls($name: String!, $file: String) {
+  functions(named: $name, in: $file, match: Exact, tests: true) { total complete gaps { ...missing } rows(first: 100000) {
+    ...named
+    exits(kind: [Panic, NoReturn]) { total complete gaps { ...missing } }
+    ops(op: [Call, OpaqueCall]) { total complete gaps { ...missing } rows(first: 100000) { noReturn noReturnOpen calleeComplete calleeGaps { ...missing } callee { ...named } } }
+  } }
+}
+
+# Whatever leads to a function by its calls.
+query leading($name: String!, $file: String, $tests: Boolean) {
+  functions(named: $name, in: $file, match: Exact, tests: true) { total complete gaps { ...missing } rows(first: 100000) {
+    ...named
+    transitiveCallers(tests: $tests) { total complete gaps { ...missing } rows(first: 1000000) { ...named kind } }
+  } }
+}
+
+# The functions that a function's calls lead to.
+query below($name: String!, $file: String) {
+  functions(named: $name, in: $file, match: Exact, tests: true) { total complete gaps { ...missing } rows(first: 100000) {
+    ...named
+    transitiveCallees(tests: true) { total complete gaps { ...missing } rows(first: 1000000) { ...named } }
+  } }
+}
+
+query methods($name: String!) {
+  types(named: $name, match: Exact) { total complete gaps { ...missing } rows(first: 100000) { place usedByFunctions { total complete gaps { ...missing } rows(first: 100000) { ...named kind } } } }
+}
+
+# What could not be read at all.
+query absent {
+  files { complete gaps { ...missing } }
+}
+
+query units {
+  units { total complete gaps { ...missing } rows(first: 100000) { name language } }
+}
+
+query file($file: String!) {
+  files(in: $file) { total complete gaps { ...missing } rows(first: 100000) { path class language } }
+}
+
+# The operations that a rule names, and the functions of a name.
+query marked($callee: [String!], $match: NameMatch, $effect: [Effect!], $op: [OpKind!]) {
+  ops(callee: $callee, match: $match, effect: $effect, op: $op, tests: true) { total complete gaps { ...missing } rows(first: 1000000) { id place owner { ...named } calleeComplete callee { ...named } } }
+}
+
+# What the calls at a place run.
+query runs($place: String!, $op: [OpKind!]) {
+  at(place: $place, op: $op) { total complete gaps { ...missing } rows(first: 100000) { id callee { ...named } callbacks { function { ...named } } } }
+}
+
+# Where the value of an operation goes.
+query goes($place: String!, $op: [OpKind!]) {
+  at(place: $place, op: $op) { total complete gaps { ...missing } rows(first: 100000) { id resultUsed reach { complete gaps { ...missing } } } }
+}
+
+query matching($name: String!, $match: NameMatch) {
+  functions(named: $name, match: $match, tests: true) { total complete gaps { ...missing } rows(first: 1000000) { ...named } }
+}
+
+# Where the application waits for another actor.
+query waiting($effects: [Effect!]) {
+  ops(effect: $effects) { total complete gaps { ...missing } rows(first: 1000000) { id place owner { ...named } events { kind } } }
+}
+
+# The calls of which no function is known.
+query unresolved($operations: [OpKind!]) {
+  ops(op: $operations) { total complete gaps { ...missing } rows(first: 1000000) { owner { ...named } } }
+}
+
+query callers($name: String!, $file: String) {
+  functions(named: $name, in: $file, match: Exact, tests: true) { total complete gaps { ...missing } rows(first: 100000) {
+    ...named
+    callers { total complete gaps { ...missing } rows(first: 100000) { id place owner { ...named } } }
+  } }
+}
+
+# What a function's calls lead to, and what each of these runs and makes a value: whoever is handed one may run it.
+query holding($name: String!, $file: String, $tests: Boolean) {
+  functions(named: $name, in: $file, match: Exact, tests: true) { total complete gaps { ...missing } rows(first: 100000) {
+    ...named
+    ops(op: [Call, OpaqueCall, FuncRef, Closure]) { total complete gaps { ...missing } rows(first: 100000) { id ...runs } }
+    transitiveCallees(tests: $tests) { total complete gaps { ...missing } rows(first: 1000000) {
+      ...named
+      ops(op: [Call, OpaqueCall, FuncRef, Closure]) { total complete gaps { ...missing } rows(first: 100000) { ...runs } }
+    } }
+  } }
+}
+
+# Where a function is made a value: who holds it may run it.
+query held($name: String!) {
+  ops(callee: [$name], match: Exact, op: [FuncRef, Closure], tests: true) { total complete gaps { ...missing } rows(first: 100000) { id place callee { ...named } } }
+}
+
+# What failed, where the code tests what a call gave for it.
+query failures($name: String!, $file: String) {
+  conditions(owner: $name, in: $file, match: Exact, origin: ["CallError"], tests: true) { total complete gaps { ...missing } rows(first: 100000) { tests { id valueIdentity } } }
+}
+
+# The constants that are a text without a character.
+query empty($name: String!, $file: String) {
+  ops(owner: $name, in: $file, match: Exact, op: [Literal], literal: "", tests: true) { total complete gaps { ...missing } rows(first: 100000) { id } }
+}
+
+# Who touches a field. An operation gives its name without that of its type, so this asks for all that end so.
+query field($name: String!, $file: String) {
+  fields(named: $name, in: $file) { total complete gaps { ...missing } rows(first: 100000) {
+    name place
+    readers { ...touching }
+    writers { ...touching }
+  } }
+}
+
+query typed($name: String!, $file: String) {
+  types(named: $name, match: Exact, in: $file) { total complete gaps { ...missing } rows(first: 100000) {
+    name place
+    fields { total complete gaps { ...missing } rows(first: 100000) { name place } }
+  } }
+}
+
+# All of them at once: the graph finds one only by going through all.
+query objects {
+  syncObjects { total complete gaps { ...missing } rows(first: 100000) { id events { ...touching } } }
+}
+
+query column($name: String!) {
+  storeFields(named: [$name]) { total complete gaps { ...missing } rows(first: 100000) { id readers { ...touching } writers { ...touching } } }
+}
+
+# Of what may run beside the callees it is only asked whether it is code of the application, which has a place.
+fragment runs on Op { calleeComplete callee { ...named } calleeGaps { ...missing candidates { total rows(first: 100000) { name function { place } } } } }
+
+fragment missing on Gap { kind reason place at read }
+
+fragment named on Function { name place stableKey }
+
+fragment touching on OpList { total complete gaps { ...missing } rows(first: 100000) { id place owner { ...named } } }
+
+fragment operation on Op {
+  id place op sub literal local type width typeForm arrayLength iterSource valueIdentity mode dispatch mayPanic effect noReturn noReturnOpen runsAs runsAsOpen
+  field { name place readOnly }
+  operands { slot role op { id } }
+  definitions { reason op { id } join { id } }
+  inputs { from op { id } }
+  parameter { position name kind }
+  arguments { form op { id } binds { position } }
+  captures { ...captured inside { owner { ops(op: [Assign, AddrLocal, Closure]) { total complete gaps { ...missing } rows(first: 100000) { op local captures { local } } } } } }
+  events { kind object { id name place kind } why }
+  callRoles @include(if: $roles) { kind arguments }
+  storeTouches { mode collection { id name } }
+}
+
+fragment input on JoinInput { from op { id } join { id } }
+
+fragment captured on Capture { local mode inside { id owner { ...named } } definitions { total complete gaps { ...missing } rows(first: 100000) { id owner { ...named } } } }
+
+fragment tested on Condition {
+  ...part children { ...part children { ...part children { ...part children { ...part children { ...part children { ...part children { ...part } } } } } } }
+}
+
+fragment part on Condition { id kind operator literal place operands { id } }

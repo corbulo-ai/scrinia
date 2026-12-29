@@ -1,0 +1,9 @@
+# rule 84: All code that reads a fixed set of values knows every one of them, and a value that nobody handles is refused, or ignored on purpose.
+# kind: graph
+# (a switch without default is a fact of the code, no path is followed)
+# names: CircuitBreakerStore.state is s3-orchestrator's; put in the field or column that holds the set.
+# limits: openSwitches lists every switch that lets an unknown value pass in silence. Which values it lacks: compare tested (the values compared with, per place) with allowed of the column, or the constants of the type.
+# limits: A chain of if and else, a map from value to function, and a switch whose default is wrong are not in openSwitches.
+{ openSwitches: regions(kind: [Switch, TypeSwitch], hasDefault: false) { total complete rows(first: 300) { region owner { name place } } }
+  tested: conditions(field: "CircuitBreakerStore.state") { total complete rows(first: 200) { place operator literal branch { owner { name } } } }
+  columns: storeFields { total complete rows(first: 500) { qualifiedName allowed uses(role: [Filter, Key]) { complete rows(first: 20) { place storeUses { field { qualifiedName } role value texts } } } } } }

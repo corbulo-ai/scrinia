@@ -1,0 +1,8 @@
+# rule 2: Nobody reaches a protected action without being signed in.
+# kind: proof
+# names: all are of an example (stashapp/stash) and must be replaced: authenticateHandler.func2 is the function that asks for the sign-in, ServeHTTP is how it lets a request through (Ctx.Next in fiber), Store.Authenticate is the check.
+# limits: It proves that the sign-in function lets nothing through before the check was called, not that a failed check stops the request. Which routes have that function in front is only listed (routes); middleware of a library is not in the list, and middlewareComplete: false means that more may be missing.
+{ signIn: functions(named: "authenticateHandler.func2", match: EndsWith) { total complete rows(first: 100) { name place
+    ops(op: [Param]) { total complete rows(first: 100) { id place
+      never_let_through: then(callee: ["ServeHTTP"], claim: SomePath, before: {callee: ["Store.Authenticate"]}) { result witness gaps { reason place } } } } } }
+  routes { total complete rows(first: 1000) { method path place handler { name place } middleware { name place } middlewareComplete middlewareOpen } } }

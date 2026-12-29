@@ -1,0 +1,8 @@
+# rule 263: All code that reads a setting reads it the same way (default, unit, meaning), and the default is the documented one.
+# kind: graph   (it compares several reads of one setting with each other)
+# names: none
+# limits: rows with the same key are compared by hand: their defaults (source Default), the conversion that follows (ask uses of the row) and the value in files. unknown says why a key is not known; a setting read by a library that fills a structure is under fileSettings only.
+# limits: The documented default is in texts that are not indexed; .env.example files are, as Documents.
+{ reads: ops(effect: [EnvRead], op: [Call]) { total complete rows(first: 1000) { place owner { name } callee { name }
+    origins { complete rows { kind at { place literal } config { key flag unknown defaultRecorded valuesComplete values { source value withheld place scope } } } } } }
+  stated: fileSettings(in: ".") { total complete rows(first: 2000) { key is value withheld example place scope } } }

@@ -1,0 +1,37 @@
+{
+  "title": "Decision that asks the clock",
+  "asked": [
+    "What has expired",
+    "One decision uses",
+    "Dates and times",
+    "A clock reading"
+  ],
+  "effects": ["TimeRead"],
+  "lists": ["readings"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "deciding": { "members": {"readings": "owner.ops.rows"}, "but": [
+      {"field": "type", "notIn": ["Bool"], "with": {"field": "effect", "notIn": ["Store"], "with": {"field": "sub", "notIn": ["Eq", "Ne", "Lt", "Le", "Gt", "Ge", "LooseEq", "LooseNe"]}}},
+      {"field": "operands.op.valueIdentity", "notAs": "of.valueIdentity", "with": {"field": "operands.op.operands.op.valueIdentity", "notAs": "of.valueIdentity", "with":
+        {"field": "operands.op.operands.op.operands.op.valueIdentity", "notAs": "of.valueIdentity", "with": {"field": "operands.op.operands.op.operands.op.operands.op.valueIdentity", "notAs": "of.valueIdentity"}}}}
+    ] },
+    "readings": { "members": {"readings": ""} }
+  },
+  "order": {"text": "first those that read it most often", "by": [{"count": "readings", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "read inside a library", "field": "libraryFact", "is": "given", "named": "callee.name"},
+    {"text": "nothing seen in the function that reads it tests the reading or asks a store with it", "distinct": ["place"], "fewer": 1, "count": "deciding"}
+  ],
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "excluded": [
+    {"reason": "the time of a line in the log", "field": "effect", "in": ["Log"]}
+  ],
+  "search": [
+    "Every place that asks for the time or the date, and what it is compared with.",
+    "By name: System.currentTimeMillis, new Date, Clock and a clock of the program's own in Java; time.time, datetime.now, timezone.now in Python; time, gettimeofday, clock_gettime in C; block.timestamp and block.number in contracts."
+  ]
+}

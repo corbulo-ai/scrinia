@@ -1,0 +1,9 @@
+# rule 188: All pools together stay under what the other side takes (connections, requests), and none has the size zero.
+# kind: proof
+# names: none of a repository; the callees are of database/sql, sqlx and pgx
+# limits: asks that whoever opens a database pool of Go states its size on every way. A way on which opening failed needs none and comes out as Broken. The numbers are listed under `sizes`; that their sum stays under what the server takes is not in the code.
+# limits: pgx takes the size from its settings (a field, MaxConns), so its pools are not rows: `pgx_sizes` lists who writes it. Pools for HTTP and Redis are not asked.
+{ pools: ops(callee: ["sql.Open", "sql.OpenDB", "sqlx.Open", "sqlx.Connect", "sqlx.ConnectContext"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_state_size: then(callee: ["DB.SetMaxOpenConns"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  sizes: ops(callee: ["DB.SetMaxOpenConns", "DB.SetMaxIdleConns"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { place callee { name } arguments { position op { literal } } } }
+  pgx_sizes: ops(op: [FieldWrite], field: ["Config.MaxConns", "Config.MinConns"]) { total complete rows(first: 100) { place owner { name } } } }

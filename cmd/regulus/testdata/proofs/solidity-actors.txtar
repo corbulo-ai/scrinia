@@ -1,0 +1,35 @@
+Solidity, a call out of the contract. What is external is the entry. After MAP a line says what the map says of the
+places on it, written from the program. A contract takes no lock, waits for nothing and starts nothing.
+Rows: 5
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/Bank.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+// The language adds a constructor and what runs before it.
+contract Bank {
+    mapping(address => uint256) balances;
+
+    function deposit() external payable {
+        balances[msg.sender] += msg.value;
+    }
+
+    // Whoever is paid can come back in before the balance is written.
+    function withdraw() external {
+        uint256 v = balances[msg.sender];
+        (bool ok, ) = msg.sender.call{value: v}("");
+        require(ok);
+        balances[msg.sender] = 0;
+    }
+
+    function balance() external view returns (uint256) {
+        return balances[msg.sender];
+    }
+
+    // Nothing calls it, and nothing outside can.
+    function dead() private {
+        balances[msg.sender] = 0;
+    }
+}

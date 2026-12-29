@@ -1,0 +1,8 @@
+# rule 79: Two readers of the same bytes see the same messages, ending at the same place.
+# kind: proof
+# names: none; the callees are of encoding/json
+# limits: asks one sign of it: whoever reads a stream with a decoder also looks whether something is left behind the message. A second Decode that must give io.EOF is right too, but is not known and is then not counted.
+# limits: that two programs, or two parsers in one, see the same length, the same double keys and the same end is not asked; the graph can only list the readers of one kind of bytes. On the example every row was Safe if (the named calls do not occur).
+# checked: on one repository, no Broken; 2 Safe if read.
+{ streams: ops(callee: ["encoding/json.NewDecoder", "encoding/xml.NewDecoder", "gopkg.in/yaml.v3.NewDecoder"], match: Exact, op: [Call]) { total complete rows(first: 300) { id place owner { name }
+    must_end_known: then(callee: ["encoding/json.Decoder.More", "encoding/json.Decoder.Buffered", "encoding/json.Decoder.Token", "encoding/json.Decoder.InputOffset"], match: Exact, same: Result, claim: EveryPath) { result witness } } } }

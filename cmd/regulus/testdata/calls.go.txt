@@ -1,0 +1,154 @@
+// Calls one function of the package with each set of a few inputs, and says at which lines a failure that says CALLS_SAYS stopped it. The
+// test that runs the programs puts it beside them, with the functions by the line that declares them (functions).
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+	"unsafe"
+)
+
+func TestCalls(t *testing.T) {
+	debug.SetMaxStack(1 << 24) // a call that never ends its own calls stops soon
+	from, err := strconv.Atoi(os.Getenv("CALLS_FROM"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	of := reflect.ValueOf(functions[os.Getenv("CALLS_OF")])
+	program, sets := os.Args[:1], 4 // of the program itself, how many arguments it gets
+	in := make([]int, of.Type().NumIn())
+	if len(in) > 0 {
+		sets = 1
+		for i := range in {
+			sets *= len((&pool{}).of(of.Type().In(i), 0))
+		}
+	}
+	late := time.AfterFunc(time.Hour, func() { os.Exit(1) }) // it waits for ever
+	for n := from; n < sets; n++ {
+		fmt.Printf("\n@call %d\n", n)
+		late.Reset(time.Second)
+		os.Args = append(program[:1:1], strings.Fields(strings.Repeat("a ", n))...)
+		p, rest := &pool{}, n
+		args := make([]reflect.Value, len(in))
+		for i := range in {
+			all := p.of(of.Type().In(i), 0)
+			args[i], rest = all[rest%len(all)], rest/len(all)
+		}
+		once(func() { of.Call(args) })
+	}
+	fmt.Print("\n@end\n")
+}
+
+// once does it, and says where it fails so.
+func once(do func()) {
+	defer func() {
+		is := recover()
+		if is == nil || !strings.Contains(fmt.Sprint(is), os.Getenv("CALLS_SAYS")) {
+			return
+		}
+		at := make([]uintptr, 100)
+		frames := runtime.CallersFrames(at[:runtime.Callers(0, at)])
+		for f, more := frames.Next(); more; f, more = frames.Next() {
+			if f.Function == "runtime.gopanic" {
+				for strings.HasPrefix(f.Function, "runtime.") {
+					f, _ = frames.Next()
+				}
+				file, err := filepath.Rel(os.Getenv("CALLS_DIR"), f.File)
+				fmt.Printf("\n@fail %s:%d %v\n", file, f.Line, err)
+				return
+			}
+		}
+	}()
+	do()
+}
+
+// pool are the inputs of a call: one that is passed twice is the same object both times.
+type pool struct{ made map[reflect.Type][]reflect.Value }
+
+func (p *pool) of(t reflect.Type, depth int) []reflect.Value {
+	if out := p.made[t]; out != nil {
+		return out
+	}
+	var out []reflect.Value
+	few := func(t reflect.Type) []reflect.Value { v := p.of(t, depth+1); return v[:min(3, len(v))] }
+	switch t.Kind() {
+	case reflect.Bool:
+		out = []reflect.Value{reflect.ValueOf(false), reflect.ValueOf(true)}
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Float32, reflect.Float64:
+		for _, n := range []int64{0, 1, -1, 2, 5, 256, 1 << 32} {
+			out = append(out, reflect.ValueOf(n).Convert(t))
+		}
+	case reflect.String:
+		out = []reflect.Value{reflect.ValueOf(""), reflect.ValueOf("a")}
+	case reflect.Slice:
+		out = []reflect.Value{reflect.Zero(t)}
+		for _, v := range few(t.Elem()) {
+			out = append(out, reflect.Append(reflect.Zero(t), v, v))
+		}
+	case reflect.Array:
+		for _, v := range few(t.Elem()) {
+			a := reflect.New(t).Elem()
+			for i := range a.Len() {
+				a.Index(i).Set(v)
+			}
+			out = append(out, a)
+		}
+	case reflect.Map:
+		out = []reflect.Value{reflect.Zero(t)}
+		for _, v := range few(t.Elem()) {
+			m := reflect.MakeMap(t)
+			m.SetMapIndex(few(t.Key())[1], v)
+			out = append(out, m)
+		}
+	case reflect.Pointer:
+		if depth > 3 {
+			return []reflect.Value{reflect.Zero(t)}
+		}
+		for _, v := range few(t.Elem()) {
+			to := reflect.New(t.Elem())
+			to.Elem().Set(v)
+			out = append(out, to)
+		}
+	case reflect.Struct:
+		for n := range 3 {
+			s := reflect.New(t).Elem()
+			for i := range t.NumField() {
+				if t.Field(i).Type.Kind() == reflect.Interface || depth > 3 {
+					continue
+				}
+				all := few(t.Field(i).Type)
+				reflect.NewAt(t.Field(i).Type, unsafe.Pointer(s.Field(i).UnsafeAddr())).Elem().Set(all[n%len(all)])
+			}
+			out = append(out, s)
+		}
+	case reflect.Chan:
+		c := reflect.MakeChan(reflect.ChanOf(reflect.BothDir, t.Elem()), 1)
+		c.Close()
+		out = []reflect.Value{c.Convert(t)}
+	case reflect.Func:
+		for n := range 2 {
+			out = append(out, reflect.MakeFunc(t, func([]reflect.Value) []reflect.Value {
+				gives := make([]reflect.Value, t.NumOut())
+				for i := range gives {
+					all := few(t.Out(i))
+					gives[i] = all[n%len(all)]
+				}
+				return gives
+			}))
+		}
+	default:
+		out = []reflect.Value{reflect.Zero(t)}
+	}
+	if p.made == nil {
+		p.made = map[reflect.Type][]reflect.Value{}
+	}
+	p.made[t] = out
+	return out
+}

@@ -1,0 +1,7 @@
+# rule 31: Cryptographic methods, lengths and modes are strong enough, and a weak one that is offered is refused.
+# kind: proof
+# names: none; the callees are library functions of Go and Node. One of them has to exist in the repository.
+# limits: never_decides says that the result of a weak method is not compared in the same function or in one it calls. MD5 or SHA-1 for a purpose without an attacker is a row too. Key lengths are not read. least only lists what is set as the lowest TLS version: a server that sets none is no row. That a weak offer is refused is not covered.
+{ weak: ops(callee: ["crypto/md5.New", "crypto/md5.Sum", "crypto/sha1.New", "crypto/sha1.Sum", "crypto/des.NewCipher", "crypto/rc4.NewCipher", "crypto/cipher.NewCFBEncrypter", "crypto/cipher.NewCFBDecrypter", "crypto.createHash"], op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_decides: then(op: [Operator], same: Result, claim: SomePath) { result witness } } }
+  least: ops(op: [FieldWrite], field: ["tls.Config.MinVersion", "tls.Config.CipherSuites"]) { total complete rows(first: 100) { place access { path } origins { complete rows { kind at { place literal } } } } } }

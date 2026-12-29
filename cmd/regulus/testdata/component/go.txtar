@@ -1,0 +1,697 @@
+Each field or variable of a mutex says after LOCK what the order of the locks is there, and before it what it comes to.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	"os"
+	"plugin"
+
+	"example.com/m/bank"
+	"example.com/m/cross"
+	"example.com/m/handed"
+	"example.com/m/gate"
+	"example.com/m/held"
+)
+
+func main() {
+	b := bank.New(len(os.Args))
+	b.Move(1)
+	b.Read()
+	var g gate.Gate
+	g.There()
+	g.Back()
+	cross.Start()
+	var p cross.Pool
+	p.Run()
+	var o cross.Open
+	o.Copy()
+	o.Sync()
+	new(cross.Tested).Run(len(os.Args) > 1, len(os.Args) > 2)
+	new(cross.Never).Run(len(os.Args) > 1)
+	new(handed.Once).Run()
+	new(handed.Timer).Run()
+	more, err := plugin.Open(os.Args[1])
+	if err != nil {
+		return
+	}
+	if done, err := more.Lookup("Done"); err == nil {
+		held.All(done.(func()))
+	}
+}
+-- bank/bank.go --
+// Package bank takes its locks in every way there is.
+package bank
+
+import "sync"
+
+type Bank struct {
+	mu     sync.Mutex // Safe LOCK in order
+	ledger ledger
+	n      int
+}
+
+type ledger struct {
+	mu sync.RWMutex // Safe LOCK in order
+	n  int
+}
+
+func New(n int) *Bank { return &Bank{n: n} }
+
+func (b *Bank) Move(n int) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if n == 0 {
+		return
+	}
+	b.n -= n
+	b.ledger.add(n)
+}
+
+func (b *Bank) Read() int {
+	b.mu.Lock()
+	n := b.n
+	b.mu.Unlock()
+	return n + b.ledger.read()
+}
+
+func (l *ledger) add(n int) {
+	l.mu.Lock()
+	l.n += n
+	l.mu.Unlock()
+}
+
+func (l *ledger) read() int {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.n
+}
+-- gate/gate.go --
+// Package gate takes two locks in both orders, always under a third.
+package gate
+
+import "sync"
+
+type Gate struct {
+	outer sync.Mutex // Safe LOCK in order
+	left  sync.Mutex // Safe LOCK circle left right
+	right sync.Mutex // Safe LOCK circle left right
+	n     int
+}
+
+func (g *Gate) There() {
+	g.outer.Lock()
+	defer g.outer.Unlock()
+	g.left.Lock()
+	g.right.Lock()
+	g.n++
+	g.right.Unlock()
+	g.left.Unlock()
+}
+
+func (g *Gate) Back() {
+	g.outer.Lock()
+	defer g.outer.Unlock()
+	g.right.Lock()
+	g.takeLeft()
+	g.right.Unlock()
+}
+
+func (g *Gate) takeLeft() {
+	g.left.Lock()
+	defer g.left.Unlock()
+	g.n--
+}
+-- cross/cross.go --
+// Package cross takes two locks in both orders.
+package cross
+
+import "sync"
+
+var (
+	from sync.Mutex // Broken LOCK circle from to
+	to   sync.Mutex // Broken LOCK circle from to
+	n    int
+)
+
+// Start runs the two orders beside each other.
+func Start() {
+	go there()
+	back()
+}
+
+func there() {
+	from.Lock()
+	to.Lock()
+	n++
+	to.Unlock()
+	from.Unlock()
+}
+
+func back() {
+	to.Lock()
+	from.Lock()
+	n--
+	from.Unlock()
+	to.Unlock()
+}
+
+type Pool struct {
+	jobs sync.Mutex // Gap LOCK circle done jobs
+	done sync.Mutex // Gap LOCK circle done jobs
+	n    int
+}
+
+// Run starts several workers on one pool.
+func (p *Pool) Run() {
+	for i := 0; i < 4; i++ {
+		go p.work(i)
+	}
+}
+
+func (p *Pool) work(i int) {
+	if i%2 == 0 {
+		p.jobs.Lock()
+		p.done.Lock()
+		p.n++
+		p.done.Unlock()
+		p.jobs.Unlock()
+		return
+	}
+	p.done.Lock()
+	p.jobs.Lock()
+	p.n--
+	p.jobs.Unlock()
+	p.done.Unlock()
+}
+
+// Open has the two orders in two methods, and nothing says whether they run beside each other.
+type Open struct {
+	read  sync.Mutex // Gap LOCK circle read write
+	write sync.Mutex // Gap LOCK circle read write
+	n     int
+}
+
+func (o *Open) Copy() {
+	o.read.Lock()
+	defer o.read.Unlock()
+	o.write.Lock()
+	defer o.write.Unlock()
+	o.n++
+}
+
+func (o *Open) Sync() {
+	o.write.Lock()
+	defer o.write.Unlock()
+	o.read.Lock()
+	defer o.read.Unlock()
+	o.n--
+}
+
+// Tested has the two orders beside each other, each under a test, and both tests may hold.
+type Tested struct {
+	in  sync.Mutex // Gap LOCK circle in out
+	out sync.Mutex // Gap LOCK circle in out
+	n   int
+}
+
+func (t *Tested) Run(there, back bool) {
+	go t.there(there)
+	t.back(back)
+}
+
+func (t *Tested) there(is bool) {
+	if is {
+		t.in.Lock()
+		t.out.Lock()
+		t.n++
+		t.out.Unlock()
+		t.in.Unlock()
+	}
+}
+
+func (t *Tested) back(is bool) {
+	if is {
+		t.out.Lock()
+		t.in.Lock()
+		t.n--
+		t.in.Unlock()
+		t.out.Unlock()
+	}
+}
+
+// Never is the same, and never do both hold.
+type Never struct {
+	in  sync.Mutex // Gap LOCK circle in out
+	out sync.Mutex // Gap LOCK circle in out
+	n   int
+}
+
+func (v *Never) Run(there bool) {
+	go v.there(there)
+	v.back(!there)
+}
+
+func (v *Never) there(is bool) {
+	if is {
+		v.in.Lock()
+		v.out.Lock()
+		v.n++
+		v.out.Unlock()
+		v.in.Unlock()
+	}
+}
+
+func (v *Never) back(is bool) {
+	if is {
+		v.out.Lock()
+		v.in.Lock()
+		v.n--
+		v.in.Unlock()
+		v.out.Unlock()
+	}
+}
+-- held/held.go --
+// Package held calls other code while it holds a lock.
+package held
+
+import "sync"
+
+// All calls everything here.
+func All(done func()) {
+	(&Hook{OnDone: done}).Done()
+	(&Late{OnDone: done}).Done()
+	(&Spawned{OnDone: done}).Done()
+	new(Twice).Add(1)
+	var h Helped
+	h.Add()
+	h.Sub()
+	var t Tried
+	t.There()
+	t.Back()
+	k := NewKept()
+	k.Add()
+	w := &Swapped{mu: new(sync.Mutex)} // Gap LOCK circle mu, freed? held.go:179 held.go:182
+	w.Renew()
+	c := &Chain{far: new(Far)}
+	c.Add()
+	c.far = new(Far)
+	c.Add()
+	given()
+	NewTwo().Add()
+	b := &Behind{to: &Shown{mu: new(sync.Mutex)}} // Gap LOCK circle mu, freed? held.go:260
+	b.Add()
+	NewBehind(b.to).Add()
+	all([]*Item{new(Item), new(Item)})
+	c.lent()
+}
+
+type Hook struct {
+	mu     sync.Mutex // Gap LOCK unknown call held.go:48
+	OnDone func()
+	n      int
+}
+
+func (h *Hook) Done() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.n++
+	h.tell()
+}
+
+func (h *Hook) tell() { h.OnDone() }
+
+// Late calls it when the lock is given back.
+type Late struct {
+	mu     sync.Mutex // Safe LOCK in order
+	OnDone func()
+	n      int
+}
+
+func (l *Late) Done() {
+	l.mu.Lock()
+	l.n++
+	l.mu.Unlock()
+	l.OnDone()
+}
+
+// Spawned calls it in a goroutine of its own, which does not hold the lock.
+type Spawned struct {
+	mu     sync.Mutex // Safe LOCK in order
+	OnDone func()
+	n      int
+}
+
+func (s *Spawned) Done() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.n++
+	go s.OnDone()
+}
+
+// Twice takes its own lock again in a function it calls.
+type Twice struct {
+	mu sync.Mutex // Gap LOCK circle mu
+	n  int
+}
+
+func (t *Twice) Add(n int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if n > 0 {
+		t.Reset()
+	}
+	t.n += n
+}
+
+func (t *Twice) Reset() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.n = 0
+}
+
+// Helped takes and gives back its lock in functions of their own.
+type Helped struct {
+	mu    sync.Mutex // Gap LOCK circle inner mu
+	inner sync.Mutex // Gap LOCK circle inner mu
+	n     int
+}
+
+func (h *Helped) lock()   { h.mu.Lock() }
+func (h *Helped) unlock() { h.mu.Unlock() }
+
+func (h *Helped) Add() {
+	h.lock()
+	h.inner.Lock()
+	h.n++
+	h.inner.Unlock()
+	h.unlock()
+}
+
+func (h *Helped) Sub() {
+	h.inner.Lock()
+	defer h.inner.Unlock()
+	h.lock()
+	defer h.unlock()
+	h.n--
+}
+
+// Tried does not wait for its second lock.
+type Tried struct {
+	a sync.Mutex // Safe LOCK in order
+	b sync.Mutex // Safe LOCK in order
+	n int
+}
+
+func (t *Tried) There() {
+	t.a.Lock()
+	defer t.a.Unlock()
+	t.b.Lock()
+	defer t.b.Unlock()
+	t.n++
+}
+
+func (t *Tried) Back() {
+	t.b.Lock()
+	defer t.b.Unlock()
+	if !t.a.TryLock() {
+		return
+	}
+	defer t.a.Unlock()
+	t.n--
+}
+
+// Kept has its lock behind a pointer that is set once.
+type Kept struct {
+	mu *sync.Mutex // Safe LOCK in order
+	n  int
+}
+
+func NewKept() *Kept {
+	k := &Kept{mu: new(sync.Mutex)} // Safe LOCK in order
+	k.mu.Lock()
+	k.n = 1
+	k.mu.Unlock()
+	return k
+}
+
+func (k *Kept) Add() {
+	k.mu.Lock()
+	k.n++
+	k.mu.Unlock()
+}
+
+// Swapped gets another lock while its lock is held: the one it had is never given back.
+type Swapped struct {
+	mu *sync.Mutex // Gap LOCK circle mu, freed? held.go:179 held.go:182
+	n  int
+}
+
+func (s *Swapped) Renew() {
+	s.mu.Lock()
+	s.mu = new(sync.Mutex) // Gap LOCK circle mu, freed? held.go:179 held.go:182
+	s.mu.Unlock()
+	s.mu.Lock()
+	s.n++
+	s.mu.Unlock()
+}
+
+// Chain goes to a lock through a field that is given another value: that it gives back the lock it took is not known.
+type Chain struct{ far *Far }
+
+type Far struct {
+	mu sync.Mutex // Gap LOCK circle mu, freed? held.go:196
+	n  int
+}
+
+func (c *Chain) Add() {
+	c.far.mu.Lock()
+	c.far.n++
+	c.far.mu.Unlock()
+}
+
+// Given has another lock set by the function that made it, after others have it: the first one is never given back.
+type Given struct {
+	mu *sync.Mutex // Gap LOCK circle mu, freed? held.go:210 held.go:217
+	n  int
+}
+
+func given() {
+	g := &Given{mu: new(sync.Mutex)} // Gap LOCK circle mu, freed? held.go:210 held.go:217
+	go g.Add()
+	g.mu.Lock()
+	g.mu = new(sync.Mutex) // Gap LOCK circle mu, freed? held.go:210 held.go:217
+	g.mu.Unlock()
+	g.Add()
+}
+
+func (g *Given) Add() {
+	g.mu.Lock()
+	g.n++
+	g.mu.Unlock()
+}
+
+// Two sets its lock twice where it is made, and takes the first one between.
+type Two struct {
+	mu *sync.Mutex // Gap LOCK circle mu, freed? held.go:231 held.go:238
+	n  int
+}
+
+func NewTwo() *Two {
+	t := new(Two)
+	t.mu = new(sync.Mutex) // Gap LOCK circle mu, freed? held.go:231 held.go:238
+	t.mu.Lock()
+	t.mu = new(sync.Mutex) // Gap LOCK circle mu, freed? held.go:231 held.go:238
+	t.mu.Unlock()
+	return t
+}
+
+func (t *Two) Add() {
+	t.mu.Lock()
+	t.n++
+	t.mu.Unlock()
+}
+
+// Behind sets, while it is made, the lock of another object, which others have.
+type Behind struct{ to *Shown }
+
+type Shown struct {
+	mu *sync.Mutex // Gap LOCK circle mu, freed? held.go:260
+	n  int
+}
+
+func NewBehind(to *Shown) *Behind {
+	b := &Behind{to: to}
+	b.to.mu = new(sync.Mutex) // Gap LOCK circle mu, freed? held.go:260
+	return b
+}
+
+func (b *Behind) Add() { b.to.Add() }
+
+func (s *Shown) Add() {
+	s.mu.Lock()
+	s.n++
+	s.mu.Unlock()
+}
+
+// Item is taken in a loop, where one name stands for another item each time around.
+type Item struct {
+	some  sync.Mutex // Gap LOCK circle after some, freed? held.go:296
+	after sync.Mutex // Gap LOCK circle after some
+	every sync.Mutex // Safe LOCK in order
+	n     int
+}
+
+func all(items []*Item) {
+	for _, i := range items {
+		i.every.Lock()
+		i.n++
+		i.every.Unlock()
+	}
+	first(items)
+	one := items[0]
+	one.after.Lock()
+	one.after.Unlock()
+	last := items[1]
+	last.after.Lock()
+	first(items)
+	last.after.Unlock()
+}
+
+// first gives back the lock of the last item it took one of only.
+func first(items []*Item) {
+	for {
+		i := items[0]
+		items = items[1:]
+		i.some.Lock()
+		if i.n == 0 {
+			continue
+		}
+		i.some.Unlock()
+		return
+	}
+}
+
+// Lent is taken and given back by functions called on a variable.
+type Lent struct {
+	mu sync.Mutex // Safe LOCK in order
+	n  int
+}
+
+func (l *Lent) take() { l.mu.Lock() }
+func (l *Lent) give() { l.mu.Unlock() }
+
+func (c *Chain) lent() {
+	c.tree()
+	r := new(Recorder)
+	go r.Record()
+	r.Status()
+	for i := range 2 {
+		l := &Lent{n: i}
+		l.take()
+		c.far.n++
+		l.give()
+	}
+}
+
+// Tree takes its lock, and that of another tree, which it gives back, while it holds its own.
+type Tree struct {
+	mu   sync.Mutex // Gap LOCK circle mu
+	next *Tree
+}
+
+func (c *Chain) tree() { new(Tree).visit() }
+
+func (t *Tree) visit() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.next != nil {
+		t.next.visit()
+	}
+}
+
+// Recorder reads under its lock in a function that takes the lock to read again. A writer that waits between the two stops the
+// second one, where a waiting writer stops new readers.
+type Recorder struct {
+	mu sync.RWMutex // Gap LOCK circle mu
+	n  int
+}
+
+func (r *Recorder) Record() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.n++
+}
+
+func (r *Recorder) Status() int {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.n + r.summary()
+}
+
+func (r *Recorder) summary() int {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.n
+}
+-- handed/handed.go --
+// Package handed has functions that a call under a lock is given.
+package handed
+
+import (
+	"sync"
+	"time"
+)
+
+// Once runs what it is given before the call returns: under the lock.
+type Once struct {
+	first  sync.Mutex // Gap LOCK circle first second
+	second sync.Mutex // Gap LOCK circle first second
+	once   sync.Once
+	n      int
+}
+
+func (o *Once) Run() {
+	o.first.Lock()
+	o.once.Do(o.more)
+	o.first.Unlock()
+	o.second.Lock()
+	o.first.Lock()
+	o.n++
+	o.first.Unlock()
+	o.second.Unlock()
+}
+
+func (o *Once) more() {
+	o.second.Lock()
+	defer o.second.Unlock()
+	o.n++
+}
+
+// Timer runs what it is given on another thread: not under the lock, so there is no circle. What else the library does there is
+// not known.
+type Timer struct {
+	early sync.Mutex // Gap LOCK unknown call handed.go:44
+	late  sync.Mutex // Gap LOCK unknown call handed.go:44
+	n     int
+}
+
+func (t *Timer) Run() {
+	t.early.Lock()
+	time.AfterFunc(time.Second, t.more)
+	t.early.Unlock()
+	t.late.Lock()
+	t.early.Lock()
+	t.n++
+	t.early.Unlock()
+	t.late.Unlock()
+}
+
+func (t *Timer) more() {
+	t.late.Lock()
+	defer t.late.Unlock()
+	t.n++
+}

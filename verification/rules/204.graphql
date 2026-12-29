@@ -1,0 +1,11 @@
+# rule 204: A cancel reaches all the work below it and is not swallowed on the way.
+# kind: proof
+# names: none; the callees are of Go's context package
+# limits: asks that a cancel that is made is handed on, and that no function replaces it by a fresh one. never_fresh stands on every parameter: read only the rows of type context.Context.
+# limits: that the work below looks at the cancel (ctx.Done) and that a caught cancel is passed on is not asked. Go only.
+# checked: on one repository, 2 Broken read: 0 real, 2 false, 0 unclear.
+{ made: ops(callee: ["context.WithCancel", "context.WithTimeout", "context.WithDeadline"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place
+    must_handed_on: then(op: [Call, OpaqueCall], same: Result, claim: EveryPath) { result witness } } }
+  given: functions(calls: ["context.Background", "context.TODO"], match: Exact) { total complete rows(first: 200) { name place
+    ops(op: [Param]) { rows(first: 20) { place type
+      never_fresh: then(callee: ["context.Background", "context.TODO"], match: Exact, claim: SomePath) { result witness } } } } } }

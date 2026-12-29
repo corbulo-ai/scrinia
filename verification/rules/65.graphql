@@ -1,0 +1,13 @@
+# rule 65: A path from outside stays inside its folder, also through archives, uploads and links.
+# kind: proof
+# (only for archives: no way leads from reading an entry to making a file without a test of a path in between. For paths from requests and uploads the graph gives the lists under `paths`: which paths are allowed is not in the code's facts, so nothing is proved of them)
+# names: none; the callees are of the Go library
+# limits: any of the named tests between reading the entry and making the file counts, whatever it tests and whatever its outcome; that a link already in the folder is followed is not covered. zip archives in Go (a field read, no call) are not covered.
+# limits: `reached` is a place to read, `incomplete` is not "none"; prove says "not checked" of the rows of the lists, which is expected.
+{ entries: ops(callee: ["archive/tar.Reader.Next", "tarfile.TarFile.getmembers", "zipfile.ZipFile.infolist"], op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_unchecked: then(callee: ["os.Create", "os.OpenFile", "os.WriteFile", "os.Mkdir", "os.MkdirAll", "os.Symlink", "os.Link", "os.Rename"], claim: SomePath, before: {callee: ["path/filepath.IsLocal", "path/filepath.Rel", "strings.HasPrefix", "path/filepath.Base"]}) { result witness gaps { reason place } } } }
+  paths: ops(callRole: [sink], effect: [File], op: [Call]) { total complete
+    first: cohorts(along: Origins, argument: 0, target: {input: true, threat: [remote]}) { key count exact rows(first: 100) { place name reached path } }
+    checked: cohorts(along: Guards, target: {callee: "filepath.IsLocal|filepath.Rel|strings.HasPrefix|is_relative_to|commonpath"}) { key count exact rows(first: 100) { place name } } }
+  pairs: ops(callee: ["os.Rename", "os.Symlink", "os.Link"], op: [Call]) { total complete
+    second: cohorts(along: Origins, argument: 1, target: {input: true, threat: [remote]}) { key count exact rows(first: 100) { place name reached path } } } }

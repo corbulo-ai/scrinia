@@ -1,0 +1,8 @@
+# rule 260: A program gets work only when everything it needs is ready, and is not restarted only for being busy.
+# kind: proof
+# names: "*ealth*" is the usual name of the functions behind a check
+# limits: the proof is for "not restarted only for being busy": the function behind the check asks no store, network or other program. A check of readiness should ask them, so Broken is right there: read which property (Ready, Alive) names it.
+# limits: That work comes only when all is ready is listed: Ready, Alive and After of each program (a program without Ready gets work at once).
+{ checks: functions(named: "*ealth*") { total complete rows(first: 100) { name place
+    never_asks_others: then(effect: [Store, Network, ProcExec], claim: SomePath) { result witness } } }
+  programs { total complete gaps { reason read } rows(first: 500) { name part place properties(of: [Ready, Alive, After, Restart, RestartWait]) { property key value isDefault place } } } }

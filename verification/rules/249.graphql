@@ -1,0 +1,7 @@
+# rule 249: A switch that turns a protection off is off wherever the program really runs.
+# kind: graph   (the rule is about the values where the program runs, and then does not look at values of settings)
+# names: none; the field list is of usual names for such switches (a part is enough); add the repository's own
+# limits: Says what the files of this repository set and which programs they start. What the host, a secret store or another repository sets is not known. Settings read by a library that fills a structure (viper, flags) often leave the origin open: ask fileSettings(in: ".", key: ...) for the key.
+{ switches: ops(op: [FieldRead, GlobalRead], field: ["Insecure", "insecure", "SkipVerify", "SkipTLSVerify", "sslSkip", "SslSkip", "SkipIssuer", "SkipAuth", "AllowUnverified", "DisableAuth", "disableAuth"]) { total complete rows(first: 200) { place owner { name } access { path }
+    set: origins { complete rows { kind at { place literal } config { key flag valuesComplete values { source value withheld place scope } } } } } }
+  run: programs { total complete rows { name place properties(of: [Command]) { property value } } } }

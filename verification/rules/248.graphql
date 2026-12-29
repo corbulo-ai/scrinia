@@ -1,0 +1,8 @@
+# rule 248: A missing, empty or wrong setting opens nothing: a protection that is not configured refuses, and this is reported at the start.
+# kind: proof
+# names: LoadConfig, and any name with "alidate" in it, are how s3-orchestrator and grlx read and check their settings
+# limits: part: nothing is served after the settings are read unless they were checked first. Which settings the check covers is not proved: absent lists the comparisons of settings with an empty text.
+# limits: That an unset protection refuses is judged by hand on those rows (which side goes on). Languages where a missing setting is undefined: ask conditions for covers.
+{ read: ops(callee: ["LoadConfig"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    never_serves_unchecked: then(callee: ["ListenAndServe", "ListenAndServeTLS", "Serve"], match: EndsWith, claim: SomePath, before: {callee: ["alidate"], match: Contains}) { result witness } } }
+  absent: conditions(field: "Config", literal: "") { total complete rows(first: 500) { place operator source operands { place owner { name } } } } }

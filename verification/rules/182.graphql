@@ -1,0 +1,11 @@
+# rule 182: Every wait ends: there is a limit on the whole wait, for something outside or for another part of the program.
+# kind: proof
+# names: none of a repository; the locks are those of the Go, Java and Python libraries
+# limits: the proof is about locks only: a taken lock is given back on every path of the function. Waits on channels, groups and conditions are not asked, and Rust locks have no release call to name.
+# limits: waits for something outside are only listed, under `waits`: `unlimited` tells on which ways no limit was found. Limits on a Go http.Client's Transport, a dialer or a connection are not read.
+# limits: a way on which a plain library call (fmt.Println, strings.Builder.String) raises between lock and unlock comes out as Broken. The list takes the first 100 locks.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ taken: ops(callee: ["sync.Mutex.Lock", "sync.RWMutex.Lock", "sync.RWMutex.RLock", "locks.Lock.lock", "locks.ReentrantLock.lock", "threading.Lock.acquire"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place
+    must_released: then(effect: [LockRelease], claim: EveryPath, same: Subject) { result } } }
+  waits: ops(wait: [Unlimited, PartLimited, Undecided]) { total complete rows(first: 200) { place owner { name } callee { name }
+    waitLimits { unlimited complete rows { part seconds limit { is } setBy { place } } } } } }

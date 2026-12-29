@@ -1,0 +1,51 @@
+Two threads take two monitors, both in the same order, and nobody waits for ever. A method of another class takes a monitor that it has again; that class may be extended, and which method the call then runs is not known.
+-- Main.java --
+public class Main {
+    private final Object first = new Object();
+    private final Object second = new Object();
+    private int n;
+
+    public static void main(String[] args) {
+        Main m = new Main();
+        new Thread(m::up).start();
+        m.down();
+    }
+
+    void up() {
+        synchronized (first) { // = Safe
+            synchronized (second) { // = Safe
+                n++;
+            }
+        }
+    }
+
+    void down() {
+        synchronized (first) { // = Safe
+            synchronized (second) { // = Safe
+                n--;
+            }
+        }
+    }
+}
+-- Counter.java --
+public class Counter {
+    private int n;
+
+    public static void main(String[] args) {
+        Counter c = new Counter();
+        c.add(1);
+        System.out.println(c.value());
+    }
+
+    void add(int by) {
+        synchronized (this) { // = Not finished: which locks a call takes
+            n = value() + by;
+        }
+    }
+
+    int value() {
+        synchronized (this) { // = Not finished: which locks a call takes
+            return n;
+        }
+    }
+}

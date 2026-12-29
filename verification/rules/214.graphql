@@ -1,0 +1,8 @@
+# rule 214: A limit holds on every way by which the same thing can come in.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows for one limit that each function which reads a whole input has set a limit on its size before. A limit set by the caller, by a middleware or for the whole server is not seen, so such a row is Broken.
+# limits: For a limit of the repository put the action in calls and in then, and the test of the limit in before. Input that is no web request (a file, a pipe) is a row as well.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ ways_in: functions(calls: ["encoding/json.NewDecoder", "io.ReadAll", "io/ioutil.ReadAll"], match: Exact) { total complete rows(first: 200) { name place entry
+    never_without_the_limit: then(callee: ["encoding/json.NewDecoder", "io.ReadAll", "io/ioutil.ReadAll"], match: Exact, claim: SomePath, before: {callee: ["net/http.MaxBytesReader", "io.LimitReader"], match: Exact}) { result witness } } } }

@@ -1,0 +1,11 @@
+# rule 132: After every operation a data structure is still intact (sorted, linked both ways, size equal to content).
+# kind: proof
+# names: RateLimiter and LocationCache are of an example (afreidah/s3-orchestrator): types that hold a structure. Put in the repository's own.
+# limits: asks one part of being intact: no writer of the structure fails halfway, that is no error is made and no panic raised after an element was changed (never_left_half), and every change of an element ends in giving the lock back (must_unlock).
+# limits: that a list is sorted, linked both ways or as long as its counter says is a statement about values, which must and never cannot make.
+{ limiter_changes: ops(op: [ElemWrite, Invalidate], owner: "RateLimiter.", match: Contains) { total complete rows(first: 200) { id place owner { name }
+    never_left_half: then(callee: ["fmt.Errorf", "errors.New", "panic"], claim: SomePath) { result witness }
+    must_unlock: then(effect: [LockRelease], claim: EveryPath) { result witness gaps { reason place } } } }
+  cache_changes: ops(op: [ElemWrite, Invalidate], owner: "LocationCache.", match: Contains) { total complete rows(first: 200) { id place owner { name }
+    never_left_half: then(callee: ["fmt.Errorf", "errors.New", "panic"], claim: SomePath) { result witness }
+    must_unlock: then(effect: [LockRelease], claim: EveryPath) { result witness gaps { reason place } } } } }

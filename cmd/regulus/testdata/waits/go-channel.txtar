@@ -1,0 +1,44 @@
+A function has a lock and waits for a value from a channel, itself or in a function that it calls. Who sends the value takes the same lock first: neither goes on. A value may also never come, so no lock is called safe under which one is waited for.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+var (
+	here   sync.Mutex
+	called sync.Mutex
+	first  = make(chan int)
+	second = make(chan int)
+	n      int
+)
+
+func main() {
+	go one()
+	go two()
+	here.Lock() // = Not finished
+	n += <-first
+	here.Unlock()
+	called.Lock() // = Not finished
+	n += next()
+	called.Unlock()
+}
+
+func next() int { return <-second }
+
+func one() {
+	here.Lock() // = Not finished
+	n++
+	here.Unlock()
+	first <- 1
+}
+
+func two() {
+	called.Lock() // = Not finished
+	n++
+	called.Unlock()
+	second <- 1
+}

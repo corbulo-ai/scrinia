@@ -1,0 +1,9 @@
+# rule 68: A check of a name, path or address matches at its boundaries, not somewhere in the middle.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks that a cleaned path or a host name is not tested by a bare prefix, suffix or part. A test with a separator at the end ("/data/") is right and still comes out as Broken: under tests, origins give the text compared with.
+# limits: a pattern without ^ and $ is not asked; Go only.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ paths: ops(callee: ["path.Clean", "path/filepath.Clean", "path/filepath.Join", "path.Join", "path/filepath.Abs", "net/url.URL.Hostname"], match: Exact, op: [Call]) { total complete rows(first: 500) { id place callee { name }
+    never_in_the_middle: then(callee: ["strings.HasPrefix", "strings.HasSuffix", "strings.Contains"], match: Exact, same: Result, claim: SomePath) { result witness } } }
+  tests: ops(callee: ["strings.HasPrefix", "strings.HasSuffix", "strings.Contains"], match: Exact, op: [Call]) { total complete rows(first: 500) { place owner { name } callee { name } origins(argument: 1) { complete rows { kind at { literal } } } } } }

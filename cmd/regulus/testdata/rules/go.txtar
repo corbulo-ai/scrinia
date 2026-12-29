@@ -1,0 +1,365 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- tools/broken.py --
+def f(:
+  x = = 1
+-- main.go --
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"plugin"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+)
+
+func begin()  { print("begin") }
+func finish() { print("finish") }
+func burn()   { print("burn") }
+
+// The two tests are of one number, and one of them holds.
+func paired(n int) {
+	begin() // must: Safe, never: Safe
+	if n > 3 {
+		finish()
+	}
+	if n <= 3 {
+		finish()
+	}
+}
+
+func left(n int) {
+	begin() // must: Broken, never: Safe
+	if n > 3 {
+		finish()
+	}
+}
+
+func apart(n int) {
+	if n > 3 {
+		begin() // must: Broken, never: Safe
+	}
+	if n < 2 {
+		burn()
+	}
+}
+
+func burned() {
+	begin() // must: Safe, never: Broken
+	finish()
+	burn()
+}
+
+// What is asked may fail by its values, and what it does last is run then too.
+func shared(n int) int {
+	defer func() { print("shared") }()
+	return 100 / n
+}
+
+func byShare(n int) {
+	begin() // must: Broken, never: Safe
+	if shared(n) > 3 {
+		finish()
+	}
+}
+
+// Which function it is that runs is not known here.
+func handed(f func()) {
+	begin() // must: Safe if, never: Safe if, taken: Safe if
+	f()
+}
+
+func inner() { finish() }
+
+func below() {
+	begin() // must: Safe, never: Safe
+	inner()
+}
+
+// Begun in every round, and ended once.
+func rounds(n int) {
+	for i := 0; i < n; i++ {
+		begin() // must: Safe, never: Safe
+	}
+	finish()
+}
+
+func eachRound(n int) {
+	for i := 0; i < n; i++ {
+		begin() // must: Safe, never: Safe
+		finish()
+	}
+}
+
+// It is broken; what the rounds leave in i is not known, so whether control comes past the loop is not either.
+func neverEnded(n int) {
+	for i := 0; i < n; i++ {
+		begin() // must: Safe if, never: Safe
+	}
+}
+
+// Both are broken, and not decided for the same reason.
+func nextRound(n int) {
+	for i := 0; i < n; i++ {
+		burn()
+		begin() // must: Safe if, never: Safe if
+	}
+}
+
+func deferred() {
+	begin() // must: Safe, never: Safe
+	defer finish()
+}
+
+// A library runs the function that it is handed, at once.
+func mapped(s string) string {
+	begin() // must: Broken, never: Safe if
+	return strings.Map(func(r rune) rune { burn(); return r }, s) // ran: Safe if
+}
+
+type byBurning []int
+
+func (b byBurning) Len() int           { return len(b) }
+func (b byBurning) Less(i, j int) bool { burn(); return b[i] < b[j] }
+func (b byBurning) Swap(i, j int)      { b[i], b[j] = b[j], b[i] }
+
+// Nothing says what is called here: that is so on this way alone, and the rule is decided everywhere else.
+func loaded(p *plugin.Plugin) {
+	begin() // must: Safe if, never: Safe if
+	run, _ := p.Lookup("Run")
+	run.(func())()
+}
+
+// Behind finish burn may come, and not before it.
+func cutBehind() {
+	begin() // must: Safe, never: Broken, cut: Safe
+	finish()
+	burn()
+}
+
+func cutBefore() {
+	begin() // must: Safe, never: Broken, cut: Broken
+	burn()
+	finish()
+}
+
+func cutPerhaps(p *plugin.Plugin) {
+	begin() // must: Safe if, never: Broken, cut: Safe if
+	run, _ := p.Lookup("Run")
+	run.(func())()
+	burn()
+}
+
+// It is handed an object, and runs a method of it.
+func sorted(b byBurning) {
+	begin() // must: Broken, never: Safe if
+	sort.Sort(b)
+}
+
+// What a library runs here is known, the function that it is handed: that never is broken is not followed into it yet.
+func sortedBy(s []int) {
+	begin() // must: Broken, never: Safe if
+	slices.SortFunc(s, burning)
+}
+
+func burning(a, b int) int { burn(); return a - b }
+
+// The library is handed the function one call further down.
+func mappedBelow(s string) string {
+	begin() // must: Broken, never: Safe if
+	return upper(s)
+}
+
+func upper(s string) string {
+	return strings.Map(func(r rune) rune { burn(); return r }, s) // ran: Safe if
+}
+
+type shown int
+
+func (shown) String() string { burn(); return "shown" }
+
+// To print the value the library calls its method, and only the conversion has the type.
+func printedObject() {
+	begin() // must: Broken, never: Safe if
+	fmt.Println("one", shown(1)) // ran: Safe if
+}
+
+func printedNumber(n int) {
+	begin() // must: Broken, never: Safe
+	fmt.Println("one", n) // ran: Safe
+}
+
+// It calls a library and hands it nothing.
+func printed() {
+	begin() // must: Broken, never: Safe
+	_ = os.Getenv("HOME")
+}
+
+// What a call does itself is over when the way behind it begins, but not what it starts.
+func burnedWithin() {
+	atOnce(burn) // ran: Safe
+}
+
+func atOnce(f func()) { f() }
+
+func burnedLater() {
+	time.AfterFunc(time.Second, burn) // ran: Safe if
+}
+
+func spawnedWithin() {
+	later(burn) // ran: Safe if
+}
+
+func later(f func()) { go f() }
+
+// The graph has all of what is called here, and what is started is no part of what comes behind the row.
+func spawnedInside() {
+	kick() // ran: Safe if
+}
+
+func kick() { go burn() }
+
+func spawnedHarmless() {
+	push() // ran: Safe
+}
+
+func push() { go finish() }
+
+func spawnedBehind() {
+	begin() // must: Broken, never: Broken
+	go burn()
+}
+
+func spawnedBelow() {
+	begin() // must: Broken, never: Broken
+	kick()  // ran: Safe if
+}
+
+var errNone = errors.New("none")
+
+func start(n int) error {
+	if n > 3 {
+		return errNone
+	}
+	return nil
+}
+
+func tested(n int) error {
+	if err := start(n); err != nil { // started: Safe
+		return err
+	}
+	finish()
+	return nil
+}
+
+func untested(n int) {
+	_ = start(n) // started: Broken
+}
+
+type failed struct{}
+
+func (failed) Error() string { return "failed" }
+
+type file struct{ n int }
+
+func open(n int) (*file, error) {
+	if n == 0 {
+		return nil, failed{}
+	}
+	return &file{n}, nil
+}
+
+func (f *file) shut() { print(f.n) }
+
+func (f *file) size() (int, error) {
+	if f.n > 3 {
+		return 0, failed{}
+	}
+	return f.n, nil
+}
+
+func whole(n int) error {
+	f, err := open(n) // opened: Safe
+	if err != nil {
+		return err
+	}
+	f.shut()
+	return nil
+}
+
+// It goes to who called, but not where the call in between fails: there it is broken, and not decided, for the failure that is given
+// back may have the file.
+func returned(n int) (*file, error) {
+	f, err := open(n) // opened: Safe if
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.size(); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+func givenBack(n int) (*file, error) {
+	f, err := open(n) // opened: Safe if
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// It is broken; that g is no other name of f is not known.
+func other(n int, g *file) {
+	f, err := open(n) // opened: Safe if
+	if err != nil {
+		return
+	}
+	print(f.n)
+	g.shut()
+}
+
+func main() {
+	paired(1)
+	left(1)
+	apart(5)
+	burned()
+	byShare(50)
+	handed(burn)
+	handed(finish)
+	below()
+	rounds(2)
+	eachRound(2)
+	neverEnded(2)
+	nextRound(2)
+	deferred()
+	mapped("a")
+	loaded(nil)
+	cutBehind()
+	cutBefore()
+	cutPerhaps(nil)
+	sorted(byBurning{2, 1})
+	sortedBy([]int{2, 1})
+	mappedBelow("a")
+	printedObject()
+	printedNumber(1)
+	printed()
+	burnedWithin()
+	burnedLater()
+	spawnedWithin()
+	spawnedInside()
+	spawnedHarmless()
+	spawnedBehind()
+	spawnedBelow()
+	_ = tested(len(os.Args))
+	untested(len(os.Args))
+	_ = whole(len(os.Args))
+	_, _ = returned(len(os.Args))
+	_, _ = givenBack(len(os.Args))
+	other(len(os.Args), &file{})
+}

@@ -1,0 +1,7 @@
+# rule 269: The image that is started is the one built from this code.
+# kind: graph   (programs are no operations or functions, the only places where must and never can stand)
+# names: none
+# limits: a program with an Image and no Build runs what a registry holds; where containerCalls has a Builds row with the same image, a tag that can be moved still does not say which code it was. With both Build and Image, an old local image may be started.
+# limits: workflow files (.github/) were left out of every index tried, so no workflow row was seen. Which image is pushed where is known only from scripts that are read.
+{ programs { total complete gaps { reason read } rows(first: 500) { name part place final properties(of: [Image, Build, BuildFile, BuildStage, From]) { property key value literal refersTo place } } }
+  containerCalls { total complete gaps { reason read } rows(first: 500) { of place does program declared image runs files { path } } } }

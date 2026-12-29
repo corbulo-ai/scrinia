@@ -1,0 +1,8 @@
+# rule 124: Only the owner ends a thing (transaction, stream, connection); code that was only lent it leaves it open.
+# kind: proof
+# names: the folder in in: is s3-orchestrator's; put in one of the repository's.
+# limits: A parameter that is closed counts as lent, also where the function is meant to take it over (a constructor, a Close helper): those come out Broken and have to be read. The receiver is a parameter too.
+# limits: A thing kept in a field, or closed through another variable, is not followed. All parameters are rows, so narrow the folder; the first 200.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ lent: ops(op: [Param], in: "s3-orchestrator/internal/storage/") { total complete rows(first: 200) { id place local type owner { name }
+    never_ended: then(callee: ["Close", "Commit", "Rollback"], claim: SomePath, same: Result) { result witness } } } }

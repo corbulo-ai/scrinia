@@ -1,0 +1,8 @@
+# rule 272: The library versions used are the locked ones and fit the range asked for, and shipped code uses no library meant for tests.
+# kind: graph   (versions are in files; test code in shipped code is a list, and the proof from each main did not finish)
+# names: none
+# limits: breaks the rule: a dependency without lockedAt or with a versionGap; a row of test_code (a call of a library meant for tests in code that is no test). Whether version fits requested is compared by hand.
+# limits: A dependency with the group Dev or Test that shipped code imports is found only by comparing names with units. The build may ignore the lock file: read the commands (npm install, not npm ci).
+{ dependencies { total complete gaps { reason place read } rows(first: 2000) { name ecosystem version requested form groups relation place lockedAt integrity replacedAt versionGap { reason read } } }
+  test_code: ops(effect: [TestDouble, TestSetup, TestTeardown, Assert], op: [Call]) { total complete rows(first: 200) { place callee { name } owner { name fileClass } } }
+  imported: units(origin: Library) { total complete rows(first: 2000) { package } } }

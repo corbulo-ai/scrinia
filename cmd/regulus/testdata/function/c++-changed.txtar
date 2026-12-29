@@ -1,0 +1,53 @@
+-- main.cpp --
+#include <memory>
+#include <string>
+#include <vector>
+
+// An object stays the same one where what it holds is changed: its length and its truth are not what they were.
+static int text(int x) {
+    std::string s = "ab";
+    if (s.size() > 0) {
+        s.clear();
+        return x / s.size(); // Gap MODEL Eq(Call@10, 0) if Gt(Call@8, 0)
+    }
+    return 0;
+}
+
+static int made(int x) {
+    std::vector<int> xs{1};
+    if (xs.size() > 0) {
+        xs.clear();
+        return x / xs.size(); // Gap MODEL Eq(Call@19, 0) if Gt(Call@17, 0)
+    }
+    return 0;
+}
+
+struct Slot {
+    int *at = nullptr;
+    void drop() { at = nullptr; }
+    explicit operator bool() const { return at != nullptr; }
+};
+
+static int held(int x, int y, Slot p) {
+    if (p) {
+        p.drop();
+        if (!p) {
+            return x / y; // Gap MODEL Eq(y, 0) if Convert Value@31 and Neither(Convert Value@33)
+        }
+    }
+    return 0;
+}
+
+static int equal(int x, int y, std::string &s, const std::string &t) {
+    if (s == t) {
+        s.clear();
+        if (s != t) {
+            return x / y; // Gap MODEL Eq(y, 0) if Call@41 and Call@43
+        }
+    }
+    return 0;
+}
+
+static std::string one = "a", two = "a";
+
+int main() { return text(1) + made(1) + held(1, 0, Slot{}) + equal(1, 0, one, two); }

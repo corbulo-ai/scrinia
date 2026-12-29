@@ -1,0 +1,7 @@
+# rule 199: If a function fails halfway, the state is as before or one that was planned for: the object is still usable, or marked as broken.
+# kind: proof
+# names: none
+# limits: asks that after a field or package variable was changed no error is made in the same function or its callees. A field of an object that is thrown away on failure counts too, so read a Broken row.
+# limits: an error that comes from a library or a callee and is only handed on is not seen as made here; elements of maps and lists are not asked. The first 300 writes.
+{ changes_first: ops(op: [FieldWrite, GlobalWrite]) { total complete rows(first: 300) { id place owner { name } access { path }
+    never_fails_after: then(callee: ["fmt.Errorf", "errors.New"], match: Exact, claim: SomePath) { result witness } } } }

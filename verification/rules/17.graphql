@@ -1,0 +1,7 @@
+# rule 17: What was checked is what gets used: the same object, the same address, the same request.
+# kind: proof
+# names: none; the callees are Go's file functions and one library for extended attributes. For other languages put in their functions.
+# limits: Files only, and any later use of a file by name counts, also of another file: the paths are not compared, so Broken has to be read. Addresses checked and then connected to, and requests checked and then read again, are not covered.
+# checked: on one repository, 1 Broken read: 1 real, 0 false, 0 unclear.
+{ checked: ops(callee: ["os.Stat", "os.Lstat", "path/filepath.EvalSymlinks", "github.com/pkg/xattr.Get"], op: [Call]) { total complete rows(first: 500) { id place callee { name } owner { name }
+    never_opened_by_name: then(callee: ["os.Open", "os.OpenFile", "os.Create", "os.Remove", "os.RemoveAll", "os.Rename", "os.ReadFile", "os.Chown", "os.Chmod"], claim: SomePath, assume: [OutsideReturns]) { result witness } } } }

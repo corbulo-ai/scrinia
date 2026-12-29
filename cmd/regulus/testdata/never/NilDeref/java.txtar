@@ -1,0 +1,247 @@
+-- src/main/java/m/Main.java --
+package m;
+
+class Box {
+  int n;
+  Box next;
+}
+
+public class Main {
+  static int read(Box b) {
+    return b.n; // = Broken
+  }
+
+  static int checked(Box b) {
+    if (b == null) {
+      return 0;
+    }
+    return b.n; // = Safe
+  }
+
+  static int twice(int k) {
+    Box b = find(k);
+    int x = b.n; // = Gap
+    return x + b.n; // = Safe
+  }
+
+  static int made() {
+    Box b = new Box();
+    return b.n; // = Safe
+  }
+
+  static Box none() {
+    return null;
+  }
+
+  static int result() {
+    return none().n; // = Broken
+  }
+
+  static Box find(int k) {
+    if (k > 0) {
+      return null;
+    }
+    return new Box();
+  }
+
+  static int unlooked(int k) {
+    return find(k).n; // = Gap
+  }
+
+  static int looked(int k) {
+    Box b = find(k);
+    if (b != null) {
+      return b.n; // = Safe
+    }
+    return 0;
+  }
+
+  static int meets(int k) {
+    Box b = null;
+    if (k > 5) {
+      b = new Box();
+    }
+    return b.n; // = Gap
+  }
+
+  static int held(Box b) {
+    b.next = null; // = Safe
+    return b.next.n; // = Gap
+  }
+
+  static int guarded(Box b) {
+    if (b.next != null) { // = Safe
+      return b.next.n; // = Safe, if nothing else changes next between its reads
+    }
+    return 0;
+  }
+
+  static void clears(Box b) {
+    b.next = null; // = Safe
+  }
+
+  static int called(Box b) {
+    if (b.next != null) { // = Safe
+      clears(b);
+      return b.next.n; // = Gap
+    }
+    return 0;
+  }
+
+  static int library(String name) {
+    return System.getenv(name).length(); // = Gap
+  }
+
+  static int caught(String text) {
+    try {
+      return Integer.parseInt(text);
+    } catch (RuntimeException e) {
+      return none().n; // = Gap
+    }
+  }
+
+  static int dropped(Box b) {
+    try {
+      return b.n; // = Safe
+    } catch (IllegalStateException e) {
+      return none().n; // = Safe: no run comes here
+    }
+  }
+
+  public static void main(String[] args) {
+    int k = args.length; // = Gap
+    System.exit(checked(null) + checked(new Box()) + made() + looked(k) + twice(k) + unlooked(k) + meets(k) + library("HOME") + held(new Box()) + guarded(new Box()) + called(new Box()) + dropped(new Box()) + caught("no number") + result() + read(null));
+  }
+}
+-- src/main/java/m/Names.java --
+package m;
+
+interface Named {
+  String first();
+
+  String last();
+}
+
+class Full implements Named {
+  public String first() {
+    return "a";
+  }
+
+  public String last() {
+    return "b";
+  }
+}
+
+public class Names {
+  static String both(Named by) {
+    String first = by.first(); // = Broken
+    return first + by.last(); // = Safe
+  }
+
+  public static void main(String[] args) {
+    both(new Full());
+    both(null);
+  }
+}
+
+class Either {
+  static String either(Named by) {
+    try {
+      by.first(); // = Broken
+    } catch (NullPointerException e) {
+      return by.last(); // = Gap
+    }
+    return by.last(); // = Safe
+  }
+
+  public static void main(String[] args) {
+    either(new Full());
+    either(null);
+  }
+}
+-- src/main/java/m/Words.java --
+package m;
+
+public class Words {
+  static int size(String word) {
+    return word.length(); // = Safe
+  }
+
+  public static void main(String[] args) {
+    System.exit(size("nothing") + size("null"));
+  }
+}
+-- src/main/java/m/Once.java --
+package m;
+
+interface Makes {
+  Kept kept();
+
+  Loose loose();
+}
+
+class Kept {
+  final Box box;
+
+  Kept(Box box) {
+    this.box = box;
+  }
+
+  int twice(Runnable other) {
+    int n = box.n; // = Gap
+    other.run(); // = Safe
+    return n + box.n; // = Safe
+  }
+
+  int tested(Runnable other) {
+    if (box == null) {
+      return 0;
+    }
+    other.run(); // = Safe
+    return box.n; // = Safe
+  }
+}
+
+class Loose {
+  Box box;
+
+  int tested(Runnable other) {
+    if (box == null) {
+      return 0;
+    }
+    other.run(); // = Safe
+    return box.n; // = Gap
+  }
+}
+
+public class Once {
+  static int all(Makes from, Runnable other) {
+    return from.kept().twice(other) + from.kept().tested(other) + from.loose().tested(other); // = Gap
+  }
+
+  public static void main(String[] args) {
+    Makes from = java.util.ServiceLoader.load(Makes.class).iterator().next(); // = Gap
+    System.exit(all(from, () -> from.loose().box = null)); // = Gap
+  }
+}
+-- src/main/java/m/Early.java --
+package m;
+
+public class Early {
+  final Box box;
+  final int n;
+
+  Early(Box box) {
+    int before = early();
+    this.box = box;
+    n = before + this.box.n; // = Safe
+  }
+
+  int early() {
+    return box.n; // = Gap
+  }
+
+  public static void main(String[] args) {
+    System.exit(new Early(new Box()).n);
+  }
+}

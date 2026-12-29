@@ -1,0 +1,49 @@
+Rust, a program with something of each kind of state. After MAP a line names the kinds and the candidates that it holds,
+after MISSED those the graph does not show there, both written from the program.
+Group: State
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+use std::collections::HashMap;
+use std::fs::File;
+use std::sync::OnceLock;
+use std::time::SystemTime;
+
+#[derive(PartialEq)]
+enum Phase {
+    Idle,
+    Busy,
+}
+
+struct Worker { // MAP changing-type Worker
+    state: Phase, // MAP status state
+    done: bool, // MAP status done
+    runs: u32, // MAP counter runs
+    slots: [u32; 3], // MAP cache slots
+    seen: HashMap<String, u32>, // MISSED cache seen
+}
+
+static SHARED: OnceLock<u32> = OnceLock::new(); // MAP variable SHARED
+
+impl Worker {
+    fn step(&mut self, name: &str) { // MAP clock step behind
+        self.state = Phase::Busy;
+        self.runs += 1;
+        self.slots[0] = self.slots[1];
+        self.seen.insert(name.to_string(), 1);
+        self.done = SystemTime::now() > SystemTime::UNIX_EPOCH;
+        if !self.done {
+            self.state = Phase::Idle;
+        }
+        let _f = File::open(name); // MISSED opened open
+    }
+}
+
+fn main() {
+    SHARED.get_or_init(|| 3);
+    let mut w = Worker { state: Phase::Idle, done: false, runs: 0, slots: [0; 3], seen: HashMap::new() };
+    w.step("a");
+}

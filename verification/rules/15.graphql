@@ -1,0 +1,9 @@
+# rule 15: A token works only for the purpose and the client it was made for.
+# kind: proof
+# names: providers.checkNonce is of oauth2-proxy; put in the repository's own test of audience or purpose. The other names are of go-oidc and jwt-go.
+# limits: go-oidc tests the client id by itself inside Verify, so its places come out Broken although the client is checked: read client and switchedOff for them. The purpose (login, refresh, reset) is not known to any library and needs the repository's own name.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ tokens: ops(callee: ["go-oidc.IDTokenVerifier.Verify", "jwt-go.ParseWithClaims"], op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    must_ask_for_whom: then(callee: ["providers.checkNonce", "StandardClaims.VerifyAudience", "MapClaims.VerifyAudience"], claim: EveryPath) { result witness } } }
+  switchedOff: ops(op: [FieldWrite], field: ["SkipClientIDCheck", "SkipExpiryCheck", "SkipIssuerCheck"]) { total complete rows(first: 100) { place access { path } origins { complete rows { kind at { place literal } } } } } 
+  client: ops(op: [FieldWrite], field: ["go-oidc.Config.ClientID"]) { total complete rows(first: 100) { place origins { complete rows { kind config { key flag } at { place literal } } } } } }

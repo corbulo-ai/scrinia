@@ -1,0 +1,9 @@
+# rule 81: Broken, cut-off or oversized input is refused cleanly.
+# kind: proof
+# names: none; the callees are of the Go library, add the parsers of others
+# limits: asks two parts: the error of a decoder or number parser is taken up on every way, and a line scanner is asked for its error at the end. Whether the refusal is clean (nothing half done, a fitting answer) is not asked.
+# limits: taking the error is not testing it, and a result that is returned as it stands may come out Broken. Oversized input is rule 217. Slow: 37 rows of versitygw took close to 15 minutes, so narrow with in: first.
+{ read: ops(callee: ["encoding/json.Unmarshal", "encoding/json.Decoder.Decode", "encoding/xml.Unmarshal", "encoding/xml.Decoder.Decode", "strconv.Atoi", "strconv.ParseInt", "strconv.ParseBool", "encoding/base64.Encoding.DecodeString", "encoding/hex.DecodeString", "time.Parse"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place resultUsed callee { name }
+    must_refused: then(op: [Operator, Extract], same: Result, claim: EveryPath) { result witness } } }
+  scanners: ops(callee: ["bufio.NewScanner"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place
+    must_asked: then(callee: ["bufio.Scanner.Err"], match: Exact, same: Result, claim: EveryPath) { result witness } } } }

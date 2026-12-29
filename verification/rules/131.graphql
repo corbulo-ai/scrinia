@@ -1,0 +1,8 @@
+# rule 131: Changes that belong together (a list and its count, a value and its expiry, an order and its items) are made together or not at all, and nobody sees one of them new and the other old.
+# kind: proof
+# names: none of a repository; the statements are named as database/sql, sqlx and pgx name them
+# limits: asks one part: a change made straight on the connection or pool (so outside a transaction) is not followed by a second one in the same function or its callees. Whether the two belong together must be read; statements in a loop count.
+# limits: changes in memory (a list and its count) are not asked; for those under a lock see rule 151. Statements behind a layer that takes either a connection or a transaction (sqlc's DBTX) are not rows.
+# checked: on one repository, no Broken and no Safe if: 5 Safe, 1 Not finished.
+{ alone: ops(callee: ["DB.Exec", "DB.ExecContext", "DB.NamedExec", "DB.NamedExecContext", "DB.MustExec", "Conn.Exec", "Conn.ExecContext", "Pool.Exec"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place owner { name } storeTouches { mode collection { name } }
+    never_second_change: then(callee: ["DB.Exec", "DB.ExecContext", "DB.NamedExec", "DB.NamedExecContext", "DB.MustExec", "Conn.Exec", "Conn.ExecContext", "Pool.Exec"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } } } } }

@@ -1,0 +1,7 @@
+# rule 239: One decision uses one reading of the clock.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks the stronger "after the clock is read it is not read again in the function or its callees". Two readings that measure how long something lasts are right: time.Since and time.Until are left out for that, but a second time.Now is not.
+# limits: whether both readings serve one decision, and the clock of the database (now()) beside that of the program, must be read in the code. A loop that reads the clock in each round comes out as Broken.
+{ clock_reads: ops(callee: ["time.Now"], match: Exact, op: [Call]) { total complete rows(first: 500) { id place owner { name }
+    never_read_again: then(callee: ["time.Now"], match: Exact, claim: SomePath) { result witness gaps { reason place } } } } }

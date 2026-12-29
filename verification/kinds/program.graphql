@@ -1,0 +1,34 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query programs($after: String, $in: String) {
+  programs(in: $in) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { name place part final }
+  }
+}
+
+query mains($after: String, $in: String) {
+  functions(in: $in, entry: Main) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { ...function ops(effect: [Store, Network, File, EnvRead, ProcExec, Spawn, Schedule, Publish, NoReturn]) { total complete rows(first: 10000) { place } } }
+  }
+}
+
+query loaded($after: String, $in: String) {
+  functions(in: $in, entry: Init) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { ...function ops(effect: [Store, Network, File, EnvRead, ProcExec, Spawn, Schedule, Publish]) { total complete rows(first: 10000) { place } } }
+  }
+}
+
+query handed($name: String = "", $in: String = "") {
+  programs(in: $in, named: $name) {
+    total complete
+    rows(first: 10000) { name part place properties { property key value isDefault place } starts { total complete rows { function { name place } } } }
+  }
+  function: functions(named: $name, match: Exact, in: $in) {
+    total complete
+    rows(first: 10000) { name place ops(op: [Call, OpaqueCall]) { total complete rows(first: 10000) { place effect callee { name } } } }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

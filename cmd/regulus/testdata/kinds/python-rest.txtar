@@ -1,0 +1,82 @@
+Python, a small service. The module's own code is the entry. After MAP a line says which kinds have a candidate there, written from
+the program; what the graph does not show is MISSED.
+Group: Ways in; Checks and secrets; At the same time; To and from outside; Side by side, and the end; Contracts; Settings, programs, delivery; The rest of the code
+-- pyproject.toml --
+[project]
+name = "shop"
+version = "1.0.0"
+dependencies = ["celery", "flask", "requests"] # MAP library celery behind; library flask behind; library requests behind
+-- main.py --
+import hashlib # MAP program main behind
+import hmac
+import json
+import os
+import secrets
+import subprocess
+import sys
+import threading
+
+import requests
+from celery import Celery
+from flask import Flask, request
+
+LIMIT = 10
+
+app = Flask(__name__)
+bus = Celery("shop")
+lock = threading.Lock() # MAP lock lock
+
+
+class Sized: # MAP function main#0 behind MISSED alike Sized
+    def size(self): # MAP function size behind
+        raise NotImplementedError
+
+
+class Box(Sized): # MAP function main#1 behind
+    def size(self): # MAP function size behind
+        return 1
+
+
+class Bag(Sized): # MAP function main#2 behind
+    def size(self): # MAP function size behind
+        return LIMIT
+
+
+@app.route("/finish", methods=["POST"]) # MAP route /finish
+def finish(): # MAP service-call finish; message finish; alike finish behind; function finish MISSED file finish; bytes finish; built-text finish
+    body = json.loads(request.data)
+    if not signed(body["sign"], body["text"]):
+        return "no", 403
+    with open("notes/" + request.args["name"]) as notes:
+        text = notes.read()
+    requests.get("http://example.com/" + body["id"])
+    subprocess.run("print " + body["id"], shell=True)
+    bus.send_task("finished")
+    return text
+
+
+@bus.task # MAP job tidy
+def tidy(name): # MAP alike tidy behind; function tidy MISSED file tidy; text-test tidy; program-end tidy
+    if name.startswith("-"):
+        sys.exit(1)
+    with lock:
+        os.remove(name)
+
+
+def signed(sign, text): # MAP function signed behind MISSED signature signed; setting KEY
+    want = hmac.new(os.environ["KEY"].encode(), text.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sign, want)
+
+
+def token(): # MAP function token behind MISSED secret token
+    return secrets.token_hex(16)
+
+
+def _dead(s): # MAP function _dead behind
+    return s.size()
+
+
+if __name__ == "__main__": # MAP program __main__; function __main__ behind
+    threading.Thread(target=token).start() # MAP task __main__
+    print(os.getenv("MODE"), Box().size(), Bag().size()) # MAP setting MODE
+    app.run()

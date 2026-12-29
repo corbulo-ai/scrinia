@@ -1,0 +1,6 @@
+# rule 230: Two ways to do the same thing give the same answer.
+# kind: graph
+# (which functions are meant to do the same is not in the code's facts; the graph lists the look-alikes by name and signature, and their answers have to be compared by a test or a reader)
+# names: none
+# limits: only look-alikes by signature are listed, not two ways of different shape, such as a fast path and a slow one, or code and SQL. A group of plain adapters is listed too. No recipe or solver check says that two answers are equal.
+{ alike: similarities(basis: [Implementation, Factory]) { total complete rows(first: 100) { key functions { total rows(first: 20) { name place complexity asserts tested } } } } }

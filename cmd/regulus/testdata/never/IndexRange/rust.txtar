@@ -1,0 +1,27 @@
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/lib.rs --
+pub fn passed(a: &[i32], i: usize) -> i32 {
+    a[i] // = Gap
+}
+
+pub fn tested(a: &[i32], i: usize) -> i32 {
+    if i < a.len() {
+        return a[i]; // = Gap
+    }
+    0
+}
+
+pub fn array(a: [i32; 3], i: usize) -> i32 {
+    if i < 3 {
+        return a[i]; // = Safe
+    }
+    a[i] // = Gap
+}
+
+pub fn constant(a: [i32; 3]) -> i32 {
+    a[2]
+}

@@ -1,0 +1,4 @@
+Declarations of third-party database client APIs, outside every fixture's checkout, put on CPATH by the tests that
+read C and C++ programs calling them: a header outside the checkout is a library's, its
+functions named under the library package as a system header's are. Only the declarations the fixtures call, with
+the signatures of sqlite3.h 3.37, libpq-fe.h (PostgreSQL 14) and libpqxx 6.4.

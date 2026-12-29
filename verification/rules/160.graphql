@@ -1,0 +1,9 @@
+# rule 160: A task that waits for another part of the program is woken when the thing has happened, also when it failed, and no wake-up is lost because it came too early.
+# kind: proof
+# names: none
+# limits: It shows that a channel that is made is sent to or closed on every way of its maker, so that who waits is woken. A task started by the maker that sends counts, so most rows are Safe if.
+# limits: That it is woken also when the work failed inside that task, and that no wake-up comes too early (conditions, notify), is not asked. A channel given to signal.Notify is woken by the library. Go only.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ made: ops(op: [ChanMake]) { total complete rows(first: 200) { id place owner { name } size { is }
+    must_be_woken: then(op: [ChanSend, ChanClose], claim: EveryPath, same: Result) { result witness } } }
+  conditions: ops(callee: ["sync.Cond.Wait"], match: Exact, op: [Call]) { total complete rows(first: 100) { place owner { name } loops { region } } } }

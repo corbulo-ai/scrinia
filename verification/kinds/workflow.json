@@ -1,0 +1,19 @@
+{
+  "title": "Workflow that builds, tests or publishes",
+  "asked": [
+    "A workflow run",
+    "Text from a",
+    "Secrets go only",
+    "Something is published"
+  ],
+  "lists": ["jobs"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "excluded": [
+    {"reason": "no workflow", "field": "part", "notIn": ["Job", "Action"]}
+  ],
+  "search": [
+    "The files of the workflows (.github/workflows and those of other services): what starts each, whose code it runs with which rights and secrets, and what it publishes."
+  ]
+}

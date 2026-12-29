@@ -1,0 +1,27 @@
+{
+  "title": "Check: a function that says yes or no",
+  "asked": [
+    "Every way to",
+    "When a check",
+    "When access ends",
+    "The result of a",
+    "What was checked",
+    "A check asks",
+    "Guessing is slowed"
+  ],
+  "lists": ["checks"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"checks": "owner.callers.rows"} }
+  },
+  "order": {"text": "first those that most calls lead to", "by": [{"count": "callers", "distinct": ["place"]}]},
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "search": [
+    "The checks the program writes itself: find the function that decides, and ask who calls it.",
+    "By name: evaluate, authorize, require, can, may, allowed, permission, isAdmin; decorators and guards in Python and TypeScript; modifiers of a contract."
+  ]
+}

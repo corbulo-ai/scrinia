@@ -1,0 +1,11 @@
+# rule 151: State shared by several tasks is always used under the same lock, or in a single step.
+# kind: proof
+# names: none ("*.func*" is how Go closures are named, not a name of a repository)
+# limits: asks two parts only: nothing is written after a lock was given back, and a started Go closure writes nothing before it takes a lock. Not that the lock is the right one, nor reads.
+# limits: a write of any field or package variable counts, so a write of an object that no other task has comes out as Broken. Which lock is held at each use of one field: recipe field-writes.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ released: ops(callee: ["sync.Mutex.Unlock", "sync.RWMutex.Unlock", "sync.RWMutex.RUnlock", "locks.Lock.unlock", "locks.ReentrantLock.unlock", "threading.Lock.release"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place
+    never_late: then(op: [GlobalWrite, FieldWrite], claim: SomePath, before: {effect: [LockAcquire]}) { result } } }
+  started: ops(effect: [Spawn], callee: ["*.func*"]) { total complete rows(first: 100) { id place
+    callee { name place
+      never_unlocked: then(op: [GlobalWrite, FieldWrite], claim: SomePath, before: {effect: [LockAcquire]}) { result } } } } }

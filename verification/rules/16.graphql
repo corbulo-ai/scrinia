@@ -1,0 +1,7 @@
+# rule 16: The result of a check is used, and if the check fails or cannot run, the answer is no.
+# kind: proof
+# names: none; to add the repository's own checks, ask the same with callee: [...] in place of callRole
+# limits: It covers the first half: the result is tested or taken apart on every way. That a failed check leads to "no" is not stated: then has no word for the value of a result. Only checks of known libraries are found (signature, password, rate limit). A result that is a condition by itself (if ok()) has no operator and may come out Broken: read resultUsed.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ checks: ops(callRole: [guard, gate], op: [Call]) { total complete rows(first: 1000) { id place resultUsed callee { name } callRoles { kind }
+    must_be_looked_at: then(op: [Operator, Extract], same: Result, claim: EveryPath) { result witness } } } }

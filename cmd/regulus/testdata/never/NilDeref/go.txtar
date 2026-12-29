@@ -1,0 +1,181 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	"os"
+	"runtime"
+)
+
+type box struct {
+	n    int
+	next *box
+	last *box
+}
+
+func read(b *box) int {
+	return b.n // = Broken
+}
+
+func checked(b *box) int {
+	if b == nil {
+		return 0
+	}
+	return b.n // = Safe
+}
+
+func twice(k int) int {
+	b := find(k)
+	x := b.n       // = Gap
+	return x + b.n // = Safe
+}
+
+func made() int {
+	b := &box{n: 1}
+	return b.n // = Safe
+}
+
+func none() *box {
+	return nil
+}
+
+func result() int {
+	return none().n // = Broken
+}
+
+func find(k int) *box {
+	if k > 0 {
+		return nil
+	}
+	return &box{}
+}
+
+func unlooked(k int) int {
+	return find(k).n // = Gap
+}
+
+func asked(k int) int {
+	return find(k).n // = Broken
+}
+
+func never(k int) int {
+	return find(k).n // = Safe
+}
+
+func looked(k int) int {
+	b := find(k)
+	if b != nil {
+		return b.n // = Safe
+	}
+	return 0
+}
+
+func unset() int {
+	var b *box
+	return b.n // = Broken
+}
+
+func meets(k int) int {
+	var b *box
+	if k > 5 {
+		b = &box{}
+	}
+	return b.n // = Gap
+}
+
+func set(k int) int {
+	var b *box
+	if k > 5 {
+		b = &box{n: 1}
+	} else {
+		b = &box{n: 2}
+	}
+	return b.n // = Safe
+}
+
+func held() int {
+	b := &box{}
+	b.next = nil    // = Safe
+	return b.next.n // = Broken
+}
+
+func shared(b *box) int {
+	return b.next.n // = Gap
+}
+
+func guarded(b *box) int {
+	if b.next != nil { // = Safe
+		return b.next.n // = Safe, if nothing else changes next between its reads
+	}
+	return 0
+}
+
+// The library calls it, and nobody can say when.
+func drops(b *box) {
+	b.next = nil // = Gap
+}
+
+func clears(b *box) {
+	b.next = nil // = Safe
+}
+
+func called(b *box) int {
+	if b.next != nil { // = Safe
+		clears(b)
+		return b.next.n // = Gap
+	}
+	return 0
+}
+
+func resets(b *box) {
+	b.last = nil // = Safe
+}
+
+func raced(b *box) int {
+	go resets(b)
+	if b.last != nil { // = Safe
+		return b.last.n // = Gap
+	}
+	return 0
+}
+
+func library(k int) int {
+	p, _ := os.FindProcess(k)
+	return p.Pid // = Gap
+}
+
+func main() {
+	k := len(os.Args)
+	runtime.SetFinalizer(&box{}, drops)
+	print(checked(nil), checked(&box{}), made(), looked(k), twice(k), unlooked(k), meets(k), set(k), library(k), shared(&box{}), guarded(&box{}), called(&box{}), raced(&box{}))
+	print(never(0))
+	print(asked(3), result(), unset(), held(), read(nil))
+}
+-- after/main.go --
+package main
+
+type item struct{ n int }
+
+//go:noinline
+func use(i *item) int { return i.n } // = Broken
+
+func pass(i *item) int { return use(i) }
+
+func used(i *item) int {
+	n := use(i)
+	return n + i.n // = Safe
+}
+
+func passed(i *item) int {
+	n := pass(i)
+	return n + i.n // = Safe
+}
+
+func main() {
+	print(used(&item{}), passed(&item{}))
+	print(used(nil))
+	print(passed(nil))
+}

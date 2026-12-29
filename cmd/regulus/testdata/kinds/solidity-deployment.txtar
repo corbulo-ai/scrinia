@@ -1,0 +1,35 @@
+Solidity, a contract, the script that deploys it and the record of a run of the script. After MAP a line says which kinds have
+a candidate there, written from the program; what the graph does not show is MISSED.
+Group: Contracts
+In a file that takes no mark, or with no line: MAP broadcast/Deploy.s.sol/1/run-latest.json:2 deployment Pool
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/Pool.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Pool {
+    address public owner; // MAP contract-state owner
+
+    constructor(address initialOwner) {
+        owner = initialOwner;
+    }
+}
+-- script/Deploy.s.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import {Pool} from "../src/Pool.sol";
+
+contract Deploy {
+    function run() external {
+        new Pool(msg.sender);
+    }
+}
+-- broadcast/Deploy.s.sol/1/run-latest.json --
+{"chain":1,"commit":"abc1234","timestamp":1733944384,"transactions":[
+{"hash":"0x01","transactionType":"CREATE","contractName":"Pool","contractAddress":"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","function":null,"arguments":["0x1111111111111111111111111111111111111111"],"transaction":{"from":"0x5555555555555555555555555555555555555555","input":"0x6000"},"additionalContracts":[]}
+],"receipts":[
+{"status":"0x1","transactionHash":"0x01","logs":[]}
+]}

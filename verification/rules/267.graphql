@@ -1,0 +1,9 @@
+# rule 267: A setting that a script changes is changed before the program reads it, and what was to be replaced was there.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: the proof is for the environment inside the program: a variable is not changed after it was read. It does not compare the names of the variables, so a change of another one is Broken too.
+# limits: Changes that scripts make in files are listed (changes: was is what had to be there; started: the program that reads the file after them). No project tried has such a change.
+{ read: ops(effect: [EnvRead], op: [Call]) { total complete rows(first: 1000) { id place owner { name }
+    never_changed_later: then(callee: ["os.Setenv", "os.Unsetenv"], match: Exact, claim: SomePath) { result witness } } }
+  changes: settingChanges { total complete rows(first: 500) { of place by does file key part was value is gaps { reason } } }
+  started: runsWith { total complete rows(first: 500) { of place program file settings { place key was value } gaps { reason } } } }

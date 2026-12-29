@@ -1,0 +1,9 @@
+# rule 3: Users reach only what belongs to them (their account, tenant, company or room).
+# kind: proof
+# names: all are of an example (versity/versitygw) and must be replaced: S3ApiController. is the group of functions that serve users, auth.VerifyACL is the question "may this user have this thing".
+# limits: It proves that the question of ownership is asked on every way of the handler, not that it is asked for the thing that is then read. A handler that asks in only some of its branches comes out Broken, also where the branch without it touches nothing.
+# limits: Ownership that is a filter in the database query (WHERE account_id = ...) is no call: under `filters` read which columns each query is filtered by.
+# checked: on one repository, 2 Broken read: 0 real, 2 false, 0 unclear.
+{ handlers: functions(named: "S3ApiController.", match: Contains) { total complete rows(first: 200) { name place
+    must_ask_owner: then(callee: ["auth.VerifyACL"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  filters: storeFields { total complete rows(first: 1000) { qualifiedName uses(role: [Filter]) { total complete rows(first: 20) { place owner { name } } } } } }

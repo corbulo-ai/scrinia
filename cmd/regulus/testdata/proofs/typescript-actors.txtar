@@ -1,0 +1,36 @@
+TypeScript, several actors and the outside world. The module's own code is the entry. After MAP a line says what the map
+says of the places on it, written from the program. The graph states no lock, no channel, no work run once and no thing
+taken from outside of TypeScript.
+Rows: 5
+-- package.json --
+{"name": "m", "version": "0.1.0", "private": true, "type": "module", "main": "main.ts"}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022", "module": "esnext"}}
+-- main.ts --
+import { exec } from "node:child_process";
+import { writeFile } from "node:fs/promises";
+
+let hits = 0;
+
+async function load(url: string): Promise<void> {
+  if (hits === 0) {
+    await fetch(url);
+    hits = 1;
+  }
+}
+
+setTimeout(() => load("http://example.com/"), 10);
+// The environment is state of the program too. exec is handed no function to run when the command ends.
+exec(process.env.TOOL ?? "ls");
+console.log(process.env.TOKEN);
+await writeFile("out.txt", "done");
+
+// The list is made once, though what it holds changes. What is kept is handed to the library, which may run it too.
+const kept: (() => void)[] = [];
+
+function later(task: () => void): void {
+  kept.push(task);
+  setTimeout(task, 10);
+}
+
+later(() => {});

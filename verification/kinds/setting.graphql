@@ -1,0 +1,37 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query read($after: String, $in: String, $effects: [Effect!]) {
+  ops(in: $in, effect: $effects, op: [Call, OpaqueCall]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { place effect libraryFact callee { name } arguments { op { literal } } owner { ...function } }
+  }
+}
+
+query fields($after: String, $in: String, $effects: [Effect!]) {
+  ops(in: $in, effect: $effects, op: [FieldRead, FieldWrite, AddrField]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { place libraryFact callee { name } field { name } owner { ...function } }
+  }
+}
+
+query files($after: String, $folder: String = ".") {
+  fileSettings(in: $folder) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { key place }
+  }
+}
+
+query changed($after: String) {
+  settingChanges {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { key place }
+  }
+}
+
+query handed($name: String = "", $effects: [Effect!]) {
+  read: ops(effect: $effects, literal: $name) { total complete rows(first: 10000) { place callee { name } owner { name place } } }
+  fields: ops(effect: $effects, field: [$name]) { total complete rows(first: 10000) { place owner { name place } } }
+  files: fileSettings(in: ".", key: $name) { total complete rows(first: 10000) { key is value withheld example refersTo place scope } }
+  changes: settingChanges(key: $name) { total complete rows(first: 10000) { place does file key was value is } }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

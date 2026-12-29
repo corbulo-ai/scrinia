@@ -1,0 +1,9 @@
+# rule 190: A failure is reported to somebody who can act on it or try again, and does not look like a good answer.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that after a failure was sent to the caller of a web address no good answer is written after it (a missing return). A helper of the repository that sends failures has to be added to the callees.
+# limits: Whether a failure that is only logged, or dropped, reaches somebody is not in the proof: dropped lists the calls to the outside of which nothing takes the result.
+# checked: on one repository, no Broken and no Safe if: 3 results, all Safe.
+{ sent: ops(callee: ["net/http.Error", "net/http.NotFound"], match: Exact, op: [Call]) { total complete rows(first: 300) { id place owner { name }
+    never_good_answer_after: then(callee: ["net/http.ResponseWriter.Write", "net/http.ResponseWriter.WriteHeader", "encoding/json.Encoder.Encode"], match: Exact, claim: SomePath) { result witness } } }
+  dropped: ops(effect: [Store, File, Network], op: [Call]) { total complete rows(first: 1000) { place resultUsed mode callee { name } owner { name } } } }

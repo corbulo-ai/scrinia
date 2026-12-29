@@ -1,0 +1,11 @@
+# rule 168: Nothing is written under a read lock, and code that changes to the write lock allows for changes made in between.
+# kind: proof
+# names: none of a repository; the locks are Go's sync.RWMutex, put in those of other languages
+# limits: a write of any field or package variable counts, also of an object that the lock does not protect; writes of map and slice elements are not asked, and the release that ends a path may be of another lock.
+# limits: the second half is only listed: under `changes`, a row that Holds takes the write lock after the read lock, and whether it checks again must be read in the code.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ reads: ops(callee: ["sync.RWMutex.RLock"], op: [Call]) { total complete rows(first: 100) { id place
+    never_written: then(op: [FieldWrite, GlobalWrite], claim: SomePath, before: {effect: [LockRelease]}) { result }
+    never_upgraded: then(callee: ["sync.RWMutex.Lock"], claim: SomePath, before: {effect: [LockRelease]}) { result } } }
+  changes: ops(callee: ["sync.RWMutex.RUnlock"], op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    then(callee: ["sync.RWMutex.Lock"], claim: SomePath) { result witness } } } }

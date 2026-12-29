@@ -1,0 +1,7 @@
+# rule 196: A result that says how far a call got is looked at (a count, "ok", a new value).
+# kind: proof
+# names: none
+# limits: Rows are the calls to a database, a file or the network; other calls that give a count (append, copy, the repository's own) need a callee list. A call that returns nothing, and a result used only by a method, a match or a plain condition, may come out Broken: read resultUsed. It says that something of the result is taken, not that the count itself is compared.
+# checked: on two repositories, 6 Broken read: 2 real, 4 false, 0 unclear.
+{ calls: ops(op: [Call], effect: [Store, File, Network]) { total complete rows(first: 1000) { id place resultUsed callee { name }
+    must_be_looked_at: then(op: [Operator, Extract], same: Result, claim: EveryPath) { result witness } } } }

@@ -1,0 +1,10 @@
+# rule 149: A decision rests on the present value, not on one read earlier.
+# kind: proof
+# names: none of a repository; the calls are named as database/sql, sqlx, pgx and the code that sqlc writes (Queries.Get…) name them
+# limits: asks two parts: nothing read from the database is followed by the begin of a transaction (what was read may be old inside it), and the clock is not read before a sleep or a lock is waited for. Whether the value read is used afterwards is not asked, so a time taken to measure how long something lasts comes out as Broken.
+# limits: values kept in fields or handed over as parameters are not rows.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ read_early: ops(callee: ["*.Queries.Get*", "*.Queries.List*", "*.DB.Query*", "*.DB.Get*", "*.DB.Select*", "*.Pool.Query*", "*.Conn.Query*"], op: [Call]) { total complete rows(first: 500) { id place owner { name }
+    never_begun_after: then(callee: ["DB.Begin", "DB.BeginTx", "DB.Beginx", "DB.BeginTxx", "Pool.Begin", "Pool.BeginTx", "Conn.BeginTx"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } } } }
+  clock_early: ops(callee: ["time.Now"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_waited_after: then(effect: [Sleep, LockAcquire], claim: SomePath, before: {callee: ["time.Now", "time.Since"]}) { result witness } } } }

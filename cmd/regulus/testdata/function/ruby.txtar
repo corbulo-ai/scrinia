@@ -1,0 +1,92 @@
+-- main.rb --
+class Box
+  def initialize(n)
+    @n = n
+  end
+
+  def reset
+    @n = 0
+  end
+
+  def deeper
+    reset
+  end
+
+  def field(x)
+    if @n != 0
+      x = x / @n # Safe MODEL Eq(@n@15,20,16, 0) if Ne(@n@15,20,16, 0)
+      reset
+      return x / @n # Gap MODEL Eq(@n@18, 0) if Ne(@n@15,20,16, 0)
+    end
+    if @n > 1
+      deeper
+      return x / @n # Gap MODEL Eq(@n@22, 0) if not Ne(@n@15,20,16, 0) and Gt(@n@15,20,16, 1)
+    end
+    0
+  end
+end
+
+def guarded(x, y)
+  return 0 if y == 0
+  x / y # Safe MODEL Eq(y, 0) if not Eq(y, 0)
+end
+
+def text(x, y)
+  return 0 if y == "0"
+  x / y # Gap MODEL Eq(y, 0) if not Operator Eq@34
+end
+
+def truthy(x, y)
+  if y
+    x / y # Gap MODEL Eq(y, 0) if Untold @38
+  else
+    x / 2 # Safe MODEL Eq(2, 0) if not Untold @38
+  end
+end
+
+def replaced(x, xs, y)
+  n = xs.length
+  n = 1 if n == 0
+  x = x / n # Gap, else Safe MODEL Eq(Meet(Which(1, Which(OpaqueCall@47, nil)), Which(OpaqueCall@47, nil)), 0)
+  x = x / (y || 3) # Gap MODEL Eq(Meet(y, 3), 0)
+  x / [y, 1].max # Gap MODEL Eq(Call@51, 0)
+end
+
+def enclosed(x, xs)
+  n = 1
+  if x > 1
+    xs.each { |v| n = v }
+  else
+    n = 2
+  end
+  x / n # Gap MODEL Eq(OtherCode n@61, 0)
+end
+
+$size = 1
+
+def clear(xs)
+  $size = 0
+  xs[0] = 0
+end
+
+def further(xs)
+  clear(xs)
+end
+
+def shared(x, xs, ys)
+  if $size != 0
+    x = x / $size # Safe MODEL Eq(ruby/program.$size@76,77, 0) if Ne(ruby/program.$size@76,77, 0)
+    further(ys)
+    x = x / $size # Gap MODEL Eq(ruby/program.$size@79, 0) if Ne(ruby/program.$size@76,77, 0)
+  end
+  if xs[0] != 0
+    x = x / xs[0] # Gap MODEL Eq([]@82, 0) if Ne([]@81, 0)
+    ys[0] = 0
+    x = x / xs[0] # Gap MODEL Eq([]@84, 0) if Ne([]@81, 0)
+  end
+  x
+end
+
+puts shared(1, [1], [1])
+puts enclosed(1, [0])
+puts Box.new(1).field(2), guarded(1, 2), text(1, 2), truthy(1, 2), replaced(1, [1], nil)

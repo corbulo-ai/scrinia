@@ -1,0 +1,8 @@
+# rule 25: What serves only testing or debugging is not accepted in operation, also when the other side brings it.
+# kind: proof
+# names: none; the field list is of usual names for test switches (a part of the name is enough)
+# limits: The proof covers test libraries reached from main; test doubles written by hand carry no mark and are not seen. Whether a debug switch opens something, and whether the other side can bring a test key or token, is only listed (switches) and has to be read. Go states no TestSetup.
+{ programs: functions(named: "main", match: EndsWith, kind: Function) { total complete rows(first: 100) { name place
+    never_test_code: then(effect: [Assert, TestDouble, TestSetup, TestTeardown], claim: SomePath, assume: [OutsideReturns]) { result witness } } }
+  inProduct: ops(effect: [Assert, TestDouble, TestSetup], op: [Call]) { total complete rows(first: 100) { place callee { name } } }
+  switches: ops(op: [FieldRead, GlobalRead], field: ["debug", "Debug", "testMode", "TestMode", "mock", "Mock"]) { total complete rows(first: 100) { place access { path } origins { complete rows { kind config { key flag values { value place } } } } } } }

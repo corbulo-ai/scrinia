@@ -1,0 +1,32 @@
+A method takes a lock that its caller has. A ReentrantLock knows the thread that has it, so the second take goes on at once. No other method could run here: the class is final.
+-- Counter.java --
+import java.util.concurrent.locks.ReentrantLock;
+
+public final class Counter {
+    private final ReentrantLock lock = new ReentrantLock();
+    private int n;
+
+    public static void main(String[] args) {
+        Counter c = new Counter();
+        new Thread(c::add).start();
+        c.add();
+    }
+
+    void add() {
+        lock.lock(); // = Safe
+        try {
+            n = value() + 1;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private int value() {
+        lock.lock(); // = Safe
+        try {
+            return n;
+        } finally {
+            lock.unlock();
+        }
+    }
+}

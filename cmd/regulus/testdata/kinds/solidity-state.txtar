@@ -1,0 +1,32 @@
+Solidity, a contract with something of each kind of state that a contract has. After MAP a line names the kinds and the
+candidates that it holds, after MISSED those the graph does not show there, both written from the program.
+Group: State
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/Vault.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Vault { // MAP changing-type Vault
+    enum Phase { Open, Closed }
+
+    Phase public phase; // MAP status phase
+    bool public paused; // MAP status paused
+    uint256 public total; // MAP counter total
+    mapping(address => uint256) public balances; // MAP cache balances; counter balances
+
+    function deposit() external payable { // MISSED clock deposit
+        require(!paused);
+        require(phase == Phase.Open);
+        balances[msg.sender] += msg.value;
+        total += msg.value;
+        if (block.timestamp > 5) {
+            phase = Phase.Closed;
+        }
+    }
+
+    function pause() external {
+        paused = true;
+    }
+}

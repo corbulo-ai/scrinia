@@ -1,0 +1,8 @@
+# rule 70: Reading data from outside does not load anything from elsewhere.
+# kind: proof
+# names: none
+# limits: asks that what a decoder gives does not go into a network call. A program that is meant to call an address from its settings or a request comes out as Broken.
+# limits: a parser that loads by itself (XML entities, YAML or schema includes) is only seen where the library's rule in the graph says Network; file includes are not asked, add File to effect for them.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ read: ops(effect: [Codec], op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_fetches: then(effect: [Network], same: Result, claim: SomePath) { result witness } } } }

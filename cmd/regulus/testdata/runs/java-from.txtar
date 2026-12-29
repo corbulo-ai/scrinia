@@ -1,0 +1,51 @@
+-- src/Main.java --
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+
+public class Main {
+    static void joined(Connection db, String name) throws SQLException {
+        db.createStatement().executeQuery("SELECT * FROM users WHERE name = '" + name + "'"); // = Broken
+    }
+
+    static void passed(Connection db, String name) throws SQLException {
+        PreparedStatement s = db.prepareStatement("SELECT * FROM users WHERE name = ?"); // = Safe
+        s.setString(1, name);
+        s.executeQuery();
+    }
+
+    static void number(Connection db, String n) throws SQLException {
+        db.createStatement().executeQuery("SELECT * FROM users LIMIT " + Integer.parseInt(n)); // = Safe
+    }
+
+    static String table = "users";
+
+    public static void choose(String name) { // nobody is known to call it
+        table = name;
+    }
+
+    static void chosen(Connection db) throws SQLException {
+        db.createStatement().executeQuery("SELECT * FROM " + table); // = Not finished
+    }
+
+    static void checked(Connection db, String name) throws SQLException {
+        check(name);
+        db.createStatement().executeQuery("SELECT * FROM " + name); // = Not finished
+    }
+
+    static void check(String name) {
+        if (!name.equals("users") && !name.equals("groups")) {
+            throw new IllegalArgumentException(name);
+        }
+    }
+
+    public static void main(String[] args) throws SQLException {
+        Connection db = DriverManager.getConnection("jdbc:x");
+        joined(db, args[0]);
+        passed(db, args[0]);
+        number(db, args[1]);
+        checked(db, args[2]);
+        chosen(db);
+    }
+}

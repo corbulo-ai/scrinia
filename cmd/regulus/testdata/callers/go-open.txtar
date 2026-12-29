@@ -1,0 +1,86 @@
+Who else may call a function, and callers that are none here.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	"net/http"
+	"os"
+	"strings"
+
+	"example.com/m/lib"
+)
+
+type divider interface{ by(n int) int }
+type halves struct{}
+type thirds struct{}
+
+func (halves) by(n int) int { return 7 / n } // = Gap
+func (thirds) by(n int) int { return n / 3 }
+
+type single interface{ only(n int) int }
+type lone struct{}
+
+func (lone) only(n int) int { return 7 / n } // = Broken
+
+func main() {
+	var d divider = halves{}
+	if len(os.Args) > 1 {
+		d = thirds{}
+	}
+	d.by(0)
+	var s single = lone{}
+	s.only(0)
+	println(strings.Map(handed, "abc"))
+	both(3)
+	println(strings.Map(both, "abc"))
+	http.HandleFunc("/", serve)
+	lib.Good(7, 1)
+	println(lib.Use())
+}
+
+func handed(n rune) rune { return 7 / n } // = Gap
+func both(n rune) rune   { return 7 / n } // = Gap
+
+func serve(w http.ResponseWriter, r *http.Request) {
+	div(7, len(r.URL.Path))
+}
+
+func div(x, n int) int { return x / n } // = Gap
+
+func dead(n int) int { return deeper(7, n) }
+
+func deeper(x, n int) int { return x / n } // = No impact
+-- lib/lib.go --
+package lib
+
+func Use() int { return inner(7, 2) + reached(1) + tested(7, 1) }
+
+func inner(x, n int) int { return x / n } // = Safe
+
+// A caller of its own that is good, and code outside.
+func Good(x, n int) int { return x / n } // = Safe
+
+func reached(x int) int { return onlyDead(x, 1) + alone(x, 1) }
+
+func unreached(x int) int { return onlyDead(x, 0) }
+
+// A test passes a 0, which no caller here does.
+func tested(x, n int) int { return x / n } // = Safe
+
+// Nobody calls who passes on what it was given.
+func callsAlone(x, n int) int { return alone(x, n) }
+
+func alone(x, n int) int { return x / n } // = Safe, for nobody calls
+
+// One bad call, in a function no entry reaches.
+func onlyDead(x, n int) int { return x / n } // = Gap
+-- lib/lib_test.go --
+package lib
+
+import "testing"
+
+func TestTested(t *testing.T) { tested(7, 0) }

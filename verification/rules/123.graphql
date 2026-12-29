@@ -1,0 +1,8 @@
+# rule 123: What was taken once is given back only once, and only if it was taken.
+# kind: proof
+# names: none; the callees are of the Go library and of database/sql
+# limits: It shows that the same thing is not closed again later in the function; a close in another function, or of a copy of the variable, is not seen. Rows are the plain calls: a defer (mode Defer) gives Not finished as a row of its own.
+# limits: "Only if it was taken" (a close after a failed open) is not covered. Locks: rule 155.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ givenBack: ops(callee: ["os.File.Close", "io.Closer.Close", "ReadCloser.Close", "Conn.Close", "Rows.Close", "Pool.Put", "Weighted.Release"], op: [Call], mode: [Plain]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_again: then(callee: ["os.File.Close", "io.Closer.Close", "ReadCloser.Close", "Conn.Close", "Rows.Close", "Pool.Put", "Weighted.Release"], claim: SomePath, same: Subject) { result witness } } } }

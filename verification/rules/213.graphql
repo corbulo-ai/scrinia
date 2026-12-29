@@ -1,0 +1,8 @@
+# rule 213: A limit counts the whole, not only each piece.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that a limit on what is read is not set again on the same way, for the next piece, which would leave the whole without one. Two reads of different things in a row come out Broken too.
+# limits: A limit that is a comparison (size > max) is not a row, nor the sum over several requests. A single limited row that a caller repeats is not found.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ limits: ops(callee: ["io.LimitReader", "io.CopyN", "net/http.MaxBytesReader"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_set_again: then(callee: ["io.LimitReader", "io.CopyN", "net/http.MaxBytesReader"], match: Exact, claim: SomePath) { result witness } } } }

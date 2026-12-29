@@ -1,0 +1,48 @@
+Python. The module's own code is the entry. After MAP a line says what the map says of the places on it, written from
+the program. No parameter has a type, so what a function works on is not known to be a number or a sequence.
+Rows: 1
+-- main.py --
+import sys
+
+
+def divide(a, b):
+    return a // b  # MAP 1.3 To verify, rests on: the operands are numbers
+
+
+def index(xs, i):
+    return xs[i]
+
+
+def add(a, b):
+    return a + b
+
+
+# list.pop of an empty list raises, and the graph does not say when.
+def shorten():
+    xs = [1]
+    return xs.pop()
+
+
+# Nothing calls it.
+def _dead(a, b):
+    return a // b  # MAP 1.3 No impact: not reached
+
+
+# Only the test calls it.
+def _for_tests(a, b):
+    return a // b  # MAP 1.3 No impact: only tests reach it
+
+
+if __name__ == "__main__":
+    n = len(sys.argv)
+    print(divide(n, n))
+    print(index([1, 2], n))
+    print(add(n, n))
+    print(shorten())
+-- test_main.py --
+from main import _for_tests
+
+
+def test_for_tests():
+    three = _for_tests(6, 2)
+    assert 6 // three == 2  # MAP 1.3 No impact: test or generated code

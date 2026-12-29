@@ -1,0 +1,51 @@
+Go, a node of a chain that declares the interfaces its engine calls. main is the entry of the program. After MAP a line says
+which kinds have a candidate there, written from the program; what the graph does not show is MISSED.
+Group: Ways in
+-- go.mod --
+module example.com/chain
+
+go 1.22
+-- consensus/consensus.go --
+package consensus
+
+type Engine interface{ Finalize(x int64) int64 }
+-- core/types.go --
+package core
+
+type Block struct{ Time int64 }
+
+type Validator interface {
+	ValidateBody(b *Block) error
+	ValidateState(b *Block) error
+}
+
+type Processor interface{ Process(b *Block) int64 }
+-- core/validator.go --
+package core
+
+import "errors"
+
+var errFuture = errors.New("future")
+
+type BlockValidator struct{ min int64 }
+
+func (v *BlockValidator) ValidateBody(b *Block) error { return v.validate(b) } // MAP chain-entry ValidateBody
+
+func (v *BlockValidator) validate(b *Block) error {
+	if b.Time < v.min {
+		return errFuture
+	}
+	return nil
+}
+
+func (v *BlockValidator) ValidateState(b *Block) error { return nil } // MAP chain-entry ValidateState
+
+type P struct{}
+
+func (P) Process(b *Block) int64 { return b.Time } // MAP chain-entry Process
+-- main.go --
+package main
+
+import "example.com/chain/core"
+
+func main() { println(core.P{}.Process(&core.Block{})) }

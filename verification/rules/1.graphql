@@ -1,0 +1,8 @@
+# rule 1: Every way to make a change asks for the right to make exactly this change.
+# kind: proof
+# names: the callee list has OpenZeppelin's names; add the repository's own modifiers and check functions. One of the names has to exist in the repository.
+# limits: Solidity only. It proves that a check of the caller is on every way that does not revert, not that it is the right role for this change: read callerTests for that. A check written inline (msg.sender == owner) or a function that is open on purpose comes out Broken; constructors are left out.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ changes: functions(entry: Exported, language: "Solidity", kind: Method, stateEffect: [Mutating, Payable]) { total complete rows(first: 1000) { name place
+    callerTests { complete neverReturns text }
+    must_ask: then(callee: ["onlyRole", "onlyOwner", "_checkRole", "_checkOwner"], claim: EveryPath) { result witness gaps { reason place } } } } }

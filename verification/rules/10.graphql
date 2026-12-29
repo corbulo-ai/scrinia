@@ -1,0 +1,9 @@
+# rule 10: A response shows only what the user who asked for it may see.
+# kind: proof
+# names: all are of an example (versity/versitygw) and must be replaced: S3ApiController. are the handlers, the Posix functions are what reads the data, auth.VerifyACL is the question "may this user see it".
+# limits: It proves that nothing is read before the question was asked, not that the answer "no" stops the reading (rule 11) nor that the question is about the same thing. The first operation of the handler is a row for each parameter; one row a handler is enough.
+# limits: Which fields of a permitted object the user may see (a password hash in an answer) is not asked: rule 75 lists the secrets.
+# checked: on one repository, no Broken; 0 Safe if.
+{ handlers: functions(named: "S3ApiController.", match: Contains) { total complete rows(first: 200) { name place
+    ops(op: [Param]) { total complete rows(first: 20) { id place local
+      never_read_unasked: then(callee: ["Posix.GetObject", "Posix.ListObjects", "Posix.ListObjectsV2", "Posix.HeadObject", "Posix.GetBucketAcl"], match: EndsWith, claim: SomePath, before: {callee: ["auth.VerifyACL"], match: EndsWith}) { result witness gaps { reason place } } } } } } }

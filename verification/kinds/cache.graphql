@@ -1,0 +1,40 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query elements($after: String, $in: String) {
+  ops(in: $in, op: [ElemRead, ElemWrite]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { id place op access { root { op } variable { name place } } owner { kind ...function } }
+  }
+}
+
+query appended($after: String, $in: String) {
+  ops(in: $in, op: [Append]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { place owner { kind ...function } operands { slot op { access { root { op } variable { name place } } } } }
+  }
+}
+
+query tested($after: String, $in: String) {
+  conditions(in: $in, origin: ["Elem"]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) {
+      id kind
+      tests {
+        place access { variable { name place } }
+        owner { kind ...function ops(op: [ElemWrite]) { total complete rows(first: 10000) { place access { root { op } variable { place } } } } }
+      }
+    }
+  }
+}
+
+query handed($name: String = "", $in: String = "") {
+  candidate: fields(named: $name, match: EndsWith, in: $in) {
+    total complete
+    rows(first: 10000) {
+      name place visibility
+      writers { total complete rows(first: 10000) { place heldLocks { objects { name } } owner { name place } } }
+      readers { total complete rows(first: 10000) { place heldLocks { objects { name } } owner { name place } } }
+    }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

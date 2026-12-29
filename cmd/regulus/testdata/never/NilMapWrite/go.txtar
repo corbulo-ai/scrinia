@@ -1,0 +1,18 @@
+-- go.mod --
+module m
+
+go 1.25
+-- main.go --
+package main
+
+func put(m map[string]int) { m["a"] = 1 } // = Broken
+
+func written(m map[string]int) {
+	put(m)
+	m["b"] = 2 // = Safe
+}
+
+func main() {
+	written(map[string]int{})
+	written(nil)
+}

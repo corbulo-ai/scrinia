@@ -1,0 +1,48 @@
+-- src/Main.java --
+import java.util.*;
+
+class Main implements Comparator<String> {
+  static int n;
+
+  static void begin() { n++; }
+  static void finish() { n--; }
+  static void burn() { n = 0; }
+
+  static void paired(int n) {
+    begin(); // must: Safe, never: Safe
+    if (n > 3) finish();
+    if (n <= 3) finish();
+  }
+
+  static void left(int n) {
+    begin(); // must: Broken, never: Safe
+    if (n > 3) finish();
+  }
+
+  static void burned() {
+    begin(); // must: Safe, never: Broken
+    finish();
+    burn();
+  }
+
+  static void handed(Runnable f) {
+    begin(); // must: Safe if, never: Safe if
+    f.run();
+  }
+
+  public int compare(String a, String b) { burn(); return 0; }
+
+  static void sorted(List<String> xs) {
+    begin(); // must: Broken, never: Safe if
+    Collections.sort(xs, new Main());
+  }
+
+  public static void main(String[] args) {
+    paired(1);
+    left(1);
+    burned();
+    handed(Main::burn);
+    handed(Main::finish);
+    sorted(new ArrayList<>());
+  }
+}

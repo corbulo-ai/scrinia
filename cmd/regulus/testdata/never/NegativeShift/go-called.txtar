@@ -1,0 +1,18 @@
+-- go.mod --
+module m
+
+go 1.25
+-- main.go --
+package main
+
+func shift(n int) int { return 1 << n } // = Broken
+
+func shifted(n int) int {
+	a := shift(n)
+	return a + 2<<n // = Safe
+}
+
+func main() {
+	print(shifted(1))
+	print(shifted(-1))
+}

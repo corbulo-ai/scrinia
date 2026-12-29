@@ -1,0 +1,260 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"sync"
+)
+
+type store struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (s *store) adds() {
+	s.mu.Lock() // = Safe
+	defer s.mu.Unlock()
+	s.n++
+}
+
+func (s *store) addsPlain(k int) int {
+	s.mu.Lock() // = Safe
+	s.n += k
+	s.mu.Unlock()
+	return k
+}
+
+func (s *store) leaves(k int) int {
+	s.mu.Lock() // = Broken
+	if k > 3 {
+		return 0
+	}
+	s.mu.Unlock()
+	return k
+}
+
+func (s *store) panics(k int) int {
+	s.mu.Lock() // = Broken
+	if k > 3 {
+		panic("more than 3")
+	}
+	s.mu.Unlock()
+	return k
+}
+
+func (s *store) panicsLater(k int) int {
+	s.mu.Lock() // = Safe
+	defer s.mu.Unlock()
+	if k > 3 {
+		panic("more than 3")
+	}
+	return k
+}
+
+func (s *store) rounds(k int) {
+	for i := 0; i < k; i++ {
+		s.mu.Lock() // = Safe
+		s.n++
+		s.mu.Unlock()
+	}
+}
+
+func (s *store) overRounds(k int, each func(int)) {
+	s.mu.Lock() // = Safe
+	defer s.mu.Unlock()
+	for i := 0; i < k; i++ {
+		each(i)
+	}
+}
+
+type turns struct{ mu sync.Mutex }
+
+// that the first round always comes is not followed
+func (s *turns) inARound() {
+	s.mu.Lock() // = Gap
+	for i := 0; i < 3; i++ {
+		if i == 0 {
+			s.mu.Unlock()
+		}
+	}
+}
+
+func (s *store) skips(k int) {
+	for i := 0; i < k; i++ {
+		s.mu.Lock() // = Gap
+		if i == 2 {
+			continue
+		}
+		s.mu.Unlock()
+	}
+}
+
+func (s *store) calls(f func()) {
+	s.mu.Lock() // = Gap
+	f()
+	s.mu.Unlock()
+}
+
+func (s *store) tries() {
+	if s.mu.TryLock() { // = Safe
+		s.n++
+		s.mu.Unlock()
+	}
+}
+
+func (s *store) triesOnly() {
+	s.mu.TryLock() // = Broken
+}
+
+type pair struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (p *pair) lock() {
+	p.mu.Lock() // = Safe
+}
+
+func (p *pair) unlock() {
+	p.mu.Unlock()
+}
+
+func (p *pair) uses() {
+	p.lock()
+	defer p.unlock()
+	p.n++
+}
+
+type half struct{ mu sync.Mutex }
+
+func (h *half) lock() {
+	h.mu.Lock() // = Broken
+}
+
+func (h *half) unlock() {
+	h.mu.Unlock()
+}
+
+func (h *half) uses() {
+	h.lock()
+	h.unlock()
+	h.lock()
+}
+
+type two struct{ mu sync.Mutex }
+
+func other(a, b *two) {
+	a.mu.Lock() // = Gap
+	b.mu.Unlock()
+}
+
+func saves(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil) // = Safe
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("delete from t"); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func forgets(ctx context.Context, db *sql.DB, k int) error {
+	tx, err := db.BeginTx(ctx, nil) // = Broken
+	if err != nil {
+		return err
+	}
+	if k > 3 {
+		return nil
+	}
+	return tx.Commit()
+}
+
+// that the deferred function has the transaction too is not followed yet
+func inClosure(ctx context.Context, db *sql.DB, k int) (err error) {
+	tx, err := db.BeginTx(ctx, nil) // = Gap
+	if err != nil {
+		return err
+	}
+	defer func() {
+		tx.Rollback()
+	}()
+	if k > 3 {
+		return nil
+	}
+	return tx.Commit()
+}
+
+func handsOn(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil) // = Gap
+	if err != nil {
+		return err
+	}
+	fmt.Println(tx)
+	return nil
+}
+
+func begins(db *sql.DB) (*sql.Tx, error) {
+	return db.Begin() // = Gap
+}
+
+func usesBegun(db *sql.DB) {
+	tx, err := begins(db)
+	if err != nil {
+		return
+	}
+	tx.Rollback()
+}
+
+type holder struct{ tx *sql.Tx }
+
+func (h *holder) keeps(db *sql.DB) {
+	h.tx, _ = db.Begin() // = Gap
+}
+
+func size(name string) int64 {
+	f, err := os.Open(name) // = Gap
+	if err != nil {
+		return 0
+	}
+	is, err := f.Stat()
+	if err != nil {
+		return 0
+	}
+	f.Close()
+	return is.Size()
+}
+
+func main() {
+	(&store{}).leaves(4)
+	(&half{}).uses()
+	go (&store{}).panics(4)
+	go (&store{}).panicsLater(4)
+	go forgets(context.Background(), &sql.DB{}, 4)
+	go saves(context.Background(), &sql.DB{})
+	go inClosure(context.Background(), &sql.DB{}, 4)
+	go handsOn(context.Background(), &sql.DB{})
+	go usesBegun(&sql.DB{})
+	go (&holder{}).keeps(&sql.DB{})
+	go other(&two{}, &two{})
+	s := &store{}
+	s.adds()
+	print(s.addsPlain(1))
+	s.calls(func() { print(1) })
+	s.tries()
+	(&store{}).triesOnly()
+	(&pair{}).uses()
+	print(size(os.Args[0]))
+	s.rounds(2)
+	s.overRounds(2, func(k int) { println(k) })
+	(&turns{}).inARound()
+	(&store{}).skips(5)
+}
