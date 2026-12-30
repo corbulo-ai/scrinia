@@ -63,8 +63,8 @@ const (
 	argOp     = "op"
 	argClaim  = "claim"
 	argAssume = "assume"
-	// onlyRaised is what a rule takes for true of failures.
-	onlyRaised = "what fails by its values alone, by an index or for want of an object, is asked by checks of its own and is no way out here"
+	// OnlyRaised is what a rule takes for true of failures, whether the graph settles it or a run.
+	OnlyRaised = "what fails by its values alone, by an index or for want of an object, is asked by checks of its own and is no way out here"
 	// partsUnread is the same for every row, and on whichever way.
 	partsUnread = "what the graph could not read of the application has no operation that the rule names"
 	// oneGiven is the same for every row too: of each call whose target is chosen when it runs the graph says that there may be others.
@@ -677,7 +677,7 @@ func (j *joiner) rule(lacking []int) error {
 			k.Open = append(k.Open, j.open(o))
 		}
 	}
-	k.RestsOn = append(append(slices.Clone(j.mark.rests), onlyRaised), j.libraries()...)
+	k.RestsOn = append(append(slices.Clone(j.mark.rests), OnlyRaised), j.libraries()...)
 	j.out.Checks = append(j.out.Checks, k)
 	return nil
 }

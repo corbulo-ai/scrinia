@@ -3,9 +3,11 @@ package function
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/corbulo-ai/scrinia/verification"
 	"github.com/corbulo-ai/scrinia/verification/bindings"
 )
 
@@ -54,6 +56,10 @@ func TestJudge(t *testing.T) {
 		got := []string{string(is.Status), is.Reason}
 		if is.NotChecked != "" {
 			got = []string{"not checked", is.NotChecked}
+		}
+		// A Safe that needs no values leaves out the same failures as one of the solver, and has to say so.
+		if says := slices.ContainsFunc(is.RestsOn, func(a verification.Assumption) bool { return a.Text == bindings.OnlyRaised }); says != (is.Status == verification.Safe) {
+			t.Errorf("%s: %s says what failures it leaves out: %t", name, is.Status, says)
 		}
 		missing := is.Missing
 		for _, way := range is.If { // what has to be so for it to fail

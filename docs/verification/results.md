@@ -25,6 +25,8 @@ Some conditions need no values. If the graph has every path and the rule holds o
 the graph has every way, and that holds on each: no values were needed
 ```
 
+It leaves out the same failures as every other rule: a crash caused by a value alone, such as a missing object or an index out of range. A `rests on` line says so. A lock that is given back on every path can therefore be Safe here and still stay held after such a crash, if somebody recovers it.
+
 Rules about where a text comes from, such as "Text from outside never becomes program code", are also decided by following the value through the graph, without a solver. They need the [table of call roles](running.md#what-needs-the-table-of-call-roles), so this program does not ask them.
 
 ## Taken for granted: how Safe if arises

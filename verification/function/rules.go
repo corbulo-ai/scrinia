@@ -37,6 +37,7 @@ func Judge(r bindings.Rule, a bindings.Asked) Judged {
 		return out
 	case a.Settled:
 		out.Status, out.Reason = verification.Safe, byGraph
+		out.RestsOn = []verification.Assumption{{Text: bindings.OnlyRaised}}
 		for _, c := range a.Returns {
 			out.RestsOn = append(out.RestsOn, verification.Assumption{Text: comeBack + ": " + c.Name, Places: placesOf(c.Place)})
 		}
