@@ -20,12 +20,14 @@
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Frontend/FrontendPluginRegistry.h"
 #include "clang/Index/USRGeneration.h"
+#include "clang/Lex/HeaderSearchOptions.h"
 #include "clang/Lex/Lexer.h"
 #include "clang/Lex/PPCallbacks.h"
 #include "clang/Lex/Preprocessor.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <set>
@@ -112,6 +114,56 @@ public:
   PPFacts &f;
 };
 
+// Files is the files clang may read: those of the checkout, of the directory of absent includes, and of the directories
+// the compiler searches by itself (the system's headers). An include can name any other file of the machine
+// (#include "/etc/passwd", or a way up out of the checkout), and its text would be read into the unit: such a file is
+// there, and empty. A device or a pipe is none. The checkout is a copy that holds no links.
+class Files : public llvm::vfs::ProxyFileSystem {
+public:
+  Files(llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> fs, std::vector<std::string> dirs) : ProxyFileSystem(std::move(fs)) {
+    for (const std::string &d : dirs)
+      if (llvm::sys::path::is_absolute(d)) allowed.push_back(plain(d));
+  }
+  bool outside(const llvm::Twine &path) const {
+    std::string p = plain(path);
+    for (const std::string &d : allowed)
+      if (llvm::StringRef(p).startswith(d) && (p.size() == d.size() || p[d.size()] == '/')) return false;
+    return true;
+  }
+  llvm::ErrorOr<llvm::vfs::Status> status(const llvm::Twine &path) override {
+    llvm::ErrorOr<llvm::vfs::Status> st = ProxyFileSystem::status(path);
+    if (!st || st->isDirectory() || !outside(path)) return st;
+    if (!st->isRegularFile()) return std::make_error_code(std::errc::no_such_file_or_directory);
+    return llvm::vfs::Status::copyWithNewSize(*st, 0);
+  }
+  llvm::ErrorOr<std::unique_ptr<llvm::vfs::File>> openFileForRead(const llvm::Twine &path) override {
+    if (!outside(path)) return ProxyFileSystem::openFileForRead(path);
+    llvm::ErrorOr<llvm::vfs::Status> st = status(path);
+    if (!st) return st.getError();
+    return std::make_unique<Empty>(*st);
+  }
+
+private:
+  struct Empty : llvm::vfs::File {
+    explicit Empty(llvm::vfs::Status st) : st(std::move(st)) {}
+    llvm::ErrorOr<llvm::vfs::Status> status() override { return st; }
+    llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> getBuffer(const llvm::Twine &name, int64_t, bool, bool) override {
+      return llvm::MemoryBuffer::getMemBufferCopy("", name);
+    }
+    std::error_code close() override { return {}; }
+    llvm::vfs::Status st;
+  };
+  // plain is path from the root directory, its "." and ".." taken out.
+  std::string plain(const llvm::Twine &path) const {
+    llvm::SmallString<256> p;
+    path.toVector(p);
+    makeAbsolute(p);
+    llvm::sys::path::remove_dots(p, true);
+    return p.str().str();
+  }
+  std::vector<std::string> allowed;
+};
+
 // Recorder records the preprocessor's facts and lets a unit go on past an include no search directory holds.
 //
 // The file is in the checkout: with no compilation database the include directories are not known, so the
@@ -128,8 +180,8 @@ public:
 // error clang reports and recovers from, which the index records as not known. No declaration is invented.
 class Recorder : public PPCallbacks {
 public:
-  Recorder(PPFacts &f, Preprocessor &pp, std::string root, std::string stub)
-      : f(f), pp(pp), root(std::move(root)), stub(std::move(stub)) {}
+  Recorder(PPFacts &f, Preprocessor &pp, std::string root, std::string stub, llvm::IntrusiveRefCntPtr<Files> disk)
+      : f(f), pp(pp), root(std::move(root)), stub(std::move(stub)), disk(std::move(disk)) {}
   void SourceRangeSkipped(SourceRange r, SourceLocation) override { f.skipped.push_back(r); }
   void FileChanged(SourceLocation loc, FileChangeReason reason, SrcMgr::CharacteristicKind, FileID) override {
     if (reason == EnterFile) f.entered.push_back(loc);
@@ -182,10 +234,10 @@ public:
   }
 
   // InclusionDirective records every include it runs, with the checkout file it entered; and an include that
-  // resolved to one of the empty files: the header is absent.
+  // resolved to one of the empty files, or to a file outside what is read (Files): the header is absent.
   void InclusionDirective(SourceLocation hash, const Token &, llvm::StringRef name, bool, CharSourceRange range, const FileEntry *file,
                           llvm::StringRef searchPath, llvm::StringRef, const Module *, SrcMgr::CharacteristicKind) override {
-    bool isAbsent = file && !stub.empty() && file->getName().startswith(stub);
+    bool isAbsent = file && ((!stub.empty() && file->getName().startswith(stub)) || disk->outside(file->getName()));
     std::string to;
     if (file && !isAbsent) {
       llvm::StringRef p = file->tryGetRealPathName();
@@ -248,6 +300,7 @@ public:
   Preprocessor &pp;
   std::string root; // the checkout
   std::string stub; // the directory the empty files are made under ("": an include that is not found is fatal)
+  llvm::IntrusiveRefCntPtr<Files> disk;
   unsigned made = 0;
   bool indexed = false;
   std::map<std::string, std::vector<std::string>> files; // the checkout's files by base name
@@ -1614,7 +1667,13 @@ class Action : public PluginASTAction {
 public:
   std::unique_ptr<ASTConsumer> CreateASTConsumer(CompilerInstance &ci, llvm::StringRef) override {
     auto c = std::make_unique<Consumer>(root, ci.getPreprocessor());
-    ci.getPreprocessor().addPPCallbacks(std::make_unique<Recorder>(c->facts, ci.getPreprocessor(), root, stub));
+    std::vector<std::string> dirs = {root, ci.getHeaderSearchOpts().ResourceDir};
+    if (!stub.empty()) dirs.push_back(stub);
+    // the checkout's own directories are given relative to it (config.go, relative); an absolute one is the compiler's or the user's
+    for (const HeaderSearchOptions::Entry &e : ci.getHeaderSearchOpts().UserEntries) dirs.push_back(e.Path);
+    llvm::IntrusiveRefCntPtr<Files> disk(new Files(&ci.getFileManager().getVirtualFileSystem(), std::move(dirs)));
+    ci.getFileManager().setVirtualFileSystem(disk);
+    ci.getPreprocessor().addPPCallbacks(std::make_unique<Recorder>(c->facts, ci.getPreprocessor(), root, stub, disk));
     PPFacts *f = &c->facts;
     SourceManager *sm = &ci.getSourceManager();
     ci.getPreprocessor().setTokenWatcher([f, sm](const Token &t) {
