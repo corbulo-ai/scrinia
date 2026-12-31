@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/corbulo-ai/scrinia/internal/discover"
 	"github.com/corbulo-ai/scrinia/scope"
 )
 
@@ -77,7 +78,7 @@ func Compose(root, project string, checkouts []Checkout, prefer []string) (*Comp
 			return nil, fmt.Errorf("indexer: repository %s is checked out at %s, not at %s", co.Name, co.Dir, filepath.Join(root, co.Name))
 		}
 		dir := co.Dir
-		in[i] = composeInput{Name: co.Name, Files: co.Files, Read: func(rel string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, rel)) }}
+		in[i] = composeInput{Name: co.Name, Files: co.Files, Read: func(rel string) ([]byte, error) { return discover.ReadFile(dir, rel) }}
 	}
 	comp, err := compose(in, project, pref)
 	if err != nil {
@@ -90,6 +91,9 @@ func Compose(root, project string, checkouts []Checkout, prefer []string) (*Comp
 	src, err := ListSource(paths)
 	if err != nil {
 		return nil, fmt.Errorf("indexer: the root's files: %w", err)
+	}
+	for _, co := range cos {
+		src.checkouts = append(src.checkouts, co.Name)
 	}
 	out := &Composition{Commit: commitOf(cos), Source: src, FileList: list, Dropped: comp.Dropped, Excluded: comp.Excluded,
 		Notes: comp.Notes}

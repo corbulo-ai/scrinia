@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -106,13 +107,51 @@ func (w Walk) Read(rel string) ([]byte, error) { return readUnder(w.Root, rel) }
 type List struct {
 	Root  string   // checkout directory
 	Paths []string // slash-separated relative paths
+	// Checkouts are the directories of Root that are each a checkout of its own, or a link to one (a composed root's
+	// repositories): what is inside one is told by it alone.
+	Checkouts []string
 }
 
-// Entries stats every listed path, in sorted order. A listed path that is absent is an EntryMissing entry.
+// in is the checkout that holds the listed path p, and p in it.
+func (l List) in(p string) (root, rel string) {
+	if name, rest, ok := strings.Cut(p, "/"); ok && slices.Contains(l.Checkouts, name) {
+		return filepath.Join(l.Root, name), rest
+	}
+	return l.Root, p
+}
+
+// linked reports whether a directory of rel, a path under root, is a link. known holds what was told before.
+func linked(root, rel string, known map[string]bool) (bool, error) {
+	d := path.Dir(rel)
+	if d == "." {
+		return false, nil
+	}
+	at := filepath.Join(root, filepath.FromSlash(d))
+	if yes, ok := known[at]; ok {
+		return yes, nil
+	}
+	yes, err := linked(root, d, known)
+	if err != nil {
+		return false, err
+	}
+	if !yes {
+		st, err := os.Lstat(at)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		}
+		yes = err == nil && st.Mode()&fs.ModeSymlink != 0
+	}
+	known[at] = yes
+	return yes, nil
+}
+
+// Entries stats every listed path, in sorted order. A listed path that is absent is an EntryMissing entry, and so is one
+// behind a directory that is a link: the checkout has the link in its place, as git says of it too.
 func (l List) Entries(ctx context.Context) ([]Entry, error) {
 	paths := append([]string(nil), l.Paths...)
 	sort.Strings(paths)
 	out := make([]Entry, 0, len(paths))
+	known := map[string]bool{}
 	for i, p := range paths {
 		if i > 0 && paths[i-1] == p {
 			continue
@@ -122,6 +161,15 @@ func (l List) Entries(ctx context.Context) ([]Entry, error) {
 		}
 		if p == "" || path.IsAbs(p) || path.Clean(p) != p || strings.HasPrefix(p, "../") {
 			return nil, fmt.Errorf("listed path %q is not a clean relative path", p)
+		}
+		root, rel := l.in(p)
+		behind, err := linked(root, rel, known)
+		if err != nil {
+			return nil, run.FromSource(run.SourceCheckout, fmt.Errorf("stat %s: %w", p, err))
+		}
+		if behind {
+			out = append(out, Entry{Path: p, Kind: EntryMissing})
+			continue
 		}
 		info, err := os.Lstat(filepath.Join(l.Root, filepath.FromSlash(p)))
 		switch {
@@ -145,25 +193,63 @@ func (l List) Entries(ctx context.Context) ([]Entry, error) {
 }
 
 // Read reads one file of the checkout.
-func (l List) Read(rel string) ([]byte, error) { return readUnder(l.Root, rel) }
+func (l List) Read(rel string) ([]byte, error) { return readUnder(l.in(rel)) }
 
-// readUnder reads one file of the checkout under root. Its error is marked as the checkout's (run.SourceCheckout): the
-// boundary where it arises states its source, so a unit failing on it is classified by that source.
+// readUnder reads one file of the checkout under root, as ReadFile does. Its error is marked as the checkout's
+// (run.SourceCheckout): the boundary where it arises states its source, so a unit failing on it is classified by that
+// source.
 func readUnder(root, rel string) ([]byte, error) {
-	p := filepath.Join(root, filepath.FromSlash(rel))
-	b, err := os.ReadFile(p)
-	var pe *fs.PathError
+	b, err := ReadFile(root, rel)
 	if err != nil {
-		if st, serr := os.Stat(p); serr == nil && st.IsDir() {
-			return nil, run.FromSource(run.SourceCheckout, fmt.Errorf("reading %s: %w", rel, lang.ErrDirectory))
-		}
-	}
-	if errors.As(err, &pe) {
-		// the census records this text: it names the checkout path, never the root the checkout lies under
-		return nil, run.FromSource(run.SourceCheckout, fmt.Errorf("reading %s: %s: %w", rel, pe.Op, pe.Err))
-	}
-	if err != nil {
-		return nil, run.FromSource(run.SourceCheckout, fmt.Errorf("reading %s: %w", rel, err))
+		return nil, run.FromSource(run.SourceCheckout, err)
 	}
 	return b, nil
+}
+
+// What a checkout does not hold is absent from it (fs.ErrNotExist), though its name is there: a link that leads out of
+// it, and a device, a socket or a pipe, whose reading may never end. The census has a row for each.
+var (
+	errOutside    = fmt.Errorf("a link that leads out of the checkout: %w", fs.ErrNotExist)
+	errNotRegular = fmt.Errorf("not a regular file: %w", fs.ErrNotExist)
+)
+
+// ReadFile reads the regular file rel of the checkout at root. A link is followed inside the checkout alone: one that
+// leads out of it is not there, whichever part of the path it is. The census records the error's text: it names the
+// checkout path, never the root the checkout lies under.
+func ReadFile(root, rel string) (_ []byte, err error) {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", rel, bare(err))
+	}
+	defer func() { err = errors.Join(err, r.Close()) }()
+	name := filepath.FromSlash(rel)
+	st, err := r.Stat(name)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// refused by r and not by the system: the name leads out of the checkout
+		if _, serr := os.Stat(filepath.Join(root, name)); serr == nil || errors.Is(serr, fs.ErrNotExist) {
+			err = errOutside
+		}
+	}
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("reading %s: open: %w", rel, bare(err))
+	case st.IsDir():
+		return nil, fmt.Errorf("reading %s: %w", rel, lang.ErrDirectory)
+	case !st.Mode().IsRegular():
+		return nil, fmt.Errorf("reading %s: %w", rel, errNotRegular)
+	}
+	b, err := r.ReadFile(name)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: open: %w", rel, bare(err))
+	}
+	return b, nil
+}
+
+// bare is err without the path it names.
+func bare(err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	return err
 }
