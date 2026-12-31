@@ -1,13 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -190,8 +188,12 @@ func sourceOf(h home, as, name string, given []string) (index, source, indexer.C
 		return index{}, source{}, indexer.Config{}, failure{exitUsage, err}
 	}
 	if path == "" { // the repository the current directory is in
-		if top, err := git(dir, "rev-parse", "--show-toplevel"); err == nil {
-			dir = strings.TrimRight(string(top), "\n")
+		top, _, err := gitDirOf(dir)
+		if err != nil {
+			return index{}, source{}, indexer.Config{}, err
+		}
+		if top != "" {
+			dir = top
 		}
 	}
 	co, err := open(dir)
@@ -272,7 +274,7 @@ const changedMark = "-changed"
 
 // open reads what git knows of the checkout at dir: its files (new ones that are not ignored among them) and its commit. A directory
 // outside git, or a repository with no commit, is at "none".
-func open(dir string) (checkout, error) {
+func open(dir string) (_ checkout, err error) {
 	st, err := os.Stat(dir)
 	if err != nil {
 		return checkout{}, failure{exitUsage, err}
@@ -281,10 +283,15 @@ func open(dir string) (checkout, error) {
 		return checkout{}, usage("%s is not a directory", dir)
 	}
 	co := checkout{path: dir, commit: "none"}
-	if !inGit(dir) {
+	repo, err := openRepository(dir)
+	if err != nil {
+		return checkout{}, err
+	}
+	if repo == nil {
 		return co, nil
 	}
-	out, err := git(dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
+	defer func() { err = errors.Join(err, repo.Close()) }()
+	out, err := repo.git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
 	if err != nil {
 		return checkout{}, err
 	}
@@ -303,40 +310,44 @@ func open(dir string) (checkout, error) {
 	if len(co.files) == 0 {
 		return checkout{}, usage("git lists no file in %s", dir)
 	}
-	if head, err := git(dir, "rev-parse", "--verify", "HEAD"); err == nil {
+	if co.submodules, err = indexer.SubmodulesOf(dir, gitIn); err != nil {
+		return checkout{}, err
+	}
+	if head, err := repo.git("rev-parse", "--verify", "HEAD"); err == nil {
 		co.commit = strings.TrimSpace(string(head))
-		changes, err := git(dir, "status", "--porcelain", "--", ".")
+		differs, err := changedIn(repo, co.submodules)
 		if err != nil {
 			return checkout{}, err
 		}
-		if len(changes) > 0 {
+		if differs {
 			co.commit += changedMark
 		}
-	}
-	if co.submodules, err = indexer.SubmodulesOf(dir, git); err != nil {
-		return checkout{}, err
 	}
 	return co, nil
 }
 
-// inGit reports whether dir is in a git work tree and there is a git to read it with.
-func inGit(dir string) bool {
-	if _, err := exec.LookPath("git"); err != nil {
-		return false
+// changedIn reports whether the checkout of repo, or a submodule checked out in it, is changed.
+func changedIn(repo *gitRepository, submodules indexer.Submodules) (bool, error) {
+	if yes, err := repo.changed(); yes || err != nil {
+		return yes, err
 	}
-	_, err := git(dir, "rev-parse", "--is-inside-work-tree")
-	return err == nil
-}
-
-func git(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	for p := range submodules {
+		dir := filepath.Join(repo.dir, filepath.FromSlash(p))
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); errors.Is(err, os.ErrNotExist) {
+			continue // not checked out
+		} else if err != nil {
+			return false, fmt.Errorf("submodule %s: %w", p, err)
+		}
+		sub, err := openRepository(dir)
+		if err != nil || sub == nil {
+			return false, errors.Join(err, fmt.Errorf("submodule %s is not read", p))
+		}
+		yes, err := sub.changed()
+		if err = errors.Join(err, sub.Close()); yes || err != nil {
+			return yes, err
+		}
 	}
-	return out, nil
+	return false, nil
 }
 
 // walk lists the files under dir, for a directory without git: only which languages it holds is read from it.

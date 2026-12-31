@@ -297,7 +297,7 @@ func moved(x index, commit string) string {
 	if len(x.Members) > 0 {
 		return ""
 	}
-	out, err := git(x.Path, "rev-parse", "--verify", "HEAD")
+	out, err := gitIn(x.Path, "rev-parse", "--verify", "HEAD")
 	if err != nil {
 		return ""
 	}
