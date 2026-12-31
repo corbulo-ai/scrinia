@@ -33,7 +33,8 @@ not changed, and its code is never run or built.
 Nothing a checkout holds can name a program or an option for the ones Scrinia starts. That has a few effects:
 
 - Of the repository's own git settings only those that say how its files are written are followed. Its filters, monitors
-  and hooks are not run, nor are your filters.
+  and hooks are not run, nor are your filters. Of your own git settings, those that depend on the directory
+  (`includeIf "gitdir:…"`) are not followed.
 - An answer's commit ends in `-changed` where the checkout holds what no commit does. A file with a git filter, such as one
   of Git LFS, does not count when its content differs: only the filter could tell.
 - The programs are started outside the checkout. With a version manager (asdf, pyenv, rbenv) that is the version set for

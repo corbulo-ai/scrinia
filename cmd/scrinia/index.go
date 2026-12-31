@@ -62,7 +62,7 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	x, src, cfg, err := sourceOf(h, *as, *name, fs.Args())
+	x, src, cfg, err := sourceOf(ctx, h, *as, *name, fs.Args())
 	if err != nil {
 		return err
 	}
@@ -175,9 +175,9 @@ type source struct {
 }
 
 // sourceOf is the index the command line asks for, with the files and the commit of its run.
-func sourceOf(h home, as, name string, given []string) (index, source, indexer.Config, error) {
+func sourceOf(ctx context.Context, h home, as, name string, given []string) (index, source, indexer.Config, error) {
 	if as != "" {
-		return joined(h, as, given)
+		return joined(ctx, h, as, given)
 	}
 	path := ""
 	if len(given) == 1 {
@@ -196,7 +196,7 @@ func sourceOf(h home, as, name string, given []string) (index, source, indexer.C
 			dir = top
 		}
 	}
-	co, err := open(dir)
+	co, err := open(ctx, dir)
 	if err != nil {
 		return index{}, source{}, indexer.Config{}, err
 	}
@@ -209,14 +209,14 @@ func sourceOf(h home, as, name string, given []string) (index, source, indexer.C
 			return index{}, source{}, indexer.Config{}, fmt.Errorf("listing the files of %s: %w", dir, err)
 		}
 		src.paths = co.files
-	} else if src.paths, err = walk(dir); err != nil {
+	} else if src.paths, err = walk(ctx, dir); err != nil {
 		return index{}, source{}, indexer.Config{}, err
 	}
 	return newIndex(name, dir), src, indexer.Config{Commit: co.commit, Submodules: co.submodules}, nil
 }
 
 // joined is one graph of several checkouts: a directory with a link to each and the workspace files that join them.
-func joined(h home, as string, given []string) (index, source, indexer.Config, error) {
+func joined(ctx context.Context, h home, as string, given []string) (index, source, indexer.Config, error) {
 	fail := func(err error) (index, source, indexer.Config, error) {
 		return index{}, source{}, indexer.Config{}, err
 	}
@@ -235,7 +235,7 @@ func joined(h home, as string, given []string) (index, source, indexer.Config, e
 		if err != nil {
 			return fail(failure{exitUsage, err})
 		}
-		co, err := open(dir)
+		co, err := open(ctx, dir)
 		if err != nil {
 			return fail(err)
 		}
@@ -274,7 +274,7 @@ const changedMark = "-changed"
 
 // open reads what git knows of the checkout at dir: its files (new ones that are not ignored among them) and its commit. A directory
 // outside git, or a repository with no commit, is at "none".
-func open(dir string) (_ checkout, err error) {
+func open(ctx context.Context, dir string) (_ checkout, err error) {
 	st, err := os.Stat(dir)
 	if err != nil {
 		return checkout{}, failure{exitUsage, err}
@@ -283,7 +283,7 @@ func open(dir string) (_ checkout, err error) {
 		return checkout{}, usage("%s is not a directory", dir)
 	}
 	co := checkout{path: dir, commit: "none"}
-	repo, err := openRepository(dir)
+	repo, err := openRepository(ctx, dir)
 	if err != nil {
 		return checkout{}, err
 	}
@@ -291,9 +291,12 @@ func open(dir string) (_ checkout, err error) {
 		return co, nil
 	}
 	defer func() { err = errors.Join(err, repo.Close()) }()
-	out, err := repo.git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
+	out, err := repo.git(ctx, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
 	if err != nil {
 		return checkout{}, err
+	}
+	if string(out) == "./\x00" { // dir is the place of a submodule that is not checked out: the repository above says no more of it
+		return co, nil
 	}
 	co.files = []string{}
 	for _, f := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
@@ -310,12 +313,16 @@ func open(dir string) (_ checkout, err error) {
 	if len(co.files) == 0 {
 		return checkout{}, usage("git lists no file in %s", dir)
 	}
-	if co.submodules, err = indexer.SubmodulesOf(dir, gitIn); err != nil {
+	if co.submodules, err = repo.submodules(ctx); err != nil {
 		return checkout{}, err
 	}
-	if head, err := repo.git("rev-parse", "--verify", "HEAD"); err == nil {
+	head, err := repo.git(ctx, "rev-parse", "--verify", "HEAD")
+	if ctx.Err() != nil {
+		return checkout{}, ctx.Err()
+	}
+	if err == nil { // else it has no commit yet
 		co.commit = strings.TrimSpace(string(head))
-		differs, err := changedIn(repo, co.submodules)
+		differs, err := changedIn(ctx, repo, co.submodules)
 		if err != nil {
 			return checkout{}, err
 		}
@@ -327,22 +334,19 @@ func open(dir string) (_ checkout, err error) {
 }
 
 // changedIn reports whether the checkout of repo, or a submodule checked out in it, is changed.
-func changedIn(repo *gitRepository, submodules indexer.Submodules) (bool, error) {
-	if yes, err := repo.changed(); yes || err != nil {
+func changedIn(ctx context.Context, repo *gitRepository, submodules indexer.Submodules) (bool, error) {
+	if yes, err := repo.changed(ctx); yes || err != nil {
 		return yes, err
 	}
 	for p := range submodules {
-		dir := filepath.Join(repo.dir, filepath.FromSlash(p))
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); errors.Is(err, os.ErrNotExist) {
-			continue // not checked out
-		} else if err != nil {
+		sub, err := openSubmodule(ctx, filepath.Join(repo.dir, filepath.FromSlash(p)))
+		if err != nil {
 			return false, fmt.Errorf("submodule %s: %w", p, err)
 		}
-		sub, err := openRepository(dir)
-		if err != nil || sub == nil {
-			return false, errors.Join(err, fmt.Errorf("submodule %s is not read", p))
+		if sub == nil {
+			continue
 		}
-		yes, err := sub.changed()
+		yes, err := sub.changed(ctx)
 		if err = errors.Join(err, sub.Close()); yes || err != nil {
 			return yes, err
 		}
@@ -351,13 +355,13 @@ func changedIn(repo *gitRepository, submodules indexer.Submodules) (bool, error)
 }
 
 // walk lists the files under dir, for a directory without git: only which languages it holds is read from it.
-func walk(dir string) ([]string, error) {
+func walk(ctx context.Context, dir string) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			out = append(out, p)
 		}
-		return err
+		return errors.Join(err, ctx.Err())
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing the files of %s: %w", dir, err)

@@ -63,7 +63,7 @@ func TestGitRunsNothingOfTheCheckout(t *testing.T) {
 				file := filepath.Join(at, map[string]string{"repository": "main.go", "submodule": "a.go"}[in])
 				then := time.Now().Add(-time.Hour)
 				require.NoError(t, os.Chtimes(file, then, then)) // git has its content and not its time: it reads it to compare
-				_, err := open(dir)
+				_, err := open(t.Context(), dir)
 				if c.name != "missing object" { // that repository is not whole
 					require.NoError(t, err)
 				}
@@ -80,11 +80,11 @@ func TestChangedMark(t *testing.T) {
 	runIn(t, dir, "git", "-c", "advice.addEmbeddedRepo=false", "add", "sub")
 	runIn(t, dir, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "two")
 	head := runIn(t, dir, "git", "rev-parse", "HEAD")
-	co, err := open(dir)
+	co, err := open(t.Context(), dir)
 	require.NoError(t, err)
 	require.Equal(t, head, co.commit)
 	write(t, sub, map[string]string{"b.go": "package b // changed\n"})
-	co, err = open(dir)
+	co, err = open(t.Context(), dir)
 	require.NoError(t, err)
 	require.Equal(t, head+changedMark, co.commit)
 }
@@ -127,7 +127,7 @@ func TestNoSpellingOfAFilterRuns(t *testing.T) {
 					}
 					then := time.Now().Add(-time.Hour)
 					require.NoError(t, os.Chtimes(filepath.Join(dir, "a.go"), then, then))
-					co, err := open(dir)
+					co, err := open(t.Context(), dir)
 					require.NoError(t, err)
 					require.Equal(t, []string{".gitattributes", "a.go"}, co.files)
 					require.NotContains(t, co.commit, changedMark)
@@ -157,7 +157,7 @@ func TestFilesWithAFilter(t *testing.T) {
 			runIn(t, "", "git", "clone", "-q", origin, dir)
 			write(t, dir, map[string]string{"big.bin": "the content, which is longer\n"}) // as the filter writes it
 			c.do(dir)
-			co, err := open(dir)
+			co, err := open(t.Context(), dir)
 			require.NoError(t, err)
 			require.Equal(t, c.changed, strings.HasSuffix(co.commit, changedMark), co.commit)
 		})
@@ -224,7 +224,7 @@ func TestRepositoriesAreReadAsGitReadsThem(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("TMPDIR", t.TempDir())
 			dir := set(t, repo(t, filepath.Join(t.TempDir(), "g"), map[string]string{"a.go": "package a\n"}))
-			co, err := open(dir)
+			co, err := open(t.Context(), dir)
 			require.NoError(t, err)
 			require.Equal(t, []string{"a.go"}, co.files)
 			t.Setenv("GIT_DIR", "")
@@ -241,17 +241,17 @@ func TestRepositoriesAreReadAsGitReadsThem(t *testing.T) {
 		runIn(t, dir, "git", "init", "-q", "--object-format=sha256")
 		runIn(t, dir, "git", "add", "-A")
 		runIn(t, dir, "git", commit...)
-		co, err := open(dir)
+		co, err := open(t.Context(), dir)
 		require.NoError(t, err)
 		require.Equal(t, runIn(t, dir, "git", "rev-parse", "HEAD"), co.commit)
 	})
 	t.Run("a directory of it", func(t *testing.T) {
 		dir := repo(t, t.TempDir(), map[string]string{"a.go": "package a\n", "in/b.go": "package b\n"})
-		co, err := open(filepath.Join(dir, "in"))
+		co, err := open(t.Context(), filepath.Join(dir, "in"))
 		require.NoError(t, err)
 		require.Equal(t, []string{"b.go"}, co.files)
 		write(t, dir, map[string]string{"a.go": "package c\n"})
-		co, err = open(filepath.Join(dir, "in"))
+		co, err = open(t.Context(), filepath.Join(dir, "in"))
 		require.NoError(t, err)
 		require.NotContains(t, co.commit, changedMark)
 	})

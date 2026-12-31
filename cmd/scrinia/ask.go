@@ -170,7 +170,7 @@ func (r *reader) answer(ctx context.Context, std streams, x index, q question, d
 	if q.verbose {
 		fmt.Fprintf(std.err, "graph %d of %s loaded in %s, %s of memory\n", pin.Generation().Generation, x.Name, time.Since(start).Round(time.Millisecond), sized(pin.Charged()))
 	}
-	if now := moved(x, pin.Generation().Commit); now != "" {
+	if now := moved(ctx, x, pin.Generation().Commit); now != "" {
 		fmt.Fprintf(std.err, "note: this graph is of commit %s and the checkout is at %s; `scrinia index` brings it up to date\n", pin.Generation().Commit, now)
 	}
 	for _, u := range x.Unread {
@@ -293,11 +293,11 @@ func reading(x index, err error) error {
 }
 
 // moved is the commit x's checkout is at where that is not the graph's; "" where it is, and where it cannot be told.
-func moved(x index, commit string) string {
+func moved(ctx context.Context, x index, commit string) string {
 	if len(x.Members) > 0 {
 		return ""
 	}
-	out, err := gitIn(x.Path, "rev-parse", "--verify", "HEAD")
+	out, err := gitIn(ctx, x.Path, "rev-parse", "--verify", "HEAD")
 	if err != nil {
 		return ""
 	}
