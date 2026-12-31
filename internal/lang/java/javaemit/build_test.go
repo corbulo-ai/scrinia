@@ -320,3 +320,20 @@ func TestDeclarationsAreReadOnce(t *testing.T) {
 	require.Equal(t, "3", scans(1))
 	require.Equal(t, "3", scans(40))
 }
+
+// TestADirectoryWithAColonIsOneDirectory: the source path's directories are the repository's names. One with a ":" in
+// its name is read as itself, and the part after the ":" as no directory of the machine.
+func TestADirectoryWithAColonIsOneDirectory(t *testing.T) {
+	e := realEmitter(t)
+	outside := t.TempDir()
+	write(t, outside, map[string]string{"a/Outside.java": "package a;\nclass Outside {}\n"})
+	root := t.TempDir()
+	dir := "src:" + filepath.ToSlash(outside)
+	write(t, root, map[string]string{dir + "/a/A.java": "package a;\nclass A { C c; Outside o; }\n", dir + "/a/C.java": "package a;\nclass C {}\n"})
+	var doc string
+	err := e.Run(context.Background(), Batch{Root: root, Files: []string{dir + "/a/A.java"}, SourcePath: []string{dir}, Release: "21",
+		Kinds: []string{"CLASS", "METHOD"}, Memory: Memory(1, 0)}, func(o Output) error { doc = string(o.Bytes); return nil })
+	require.NoError(t, err)
+	require.Contains(t, doc, `"bin":"a.C"`)
+	require.NotContains(t, doc, `"bin":"a.Outside"`)
+}

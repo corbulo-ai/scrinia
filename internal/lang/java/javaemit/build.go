@@ -124,6 +124,7 @@ func Identify(ctx context.Context, java, dir string) (*Emitter, error) {
 // fails), and the "sharing" it reports of itself only when it could map its shared archive.
 func version(ctx context.Context, java string) (string, error) {
 	cmd := exec.CommandContext(ctx, java, "-version")
+	cmd.Dir = string(filepath.Separator) // not the checkout: a version manager's java is chosen by a file of the directory
 	var said, out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &said, &out
 	if err := cmd.Run(); err != nil {
@@ -178,11 +179,12 @@ func (e *Emitter) compile(ctx context.Context, out string) (rerr error) {
 	if err := os.WriteFile(src, source, 0o644); err != nil {
 		return err
 	}
-	// the emitter's own source alone: no annotation processor, no class path (javac would read the working directory
-	// for both), no other source compiled
+	// the emitter's own source alone: no annotation processor, no other source compiled. javac takes an empty class path
+	// for the working directory, and starts the plugins it finds there: it runs in tmp, which holds this source only
 	args := append(append([]string{"-J-Xmx256m", "-proc:none", "-implicit:none", "-classpath", "", "-sourcepath", "",
 		"-nowarn", "-encoding", "UTF-8"}, exports...), "-d", tmp, src)
 	cmd := exec.CommandContext(ctx, e.javac, args...)
+	cmd.Dir = tmp
 	cmd.Env = jvmEnv()
 	var said bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &said, &said // javac's errors, and what its JVM says (on stdout)
@@ -228,7 +230,7 @@ type Output struct {
 
 // stdin is what the emitter reads, one a line, each section ended by an empty line: the batch's files, the context's
 // files, the source path's directories; then each declared class with its place, tab-separated, in name order. A
-// path holds no line break: a checkout's file path with one is no file the index reads (discover).
+// path with a line break is read as two, and the emitter then stops at a line it does not expect: the batch fails.
 func stdin(b Batch) string {
 	var s strings.Builder
 	for _, sec := range [][]string{b.Files, b.Context, b.SourcePath} {
@@ -269,6 +271,7 @@ func (e *Emitter) Run(ctx context.Context, b Batch, out func(Output) error) (rer
 		"-XX:TieredStopAtLevel=1"}
 	args = append(append(append(args, vmToStderr...), exports...), "-cp", dir, "JavaEmit", b.Root, b.Release, strings.Join(b.Kinds, ","))
 	cmd := exec.CommandContext(ctx, e.java, args...)
+	cmd.Dir = dir // not the directory scrinia was started in, which may be the checkout
 	cmd.Env = jvmEnv()
 	cmd.Stdin = strings.NewReader(stdin(b))
 	var stderr bytes.Buffer

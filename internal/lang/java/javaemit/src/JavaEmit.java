@@ -41,12 +41,12 @@ public final class JavaEmit {
         Set<String> known = new HashSet<>(Arrays.asList(args[2].split(",")));
         List<String> paths = new ArrayList<>();
         List<String> context = new ArrayList<>();
-        List<String> sp = new ArrayList<>();
+        List<Path> sp = new ArrayList<>();
         Map<String, String> declared = new HashMap<>();
         try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
             for (String l; (l = in.readLine()) != null && !l.isEmpty(); ) paths.add(l);
             for (String l; (l = in.readLine()) != null && !l.isEmpty(); ) context.add(l);
-            for (String l; (l = in.readLine()) != null && !l.isEmpty(); ) sp.add(root.resolve(l).toString());
+            for (String l; (l = in.readLine()) != null && !l.isEmpty(); ) sp.add(root.resolve(l));
             for (String l; (l = in.readLine()) != null; ) {
                 int tab = l.indexOf('\t');
                 if (tab < 0) fail("a declared class line without its place: " + l);
@@ -104,10 +104,10 @@ public final class JavaEmit {
 
     private final Path root;
     private final String release;
-    private final List<String> sourcepath;
+    private final List<Path> sourcepath;
     private final Set<String> known;
 
-    JavaEmit(Path root, String release, List<String> sourcepath, Set<String> known) {
+    JavaEmit(Path root, String release, List<Path> sourcepath, Set<String> known) {
         this.root = root;
         this.release = release;
         this.sourcepath = sourcepath;
@@ -144,12 +144,12 @@ public final class JavaEmit {
             "-proc:none", "-implicit:none", "-Xlint:none", "-nowarn", "-encoding", "UTF-8",
             "--enable-preview", "--release", release, "-XDshould-stop.ifError=FLOW", "-XDshould-stop.ifNoError=FLOW", "-Xmaxerrs",
             "100000"));
-        // an empty source path: a name no file of the program declares resolves against no other file (javac would
-        // otherwise read the class path, which is the emitter's own directory)
-        opts.add("-sourcepath");
-        opts.add(String.join(File.pathSeparator, sourcepath));
-        opts.add("-classpath");
-        opts.add("");
+        // A source path, empty or not: a name no file of the program declares resolves against no other file (javac would
+        // otherwise read the class path). It is given as paths: in an option, a directory with a ":" in its name is two.
+        // And a class path of nothing: the option's "" is the working directory, and javac starts the plugins it finds on
+        // its class path by itself.
+        fm.setLocationFromPaths(StandardLocation.SOURCE_PATH, sourcepath);
+        fm.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of());
         JavacTask task = (JavacTask) javac.getTask(null, fm, dl, opts, null, fm.getJavaFileObjectsFromFiles(all));
         List<CompilationUnitTree> units = new ArrayList<>();
         Set<String> batchPaths = new HashSet<>();
