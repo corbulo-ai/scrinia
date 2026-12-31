@@ -1,13 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -64,7 +62,7 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	x, src, cfg, err := sourceOf(h, *as, *name, fs.Args())
+	x, src, cfg, err := sourceOf(ctx, h, *as, *name, fs.Args())
 	if err != nil {
 		return err
 	}
@@ -74,6 +72,9 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	t, unread, err := found(ctx, h, given, func(l language) bool { return holds(src.paths, l.endings) })
 	if err != nil {
 		return err
+	}
+	for _, note := range x.Unread {
+		fmt.Fprintf(std.err, "%s.\n", note)
 	}
 	for _, l := range languages() {
 		if why := unread[l.name]; why != nil {
@@ -177,9 +178,9 @@ type source struct {
 }
 
 // sourceOf is the index the command line asks for, with the files and the commit of its run.
-func sourceOf(h home, as, name string, given []string) (index, source, indexer.Config, error) {
+func sourceOf(ctx context.Context, h home, as, name string, given []string) (index, source, indexer.Config, error) {
 	if as != "" {
-		return joined(h, as, given)
+		return joined(ctx, h, as, given)
 	}
 	path := ""
 	if len(given) == 1 {
@@ -190,11 +191,15 @@ func sourceOf(h home, as, name string, given []string) (index, source, indexer.C
 		return index{}, source{}, indexer.Config{}, failure{exitUsage, err}
 	}
 	if path == "" { // the repository the current directory is in
-		if top, err := git(dir, "rev-parse", "--show-toplevel"); err == nil {
-			dir = strings.TrimRight(string(top), "\n")
+		top, _, err := gitDirOf(dir)
+		if err != nil {
+			return index{}, source{}, indexer.Config{}, err
+		}
+		if top != "" {
+			dir = top
 		}
 	}
-	co, err := open(dir)
+	co, err := open(ctx, dir)
 	if err != nil {
 		return index{}, source{}, indexer.Config{}, err
 	}
@@ -207,14 +212,14 @@ func sourceOf(h home, as, name string, given []string) (index, source, indexer.C
 			return index{}, source{}, indexer.Config{}, fmt.Errorf("listing the files of %s: %w", dir, err)
 		}
 		src.paths = co.files
-	} else if src.paths, err = walk(dir); err != nil {
+	} else if src.paths, err = walk(ctx, dir); err != nil {
 		return index{}, source{}, indexer.Config{}, err
 	}
 	return newIndex(name, dir), src, indexer.Config{Commit: co.commit, Submodules: co.submodules}, nil
 }
 
 // joined is one graph of several checkouts: a directory with a link to each and the workspace files that join them.
-func joined(h home, as string, given []string) (index, source, indexer.Config, error) {
+func joined(ctx context.Context, h home, as string, given []string) (index, source, indexer.Config, error) {
 	fail := func(err error) (index, source, indexer.Config, error) {
 		return index{}, source{}, indexer.Config{}, err
 	}
@@ -233,7 +238,7 @@ func joined(h home, as string, given []string) (index, source, indexer.Config, e
 		if err != nil {
 			return fail(failure{exitUsage, err})
 		}
-		co, err := open(dir)
+		co, err := open(ctx, dir)
 		if err != nil {
 			return fail(err)
 		}
@@ -256,6 +261,10 @@ func joined(h home, as string, given []string) (index, source, indexer.Config, e
 	if err != nil {
 		return fail(err)
 	}
+	for _, r := range comp.Refused {
+		x.Members = slices.DeleteFunc(x.Members, func(dir string) bool { return dir == seen[r.Name] })
+		x.Unread = append(x.Unread, fmt.Sprintf("%s is left out: %v", r.Name, r.Why))
+	}
 	cfg := indexer.Config{Commit: comp.Commit, Scope: comp.Scope, CompositionNotes: comp.Notes}
 	if cfg.Submodules, err = indexer.ReadSubmodules(comp.SubmodulesFile); err != nil {
 		return fail(err)
@@ -272,7 +281,7 @@ const changedMark = "-changed"
 
 // open reads what git knows of the checkout at dir: its files (new ones that are not ignored among them) and its commit. A directory
 // outside git, or a repository with no commit, is at "none".
-func open(dir string) (checkout, error) {
+func open(ctx context.Context, dir string) (_ checkout, err error) {
 	st, err := os.Stat(dir)
 	if err != nil {
 		return checkout{}, failure{exitUsage, err}
@@ -281,12 +290,20 @@ func open(dir string) (checkout, error) {
 		return checkout{}, usage("%s is not a directory", dir)
 	}
 	co := checkout{path: dir, commit: "none"}
-	if !inGit(dir) {
-		return co, nil
-	}
-	out, err := git(dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
+	repo, err := openRepository(ctx, dir)
 	if err != nil {
 		return checkout{}, err
+	}
+	if repo == nil {
+		return co, nil
+	}
+	defer func() { err = errors.Join(err, repo.Close()) }()
+	out, err := repo.git(ctx, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
+	if err != nil {
+		return checkout{}, err
+	}
+	if string(out) == "./\x00" { // dir is the place of a submodule that is not checked out: the repository above says no more of it
+		return co, nil
 	}
 	co.files = []string{}
 	for _, f := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
@@ -303,50 +320,55 @@ func open(dir string) (checkout, error) {
 	if len(co.files) == 0 {
 		return checkout{}, usage("git lists no file in %s", dir)
 	}
-	if head, err := git(dir, "rev-parse", "--verify", "HEAD"); err == nil {
+	if co.submodules, err = repo.submodules(ctx); err != nil {
+		return checkout{}, err
+	}
+	head, err := repo.git(ctx, "rev-parse", "--verify", "HEAD")
+	if ctx.Err() != nil {
+		return checkout{}, ctx.Err()
+	}
+	if err == nil { // else it has no commit yet
 		co.commit = strings.TrimSpace(string(head))
-		changes, err := git(dir, "status", "--porcelain", "--", ".")
+		differs, err := changedIn(ctx, repo, co.submodules)
 		if err != nil {
 			return checkout{}, err
 		}
-		if len(changes) > 0 {
+		if differs {
 			co.commit += changedMark
 		}
-	}
-	if co.submodules, err = indexer.SubmodulesOf(dir, git); err != nil {
-		return checkout{}, err
 	}
 	return co, nil
 }
 
-// inGit reports whether dir is in a git work tree and there is a git to read it with.
-func inGit(dir string) bool {
-	if _, err := exec.LookPath("git"); err != nil {
-		return false
+// changedIn reports whether the checkout of repo, or a submodule checked out in it, is changed.
+func changedIn(ctx context.Context, repo *gitRepository, submodules indexer.Submodules) (bool, error) {
+	if yes, err := repo.changed(ctx); yes || err != nil {
+		return yes, err
 	}
-	_, err := git(dir, "rev-parse", "--is-inside-work-tree")
-	return err == nil
-}
-
-func git(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+	for p := range submodules {
+		sub, err := openSubmodule(ctx, filepath.Join(repo.dir, filepath.FromSlash(p)))
+		if err != nil {
+			return false, fmt.Errorf("submodule %s: %w", p, err)
+		}
+		if sub == nil {
+			continue
+		}
+		yes, err := sub.changed(ctx)
+		if err = errors.Join(err, sub.Close()); yes || err != nil {
+			return yes, err
+		}
 	}
-	return out, nil
+	return false, nil
 }
 
 // walk lists the files under dir, for a directory without git: only which languages it holds is read from it.
-func walk(dir string) ([]string, error) {
+func walk(ctx context.Context, dir string) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			out = append(out, p)
 		}
-		return err
+		return errors.Join(err, ctx.Err())
 	})
 	if err != nil {
 		return nil, fmt.Errorf("listing the files of %s: %w", dir, err)

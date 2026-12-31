@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -187,7 +188,7 @@ func (l *Language) Classify(p string, _ []byte) (lang.Classification, error) {
 // 0.4 s at width 8; the time is the interpreter's start and the file's parse, per file.
 func (l *Language) Emit(ctx context.Context, dir, p string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, l.py.Path, "-I", "-S", "-B", "-", dir, p, l.classNames)
-	cmd.Dir = dir
+	cmd.Dir = string(filepath.Separator) // see pyemit.New
 	cmd.Stdin = bytes.NewReader(pyemit.Script())
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

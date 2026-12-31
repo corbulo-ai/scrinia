@@ -3,6 +3,7 @@ package discover
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -80,6 +81,39 @@ func TestRead_errorIsTheCheckouts(t *testing.T) {
 			require.NotContains(t, err.Error(), root)
 			// a directory is no file (lang.ErrDirectory: a reader of an optional path reads it as absent)
 			require.Equal(t, p == "dir", errors.Is(err, lang.ErrDirectory), "%T %s: %v", src, p, err)
+		}
+	}
+}
+
+// TestNothingBehindALinkOutOfTheCheckout: a listed path whose directory is a link is not in the checkout, and no path
+// is read through a link that leads out of it. A checkout that is itself reached through a link (a composed root's) is
+// read, and what is in it by the same rule.
+func TestNothingBehindALinkOutOfTheCheckout(t *testing.T) {
+	outside, checkout, root := t.TempDir(), t.TempDir(), t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "s.src"), []byte("secret"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(checkout, "a.src"), []byte("a"), 0o644))
+	for name, to := range map[string]string{"d": outside, "link.src": filepath.Join(outside, "s.src"), "in.src": "a.src", "zero": "/dev/zero"} {
+		require.NoError(t, os.Symlink(to, filepath.Join(checkout, name)))
+	}
+	require.NoError(t, os.Symlink(checkout, filepath.Join(root, "one")))
+	for prefix, l := range map[string]List{
+		"":     {Root: checkout},
+		"one/": {Root: root, Checkouts: []string{"one"}},
+	} {
+		l.Paths = []string{prefix + "a.src", prefix + "d/s.src"}
+		got, err := l.Entries(context.Background())
+		require.NoError(t, err)
+		require.Equal(t, []Entry{{Path: prefix + "a.src", Kind: EntryRegular, Size: 1}, {Path: prefix + "d/s.src", Kind: EntryMissing}}, got)
+		for _, p := range []string{"a.src", "in.src"} {
+			b, err := l.Read(prefix + p)
+			require.NoError(t, err)
+			require.Equal(t, "a", string(b))
+		}
+		for _, p := range []string{"d/s.src", "link.src", "zero"} {
+			_, err := l.Read(prefix + p)
+			require.ErrorIs(t, err, fs.ErrNotExist, p)
+			require.ErrorContains(t, err, "leads out of the checkout")
+			require.NotContains(t, err.Error(), checkout)
 		}
 	}
 }

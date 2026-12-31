@@ -13,8 +13,9 @@ import (
 // names (ListSource). Which files a repository tracks is the caller's to say (git runs in the caller, never in the
 // index).
 type Source struct {
-	list  bool
-	paths []string
+	list      bool
+	paths     []string
+	checkouts []string // the root's directories that are checkouts of their own (Compose)
 }
 
 // WalkSource is every file under the checkout.
@@ -41,7 +42,7 @@ func (s Source) Paths() []string { return s.paths }
 
 func (s Source) files(checkout string) discover.FileSource {
 	if s.list {
-		return discover.List{Root: checkout, Paths: s.paths}
+		return discover.List{Root: checkout, Paths: s.paths, Checkouts: s.checkouts}
 	}
 	return discover.Walk{Root: checkout}
 }

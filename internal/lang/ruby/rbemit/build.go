@@ -42,6 +42,7 @@ func New(ctx context.Context, path string) (Interpreter, error) {
 		return Interpreter{}, fmt.Errorf("ruby interpreter %q: an absolute path is required", path)
 	}
 	cmd := exec.CommandContext(ctx, path, "--disable-gems", "-W0", "-e", `require "prism"; print RUBY_VERSION, " ", Prism::VERSION`)
+	cmd.Dir = string(filepath.Separator) // not the checkout: a version manager's ruby is chosen by a file of the directory
 	cmd.Env = env()
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -96,10 +97,10 @@ var ErrFailed = errors.New("ruby emitter failed")
 func (in Interpreter) Run(ctx context.Context, root string, types, files []string, out func(path string, doc []byte) error) error {
 	cmd := exec.CommandContext(ctx, in.Path, "--disable-gems", "-W0", "-e", string(script), root, strings.Join(types, ","))
 	cmd.Env = env()
-	cmd.Dir = root
+	cmd.Dir = string(filepath.Separator) // see New
 	var stdin strings.Builder
 	for _, f := range files {
-		stdin.WriteString(f + "\n") // a path holds no line break: a checkout's file path with one is no file the index reads
+		stdin.WriteString(f + "\n") // a path with a line break is read as two, and the process then fails
 	}
 	stdin.WriteString("\n")
 	cmd.Stdin = strings.NewReader(stdin.String())

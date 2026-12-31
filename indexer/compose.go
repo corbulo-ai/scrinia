@@ -50,6 +50,14 @@ func skipDir(rel string) bool {
 	return false
 }
 
+// unreadable is a repository whose manifest is not read, and why.
+type unreadable struct {
+	repo string
+	error
+}
+
+func (u unreadable) Unwrap() error { return u.error }
+
 // declarer is one directory declaring a name, in one repository.
 type declarer struct{ repo, dir string }
 
@@ -81,7 +89,7 @@ func compose(cos []composeInput, project string, prefer map[string]bool) (*compo
 			}
 			data, err := co.Read(rel)
 			if err != nil {
-				return nil, fmt.Errorf("reading %s: %w", rootRel, err)
+				return nil, unreadable{co.Name, fmt.Errorf("reading %s: %w", rootRel, err)}
 			}
 			dir := path.Dir(rootRel)
 			switch base {

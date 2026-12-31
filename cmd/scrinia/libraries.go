@@ -182,7 +182,12 @@ func goSettings(ctx context.Context, r *libfetch.Registries) (private func(*libf
 		env["GONOPROXY"] = os.Getenv("GOPRIVATE")
 	}
 	if goCmd, err := exec.LookPath("go"); err == nil { // it reads the user's settings file too
-		out, err := exec.CommandContext(ctx, goCmd, "env", "-json", "GOPROXY", "GONOPROXY").Output()
+		// Not in the checkout: the go line of its go.mod would have the go command fetch another release of itself, or fail
+		// and leave a module the user's settings name private unknown as such.
+		cmd := exec.CommandContext(ctx, goCmd, "env", "-json", "GOPROXY", "GONOPROXY")
+		cmd.Dir = string(filepath.Separator)
+		cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOWORK=off")
+		out, err := cmd.Output()
 		if err == nil {
 			err = json.Unmarshal(out, &env)
 		}

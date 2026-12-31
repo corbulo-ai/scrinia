@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -31,7 +32,9 @@ func New(ctx context.Context, path string) (Interpreter, error) {
 	if path == "" {
 		return Interpreter{}, fmt.Errorf("python interpreter: a path is required")
 	}
-	ver, err := exec.CommandContext(ctx, path, "-I", "-S", "-B", "-c", "import sys; print(sys.version)").Output()
+	cmd := exec.CommandContext(ctx, path, "-I", "-S", "-B", "-c", "import sys; print(sys.version)")
+	cmd.Dir = string(filepath.Separator) // not the checkout: a version manager's python3 is chosen by a file of the directory
+	ver, err := cmd.Output()
 	if err != nil {
 		return Interpreter{}, fmt.Errorf("%s: reading its version: %w", path, err)
 	}

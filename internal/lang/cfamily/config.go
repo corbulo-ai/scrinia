@@ -210,7 +210,8 @@ func (c *compiler) readDatabase(name string, b []byte, compiled map[string]bool)
 }
 
 // keepFlags keeps the flags that select what a unit reads (-I, -isystem, -iquote, -D, -U, -std, -include): a path
-// under root becomes checkout-relative; a path outside the checkout is dropped (its headers are not here).
+// under root becomes checkout-relative; a path outside the checkout is dropped (its headers are not here), and so is a
+// macro with no name, which defines nothing (macroName).
 func keepFlags(args []string, dir, root string) []flag {
 	var out []flag
 	for i := 0; i < len(args); i++ {
@@ -225,7 +226,9 @@ func keepFlags(args []string, dir, root string) []flag {
 				v = args[i]
 			}
 			if opt == "-D" || opt == "-U" {
-				out = append(out, flag{Opt: opt, Value: v})
+				if macroName.MatchString(v) {
+					out = append(out, flag{Opt: opt, Value: v})
+				}
 				break
 			}
 			p := v
@@ -244,6 +247,11 @@ func keepFlags(args []string, dir, root string) []flag {
 	return out
 }
 
+// macroName is the start of what -D and -U take: a letter, "_", "$" or a character past ASCII. Nothing else names a
+// macro, and it must not reach clang: the driver hands the text on as an argument of its own, which the compiler proper
+// reads as a file of more arguments when it begins with "@", and with none -D takes the next argument.
+var macroName = regexp.MustCompile(`^[A-Za-z_$\x{80}-\x{10FFFF}]`)
+
 // Emit runs file p's dialect driver with the emitter on the checkout materialised at dir: the dialect's flags, the
 // unit's database flags (a database -std replaces the dialect's), and the tree's include directories. A unit
 // clang reports errors on is kept when the emitter wrote its whole tree (clang recovered: the invalid declarations
@@ -259,8 +267,9 @@ func (c *compiler) Emit(ctx context.Context, dir, p string) (_ []byte, rerr erro
 	}
 	own := c.units[p]
 	// no error limit: clang's default stops a unit at 20 errors with a fatal "too many errors emitted", which fails
-	// the whole file; without it clang recovers from each error and only the declarations holding one are open
-	args := []string{"-fsyntax-only", "-ferror-limit=0"}
+	// the whole file; without it clang recovers from each error and only the declarations holding one are open.
+	// No crash diagnostics: they are files left in the system's temporary directory
+	args := []string{"-fsyntax-only", "-ferror-limit=0", "-fno-crash-diagnostics"}
 	for _, f := range d.d.Flags() {
 		if strings.HasPrefix(f, "-std=") {
 			if hasStd(own) {
@@ -274,6 +283,10 @@ func (c *compiler) Emit(ctx context.Context, dir, p string) (_ []byte, rerr erro
 	}
 	for _, f := range own {
 		switch {
+		case f.Path && f.Opt == "-include":
+			// not to the driver, which would have clang load a precompiled header (relative(f.Value).pch) in its place: a
+			// file that clang's reader trusts
+			args = append(args, "-Xclang", f.Opt, "-Xclang", relative(f.Value))
 		case f.Path:
 			args = append(args, f.Opt, relative(f.Value))
 		case f.Value != "":
@@ -300,13 +313,21 @@ func (c *compiler) Emit(ctx context.Context, dir, p string) (_ []byte, rerr erro
 	if err != nil {
 		return nil, err
 	}
+	cwd := root
+	if strings.HasPrefix(path.Base(p), "@") {
+		var more []string
+		if cwd, more, err = apart(root, filepath.Join(stub, "apart"), p); err != nil {
+			return nil, err
+		}
+		args = append(args, more...)
+	}
 	args = append(args, "-fplugin="+plugin, "-Xclang", "-plugin", "-Xclang", "okemit", "-Xclang", "-plugin-arg-okemit",
-		"-Xclang", "root="+root, "-Xclang", "-plugin-arg-okemit", "-Xclang", "stub="+stub, filepath.FromSlash(p))
+		"-Xclang", "root="+root, "-Xclang", "-plugin-arg-okemit", "-Xclang", "stub="+stub, relative(p))
 	cmd, err := clangemit.Command(ctx, d.d.Driver(c.l.tc), args...)
 	if err != nil {
 		return nil, err
 	}
-	cmd.Dir = root
+	cmd.Dir = cwd
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -325,14 +346,35 @@ func (c *compiler) Emit(ctx context.Context, dir, p string) (_ []byte, rerr erro
 	return stdout.Bytes(), nil
 }
 
-// relative is checkout directory d as clang is given it: relative to the checkout's root, where the driver runs.
+// apart is how file p, whose base name begins with "@", is compiled: the directory the driver runs in (at, made here)
+// and the arguments that name the checkout at root. The driver tells the compiler proper the base name in an argument of
+// its own, where "@a.c" is the file a.c of the directory it runs in, read as more arguments. So it runs where there is no
+// a.c: a directory holding an empty file at p, which the driver looks for and does not read. The compiler proper is told
+// to read every relative path from root, and names a file by the whole path then, which __FILE__ must not say.
+func apart(root, at, p string) (dir string, args []string, err error) {
+	standIn := filepath.Join(at, filepath.FromSlash(p))
+	if err := os.MkdirAll(filepath.Dir(standIn), 0o755); err != nil {
+		return "", nil, err
+	}
+	if err := os.WriteFile(standIn, nil, 0o644); err != nil {
+		return "", nil, err
+	}
+	return at, []string{"-Xclang", "-working-directory", "-Xclang", root, "-fmacro-prefix-map=" + root + "/="}, nil
+}
+
+// relative is checkout path d as clang is given it: relative to the checkout's root, where the driver runs.
 // Every path clang reads the unit by is given this way (the compiled file, the include directories, the directory
 // the emitter answers a missing include with), so the name of the directory the unit was copied to reaches nothing
 // clang writes: __FILE__ and __BASE_FILE__ read as a build run at the checkout's root gives them (src/a.c,
 // include/h.h, ./h.h for a header of the root itself), on every run, and a diagnostic names its file the same way.
+// A path that begins with "-" or "@" begins with "./" instead: clang would take the one for an option and the other for
+// a file of more arguments, and an option can load a plugin (-fplugin), which is code of the checkout.
 func relative(d string) string {
 	if d == "" {
 		return "."
+	}
+	if d[0] == '-' || d[0] == '@' {
+		d = "./" + d
 	}
 	return filepath.FromSlash(d)
 }

@@ -26,7 +26,9 @@ var sdkPath = sync.OnceValues(func() (string, error) {
 	if sdk := os.Getenv("SDKROOT"); sdk != "" {
 		return sdk, nil
 	}
-	out, err := exec.Command("xcrun", "--show-sdk-path").Output()
+	cmd := exec.Command("xcrun", "--show-sdk-path")
+	cmd.Dir = "/" // see said
+	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("finding the macOS SDK (xcode-select --install installs it): %w", err)
 	}

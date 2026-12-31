@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/corbulo-ai/scrinia/internal/discover"
 	"github.com/corbulo-ai/scrinia/scope"
 )
 
@@ -45,6 +47,8 @@ type Composition struct {
 	Dropped []string
 	// Excluded are the names more than one repository declares, left out of the root workspace.
 	Excluded []Exclusion
+	// Refused are the repositories left out whole, each a note too.
+	Refused []Refusal
 	// Notes say what the composition decided and left out, and why: a dropped file, a manifest that does not parse, a
 	// name several repositories declare (each Exclusion), a repository given no scope. A run given them
 	// (Config.CompositionNotes) states each in its coverage.
@@ -56,6 +60,12 @@ type Composition struct {
 	// SubmodulesFile is the file at the root holding every repository's submodules under its name (ReadSubmodules;
 	// the indexing command's -submodules), "" when no repository has one.
 	SubmodulesFile string
+}
+
+// Refusal is a repository a composition leaves out: one of its manifests is a link that leads out of its checkout.
+type Refusal struct {
+	Name string
+	Why  error
 }
 
 // Compose writes the root workspace of a project's checkouts at root — a go.work using every Go module of every
@@ -77,9 +87,16 @@ func Compose(root, project string, checkouts []Checkout, prefer []string) (*Comp
 			return nil, fmt.Errorf("indexer: repository %s is checked out at %s, not at %s", co.Name, co.Dir, filepath.Join(root, co.Name))
 		}
 		dir := co.Dir
-		in[i] = composeInput{Name: co.Name, Files: co.Files, Read: func(rel string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, rel)) }}
+		in[i] = composeInput{Name: co.Name, Files: co.Files, Read: func(rel string) ([]byte, error) { return discover.ReadFile(dir, rel) }}
 	}
+	var refused []Refusal
 	comp, err := compose(in, project, pref)
+	for u := (unreadable{}); errors.As(err, &u) && errors.Is(err, discover.ErrOutside) && len(cos) > 1; comp, err = compose(in, project, pref) {
+		// a manifest that is a link out of its checkout: what the repository is can't be told, and the others go on
+		refused = append(refused, Refusal{Name: u.repo, Why: u.error})
+		in = slices.DeleteFunc(in, func(c composeInput) bool { return c.Name == u.repo })
+		cos = slices.DeleteFunc(cos, func(c Checkout) bool { return c.Name == u.repo })
+	}
 	if err != nil {
 		return nil, fmt.Errorf("indexer: composing the root workspace: %w", err)
 	}
@@ -91,8 +108,14 @@ func Compose(root, project string, checkouts []Checkout, prefer []string) (*Comp
 	if err != nil {
 		return nil, fmt.Errorf("indexer: the root's files: %w", err)
 	}
+	for _, co := range cos {
+		src.checkouts = append(src.checkouts, co.Name)
+	}
 	out := &Composition{Commit: commitOf(cos), Source: src, FileList: list, Dropped: comp.Dropped, Excluded: comp.Excluded,
-		Notes: comp.Notes}
+		Notes: comp.Notes, Refused: refused}
+	for _, r := range refused {
+		out.Notes = append(out.Notes, fmt.Sprintf("repository %s is left out: %v", r.Name, r.Why))
+	}
 	for _, co := range cos {
 		if co.Scope == nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("repository %s is given no scope: every file is read by its language's own rules", co.Name))

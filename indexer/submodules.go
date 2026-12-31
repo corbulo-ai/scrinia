@@ -70,6 +70,10 @@ func Gitlinks(stage []byte) (Submodules, error) {
 	return out, nil
 }
 
+// ErrNotCheckedOut is what the git a caller gives SubmodulesOf returns for a submodule's directory that has a .git and no
+// repository to go with it. What the submodule holds is then not known, as of one that was never fetched.
+var ErrNotCheckedOut = errors.New("the submodule is not checked out")
+
 // SubmodulesOf are the submodules of the repository checked out at dir, those of its checked-out submodules
 // included (their files are the checkout's, so what they leave unfetched is the checkout's too). git runs git with
 // args in a directory and returns its output: the caller's.
@@ -84,6 +88,9 @@ func SubmodulesOf(dir string, git func(dir string, args ...string) ([]byte, erro
 	}
 	out := Submodules{}
 	for _, p := range links.paths() {
+		if path.Clean(p) == "." {
+			continue // dir is itself a submodule's place, in the repository above
+		}
 		out[p] = links[p]
 		sub := filepath.Join(dir, filepath.FromSlash(p))
 		if _, err := os.Lstat(filepath.Join(sub, ".git")); errors.Is(err, fs.ErrNotExist) {
@@ -92,6 +99,9 @@ func SubmodulesOf(dir string, git func(dir string, args ...string) ([]byte, erro
 			return nil, fmt.Errorf("submodule %s: %w", p, err)
 		}
 		nested, err := SubmodulesOf(sub, git)
+		if errors.Is(err, ErrNotCheckedOut) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
