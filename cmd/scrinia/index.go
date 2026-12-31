@@ -73,6 +73,9 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	for _, note := range x.Unread {
+		fmt.Fprintf(std.err, "%s.\n", note)
+	}
 	for _, l := range languages() {
 		if why := unread[l.name]; why != nil {
 			note := fmt.Sprintf("%s files are left out: reading them needs %s", l.name, l.needs)
@@ -257,6 +260,10 @@ func joined(ctx context.Context, h home, as string, given []string) (index, sour
 	comp, err := indexer.Compose(root, x.ID, cos, nil)
 	if err != nil {
 		return fail(err)
+	}
+	for _, r := range comp.Refused {
+		x.Members = slices.DeleteFunc(x.Members, func(dir string) bool { return dir == seen[r.Name] })
+		x.Unread = append(x.Unread, fmt.Sprintf("%s is left out: %v", r.Name, r.Why))
 	}
 	cfg := indexer.Config{Commit: comp.Commit, Scope: comp.Scope, CompositionNotes: comp.Notes}
 	if cfg.Submodules, err = indexer.ReadSubmodules(comp.SubmodulesFile); err != nil {

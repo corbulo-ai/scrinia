@@ -34,3 +34,37 @@ func TestBuildFilesAreReadInTheCheckoutAlone(t *testing.T) {
 		})
 	}
 }
+
+// TestJoinedWithoutTheOneThatLeadsOut: of checkouts joined as one, that with a manifest that is a link out of it is left
+// out and named; the others are indexed.
+func TestJoinedWithoutTheOneThatLeadsOut(t *testing.T) {
+	t.Setenv(envHome, t.TempDir())
+	outside := filepath.Join(t.TempDir(), "outside.mod")
+	require.NoError(t, os.WriteFile(outside, []byte("module example.com/secret\n"), 0o644))
+	good := repo(t, filepath.Join(t.TempDir(), "good"), api)
+	also := repo(t, filepath.Join(t.TempDir(), "also"), map[string]string{"go.mod": "module example.com/also\n\ngo 1.22\n", "a.go": "package also\n\nfunc Also() {}\n"})
+	dir := filepath.Join(t.TempDir(), "bad")
+	write(t, dir, map[string]string{"b.go": "package bad\n\nfunc Bad() {}\n"})
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "go.mod")))
+	bad := repo(t, dir, nil)
+	_, errs, code := scrinia(t, with("index", "-offline", "-as", "all", good, bad, also)...)
+	require.Equal(t, exitPartial, code, errs)
+	require.Contains(t, errs, "bad is left out: reading bad/go.mod: ")
+	require.Contains(t, errs, "leads out of the checkout")
+	require.NotContains(t, errs, "secret")
+	out, errs, code := scrinia(t, with("ask", "-in", "all", "-json", `{ functions { rows(first: 100) { place } } }`)...)
+	require.Equal(t, exitOK, code)
+	require.Contains(t, out, `"good/main.go:12"`)
+	require.Contains(t, out, `"also/a.go:3"`)
+	require.NotContains(t, out, `"bad/`)
+	require.Contains(t, out+errs, "bad is left out")
+
+	_, errs, code = scrinia(t, with("index", "-offline", "-as", "alone", bad, func() string {
+		other := filepath.Join(t.TempDir(), "bad2")
+		require.NoError(t, os.MkdirAll(other, 0o755))
+		require.NoError(t, os.Symlink(outside, filepath.Join(other, "go.mod")))
+		return repo(t, other, nil)
+	}())...)
+	require.Equal(t, exitFault, code, errs)
+	require.Contains(t, errs, "leads out of the checkout")
+}

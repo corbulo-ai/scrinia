@@ -209,7 +209,8 @@ func readUnder(root, rel string) ([]byte, error) {
 // What a checkout does not hold is absent from it (fs.ErrNotExist), though its name is there: a link that leads out of
 // it, and a device, a socket or a pipe, whose reading may never end. The census has a row for each.
 var (
-	errOutside    = fmt.Errorf("a link that leads out of the checkout: %w", fs.ErrNotExist)
+	// ErrOutside is a link that leads out of the checkout.
+	ErrOutside    = fmt.Errorf("a link that leads out of the checkout: %w", fs.ErrNotExist)
 	errNotRegular = fmt.Errorf("not a regular file: %w", fs.ErrNotExist)
 )
 
@@ -227,7 +228,7 @@ func ReadFile(root, rel string) (_ []byte, err error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		// refused by r and not by the system: the name leads out of the checkout
 		if _, serr := os.Stat(filepath.Join(root, name)); serr == nil || errors.Is(serr, fs.ErrNotExist) {
-			err = errOutside
+			err = ErrOutside
 		}
 	}
 	switch {
