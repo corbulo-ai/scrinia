@@ -1,5 +1,5 @@
-# make            build ./scrinia
-# make install    build it into $(go env GOPATH)/bin
+# make            build ./scrinia and ./regulus
+# make install    build both into $(go env GOPATH)/bin
 # make check      what CI runs: build, vet, format, generated files, tests
 .PHONY: build install test check generate
 
@@ -8,9 +8,11 @@ LDFLAGS := -X main.version=$(VERSION)
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o scrinia ./cmd/scrinia
+	go build -o regulus ./cmd/regulus
 
 install:
 	go install -ldflags "$(LDFLAGS)" ./cmd/scrinia
+	go install ./cmd/regulus
 
 test:
 	go test ./...

@@ -40,6 +40,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: go build -trimpath -ldflags "-s -w -X main.version=$TAG" -o "$NAME/scrinia" ./cmd/scrinia
+      - run: go build -trimpath -ldflags "-s -w" -o "$NAME/regulus" ./cmd/regulus
       - run: cp LICENSE.md THIRD_PARTY_NOTICES.md "$NAME/" && tar -czf "$NAME.tar.gz" "$NAME"
       - name: The packed program answers a question without Go on the machine
         run: |
@@ -47,6 +48,7 @@ jobs:
           cp -R examples/shop-api "$RUNNER_TEMP/shop-api" && cd "$RUNNER_TEMP/shop-api"
           run() { env -i HOME="$RUNNER_TEMP/new" PATH=/usr/bin:/bin "$RUNNER_TEMP/new/$NAME/scrinia" "$@"; }
           test "$(run version)" = "scrinia $TAG"
+          env -i HOME="$RUNNER_TEMP/new" PATH=/usr/bin:/bin "$RUNNER_TEMP/new/$NAME/regulus" rules | grep -c . | tee rules.txt && test "$(cat rules.txt)" -ge 273
           run index
           run ask -json -no-hints '{ functions(calls: ["store.Remove"]) { complete rows { name place } } }' | tee answer.json
           jq -e '.data.functions == {"complete": true, "rows": [
