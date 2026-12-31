@@ -50,15 +50,15 @@ func Identify(ctx context.Context, tc Toolchain, dir string) (*Plugin, error) {
 	if tc.CC == "" || tc.CXX == "" || tc.LLVMConfig == "" {
 		return nil, fmt.Errorf("clang toolchain: CC, CXX and LLVMConfig are required (%+v)", tc)
 	}
-	ccVer, err := exec.CommandContext(ctx, tc.CC, "--version").Output()
+	ccVer, err := said(ctx, tc.CC, "--version")
 	if err != nil {
 		return nil, fmt.Errorf("%s --version: %w", tc.CC, err)
 	}
-	ver, err := exec.CommandContext(ctx, tc.CXX, "--version").Output()
+	ver, err := said(ctx, tc.CXX, "--version")
 	if err != nil {
 		return nil, fmt.Errorf("%s --version: %w", tc.CXX, err)
 	}
-	llvmVer, err := exec.CommandContext(ctx, tc.LLVMConfig, "--version").Output()
+	llvmVer, err := said(ctx, tc.LLVMConfig, "--version")
 	if err != nil {
 		return nil, fmt.Errorf("%s --version: %w", tc.LLVMConfig, err)
 	}
@@ -72,12 +72,20 @@ func Identify(ctx context.Context, tc Toolchain, dir string) (*Plugin, error) {
 		return nil, fmt.Errorf("%s is LLVM %s: the emitter is built against clang %s's headers", tc.LLVMConfig,
 			strings.TrimSpace(string(llvmVer)), Major)
 	}
-	flags, err := exec.CommandContext(ctx, tc.LLVMConfig, "--cxxflags").Output()
+	flags, err := said(ctx, tc.LLVMConfig, "--cxxflags")
 	if err != nil {
 		return nil, fmt.Errorf("%s --cxxflags: %w", tc.LLVMConfig, err)
 	}
 	id := sha256.Sum256(append(append(append([]byte(nil), source...), ver...), flags...))
 	return &Plugin{Identity: id, cxx: tc.CXX, flags: strings.Fields(string(flags)), dir: dir}, nil
+}
+
+// said is what program answers to arg. It is not run in the directory scrinia was started in, which may be the checkout:
+// a version manager's program is chosen by a file of the directory.
+func said(ctx context.Context, program, arg string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, program, arg)
+	cmd.Dir = string(filepath.Separator)
+	return cmd.Output()
 }
 
 // Path is the built plugin's path, building it on the first call: an existing plugin of the same identity is
@@ -129,6 +137,7 @@ func (p *Plugin) build(ctx context.Context, out string) (rerr error) {
 	if err != nil {
 		return err
 	}
+	cmd.Dir = p.dir
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {

@@ -30,6 +30,17 @@ $ scrinia index -as shop api web         # several checkouts as one graph
 The files git lists are read, untracked ones included and ignored ones not. Outside git, every file is. The checkout is
 not changed, and its code is never run or built.
 
+Nothing a checkout holds can name a program or an option for the ones Scrinia starts. That has a few effects:
+
+- Of the repository's own git settings only those that say how its files are written are followed. Its filters, monitors
+  and hooks are not run, nor are your filters.
+- An answer's commit ends in `-changed` where the checkout holds what no commit does. A file with a git filter, such as one
+  of Git LFS, does not count when its content differs: only the filter could tell.
+- The programs are started outside the checkout. With a version manager (asdf, pyenv, rbenv) that is the version set for
+  you and not the one a file of the project sets; `-python`, `-java`, `-ruby` and `-clang` name another.
+- A link that leads out of the checkout is not followed, and a C or C++ include of a file that is neither in the checkout
+  nor in the compiler's directories is read as an empty file, which the answers say is absent.
+
 The libraries the code imports are read too, so that what a call does inside a library is known: the sources of the versions
 the lock files name are downloaded, checked against the hashes there, and read, never run ([Libraries](#libraries)).
 `-offline` downloads nothing.
