@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/indexer"
+	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/internal/registry"
 )
 
@@ -120,7 +121,7 @@ type toolFlags map[string]*string
 
 // found looks for the program of every language wanted says yes to. A program the command line names that cannot be used is an error;
 // one that was looked for and not found leaves its language unread, with the reason under its name.
-func found(ctx context.Context, h home, given toolFlags, wanted func(language) bool) (tools, map[string]error, error) {
+func found(ctx context.Context, h local.Home, given toolFlags, wanted func(language) bool) (tools, map[string]error, error) {
 	var t tools
 	unread := map[string]error{}
 	for _, l := range languages() {
@@ -131,7 +132,7 @@ func found(ctx context.Context, h home, given toolFlags, wanted func(language) b
 		if named == "" && !wanted(l) {
 			continue
 		}
-		if err := l.find(ctx, &t, named, h.dir("cache", indexer.EmittersDir)); err != nil {
+		if err := l.find(ctx, &t, named, h.Dir("cache", indexer.EmittersDir)); err != nil {
 			if ctx.Err() != nil {
 				return tools{}, nil, ctx.Err()
 			}
@@ -149,7 +150,7 @@ func runDoctor(ctx context.Context, std streams, args []string) error {
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	h, err := openHome()
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
@@ -168,10 +169,10 @@ func runDoctor(ctx context.Context, std streams, args []string) error {
 		}
 		fmt.Fprintf(std.out, "yes  %-26s %s\n", l.name, with[l.name])
 	}
-	if free, err := freeMemory(); err != nil {
+	if free, err := local.FreeMemory(); err != nil {
 		fmt.Fprintf(std.out, "\nmemory: not known (%v): give -memory\n", err)
 	} else {
-		fmt.Fprintf(std.out, "\nmemory: %s free; a run uses half of it unless -memory says otherwise\n", sized(free))
+		fmt.Fprintf(std.out, "\nmemory: %s free; a run uses half of it unless -memory says otherwise\n", local.Sized(free))
 	}
 	fmt.Fprintf(std.out, "files:  %s\n", h)
 	return nil

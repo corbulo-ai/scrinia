@@ -50,6 +50,7 @@ jobs:
           test "$(run version)" = "scrinia $TAG"
           env -i HOME="$RUNNER_TEMP/new" PATH=/usr/bin:/bin "$RUNNER_TEMP/new/$NAME/regulus" rules | grep -c . | tee rules.txt && test "$(cat rules.txt)" -ge 273
           run index
+          env -i HOME="$RUNNER_TEMP/new" PATH=/usr/bin:/bin "$RUNNER_TEMP/new/$NAME/regulus" map route 2>said.txt | tee map.txt && test ! -s said.txt && grep -F '/orders/{id}  main.go:24' map.txt
           run ask -json -no-hints '{ functions(calls: ["store.Remove"]) { complete rows { name place } } }' | tee answer.json
           jq -e '.data.functions == {"complete": true, "rows": [
             {"name": "example.com/shop-api.server.deleteFile", "place": "main.go:46"},

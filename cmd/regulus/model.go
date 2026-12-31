@@ -126,7 +126,7 @@ func beginModels(ctx context.Context, lim *capacity.Limits, asker func(part stri
 		return nil, err
 	}
 	out.Rows = len(rows)
-	fmt.Fprintf(os.Stderr, "event model read %d rows in %d ms\n", len(rows), now().Sub(start).Milliseconds())
+	fmt.Fprintf(events, "event model read %d rows in %d ms\n", len(rows), now().Sub(start).Milliseconds())
 	start = now()
 	code, err := bindings.ReadCode(ctx, first, generation)
 	if err != nil {
@@ -143,7 +143,7 @@ func beginModels(ctx context.Context, lim *capacity.Limits, asker func(part stri
 	begun := func(row string) func(int) {
 		start := now()
 		return func(functions int) {
-			fmt.Fprintf(os.Stderr, "event model of %s: %d functions in %d ms\n", row, functions, now().Sub(start).Milliseconds())
+			fmt.Fprintf(events, "event model of %s: %d functions in %d ms\n", row, functions, now().Sub(start).Milliseconds())
 		}
 	}
 	of, err := code.Models(ctx, lim, rows, identity, grows, ask, begun)
@@ -173,7 +173,7 @@ func beginModels(ctx context.Context, lim *capacity.Limits, asker func(part stri
 	})
 	of.Without = append(out.Without, of.Without...)
 	out.Made = of
-	fmt.Fprintf(os.Stderr, "event model made %d models in %d ms, %d at once\n", len(out.Models), now().Sub(start).Milliseconds(), lim.Value(capacity.UnitWidth))
+	fmt.Fprintf(events, "event model made %d models in %d ms, %d at once\n", len(out.Models), now().Sub(start).Milliseconds(), lim.Value(capacity.UnitWidth))
 	return out, nil
 }
 

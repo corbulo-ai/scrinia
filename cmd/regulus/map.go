@@ -109,7 +109,7 @@ func askerWith(work string, r *readcmd.Room, now func() time.Time, with func(kep
 			cfg.Request = &gql.Request{Operation: operation, Variables: variables}
 			out, err := gql.Run(ctx, cfg, document, gql.JSON)
 			kept.Ended()
-			fmt.Fprintf(os.Stderr, "event %s %q %s %s answered in %d ms\n", work, row, operation, variables, now().Sub(start).Milliseconds())
+			fmt.Fprintf(events, "event %s %q %s %s answered in %d ms\n", work, row, operation, variables, now().Sub(start).Milliseconds())
 			if errors.Is(err, gql.ErrInvalid) {
 				return nil, fmt.Errorf("%w: %s", err, out) // the validator's messages
 			}

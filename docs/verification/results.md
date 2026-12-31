@@ -75,7 +75,7 @@ When several things stand under one `taken for granted`, the line ends with `one
 |---|---|---|
 | The time for one location was over (`-place-time`) | `it was still being asked`, or `this was still being opened:` with what was being read | A longer `-place-time`, or a narrower rule |
 | One question to the solver took too long or too much memory (`-z3-time`, `-z3-memory`) | `no answer in 10s`, `no answer in 1024 MiB` | More of either |
-| The model grew beyond the memory of the run | `the calls in … take more` | A larger `-claim`. Such a location was already asked again with nothing beside it |
+| The model grew beyond the memory of the run | `the calls in … take more` | A larger `-memory`. Such a location was already asked again with nothing beside it |
 | No model could be made | `no model could be made:` or the reason itself, such as `its steps are not known here, or it runs at more than one place` | Another location for the rule, such as the function |
 | The run at this location stopped with an error | `the check of it stopped:` with the error | It is a fault of the program. The other locations are not affected |
 

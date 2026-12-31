@@ -90,10 +90,10 @@ func readLocks(ctx context.Context, o options, pin *held.Pin, row, scratch strin
 	if err != nil {
 		return fault(err), nil
 	}
-	fmt.Fprintf(os.Stderr, "event prove read %d locks, %d circles, from the graph in %d ms\n", len(order.Locks), len(order.Components), time.Since(start).Milliseconds())
+	fmt.Fprintf(events, "event prove read %d locks, %d circles, from the graph in %d ms\n", len(order.Locks), len(order.Components), time.Since(start).Milliseconds())
 	return readcmd.ExitAnswered, func() int {
 		debug.SetMemoryLimit(o.Claim - engines)
-		fmt.Fprintln(os.Stderr, "event prove runs", narrow.Value(capacity.UnitWidth), "circles at once:", narrow.Get(capacity.UnitWidth).Derivation)
+		fmt.Fprintln(events, "event prove runs", narrow.Value(capacity.UnitWidth), "circles at once:", narrow.Get(capacity.UnitWidth).Derivation)
 		told := &circlesTold{now: time.Now}
 		proof, err := component.Prover{Engine: o.tlc.engine(scratch),
 			Cost: o.tlc.memory, States: o.tlc.states, Watch: told.watch}.Prove(ctx, narrow, m, order)
@@ -128,6 +128,6 @@ func (c *circlesTold) watch(locks string) func(functions, steps, states int) {
 		if states == 0 {
 			looked = "stopped by its time"
 		}
-		fmt.Fprintf(os.Stderr, "event prove asked TLC of %s: %d functions, %d steps, %s, in %d ms\n", locks, functions, steps, looked, took.Milliseconds())
+		fmt.Fprintf(events, "event prove asked TLC of %s: %d functions, %d steps, %s, in %d ms\n", locks, functions, steps, looked, took.Milliseconds())
 	}
 }

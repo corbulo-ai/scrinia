@@ -1,4 +1,4 @@
-package main
+package local
 
 import (
 	"bufio"
@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// freeMemory is the memory a new program can take: the system's, or what is left of the limit of the container it runs in.
-func freeMemory() (int64, error) {
+// FreeMemory is the memory a new program can take: the system's, or what is left of the limit of the container it runs in.
+func FreeMemory() (int64, error) {
 	f, err := os.Open("/proc/meminfo")
 	if err != nil {
 		return 0, err

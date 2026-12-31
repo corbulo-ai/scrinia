@@ -86,12 +86,10 @@ Take this Go file, `f.go`. It is the example of the program's own tests (`TestRu
 25  }
 ```
 
-Once `scrinia index` has indexed the checkout, one command runs the rule. The flags, and where the project is found, are explained in [running.md](running.md):
+Once `scrinia index` has indexed the checkout, one command there runs the rule. The flags are explained in [running.md](running.md):
 
 ```sh
-regulus -store ~/.local/share/scrinia/store -project my-project-0123456789ab -repository main \
-  -claim 8589934592 -width 4 \
-  -z3 /path/to/z3 -z3-time 10s -z3-memory 1073741824 -place-time 2m \
+regulus -z3 /path/to/z3 -z3-time 10s -z3-memory 1073741824 -place-time 2m \
   prove rule 135
 ```
 

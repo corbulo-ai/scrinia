@@ -6,17 +6,19 @@ The program is called `regulus`. It reads one indexed version of a repository, f
 
 | Needed | For | How the program finds it |
 |---|---|---|
-| An index of the repository | everything but `rules` and `rule` | `-store`, `-project`, `-repository`, `-generation` |
+| An index of the repository | everything but `rules` and `rule` | the current folder, or `-in` |
 | Z3 (the tests run with 5.5.0) | `prove`, except `prove 5.4` | `-z3`, an absolute path |
 | Java (21) and TLC's `tla2tools.jar` (2.19) | `prove 5.4`, and the built-in rules about waiting for a lock | `-tlc-java` and `-tlc-jar`, absolute paths |
 
-The **index** is the code graph of one checkout in a local folder, the store. `scrinia index` makes it ([manual.md](../manual.md)). Each indexing run publishes a **generation**, a numbered version of the index. What Scrinia calls an index is named here by three flags:
+The **index** is the code graph of one checkout. `scrinia index` makes it ([manual.md](../manual.md)), and `regulus` finds it by the folder it is run in:
 
-| Flag | Value |
-|---|---|
-| `-store` | The folder `store` in Scrinia's data folder: `$SCRINIA_HOME/store`, and without that variable `$XDG_DATA_HOME/scrinia/store`, else `~/.local/share/scrinia/store` |
-| `-project` | The `id` in the checkout's file in the folder `indexes` beside `store`, which is also the name of that file: `indexes/my-project-0123456789ab.json` |
-| `-repository` | `main` |
+```sh
+cd your/repository
+scrinia index
+regulus map
+```
+
+From another folder, name the checkout with `-in`: a path in it, or the name that `scrinia list` shows. Each indexing run publishes a **generation**, a numbered version of the index. The latest is read unless `-generation` says otherwise.
 
 The solvers are named by flags only. No environment variable and no search path is used, and there is no default.
 
@@ -40,14 +42,13 @@ go build -o regulus ./cmd/regulus
 | `model <target or document>` | prints the models and runs none | yes | no |
 | `map` | lists what there is to verify in the repository | yes | no |
 
-Flags come before the command. The examples below use these two groups of flags instead of the full text:
+Flags come before the command. The examples below use this group of flags instead of the full text:
 
 ```sh
-INDEX="-store $HOME/.local/share/scrinia/store -project my-project-0123456789ab -repository main -claim 8589934592 -width 4"
 SOLVER="-z3 /path/to/z3 -z3-time 10s -z3-memory 1073741824 -place-time 2m"
 ```
 
-In `bash`, `$INDEX` is split into words as the examples expect. In `zsh`, write `${=INDEX}`.
+In `bash`, `$SOLVER` is split into words as the examples expect. In `zsh`, write `${=SOLVER}`.
 
 ### List the rules
 
@@ -68,7 +69,7 @@ There are 273 such lines, ten of them of built-in rules. `rule` prints the file 
 ### Prove one rule
 
 ```sh
-regulus $INDEX $SOLVER prove rule 135
+regulus $SOLVER prove rule 135
 ```
 
 It prints the rule, the number of locations, each result as soon as it is decided, and the counts at the end. [results.md](results.md#read-a-result-line-by-line) explains the output.
@@ -80,7 +81,7 @@ Rule files that name functions of one repository find nothing elsewhere. Print t
 ### Prove all rules
 
 ```sh
-regulus $INDEX $SOLVER prove rules
+regulus $SOLVER prove rules
 ```
 
 The rules run one after the other. Each has one line, printed when it is done, and a sum follows. This is the form of the output, from the program's tests:
@@ -107,7 +108,7 @@ The lines have no locations in them. To see those, run the rule alone. Results o
 ### Prove a document
 
 ```sh
-regulus $INDEX $SOLVER prove '{ takes: ops(effect: [LockAcquire]) {
+regulus $SOLVER prove '{ takes: ops(effect: [LockAcquire]) {
   total complete rows(first: 100) { id place
     must_release: then(effect: [LockRelease], claim: EveryPath, same: Subject) { result witness } } } }'
 ```
@@ -117,8 +118,8 @@ The document is what a rule file holds below its header. This is how to try a ne
 ### Prove a target
 
 ```sh
-regulus $INDEX $SOLVER prove function
-regulus $INDEX $SOLVER prove function m.within
+regulus $SOLVER prove function
+regulus $SOLVER prove function m.within
 ```
 
 A **target** is a class of things that rules are about; the [catalog](catalog.md#targets) lists the names. This runs the built-in rules on everything of that target, or on one thing by its name or location. It is the way to run a built-in rule, such as "Nothing is divided by zero", without a rule file.
@@ -126,8 +127,8 @@ A **target** is a class of things that rules are about; the [catalog](catalog.md
 ### Prove one of the two numbered statements
 
 ```sh
-regulus $INDEX -z3 /path/to/z3 -z3-time 10s -z3-memory 1073741824 prove 1.3
-regulus $INDEX -tlc-java /path/to/java -tlc-jar /path/to/tla2tools.jar \
+regulus -z3 /path/to/z3 -z3-time 10s -z3-memory 1073741824 prove 1.3
+regulus -tlc-java /path/to/java -tlc-jar /path/to/tla2tools.jar \
   -tlc-time 2m -tlc-memory 1073741824 -tlc-states 1000000 prove 5.4
 ```
 
@@ -136,7 +137,7 @@ regulus $INDEX -tlc-java /path/to/java -tlc-jar /path/to/tla2tools.jar \
 ### Print models
 
 ```sh
-regulus $INDEX model function m.within
+regulus model function m.within
 ```
 
 It prints what the solver would get: the condition, the states, each function with its steps and branches, and what is not known. Use it to find out why a result is what it is. For a condition in a document, the locations that the graph settles by itself have no model.
@@ -144,8 +145,8 @@ It prints what the solver would get: the condition, the states, each function wi
 ### List what there is to verify
 
 ```sh
-regulus $INDEX map
-regulus $INDEX map lock
+regulus map
+regulus map lock
 ```
 
 `map` lists, for each target, what is asked of it and what the repository has of it. It gives no result. `map <target>` shows one target, and `map <target> <name or location>` one thing with what the graph knows about it.
@@ -156,16 +157,17 @@ regulus $INDEX map lock
 
 | Flag | Meaning | Example |
 |---|---|---|
-| `-store` | The folder of the store, an absolute path. Required | `-store /path/to/store` |
-| `-project` | The project in the store. Required | `-project my-project-0123456789ab` |
-| `-repository` | The repository in the project. Required | `-repository main` |
+| `-in` | The indexed checkout: a path in it, or its name. Without it, the one that the current folder is in | `-in ~/src/shop` |
 | `-generation` | Which generation to read. Without it, the latest | `-generation 12` |
-| `-claim` | How much memory the run may take, in bytes, with the index and the solvers. Required | `-claim 8589934592` |
-| `-width` | How many processors it may use. Required | `-width 4` |
+| `-memory` | How much memory the run may take, with the index and the solvers. Without it, half of what is free | `-memory 8G` |
+| `-cpus` | How many processors it may use. Without it, all | `-cpus 4` |
+| `-verbose` | Also says how the run gets on, on standard error | `-verbose` |
 | `-json` | Prints JSON, one object after another | `-json` |
 | `-cpuprofile` | Writes a CPU profile to this file | `-cpuprofile cpu.out` |
 | `-memprofile` | Writes memory profiles to files that begin with this name | `-memprofile mem.out` |
 | `-memprofile-every` | How often it does. 30 seconds if not given | `-memprofile-every 1m` |
+
+A graph in another store is named by three flags instead of `-in`: `-store` (an absolute path), `-project` and `-repository`. `-claim` and `-width` are `-memory` in bytes and `-cpus` under their older names.
 
 **Z3**, all required with `prove`, except with `prove 5.4`
 
@@ -173,7 +175,7 @@ regulus $INDEX map lock
 |---|---|---|
 | `-z3` | The program, an absolute path | `-z3 /path/to/z3` |
 | `-z3-time` | The most time for one question | `-z3-time 10s` |
-| `-z3-memory` | The most memory for one question, in bytes, out of `-claim` | `-z3-memory 1073741824` |
+| `-z3-memory` | The most memory for one question, in bytes, out of `-memory` | `-z3-memory 1073741824` |
 | `-place-time` | The most time for one location, with reading its code from the graph. Required with everything but `1.3` and `5.4` | `-place-time 2m` |
 
 **TLC**, all or none. Required with `prove 5.4`. With the other forms of `prove`, except `1.3`, they add the question whether waiting for a lock ends
@@ -183,7 +185,7 @@ regulus $INDEX map lock
 | `-tlc-java` | The Java program, an absolute path | `-tlc-java /path/to/java` |
 | `-tlc-jar` | TLC, an absolute path | `-tlc-jar /path/to/tla2tools.jar` |
 | `-tlc-time` | The most time for one group of locks | `-tlc-time 2m` |
-| `-tlc-memory` | The most memory for one TLC process, in bytes, out of `-claim`. More than 512 MiB | `-tlc-memory 1073741824` |
+| `-tlc-memory` | The most memory for one TLC process, in bytes, out of `-memory`. More than 512 MiB | `-tlc-memory 1073741824` |
 | `-tlc-states` | The most states it looks at for one case | `-tlc-states 1000000` |
 
 Without the TLC flags, the output says how many of these questions were left out: `not run: 1 checks that say "waits"`.
@@ -201,7 +203,7 @@ A flag that does not fit the command is refused before anything is loaded.
 
 **A Broken does not change the status.** A run that finds Broken locations ends with 0. To act on results in a script, read the output of `-json`.
 
-Results go to standard output. Progress goes to standard error, in lines that begin with `event`: what was read, how long each location took, and how much of that was the solver.
+Results go to standard output. With `-verbose`, progress goes to standard error, in lines that begin with `event`: what was read, how long each location took, and how much of that was the solver.
 
 ## Time and memory
 
@@ -209,7 +211,7 @@ Results go to standard output. Progress goes to standard error, in lines that be
 
 `-place-time` bounds the slow locations. When it is over, the location is Not finished and the run goes on. In the worst case a run takes the number of locations times `-place-time`, divided by how many run at once.
 
-**Memory.** `-claim` has to hold the loaded index and the solvers beside it. The program works on as many locations at once as `-width` and the remaining memory allow, and says on standard error how many that is and why. If not even one question fits, it refuses with exit status 2 and names both numbers. Then raise `-claim` or lower `-z3-memory`.
+**Memory.** `-memory` has to hold the loaded index and the solvers beside it. The program works on as many locations at once as `-cpus` and the remaining memory allow, and says how many that is and why with `-verbose`. If not even one question fits, it refuses with exit status 2 and names both numbers. Then raise `-memory` or lower `-z3-memory`.
 
 A location that needs more than its share is asked again at the end, alone, with the full `-z3-memory`.
 
@@ -227,4 +229,4 @@ To run such a rule, replace `callRole:` in its document with `callee:` and the n
 
 ## Environment variables
 
-The program reads none. Its tests find the solvers by variables of their own, and are skipped without them: `CORBULO_Z3` for Z3, `CORBULO_TLC_JAVA` and `CORBULO_TLC_JAR` for TLC.
+The program finds the indexes as `scrinia` does: in `$SCRINIA_HOME`, without that variable in `$XDG_DATA_HOME/scrinia`, else in `~/.local/share/scrinia`. Its tests find the solvers by variables of their own, and are skipped without them: `CORBULO_Z3` for Z3, `CORBULO_TLC_JAVA` and `CORBULO_TLC_JAR` for TLC.

@@ -3,7 +3,10 @@
 // checked by the programs Z3 and TLC.
 //
 //	regulus rules | rule <number>
-//	regulus -store DIR -project P -repository R [-generation N] -claim BYTES -width N [-json] [-cpuprofile F] [-memprofile F] map|model|prove …
+//	regulus [-in PATH|NAME] [-memory SIZE] [-cpus N] [-generation N] [-json] [-cpuprofile F] [-memprofile F] map|model|prove …
+//
+// Without -in it reads the graph that scrinia index made of the checkout it is run in. -store, -project and -repository name a
+// graph in another store, and -claim and -width say in bytes and processors what -memory and -cpus say.
 //
 // rules lists the rules that the program has and rule prints one, and neither needs a store. map lists what can be
 // verified, model makes the models of the code behind rows of the graph and runs none, and prove runs them: of a kind of the map,
@@ -18,11 +21,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/corbulo-ai/scrinia/held"
+	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/internal/query"
 	"github.com/corbulo-ai/scrinia/internal/readcmd"
 	"github.com/corbulo-ai/scrinia/verification/component"
@@ -34,12 +40,19 @@ var program = readcmd.Program{Name: "regulus", Say: say, Now: time.Now}
 // say writes messages and events to stderr.
 func say(text string) { fmt.Fprint(os.Stderr, text) }
 
+// events is where the program says how it gets on, in lines that begin with "event": nowhere without -verbose. What a rule could not be
+// asked is no event of that kind and is always said.
+var events io.Writer = os.Stderr
+
 // options are the program's flags.
 type options struct {
 	readcmd.Flags
-	z3        z3            // prove: the engine and what one question to it may take
-	tlc       circles       // prove, of a row about locks or of models: the engine and what one question to it may take
-	placeTime time.Duration // prove, of models: what one place may take
+	in        string         // the indexed checkout, by a path in it or by its name; "" is the current directory
+	memory    local.ByteSize // what the run may take; 0: half of what is free
+	verbose   bool           // say how the run gets on: loading, queries, times
+	z3        z3             // prove: the engine and what one question to it may take
+	tlc       circles        // prove, of a row about locks or of models: the engine and what one question to it may take
+	placeTime time.Duration  // prove, of models: what one place may take
 }
 
 func main() { os.Exit(program.Run(os.Args[1:], os.Stdout, os.Getppid, answer)) }
@@ -53,8 +66,17 @@ func answer(ctx context.Context, args []string) int {
 	if printed(command) {
 		return printRules(o, command, os.Stdout)
 	}
-	return program.Observed(ctx, o.Flags, func() int {
-		return program.Hold(ctx, o.Flags, true, func(pin *held.Pin, scratch string) (int, func() int) {
+	p := program
+	if !o.verbose {
+		events = io.Discard
+		p.Say = func(text string) {
+			if !strings.HasPrefix(text, "event ") {
+				say(text)
+			}
+		}
+	}
+	return p.Observed(ctx, o.Flags, func() int {
+		return p.Hold(ctx, o.Flags, true, func(pin *held.Pin, scratch string) (int, func() int) {
 			return verify(ctx, o, pin, command, scratch)
 		})
 	})
@@ -90,12 +112,43 @@ func known(command string) error {
 	return fmt.Errorf("no command %q: want rules, rule <number>, map, model <kind or document>, prove <kind or document>, prove rule <number> or prove rules", command)
 }
 
+// help is what -h prints above the flags.
+const help = `Regulus lists what there is to verify in a codebase, and makes and runs models of it.
+It reads the graph that "scrinia index" makes, so run that first.
+
+  cd your/repository
+  scrinia index
+  regulus map
+
+Commands, after the flags:
+  map                      what there is to verify: the places, and the rules for each
+  map <target> [name]      one kind of place, or one of them
+  model <target> [name]    models of the code, without running them
+  model <document>         the same for the rows of a GraphQL document
+  rules                    all rules
+  rule <number>            the file of one rule
+  prove rule <number>      run one rule (needs Z3: see -z3)
+  prove rules              run all of them
+  prove <target> [name]    run the built-in rules
+  prove <document>         run a rule of your own
+
+Flags:
+`
+
 // parseOptions reads the flags; the arguments after them are the command.
 func parseOptions(args []string) (options, string, error) {
 	var o options
 	fs := flag.NewFlagSet(program.Name, flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), help)
+		fs.PrintDefaults()
+	}
 	o.Register(fs)
+	fs.StringVar(&o.in, "in", "", "the indexed checkout: a path in it, or its name (default: the current directory)")
+	fs.Var(&o.memory, "memory", "memory the run may take, such as 8G (default: half of what is free)")
+	fs.BoolVar(&o.verbose, "verbose", false, "say how the run gets on: how the graph was loaded, each query, and how long each location took")
+	fs.IntVar(&o.Width, "cpus", 0, "processors to use (default: all)")
 	fs.StringVar(&o.z3.path, "z3", "", "prove: the absolute path of the program Z3 (5.5.0 is what its tests run with)")
 	fs.DurationVar(&o.z3.time, "z3-time", 0, "prove: the most time one question to Z3 may take (the runs on whole repositories were made with 10s); its location is Not finished, and says so, where that is not enough; a location of a numbered row is then a Gap")
 	fs.Int64Var(&o.z3.memory, "z3-memory", 0, "prove: the most bytes of memory one question to Z3 may take, of -claim (the runs on whole repositories were made with 1073741824)")
@@ -115,6 +168,50 @@ func parseOptions(args []string) (options, string, error) {
 	if printed(command) {
 		return o, command, nil
 	}
-	err := o.Check()
-	return o, command, err
+	if err := o.complete(); err != nil {
+		return o, "", err
+	}
+	return o, command, o.Check()
+}
+
+// complete fills in what the flags leave out: the graph of the checkout, the memory and the processors, as scrinia ask takes them.
+func (o *options) complete() error {
+	refused := func(err error) error {
+		var r local.Refused
+		if errors.As(err, &r) {
+			return query.Refuse(query.InvalidArguments, err)
+		}
+		return err
+	}
+	switch named := o.Store != "" || o.Project != "" || o.Repository != ""; {
+	case named && o.in != "":
+		return query.Refuse(query.InvalidArguments, errors.New("-in finds the graph by its checkout, and -store, -project and -repository name one: give one or the other"))
+	case !named:
+		h, err := local.OpenHome()
+		if err != nil {
+			return refused(err)
+		}
+		x, err := h.Find(o.in)
+		if err != nil {
+			return refused(err)
+		}
+		o.Store, o.Project, o.Repository = h.Dir("store"), x.ID, local.Repository
+	}
+	if o.Claim != 0 && o.memory != 0 {
+		return query.Refuse(query.InvalidArguments, errors.New("-memory and -claim say the same: give one"))
+	}
+	if o.Claim == 0 {
+		claim, err := local.Memory(o.memory)
+		if err != nil {
+			return refused(err)
+		}
+		o.Claim = claim
+	}
+	if o.Width < 0 {
+		return query.Refuse(query.InvalidArguments, fmt.Errorf("-cpus %d: want 1 or more", o.Width))
+	}
+	if o.Width == 0 {
+		o.Width = runtime.NumCPU()
+	}
+	return nil
 }

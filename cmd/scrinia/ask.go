@@ -20,6 +20,7 @@ import (
 	"github.com/corbulo-ai/scrinia/gql/keycalls"
 	"github.com/corbulo-ai/scrinia/gql/recipes"
 	"github.com/corbulo-ai/scrinia/held"
+	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/internal/query"
 )
 
@@ -28,7 +29,7 @@ type question struct {
 	in         string
 	generation int
 	json       bool
-	memory     byteSize
+	memory     local.ByteSize
 	cpus       int
 	limit      time.Duration
 	session    string
@@ -140,11 +141,11 @@ func answer(ctx context.Context, std streams, q question, docs []string) (err er
 	case q.limit < 0:
 		return usage("-limit %s: want a positive time", q.limit)
 	}
-	h, err := openHome()
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
-	x, err := h.find(q.in)
+	x, err := h.Find(q.in)
 	if err != nil {
 		return err
 	}
@@ -160,15 +161,15 @@ func answer(ctx context.Context, std streams, q question, docs []string) (err er
 }
 
 // answer answers the documents of q about x.
-func (r *reader) answer(ctx context.Context, std streams, x index, q question, docs []string) (err error) {
+func (r *reader) answer(ctx context.Context, std streams, x local.Index, q question, docs []string) (err error) {
 	start := time.Now()
-	pin, err := r.holder.Pin(ctx, r.store, x.ID, repository, q.generation)
+	pin, err := r.holder.Pin(ctx, r.store, x.ID, local.Repository, q.generation)
 	if err != nil {
 		return reading(x, err)
 	}
 	defer func() { err = errors.Join(err, pin.Release()) }()
 	if q.verbose {
-		fmt.Fprintf(std.err, "graph %d of %s loaded in %s, %s of memory\n", pin.Generation().Generation, x.Name, time.Since(start).Round(time.Millisecond), sized(pin.Charged()))
+		fmt.Fprintf(std.err, "graph %d of %s loaded in %s, %s of memory\n", pin.Generation().Generation, x.Name, time.Since(start).Round(time.Millisecond), local.Sized(pin.Charged()))
 	}
 	if now := moved(x, pin.Generation().Commit); now != "" {
 		fmt.Fprintf(std.err, "note: this graph is of commit %s and the checkout is at %s; `scrinia index` brings it up to date\n", pin.Generation().Commit, now)
@@ -285,7 +286,7 @@ func withUnread(answer string, unread []string, err error) (string, error) {
 const digestsAtOnce = 120
 
 // reading is err for a reader who can index again.
-func reading(x index, err error) error {
+func reading(x local.Index, err error) error {
 	if errors.Is(err, query.ErrStale) || errors.Is(err, query.ErrNeedsReindex) {
 		return fmt.Errorf("the graph of %s was written by another version of Scrinia: run `scrinia index` again (%w)", x.Name, err)
 	}
@@ -293,7 +294,7 @@ func reading(x index, err error) error {
 }
 
 // moved is the commit x's checkout is at where that is not the graph's; "" where it is, and where it cannot be told.
-func moved(x index, commit string) string {
+func moved(x local.Index, commit string) string {
 	if len(x.Members) > 0 {
 		return ""
 	}
@@ -408,11 +409,11 @@ func runList(ctx context.Context, std streams, args []string) error {
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	h, err := openHome()
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
-	all, err := h.indexes()
+	all, err := h.Indexes()
 	if err != nil {
 		return err
 	}
@@ -420,14 +421,14 @@ func runList(ctx context.Context, std streams, args []string) error {
 		fmt.Fprintln(std.out, "Nothing is indexed yet. In a repository, run: scrinia index")
 		return nil
 	}
-	store, err := held.OpenStore(h.dir("store"))
+	store, err := held.OpenStore(h.Dir("store"))
 	if err != nil {
 		return fmt.Errorf("opening the store: %w", err)
 	}
 	w := tabwriter.NewWriter(std.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tGRAPH\tCOMMIT\tPATH")
 	for _, x := range all {
-		p, err := store.Latest(ctx, x.ID, repository)
+		p, err := store.Latest(ctx, x.ID, local.Repository)
 		if err != nil {
 			return fmt.Errorf("reading the graphs of %s: %w", x.Name, err)
 		}
@@ -460,25 +461,25 @@ func runRemove(ctx context.Context, std streams, args []string) error {
 	if fs.NArg() != 1 {
 		return usage("remove takes one name or path (scrinia list shows them)")
 	}
-	h, err := openHome()
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
-	x, err := h.find(fs.Arg(0))
+	x, err := h.Find(fs.Arg(0))
 	if err != nil {
 		return err
 	}
-	store, err := held.OpenStore(h.dir("store"))
+	store, err := held.OpenStore(h.Dir("store"))
 	if err != nil {
 		return fmt.Errorf("opening the store: %w", err)
 	}
-	if _, err := h.send(ctx, std, asked{Index: x.ID, Drop: true}); err != nil {
+	if _, err := send(ctx, std, h, asked{Index: x.ID, Drop: true}); err != nil {
 		return err
 	}
 	if err := store.DropProject(ctx, x.ID); err != nil {
 		return fmt.Errorf("deleting the graphs of %s: %w", x.Name, err)
 	}
-	dirs := []string{h.dir("cache", x.ID), h.dir("runs", x.ID), h.dir("libraries", x.ID)}
+	dirs := []string{h.Dir("cache", x.ID), h.Dir("runs", x.ID), h.Dir("libraries", x.ID)}
 	if len(x.Members) > 0 {
 		dirs = append(dirs, x.Path) // links and generated files, never a checkout
 	}
@@ -487,7 +488,7 @@ func runRemove(ctx context.Context, std streams, args []string) error {
 			return fmt.Errorf("deleting the files of %s: %w", x.Name, err)
 		}
 	}
-	if err := os.Remove(h.dir("indexes", x.ID+".json")); err != nil {
+	if err := os.Remove(h.Dir("indexes", x.ID+".json")); err != nil {
 		return fmt.Errorf("deleting the entry of %s: %w", x.Name, err)
 	}
 	fmt.Fprintf(std.out, "The index of %s is deleted. The checkout is untouched.\n", x.Name)

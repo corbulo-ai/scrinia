@@ -1,4 +1,4 @@
-package main
+package local
 
 import (
 	"crypto/sha256"
@@ -13,10 +13,10 @@ import (
 	"strings"
 )
 
-// envHome names the directory Scrinia keeps everything in.
-const envHome = "SCRINIA_HOME"
+// EnvHome names the directory Scrinia keeps everything in.
+const EnvHome = "SCRINIA_HOME"
 
-// home is where Scrinia keeps its files:
+// Home is where Scrinia keeps its files:
 //
 //	indexes/   one JSON file per indexed checkout: its name, its path
 //	store/     the published graphs
@@ -25,24 +25,24 @@ const envHome = "SCRINIA_HOME"
 //	scratch/   files of a run in progress
 //	libraries/ the sources of the libraries each checkout uses
 //	groups/    the joint checkouts of `scrinia index -as`
-type home string
+type Home string
 
-// openHome is $SCRINIA_HOME, else $XDG_DATA_HOME/scrinia, else ~/.local/share/scrinia.
-func openHome() (home, error) {
-	dir := os.Getenv(envHome)
+// OpenHome is $SCRINIA_HOME, else $XDG_DATA_HOME/scrinia, else ~/.local/share/scrinia.
+func OpenHome() (Home, error) {
+	dir := os.Getenv(EnvHome)
 	if dir == "" {
 		if data := os.Getenv("XDG_DATA_HOME"); data != "" {
 			dir = filepath.Join(data, "scrinia")
 		} else {
 			user, err := os.UserHomeDir()
 			if err != nil {
-				return "", usage("no home directory (%w): set %s", err, envHome)
+				return "", refuse("no home directory (%w): set %s", err, EnvHome)
 			}
 			dir = filepath.Join(user, ".local", "share", "scrinia")
 		}
 	}
 	if !filepath.IsAbs(dir) {
-		return "", usage("%s=%s: want an absolute path", envHome, dir)
+		return "", refuse("%s=%s: want an absolute path", EnvHome, dir)
 	}
 	dir = filepath.Clean(dir)
 	for _, d := range []string{"indexes", "store", "cache", "runs", "scratch", "libraries", "groups"} {
@@ -51,15 +51,16 @@ func openHome() (home, error) {
 			return "", fmt.Errorf("making Scrinia's directory: %w", err)
 		}
 	}
-	return home(dir), nil
+	return Home(dir), nil
 }
 
-func (h home) dir(parts ...string) string {
+// Dir is the path of what it keeps under these names.
+func (h Home) Dir(parts ...string) string {
 	return filepath.Join(append([]string{string(h)}, parts...)...)
 }
 
-// index is one indexed checkout, or several indexed as one (Members).
-type index struct {
+// Index is one indexed checkout, or several indexed as one (Members).
+type Index struct {
 	ID      string   `json:"id"`      // the project its graphs are stored under
 	Name    string   `json:"name"`    // what lists show and -in takes
 	Path    string   `json:"path"`    // the checkout; for a group the joint one under groups/
@@ -69,17 +70,17 @@ type index struct {
 	Unread []string `json:"unread,omitempty"`
 }
 
-// repository is the store's name for the one repository of an index.
-const repository = "main"
+// Repository is the store's name for the one repository of an index.
+const Repository = "main"
 
-// newIndex is the index of the checkout at path. Its id is made of the path: two checkouts of one name have an index each.
-func newIndex(name, path string) index {
+// NewIndex is the index of the checkout at path. Its id is made of the path: two checkouts of one name have an index each.
+func NewIndex(name, path string) Index {
 	sum := sha256.Sum256([]byte(path))
-	return index{ID: plain(name) + "-" + hex.EncodeToString(sum[:6]), Name: name, Path: path}
+	return Index{ID: Plain(name) + "-" + hex.EncodeToString(sum[:6]), Name: name, Path: path}
 }
 
-// plain is name with only the characters every file system takes.
-func plain(name string) string {
+// Plain is name with only the characters every file system takes.
+func Plain(name string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
 			return r
@@ -88,13 +89,13 @@ func plain(name string) string {
 	}, name)
 }
 
-// save writes the index's entry in one step.
-func (h home) save(x index) error {
+// Save writes the index's entry in one step.
+func (h Home) Save(x Index) error {
 	b, err := json.MarshalIndent(x, "", "  ")
 	if err != nil {
 		return fmt.Errorf("writing the entry of %s: %w", x.Name, err)
 	}
-	p := h.dir("indexes", x.ID+".json")
+	p := h.Dir("indexes", x.ID+".json")
 	tmp := fmt.Sprintf("%s.%d.tmp", p, os.Getpid())
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
 		return fmt.Errorf("writing the entry of %s: %w", x.Name, err)
@@ -105,52 +106,52 @@ func (h home) save(x index) error {
 	return nil
 }
 
-// indexes are all entries, by name and then path.
-func (h home) indexes() ([]index, error) {
-	files, err := filepath.Glob(h.dir("indexes", "*.json"))
+// Indexes are all entries, by name and then path.
+func (h Home) Indexes() ([]Index, error) {
+	files, err := filepath.Glob(h.Dir("indexes", "*.json"))
 	if err != nil {
 		return nil, fmt.Errorf("listing the indexes: %w", err)
 	}
-	var out []index
+	var out []Index
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return nil, fmt.Errorf("listing the indexes: %w", err)
 		}
-		var x index
+		var x Index
 		if err := json.Unmarshal(b, &x); err != nil {
 			return nil, fmt.Errorf("reading %s: %w", f, err)
 		}
 		out = append(out, x)
 	}
-	slices.SortFunc(out, func(a, b index) int {
+	slices.SortFunc(out, func(a, b Index) int {
 		return strings.Compare(a.Name+"\x00"+a.Path, b.Name+"\x00"+b.Path)
 	})
 	return out, nil
 }
 
-// byID is the index with this id.
-func (h home) byID(id string) (index, error) {
-	all, err := h.indexes()
+// ByID is the index with this id.
+func (h Home) ByID(id string) (Index, error) {
+	all, err := h.Indexes()
 	if err != nil {
-		return index{}, err
+		return Index{}, err
 	}
 	for _, x := range all {
 		if x.ID == id {
 			return x, nil
 		}
 	}
-	return index{}, usage("the index was removed")
+	return Index{}, refuse("the index was removed")
 }
 
-// find is the index that named means: a name, or a path in an indexed checkout ("" is the current directory). The innermost checkout
+// Find is the index that named means: a name, or a path in an indexed checkout ("" is the current directory). The innermost checkout
 // that holds the path is meant.
-func (h home) find(named string) (index, error) {
-	all, err := h.indexes()
+func (h Home) Find(named string) (Index, error) {
+	all, err := h.Indexes()
 	if err != nil {
-		return index{}, err
+		return Index{}, err
 	}
-	var byName []index
+	var byName []Index
 	for _, x := range all {
 		if named != "" && x.Name == named {
 			byName = append(byName, x)
@@ -159,16 +160,16 @@ func (h home) find(named string) (index, error) {
 	if len(byName) == 1 {
 		return byName[0], nil
 	}
-	path, err := realPath(named)
+	path, err := RealPath(named)
 	switch {
 	case errors.Is(err, fs.ErrNotExist) && len(byName) == 0:
-		return index{}, usage("nothing is indexed under the name or path %q (scrinia list shows what is)", named)
+		return Index{}, refuse("nothing is indexed under the name or path %q (scrinia list shows what is)", named)
 	case err != nil && !errors.Is(err, fs.ErrNotExist):
-		return index{}, err
+		return Index{}, err
 	case err == nil:
-		var best index
+		var best Index
 		for _, x := range all {
-			if len(x.Members) == 0 && within(x.Path, path) && len(x.Path) > len(best.Path) {
+			if len(x.Members) == 0 && Within(x.Path, path) && len(x.Path) > len(best.Path) {
 				best = x
 			}
 		}
@@ -177,13 +178,13 @@ func (h home) find(named string) (index, error) {
 		}
 	}
 	if len(byName) > 1 {
-		return index{}, usage("%d checkouts are called %q: give the path (scrinia list shows them)", len(byName), named)
+		return Index{}, refuse("%d checkouts are called %q: give the path (scrinia list shows them)", len(byName), named)
 	}
-	return index{}, usage("%s is not indexed yet: run `scrinia index` there", path)
+	return Index{}, refuse("%s is not indexed yet: run `scrinia index` there", path)
 }
 
-// realPath is path absolute and with its links followed ("" is the current directory).
-func realPath(path string) (string, error) {
+// RealPath is path absolute and with its links followed ("" is the current directory).
+func RealPath(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("finding %s: %w", path, err)
@@ -195,8 +196,8 @@ func realPath(path string) (string, error) {
 	return resolved, nil
 }
 
-// within reports whether path is dir or below it.
-func within(dir, path string) bool {
+// Within reports whether path is dir or below it.
+func Within(dir, path string) bool {
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

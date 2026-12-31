@@ -17,6 +17,7 @@ import (
 	"golang.org/x/mod/module"
 
 	"github.com/corbulo-ai/scrinia/indexer"
+	"github.com/corbulo-ai/scrinia/internal/local"
 	leases "github.com/corbulo-ai/scrinia/internal/run"
 	"github.com/corbulo-ai/scrinia/libfetch"
 )
@@ -40,8 +41,8 @@ type libraries struct {
 }
 
 // openLibraries takes the library directory of index id: one run at a time adds to it and reads it.
-func openLibraries(h home, x index, log string, w io.Writer) (*libraries, error) {
-	at := h.dir("libraries", x.ID)
+func openLibraries(h local.Home, x local.Index, log string, w io.Writer) (*libraries, error) {
+	at := h.Dir("libraries", x.ID)
 	l := &libraries{dir: filepath.Join(at, "held"), log: log, w: w}
 	if err := os.MkdirAll(l.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("making the library directory: %w", err)

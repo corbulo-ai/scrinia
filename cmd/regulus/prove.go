@@ -102,7 +102,7 @@ func proverOf(o options, pin *held.Pin, row, scratch string, slow *slowest) (*ca
 		debug.SetMemoryLimit(o.Claim - o.z3.memory)
 		return left - o.z3.memory
 	}
-	fmt.Fprintln(os.Stderr, "event prove runs", lim.Value(capacity.UnitWidth), "places at once:", lim.Get(capacity.UnitWidth).Derivation)
+	fmt.Fprintln(events, "event prove runs", lim.Value(capacity.UnitWidth), "places at once:", lim.Get(capacity.UnitWidth).Derivation)
 	large := smt.Engine{Path: o.z3.path, Time: o.z3.time, Memory: o.z3.memory}
 	small := large
 	small.Memory = share
@@ -152,7 +152,7 @@ func runProve(ctx context.Context, o options, pin *held.Pin, row, scratch string
 		if no != nil {
 			return fault(no)
 		}
-		fmt.Fprint(os.Stderr, slow)
+		fmt.Fprint(events, slow)
 		write(p, p.text())
 		if err != nil {
 			return fault(fmt.Errorf("writing it: %w", err))
@@ -171,7 +171,7 @@ func runProve(ctx context.Context, o options, pin *held.Pin, row, scratch string
 	if err != nil {
 		return fault(err)
 	}
-	fmt.Fprint(os.Stderr, slow, callersEvent(proof))
+	fmt.Fprint(events, slow, callersEvent(proof))
 	if err := writeAs(o, to, proof, proof.Text()); err != nil {
 		return fault(fmt.Errorf("writing it: %w", err))
 	}
@@ -240,7 +240,7 @@ func proveModels(ctx context.Context, lim *capacity.Limits, p function.Prover, g
 	}
 	begins(unchecked{Rows: m.Rows, Without: m.Without, Failed: m.Failed, NotRead: m.NotRead, Unused: m.Unused})
 	out := &proved{failed: len(m.Failed)}
-	s := &spent{now: time.Now, tell: func(line string) { fmt.Fprint(os.Stderr, line) }, engine: p.Engine, by: m}
+	s := &spent{now: time.Now, tell: func(line string) { fmt.Fprint(events, line) }, engine: p.Engine, by: m}
 	p.From, p.Values = m.from, m.values
 	p.Engine, p.Large, p.Watch = s, timed{s, p.Large}, s.watch(p.Watch)
 	out.Checks, out.NotRun, err = m.checks(ctx, lim, p, s, judged)

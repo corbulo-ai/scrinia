@@ -1,13 +1,13 @@
-package main
+package local
 
 import (
 	"fmt"
 	"syscall"
 )
 
-// freeMemory is the memory a new program can take without another being swapped out: the free pages and those that hold
+// FreeMemory is the memory a new program can take without another being swapped out: the free pages and those that hold
 // file contents, which are read again when needed. It is what Linux calls available.
-func freeMemory() (int64, error) {
+func FreeMemory() (int64, error) {
 	page, err := syscall.SysctlUint32("vm.pagesize")
 	if err != nil {
 		return 0, fmt.Errorf("reading vm.pagesize: %w", err)

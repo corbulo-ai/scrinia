@@ -161,6 +161,12 @@ Regulus is a second program that works on Scrinia's graph. `regulus map` lists t
 should be checked, such as "a total equals the sum of its parts". `regulus model` collects every operation on a piece of data,
 each with its line, as the start of a formal proof. [How to run it](docs/verification/running.md).
 
+```console
+$ cd your/repository
+$ scrinia index
+$ regulus map
+```
+
 ## Documentation
 
 - [Manual](docs/manual.md): every command, where files are kept, memory, exit codes.

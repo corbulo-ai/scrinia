@@ -23,7 +23,7 @@ import (
 // which syscall has on Linux only) and macOS's clock of a thread's CPU time. cgo adds an
 // import of unsafe to a file that calls C (indexer/resident_darwin.go: the kernel's count of resident memory).
 var onlyIn = map[string][]string{"unsafe": {"internal/store/view.go", "internal/memgraph/spill.go", "indexer/resident_darwin.go"},
-	"syscall": {"internal/store/dir.go", "internal/store/drop.go", "internal/store/pins.go", "cmd/scrinia/main.go", "cmd/scrinia/machine.go", "cmd/scrinia/machine_darwin.go",
+	"syscall": {"internal/store/dir.go", "internal/store/drop.go", "internal/store/pins.go", "cmd/scrinia/main.go", "internal/local/machine.go", "internal/local/machine_darwin.go",
 		"internal/memgraph/spill.go", "internal/run/execute_unit.go", "internal/run/profile.go",
 		"internal/testexec/threadcpu_linux.go"},
 	"golang.org/x/sys/unix": {"internal/run/lease.go", "internal/run/lease_linux.go", "internal/store/dir.go", "internal/testexec/threadcpu_darwin.go"}}

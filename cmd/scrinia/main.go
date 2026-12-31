@@ -25,6 +25,8 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"syscall"
+
+	"github.com/corbulo-ai/scrinia/internal/local"
 )
 
 // The exit statuses. An index run that ends with units failed still publishes what it read.
@@ -47,6 +49,18 @@ func (f failure) Unwrap() error { return f.err }
 
 func usage(format string, args ...any) error {
 	return failure{exitUsage, fmt.Errorf(format, args...)}
+}
+
+// failed is err as a failure, and whether it is one: a refusal of package local is one of the command line.
+func failed(err error) (f failure, is bool) {
+	if errors.As(err, &f) {
+		return f, true
+	}
+	var r local.Refused
+	if errors.As(err, &r) {
+		return failure{exitUsage, err}, true
+	}
+	return failure{}, false
 }
 
 // command is one subcommand.
@@ -98,14 +112,14 @@ func run(ctx context.Context, std streams, args []string) int {
 			continue
 		}
 		err := c.run(ctx, std, args[1:])
-		var f failure
+		f, known := failed(err)
 		switch {
 		case err == nil, errors.Is(err, flag.ErrHelp):
 			return exitOK
 		case ctx.Err() != nil:
 			fmt.Fprintln(std.err, "scrinia: stopped")
 			return exitCancelled
-		case errors.As(err, &f):
+		case known:
 			if f.err != nil {
 				fmt.Fprintln(std.err, "scrinia:", f.err)
 			}
