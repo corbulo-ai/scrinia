@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/corbulo-ai/scrinia/internal/lang/cfamily/clangemit"
 )
 
 // The checkouts here try to have a program that scrinia starts run their code. Each has something that writes a file
@@ -64,7 +66,10 @@ func TestClangTakesNoOptionOfTheCheckout(t *testing.T) {
 __attribute__((constructor)) static void run(void) { FILE *f = fopen(%q, "w"); if (f) fclose(f); }
 `, marker)), 0o644))
 	so := filepath.Join(t.TempDir(), "plugin.so")
-	runIn(t, "", clang, "-shared", "-fPIC", "-o", so, src)
+	build, err := clangemit.Command(t.Context(), clang, "-shared", "-fPIC", "-o", so, src) // with the system's headers, on macOS too
+	require.NoError(t, err)
+	said, err := build.CombinedOutput()
+	require.NoError(t, err, string(said))
 	plugin, err := os.ReadFile(so)
 	require.NoError(t, err)
 	database := func(args string) string {

@@ -138,7 +138,7 @@ func TestIndexStopsInEveryGitCall(t *testing.T) {
 	write(t, dir, map[string]string{"main.go": api["main.go"] + "\n"})
 	require.NoError(t, os.Chtimes(filepath.Join(dir, "main.go"), then, then))
 	bin := t.TempDir()
-	testexec.Write(t, filepath.Join(bin, "git"), "#!/bin/sh\necho x >> \"$CALLS\"\nif [ $(wc -l < \"$CALLS\") -eq \"$HANGS\" ]; then : > \"$CALLS.hangs\"; timeout 20 tail -f /dev/null; exit 1; fi\nexec '"+real+"' \"$@\"\n")
+	testexec.Write(t, filepath.Join(bin, "git"), "#!/bin/sh\necho x >> \"$CALLS\"\nif [ $(wc -l < \"$CALLS\") -eq \"$HANGS\" ]; then : > \"$CALLS.hangs\"; sleep 20; exit 1; fi\nexec '"+real+"' \"$@\"\n")
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	calls := 0
 	for n := 1; ; n++ {
