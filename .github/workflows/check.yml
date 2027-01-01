@@ -76,43 +76,6 @@ jobs:
       - run: python3.14 --version && python3 --version | grep '^Python 3\.13\.'
       - run: make check
 
-  # Which forms the C library's names take in Apple's headers under Homebrew's clang 14 (the macOS job's failures of 662d4de).
-  macos-headers:
-    runs-on: macos-26
-    timeout-minutes: 20
-    continue-on-error: true
-    steps:
-      - run: brew install llvm@14
-      - name: The C library's names as Apple's headers and clang 14 give them
-        run: |
-          SDK=$(xcrun --show-sdk-path)
-          CLANG="$(brew --prefix llvm@14)/bin/clang"
-          echo "SDK: $SDK ($(xcrun --show-sdk-version))"
-          echo "--- macros the headers define"
-          echo | "$CLANG" --sysroot="$SDK" -dM -E -x c -std=gnu11 -include stdio.h -include stdlib.h -include string.h -include arpa/inet.h - | grep -E '_FORTIFY|__(stdinp|stdoutp|stderrp)|define (stdin|stdout|stderr|htons|htonl|ntohs|ntohl) ' | sort
-          echo "--- calls as clang resolves them"
-          cat > probe.c <<'EOF'
-          #include <stdio.h>
-          #include <stdlib.h>
-          #include <string.h>
-          #include <arpa/inet.h>
-          struct t { char buf[64]; };
-          void f(const char *n, int k) {
-            char p[64];
-            strcpy(p, n);
-            memcpy(&p, n, 9);
-            strcat(p, n);
-            snprintf(p, sizeof p, "/data/%s", n);
-            sprintf(p, "DELETE %s", n);
-            fopen(strdup(p), "r");
-            memset(p, 0, 9);
-            strlen(p) + strcmp(p, "a") + htons(3) + htonl(3);
-            fprintf(stderr, "x");
-            system(p);
-          }
-          EOF
-          "$CLANG" --sysroot="$SDK" -fsyntax-only -Xclang -ast-dump -x c -std=gnu11 probe.c | grep -E "DeclRefExpr.*(Function |Var )" | sed -E 's/.*(Function|Var) 0x[0-9a-f]+ /\1 /' | sort | uniq -c
-
   # What somebody new does: install the command, index a small repository, ask it a question.
   install:
     strategy:

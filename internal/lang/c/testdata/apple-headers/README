@@ -1,0 +1,12 @@
+The forms of Apple's headers that the C front end reads as the C library's (docs/languages.md, "Rules for libraries"):
+written here after reading Apple's public sources, not copied from them. Only the lines that carry a difference, each
+with the Apple file it was read in. On CPATH these headers stand before the system's own and include them, so a test
+reads the same program under Apple's forms on Linux as on macOS:
+
+  stdio.h        the standard streams are variables of the library's own (__stderrp), and the standard's names are
+                 macros for them (Libc include/_stdio.h); with _FORTIFY_SOURCE, which Libc include/_types.h defines
+                 on by default, sprintf and snprintf are the compiler's checked forms of themselves (secure/_stdio.h)
+  string.h       with _FORTIFY_SOURCE, the copies and memset are the compiler's checked forms of themselves
+                 (Libc include/secure/_string.h)
+  arpa/inet.h    htons, htonl, ntohs and ntohl are macros that end in a call of libkern's inline byte swaps (xnu
+                 bsd/sys/_endian.h, libkern/libkern/_OSByteOrder.h)

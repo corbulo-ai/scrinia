@@ -4,6 +4,7 @@ package c
 
 import (
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -216,7 +217,13 @@ func call(c *cfamily.Ctx, n *cfamily.Node) *ctree.Expr {
 	if n.Callee != nil && n.Callee.Builtin && n.Callee.Name == "__builtin_expect" && len(n.N) == 3 {
 		return c.Expr(n.N[1]) // __builtin_expect(x, v) is x: v is only a branch hint
 	}
-	args := c.Values(n.N[1:])
+	given := n.N[1:]
+	if f, ok := fortifyForms[n.Callee.Name]; ok && n.Callee.Builtin && len(given) > f.fixed+f.added {
+		// a compiler's checked form of the C library's function (fortifyForms): the plain call, and what the compiler
+		// added (the flag, the size of the destination) is not translated
+		given = slices.Concat(given[:f.fixed], given[f.fixed+f.added:])
+	}
+	args := c.Values(given)
 	if n.Callee != nil && n.Callee.Kind == "CXXMethod" { // a static member function: no receiver
 		return &ctree.Expr{Kind: ctree.ExprCall, Site: cfamily.Site(n), Type: c.Type(n.T), Sym: c.FuncSym(n.Callee), Args: args, Static: true}
 	}
@@ -231,9 +238,44 @@ func call(c *cfamily.Ctx, n *cfamily.Node) *ctree.Expr {
 			Type: ctree.Unknown(model.ReasonMissingType), Args: args, Call: true}
 	}
 	if n.Callee != nil && n.Callee.Kind == "Function" {
-		return &ctree.Expr{Kind: ctree.ExprCall, Site: cfamily.Site(n), Type: c.Type(n.T), Sym: c.FuncSym(n.Callee), Args: args}
+		sym := c.FuncSym(n.Callee)
+		if f, ok := fortifyForms[n.Callee.Name]; ok && n.Callee.Builtin {
+			sym.Name = f.plain // a compiler's checked form of the C library's function (fortifyForms)
+		}
+		return &ctree.Expr{Kind: ctree.ExprCall, Site: cfamily.Site(n), Type: c.Type(n.T), Sym: sym, Args: args}
 	}
 	return &ctree.Expr{Kind: ctree.ExprCallValue, Site: cfamily.Site(n), Type: c.Type(n.T), X: c.Expr(n.N[0]), Args: args}
+}
+
+// fortifyForm is a compiler's checked form of a C library function, __builtin___X_chk for the plain function X: what
+// X is named, how many arguments X takes before any the form adds, and how many it adds: the size of the destination,
+// which every form puts after X's own, and the flag the printf family puts before that (clang 14's Builtins.def gives
+// each form's arguments). Apple's headers with _FORTIFY_SOURCE define strcpy, memcpy, sprintf and the others as these
+// (Libc secure/_string.h, secure/_stdio.h; glibc's inline wrappers call the same). The call does what X does, and ends
+// the program where the destination is too small: a check of the compiler's, which the graph does not model (clang
+// itself writes the plain call where it can prove the destination large enough). The key is the form's name.
+type fortifyForm struct {
+	plain        string
+	fixed, added int
+}
+
+var fortifyForms = map[string]fortifyForm{
+	"__builtin___strcpy_chk":    {"strcpy", 2, 1},
+	"__builtin___strcat_chk":    {"strcat", 2, 1},
+	"__builtin___stpcpy_chk":    {"stpcpy", 2, 1},
+	"__builtin___strncpy_chk":   {"strncpy", 3, 1},
+	"__builtin___strncat_chk":   {"strncat", 3, 1},
+	"__builtin___strlcpy_chk":   {"strlcpy", 3, 1},
+	"__builtin___strlcat_chk":   {"strlcat", 3, 1},
+	"__builtin___memcpy_chk":    {"memcpy", 3, 1},
+	"__builtin___memmove_chk":   {"memmove", 3, 1},
+	"__builtin___mempcpy_chk":   {"mempcpy", 3, 1},
+	"__builtin___memccpy_chk":   {"memccpy", 4, 1},
+	"__builtin___memset_chk":    {"memset", 3, 1},
+	"__builtin___sprintf_chk":   {"sprintf", 1, 2},
+	"__builtin___vsprintf_chk":  {"vsprintf", 1, 2},
+	"__builtin___snprintf_chk":  {"snprintf", 2, 2},
+	"__builtin___vsnprintf_chk": {"vsnprintf", 2, 2},
 }
 
 var operators = map[string]model.OperatorKind{"+": model.OperatorAdd, "-": model.OperatorSub, "*": model.OperatorMul,

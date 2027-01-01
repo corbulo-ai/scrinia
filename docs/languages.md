@@ -53,8 +53,22 @@ functions of ISO C and POSIX are known one by one, and a call of any other is a 
 files and the network, because the call does not say what its descriptor is of; a `FILE` counts as a file, but for `stdin`,
 `stdout` and `stderr` where the call names them.
 
+The names come from the C library's headers of the machine, and Apple's differ from glibc's where it does not change
+what the program does, so the answer is the same on both. The standard streams are named as the program names them
+(C11 7.21.1's `stdin`, `stdout` and `stderr` are macros), whatever variable a library keeps them in: Apple's `stdio.h`
+keeps the standard error stream in `__stderrp`, and a read of `stderr` is a read of `c.stderr` there as on Linux. Apple's
+headers define `_FORTIFY_SOURCE` on by default, and make `strcpy`, `memcpy`, `strcat`, `memset`, `sprintf`, `snprintf`
+and the like the compiler's checked forms of themselves (`__builtin___strcpy_chk` with the size of the destination); a
+call is read as the plain function, and what the compiler added is left out. `htons`, `htonl`, `ntohs` and `ntohl` are
+macros there that end in a call of libkern's inline byte swaps (`_OSSwapInt16`, `_OSSwapInt32`), which are known to only
+compute. The tests read their C programs under this system's headers and under fixture headers that state Apple's forms
+(`internal/lang/c/testdata/apple-headers`).
+
 ## Known limits
 
+- C: a compiler's checked form of a library function (`_FORTIFY_SOURCE`, on by default in Apple's headers: a `strcpy` the
+  headers make `__builtin___strcpy_chk(dst, src, size)`) is read as the plain function. The check it adds, which ends the
+  program where the destination is too small, is not modelled.
 - Spring's functional routes, and routes of Micronaut, classic Sinatra, Roda, Hanami, Hono, hapi, restify, polka, Elysia,
   aiohttp, Tornado, Bottle, Falcon, Sanic, Litestar, Pyramid, Beego, Iris, go-restful, fasthttp/router, Rocket, utoipa-axum,
   warp and poem are not read. A list of routes is then not complete, and names the files to read.

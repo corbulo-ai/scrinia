@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/heldfixture"
+	"github.com/corbulo-ai/scrinia/internal/repofile"
 	"github.com/corbulo-ai/scrinia/verification"
 )
 
@@ -31,7 +33,9 @@ const kindGroupOf = "Group: "
 //
 // The programs run beside each other, as many as go test's -parallel, which is the processors the run has. Those in C do
 // not: the headers they need stand in the environment, and Setenv refuses a test beside others. A program that runs beside
-// others waits until the C programs have ended, so none of them sees that environment.
+// others waits until the C programs have ended, so none of them sees that environment. Each program in C is read twice,
+// under this system's C library headers and under the forms of Apple's (gql/c_library_test.go, headerSets): the map is
+// the same under both.
 func TestVerificationKinds(t *testing.T) {
 	var mu sync.Mutex                      // over the three
 	programs := map[string][]string{}      // by group, the languages of its programs
@@ -43,82 +47,95 @@ func TestVerificationKinds(t *testing.T) {
 			name, _, _ := strings.Cut(program, "-")
 			t.Run(program, func(t *testing.T) {
 				a := heldfixture.Read(t, path)
-				if slices.Contains(mapLanguages["C/C++"], name) {
-					headers, err := filepath.Abs(filepath.Join("testdata", "sysinclude"))
+				read := func(t *testing.T) {
+					_, rest, ok := strings.Cut(a.Comment, "\n"+kindGroupOf)
+					require.True(t, ok, "the heading has no line %q", kindGroupOf)
+					line, _, _ := strings.Cut(rest, "\n")
+					about := strings.Split(line, "; ")
+					mu.Lock()
+					for _, group := range about {
+						programs[group] = append(programs[group], name)
+					}
+					mu.Unlock()
+
+					var want, missed []string
+					mark := func(text, begin, place string, into *[]string) {
+						for _, line := range strings.Split(text, "\n") {
+							if _, marks, ok := strings.Cut(" "+line, begin); ok {
+								marks, _, _ = strings.Cut(strings.TrimSuffix(strings.TrimSpace(marks), "*/"), kindMissed)
+								for m := range strings.SplitSeq(marks, ";") {
+									*into = append(*into, strings.TrimSpace(place+" "+strings.TrimSpace(m)))
+								}
+							}
+						}
+					}
+					_, placeless, _ := strings.Cut(rest, "\n")
+					mark(placeless, mapMark, "", &want)
+					for file, text := range a.Files {
+						for i, line := range strings.Split(text, "\n") {
+							place := fmt.Sprintf("%s:%d", file, i+1)
+							mark(line, mapMark, place, &want)
+							mark(line, kindMissed, place, &missed)
+						}
+					}
+
+					lim, err := capacity.Effective(1<<30, 1)
 					require.NoError(t, err)
-					t.Setenv("CPATH", headers) // the headers of the libraries the program calls
-				} else {
+					rd := languageReader(t, name, a.Files)
+					ask := askerOf(t, rd)
+					calleesTogether(t.Context(), t, rd)
+					m, err := verification.ReadKinds(context.Background(), lim, verification.Reading{}, ask)
+					require.NoError(t, err)
+					var got []string
+					mu.Lock()
+					for _, g := range m.Groups {
+						groups[g.Name] = true
+						for _, k := range g.Kinds {
+							if len(k.Lists) > 0 {
+								shown[k.Name] = shown[k.Name] || (slices.Contains(about, g.Name) && len(k.Candidates) > 0)
+							}
+						}
+					}
+					mu.Unlock()
+					for _, g := range m.Groups {
+						if !slices.Contains(about, g.Name) {
+							continue
+						}
+						for _, k := range g.Kinds {
+							for _, c := range k.Candidates {
+								line := strings.TrimSpace(c.Place + " " + k.Name + " " + c.Name[strings.LastIndexAny(c.Name, ".:")+1:])
+								if c.Behind != "" {
+									line += " behind"
+								}
+								got = append(got, line)
+							}
+						}
+					}
+					slices.Sort(want)
+					slices.Sort(got)
+					require.Equal(t, strings.Join(want, "\n"), strings.Join(got, "\n"))
+					sameAlone(t, lim, ask, m, about)
+					for _, m := range missed {
+						require.NotContains(t, got, m, "the graph shows it after all")
+					}
+				}
+				if !slices.Contains(mapLanguages["C/C++"], name) {
 					t.Parallel()
+					read(t)
+					return
 				}
-				_, rest, ok := strings.Cut(a.Comment, "\n"+kindGroupOf)
-				require.True(t, ok, "the heading has no line %q", kindGroupOf)
-				line, _, _ := strings.Cut(rest, "\n")
-				about := strings.Split(line, "; ")
-				mu.Lock()
-				for _, group := range about {
-					programs[group] = append(programs[group], name)
-				}
-				mu.Unlock()
-
-				var want, missed []string
-				mark := func(text, begin, place string, into *[]string) {
-					for _, line := range strings.Split(text, "\n") {
-						if _, marks, ok := strings.Cut(" "+line, begin); ok {
-							marks, _, _ = strings.Cut(strings.TrimSuffix(strings.TrimSpace(marks), "*/"), kindMissed)
-							for m := range strings.SplitSeq(marks, ";") {
-								*into = append(*into, strings.TrimSpace(place+" "+strings.TrimSpace(m)))
-							}
-						}
-					}
-				}
-				_, placeless, _ := strings.Cut(rest, "\n")
-				mark(placeless, mapMark, "", &want)
-				for file, text := range a.Files {
-					for i, line := range strings.Split(text, "\n") {
-						place := fmt.Sprintf("%s:%d", file, i+1)
-						mark(line, mapMark, place, &want)
-						mark(line, kindMissed, place, &missed)
-					}
-				}
-
-				lim, err := capacity.Effective(1<<30, 1)
+				headers, err := filepath.Abs(filepath.Join("testdata", "sysinclude"))
 				require.NoError(t, err)
-				rd := languageReader(t, name, a.Files)
-				ask := askerOf(t, rd)
-				calleesTogether(t.Context(), t, rd)
-				m, err := verification.ReadKinds(context.Background(), lim, verification.Reading{}, ask)
-				require.NoError(t, err)
-				var got []string
-				mu.Lock()
-				for _, g := range m.Groups {
-					groups[g.Name] = true
-					for _, k := range g.Kinds {
-						if len(k.Lists) > 0 {
-							shown[k.Name] = shown[k.Name] || (slices.Contains(about, g.Name) && len(k.Candidates) > 0)
-						}
-					}
-				}
-				mu.Unlock()
-				for _, g := range m.Groups {
-					if !slices.Contains(about, g.Name) {
-						continue
-					}
-					for _, k := range g.Kinds {
-						for _, c := range k.Candidates {
-							line := strings.TrimSpace(c.Place + " " + k.Name + " " + c.Name[strings.LastIndexAny(c.Name, ".:")+1:])
-							if c.Behind != "" {
-								line += " behind"
-							}
-							got = append(got, line)
-						}
-					}
-				}
-				slices.Sort(want)
-				slices.Sort(got)
-				require.Equal(t, strings.Join(want, "\n"), strings.Join(got, "\n"))
-				sameAlone(t, lim, ask, m, about)
-				for _, m := range missed {
-					require.NotContains(t, got, m, "the graph shows it after all")
+				// the headers of the libraries the program calls; then beside them the forms of Apple's C library headers
+				// (gql/c_library_test.go, headerSets), under which the map is the same: sprintf there is the compiler's checked
+				// form of itself, which is read as sprintf
+				apple := repofile.Path(t, "internal/lang/c/testdata/apple-headers")
+				for _, forms := range []struct{ name, cpath string }{{"this system's headers", headers},
+					{"Apple's headers", headers + string(os.PathListSeparator) + apple}} {
+					t.Run(forms.name, func(t *testing.T) {
+						t.Setenv("CPATH", forms.cpath)
+						read(t)
+					})
 				}
 			})
 		}

@@ -1304,9 +1304,27 @@ public:
     node(os, s);
   }
 
+  // standardStream is the name the C standard gives the stream a DeclRefExpr reads, where the program writes one of
+  // its three names (C11 7.21.1: stdin, stdout and stderr are macros that expand to expressions of type FILE *) and the
+  // declaration the macro leads to is a variable of a header outside the repository: a library may keep the stream in a
+  // variable of its own (Apple's stdio.h: extern FILE *__stderrp; #define stderr __stderrp; glibc's: extern FILE
+  // *stderr; #define stderr stderr). The stream is the program's to name, and the same read is the same variable on
+  // every system; the library's variable behind it is not what the program says. "" when the name written is no
+  // standard stream's, or the variable is the repository's own.
+  std::string standardStream(const DeclRefExpr *e) {
+    const auto *vd = dyn_cast<VarDecl>(e->getDecl());
+    if (!vd || !file(vd->getLocation()).empty() || !e->getLocation().isMacroID()) return {};
+    // the token the macro's own expansion stands for: stderr itself, or stderr written in a macro of the program's
+    SourceLocation written = sm.getImmediateExpansionRange(e->getLocation()).getBegin();
+    llvm::SmallString<32> spelled;
+    llvm::StringRef name = Lexer::getSpelling(written, spelled, sm, ctx.getLangOpts());
+    return StandIns::standardStream(name) ? name.str() : std::string();
+  }
+
   // ref writes the declaration a node names: its kind, names, identity, owner and the properties dispatch and
-  // linkage read. A local variable or parameter is identified by its declaration's offset in the function.
-  void ref(llvm::raw_ostream &os, const char *key, const Decl *d) {
+  // linkage read. A local variable or parameter is identified by its declaration's offset in the function. as, where
+  // not empty, is the name the node gives the declaration in the place of its own (standardStream).
+  void ref(llvm::raw_ostream &os, const char *key, const Decl *d, const std::string &as = {}) {
     if (!d) return;
     if (d->isInvalidDecl() && whole()) badRef = true;
     // a template instantiation is named by the template's own declaration (its pattern): the one the index declares,
@@ -1322,9 +1340,9 @@ public:
       os << ",\"name\":";
       const auto *asField = dyn_cast<FieldDecl>(nd);
       const auto *asConv = dyn_cast<CXXConversionDecl>(nd);
-      str(os, asField ? fieldName(asField) : asConv ? "operator " + conversion(asConv) : memberName(nd));
+      str(os, !as.empty() ? as : asField ? fieldName(asField) : asConv ? "operator " + conversion(asConv) : memberName(nd));
       os << ",\"q\":";
-      str(os, qualified(nd));
+      str(os, !as.empty() ? as : qualified(nd));
     }
     os << ",\"usr\":";
     str(os, usr(d));
@@ -1569,7 +1587,7 @@ public:
       lostBeside(os, s, {});
     if (const auto *x = dyn_cast<LabelStmt>(s)) lostBeside(os, s, {SourceRange(x->getIdentLoc(), x->getIdentLoc())});
     if (const auto *e = dyn_cast<DeclRefExpr>(s)) {
-      ref(os, "ref", e->getDecl());
+      ref(os, "ref", e->getDecl(), standardStream(e));
       Expr::EvalResult fv; // a foreign constant: the integer it is, when it is one
       if (foreign(e->getDecl()) && !e->isValueDependent() && e->getType()->isIntegralOrEnumerationType() && e->EvaluateAsInt(fv, ctx)) {
         os << ",\"v\":";

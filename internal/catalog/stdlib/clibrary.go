@@ -9,6 +9,10 @@ import (
 // cLibrary are functions of ISO C, of POSIX and of the common C libraries, and what each may do beyond the program where no rule says that
 // it does (internal/catalog/libc): nothing, for most. All that has C linkage and is not in the repository is named alike, the C library's
 // functions and any other library's; one that is neither here nor has a rule may do anything.
+//
+// Among the byte swaps, _OSSwapInt16, _OSSwapInt32 and _OSSwapInt64 are the inline functions of Apple's libkern/_OSByteOrder.h that
+// htons, htonl, ntohs and ntohl expand to there (xnu's sys/_endian.h: __DARWIN_OSSwapInt16(x) is a conditional on __builtin_constant_p,
+// and else _OSSwapInt16(x)): a call of them is what a program's htons comes to on macOS.
 var cLibrary = func() map[string][]model.LabelKind {
 	out := map[string][]model.LabelKind{}
 	add := func(reaches []model.LabelKind, names string) {
@@ -55,7 +59,7 @@ inotify_init inotify_init1 inotify_add_watch inotify_rm_watch
 select pselect poll ppoll epoll_create epoll_create1 epoll_ctl epoll_wait epoll_pwait kqueue kevent port_create port_associate port_get port_getn
 socket socketpair shutdown setsockopt getsockopt getsockname getpeername sockatmark freeaddrinfo gai_strerror hstrerror herror freeifaddrs if_indextoname
 inet_addr inet_aton inet_ntoa inet_ntop inet_pton inet_network htonl htons ntohl ntohs htobe16 htobe32 htobe64 htole16 htole32 htole64 be16toh be32toh be64toh
-le16toh le32toh le64toh __bswap_16 __bswap_32 __bswap_64 getservbyname getservbyport getprotobyname getprotobynumber
+le16toh le32toh le64toh __bswap_16 __bswap_32 __bswap_64 _OSSwapInt16 _OSSwapInt32 _OSSwapInt64 getservbyname getservbyport getprotobyname getprotobynumber
 wait waitpid waitid wait3 wait4 setsid setpgid setpgrp getpgid getpgrp getsid setuid seteuid setreuid setresuid setgid setegid setregid setresgid setgroups
 initgroups getgroups getresuid getresgid getpriority setpriority nice setrlimit setrlimit64 prlimit prlimit64 prctl personality sched_yield
 sched_setaffinity sched_getaffinity sched_setscheduler sched_getscheduler sched_get_priority_max sched_get_priority_min sched_getcpu

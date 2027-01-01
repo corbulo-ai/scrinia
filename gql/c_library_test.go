@@ -1,15 +1,45 @@
 package gql_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/corbulo-ai/scrinia/internal/heldfixture"
+	"github.com/corbulo-ai/scrinia/internal/repofile"
 )
+
+// headerSets are the two sets of C library headers a test that reads C runs under, by name: this system's own, and the
+// fixture headers that state the forms of Apple's (internal/lang/c/testdata/apple-headers), which stand on CPATH before the
+// system's. The same program has the same answer under both wherever the truth is the same (docs/languages.md, "Rules for
+// libraries"): Apple's keep the standard streams in variables of its own and make the names macros for them, define the copies
+// and the text builders as the compiler's checked forms (_FORTIFY_SOURCE, on by default in its headers), and make htons a
+// macro that ends in a call of libkern's inline byte swap.
+var headerSets = []struct {
+	name string
+	set  func(t *testing.T)
+}{
+	{"this system's headers", nil},
+	{"Apple's headers", func(t *testing.T) { t.Setenv("CPATH", repofile.Path(t, "internal/lang/c/testdata/apple-headers")) }},
+}
+
+// underBoth runs body under each set of headers (headerSets), as a subtest named for it.
+func underBoth(t *testing.T, body func(t *testing.T)) {
+	t.Helper()
+	for _, h := range headerSets {
+		t.Run(h.name, func(t *testing.T) {
+			if h.set != nil {
+				h.set(t)
+			}
+			body(t)
+		})
+	}
+}
 
 // What the functions of the C and C++ standard libraries and of POSIX do beyond the program, and what a program puts into and takes
 // out of them.
@@ -75,8 +105,13 @@ int main(int argc, char **argv) { a(argv[1]); return b(getenv("BRANCH")); }
 `
 
 // TestCLibraryFilesAndPrograms: opening a file and running a command are effects, and their argument has the text it is put together from:
-// the fixed form and what is put into it.
+// the fixed form and what is put into it. The text is put together by snprintf, which Apple's headers define as the compiler's
+// checked form of it: under both, the copy is followed.
 func TestCLibraryFilesAndPrograms(t *testing.T) {
+	underBoth(t, cLibraryFilesAndPrograms)
+}
+
+func cLibraryFilesAndPrograms(t *testing.T) {
 	h := heldfixture.Hold(t, map[string]string{"a.c": twoOfC})
 	files, programs := cOpsOf(t, h, `effect: [File]`, 0), cOpsOf(t, h, `effect: [ProcExec]`, 0)
 	require.Equal(t, []string{"c.fopen"}, files.callees())
@@ -92,8 +127,14 @@ func TestCLibraryFilesAndPrograms(t *testing.T) {
 	require.True(t, programs.Complete, programs.Gaps)
 }
 
-// TestCTextGivenByItsAddress: what an argument points at is asked for with it, however the text came to be there.
+// TestCTextGivenByItsAddress: what an argument points at is asked for with it, however the text came to be there. The copies are
+// strcpy, memcpy and strcat, which Apple's headers define as the compiler's checked forms of themselves: under both, the text
+// is followed.
 func TestCTextGivenByItsAddress(t *testing.T) {
+	underBoth(t, cTextGivenByItsAddress)
+}
+
+func cTextGivenByItsAddress(t *testing.T) {
 	const head = "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n#include <sys/socket.h>\n" +
 		"struct t { char buf[64]; };\nstatic void put(char *d, const char *f) { strcpy(d, f); }\n"
 	for name, c := range map[string]struct{ body, want string }{
@@ -177,8 +218,45 @@ func TestCStandardStreamOfACallNotRead(t *testing.T) {
 	require.Empty(t, cOpsOf(t, h, `effect: [File]`, 0).Rows)
 }
 
+// TestCStandardStreamUnderApplesHeaders: a read of stderr is a read of the C library's stderr under Apple's headers too, where
+// stdio.h keeps the stream in a variable named __stderrp and stderr is a macro for it: the stream is named as the program
+// names it (C11 7.21.1), on every system, so the question of TestGQL_OpVariable has the same answer there.
+func TestCStandardStreamUnderApplesHeaders(t *testing.T) {
+	t.Setenv("CPATH", repofile.Path(t, "internal/lang/c/testdata/apple-headers"))
+	rd := languageReader(t, "c", variableFixtures["c"])
+	type op struct {
+		Op, Place string
+		Field     *struct{ Name, Place string }
+	}
+	var d struct{ Ops struct{ Rows []op } }
+	askGQL(context.Background(), t, rd, newSession(t), `{
+		ops(op: [GlobalRead, GlobalWrite, AddrGlobal], tests: true) { rows(first: 100) { op place field { name place } } } }`, &d)
+	var got []string
+	for _, o := range d.Ops.Rows {
+		is := "null"
+		if o.Field != nil {
+			is = o.Field.Name + " " + o.Field.Place
+		}
+		got = append(got, fmt.Sprintf("%s %s: %s", o.Op, o.Place, is))
+	}
+	sort.Strings(got)
+	require.Equal(t, []string{
+		"AddrGlobal a.c:6: c-family/program.own a.c:3",
+		"GlobalRead a.c:7: c.stderr ",
+		"GlobalRead a.c:8: c-family/program.total a.c:2",
+		"GlobalWrite a.c:3: c-family/program.own a.c:3",
+		"GlobalWrite a.c:5: c-family/program.total a.c:2",
+	}, got)
+}
+
 // TestCLibraryNoneIsTrue: "none" of an effect is complete where every function called is known to have none, and only there.
+// Under Apple's headers memset is the compiler's checked form of itself and htons a call of libkern's _OSSwapInt16: both
+// known to only compute, so "functions that only compute" is complete there too.
 func TestCLibraryNoneIsTrue(t *testing.T) {
+	underBoth(t, cLibraryNoneIsTrue)
+}
+
+func cLibraryNoneIsTrue(t *testing.T) {
 	for name, c := range map[string]struct {
 		body     string
 		complete bool
