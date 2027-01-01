@@ -52,7 +52,7 @@ func (f *fn) staticElements(n nid, c int, class model.ValIx) {
 			f.locals[localKey{kind: keyThis, id: sc}] = l
 			body := s.child(m, "body")
 			f.hoist(sc, body)
-			f.stmts(s.children(body))
+			f.stmts(s.statements(body))
 			f.ensure()
 		case "public_field_definition", "field_definition":
 			d, ok := f.m.index().declAt[m]

@@ -49,6 +49,9 @@ func (r *run) readEntry(f *fnInfo, read uint32) *callerEntry {
 			r.ce.at[id] = one
 		}
 		d.open(one.reason)
+		if d.unruled.n == 0 {
+			d.unruled = one.unruled
+		}
 		d.in = append(d.in, one.in...)
 		d.params, d.made, d.library = d.params || one.params, d.made || one.made, d.library || one.library
 	}
@@ -156,6 +159,15 @@ func (r *run) callerEntry(f *fnInfo, c cellKey) *callerEntry {
 			op := uint32(x.Objects.Op[m])
 			stated := op < uint32(len(f.b.Ops.Kind)) && gr.madeEnd(f.value(op))
 			private := x.Objects.Flags[m]&model.ObjPrivate != 0
+			if own && op < uint32(len(f.b.Ops.Kind)) && f.b.Ops.Kind[op] == model.OpConstructObject {
+				if open, made := gr.constructedByLibrary(f, op, c.read); made {
+					// a library's constructor put there what the member holds: the read's own rows say from what (constructedMembers)
+					if open {
+						d.open(model.ReasonOutsideCode)
+					}
+					return
+				}
+			}
 			switch {
 			case own && private && c.v.Kind == model.PartitionChanElem && op < uint32(len(f.b.Ops.Kind)) && f.b.Ops.Kind[op] == model.OpChanMake:
 				// a channel this function makes and never hands on holds no element when made: a receive takes what
@@ -187,7 +199,7 @@ func (r *run) callerEntry(f *fnInfo, c cellKey) *callerEntry {
 				head = c.v.Key
 			}
 			if !r.readObjectEntry(f, m, path, head, d) {
-				d.open(why)
+				d.open(why) // what the entry's read gives, if any, is a candidate beside the reason
 				if own {
 					r.globalPointee(f, c, m, d)
 				}
@@ -255,11 +267,24 @@ var plainBasics = map[model.BasicKind]bool{model.BasicBool: true, model.BasicInt
 // readObjectEntry adds to d the made FamReadEntry edge from the read that gave read object m of f (its Op, the first
 // read with its base object, key and memory nodes) to the entry, carrying the member fact of path: the cell's state
 // at the entry is that of what the read's value refers to, which the follow takes from the read's value at path, the
-// cell's place in m. false when the step is not taken: m names no op of f, or the members path names are written
-// behind a reference where the follow names no write (behindHolds; head: the element key of path's first member).
+// cell's place in m. false when that is not all: m names no op of f, or the members path names are written
+// behind a reference where the follow names no write (behindHolds; head: the element key of path's first member). The
+// empty path is the whole of what a pointer points at (`*q.Ptr`), taken where that is a plain value (pointsAtPlain): the
+// follow goes on from the pointer at the member derefMember. There the step is taken where such writes cannot be ruled out
+// too, and d.unruled counts them: what the pointee held when the function was called is one value it may hold. At a member
+// it is not: a later step that forgets the member would follow the whole object, whose origins are not the member's.
 func (r *run) readObjectEntry(f *fnInfo, m uint32, path string, head model.KeyHash, d *callerEntry) bool {
 	op := uint32(f.x.Objects.Op[m])
-	if !r.members || op >= uint32(len(f.b.Ops.Kind)) || !r.gr.behindHolds(path, head) {
+	if !r.members || op >= uint32(len(f.b.Ops.Kind)) || path == "" && !pointsAtPlain(f, op) {
+		return false
+	}
+	open := openWrites{}
+	if path == "" {
+		open, path = r.gr.refWritten().unknown, pathEnter(derefMember, "")
+		if d.unruled.n == 0 {
+			d.unruled = open
+		}
+	} else if !r.gr.behindHolds(path, head) {
 		return false
 	}
 	v := f.value(op)
@@ -268,7 +293,7 @@ func (r *run) readObjectEntry(f *fnInfo, m uint32, path string, head model.KeyHa
 	a.To, a.Fam, a.Kind = append(a.To, v), append(a.Fam, FamReadEntry), append(a.Kind, model.EdgeKStatic)
 	a.Compl, a.Reason, a.Flag = append(a.Compl, model.CompletenessExact), append(a.Reason, model.ReasonInvalid), append(a.Flag, 0)
 	a.Slot, a.Aux = append(a.Slot, v), append(a.Aux, r.gr.memberFact(path))
-	return true
+	return open.n == 0
 }
 
 // siteValueRead reports whether read value node rd of f reads the value member of the call-site state library call op

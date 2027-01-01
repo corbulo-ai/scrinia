@@ -1,0 +1,8 @@
+# rule 112: The key of a stored value contains everything the value depends on, so that nobody gets somebody else's entry.
+# kind: graph
+# (where a key and a value come from are compared; then follows paths, not what a value is made of)
+# names: LocationCache.Set is s3-orchestrator's; put in the calls that store in a cache, with the argument of the key (0) and of the value (1).
+# limits: An origin of the value (a user, a language, a permission, a setting) that is no origin of the key breaks the rule. An open list of origins, which is common, only gives hints; a value made by a database or a service hides what was asked of it.
+{ stored: ops(callee: ["LocationCache.Set"], op: [Call]) { total complete rows(first: 100) { place owner { name }
+    key: origins(argument: 0) { complete rows { kind inputs entry at { place local type } } }
+    value: origins(argument: 1) { complete rows { kind inputs entry at { place local type } } } } } }

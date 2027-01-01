@@ -1,0 +1,8 @@
+# rule 255: No entry point leads to a library function with a known vulnerability.
+# kind: graph
+# (must and never stand only at `then`, which begins at an operation; this is a question of what an entry leads to, and `reachable` answers it: a row under `reached` breaks the rule, a row under `open` is not decided)
+# names: none
+# limits: only the vulnerabilities that were known when the project was indexed; an empty list is also what an index without a vulnerability report gives.
+# limits: where the report names no function of the library (`function` is null) the row is about the whole package or module and is never more than not decided. That a path leads there does not say that the harmful input can.
+{ reached: advisories(reachable: Holds) { total complete gaps { reason read } rows(first: 200) { function { name place } package advisories { ids module version severity fixed symbol } reachable { result witness } path } }
+  open: advisories(reachable: Unresolved) { total complete rows(first: 200) { function { name place } package advisories { ids module version severity fixed symbol } reachable { result gaps { reason place } } } } }

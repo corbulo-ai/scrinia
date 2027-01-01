@@ -1,0 +1,10 @@
+# rule 118: Undoing a step takes back exactly what the step did.
+# kind: proof
+# names: all are s3-orchestrator's: ObjectBackend.PutObject is the step, the next names book it or undo it; UsageTracker's Swap(0) takes a count that FlushUsageDeltas stores. Put in the repository's own.
+# limits: It shows that after the step something books or undoes it on every way. That the undo takes back exactly this (the same key, the same amount, nothing older) is not shown: compare the arguments of step and undo. A failed step needs no undo and still counts.
+# limits: Down migrations and "undo" for users are not covered.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ steps: ops(callee: ["ObjectBackend.PutObject"], op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_booked_or_undone: then(callee: ["recordObjectOrCleanup", "RecordReplica", "MoveObjectLocation", "RecordPart", "enqueueCleanup", "cleanupOrphan", "ObjectBackend.DeleteObject"], claim: EveryPath) { result witness } } }
+  counts: ops(callee: ["sync/atomic.Int64.Swap"], match: Exact, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_stored: then(callee: ["FlushUsageDeltas"], claim: EveryPath) { result witness } } } }

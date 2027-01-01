@@ -95,8 +95,8 @@ func (x *bx) indexRead(n treesitter.Node) model.ValIx {
 
 // token is a node's first anonymous child token.
 func (x *bx) token(n treesitter.Node) string {
-	for i := range n.ChildCount() {
-		if c, ok := n.Child(i); ok && !c.IsNamed() {
+	for _, c := range n.Children() {
+		if !c.IsNamed() {
 			return x.w.text(c)
 		}
 	}
@@ -315,8 +315,8 @@ func (x *bx) args(n treesitter.Node) []treesitter.Node {
 		return nil
 	}
 	var out []treesitter.Node
-	for i := range a.NamedChildCount() {
-		if c, ok := a.NamedChild(i); ok && x.w.kind(c) != "attribute_item" && !c.IsExtra() {
+	for _, c := range a.NamedChildren() {
+		if x.w.kind(c) != "attribute_item" && !c.IsExtra() {
 			out = append(out, c)
 		}
 	}

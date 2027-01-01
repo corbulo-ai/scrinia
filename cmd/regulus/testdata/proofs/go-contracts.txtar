@@ -1,0 +1,108 @@
+Go. main is the entry. After MAP a line says what the map says of the places on it, written from the program. Go has no
+handler of its own for a failure, so 2.3 has no place.
+Rows: 2
+-- go.mod --
+module example.com/m
+
+go 1.22
+-- main.go --
+package main
+
+import (
+	"database/sql"
+	"errors"
+	"os"
+)
+
+type box struct {
+	v    int
+	open bool
+}
+
+func main() { // MAP 2.1 Excluded: the function has no parameter
+	b := made()
+	b.fill(len(os.Args))
+	println(b.v, divide(6, len(os.Args)), fixed())
+	n, err := parse(os.Args)
+	println(n, err == nil, first(os.Args))
+	println(sum(os.Args), zero([]int{1}), kind(n), named(n))
+	var s sized = b
+	println(s.size())
+	twins()
+	clear(new(sql.DB), []int{1})
+}
+
+func made() *box {
+	return &box{v: 1}
+}
+
+// The division fails after the box is open.
+func (b *box) fill(n int) { // MAP 2.1 To verify, rests on: only the calls seen here
+	b.open = true
+	b.v = 10 / n
+}
+
+// Two operations that can fail, one function.
+func divide(a, b int) int { return a/b + b/a } // MAP 2.1 To verify, rests on: only the calls seen here
+
+func fixed() int { return 6 / len(os.Args) } // MAP 2.1 Excluded: the function has no parameter
+
+// Nothing in it can fail.
+func parse(xs []string) (int, error) {
+	if len(xs) == 0 {
+		return 0, errors.New("empty")
+	}
+	return len(xs), nil
+}
+
+func first(xs []string) string { return xs[0] } // MAP 2.1 To verify, rests on: only the calls seen here
+
+func sum(xs []string) int {
+	n := 0
+	for range xs {
+		n++
+	}
+	return n
+}
+
+func zero(xs []int) int { // MAP 2.1 To verify, rests on: only the calls seen here
+	i := 0
+	for i < 3 {
+		i += xs[i]
+	}
+	return i
+}
+
+func kind(n int) int {
+	switch n {
+	case 1:
+		return 2
+	}
+	return 0
+}
+
+func named(x any) int {
+	switch x.(type) {
+	case int:
+		return 1
+	default:
+		return 2
+	}
+}
+
+func clear(db *sql.DB, ids []int) {
+	for _, id := range ids {
+		db.Exec("DELETE FROM runs WHERE id = $1", id)
+	}
+}
+
+type sized interface {
+	size() int
+}
+
+func (b *box) size() int { return b.v } // MAP 2.1 Excluded: the function has no parameter
+
+// Two types of one name, on one line with their fields.
+func twins() {
+	{ type pair struct{ a, b int }; println(pair{a: 1, b: 2}) }; { type pair struct{ a, b int }; v := pair{a: 1}; println(v.a, v.b) }
+}

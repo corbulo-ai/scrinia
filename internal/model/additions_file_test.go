@@ -77,7 +77,7 @@ func TestAdditionsFile_rejects(t *testing.T) {
 	}{
 		{"variant outside an enum", func(f *FileFragment) { f.Decls.Parent[dVariant] = dClass }, "a variant's parent is not an enum type"},
 		{"getter outside an accessor field", func(f *FileFragment) { f.Decls.Parent[dGetter] = dClass }, "an accessor callable's parent is not an accessor field"},
-		{"undefined declaration flag", func(f *FileFragment) { f.Decls.Flags[dParam] = 1 << 24 }, "is not a defined model.DeclFlags"},
+		{"undefined declaration flag", func(f *FileFragment) { f.Decls.Flags[dParam] = 1 << 28 }, "is not a defined model.DeclFlags"},
 		{"decorator without its call", func(f *FileFragment) { f.Attributes.Call[0] = NoOp }, "needs both its callable and its op"},
 		{"decorator evaluated outside a body", func(f *FileFragment) { f.Attributes.Scope[0] = dEnum }, "scope 1 is not a callable with a body"},
 		{"doc comment naming a declaration", func(f *FileFragment) { f.Attributes.Ref[1] = 0 }, "attribute kind Doc cannot name an evaluating call or a declaration"},

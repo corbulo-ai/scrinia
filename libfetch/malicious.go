@@ -26,7 +26,7 @@ type pkgKey struct {
 }
 
 // osvEcosystems maps an OSV ecosystem name to libfetch's.
-var osvEcosystems = map[string]string{"Go": ecoGo, "npm": ecoNPM, "crates.io": ecoCrates, "PyPI": ecoPyPI}
+var osvEcosystems = map[string]string{"Go": ecoGo, "npm": ecoNPM, "crates.io": ecoCrates, "PyPI": ecoPyPI, "Maven": ecoMaven}
 
 // readMalicious reads an osv-scanner JSON report (osv.Read: a package with no name, version or ecosystem is an
 // error). A malicious advisory in an ecosystem libfetch does not know is an error (never skipped: it could be a

@@ -74,6 +74,9 @@ func (r *run) indirectEdges(dir Adjacency, f fact, fam graphaccess.Family) (adj 
 	}
 	k := indirectKey{rev: dir == In, n: n, fam: fam, entry: rootEntry}
 	if fam == FamArg && !k.rev || fam == FamRet && k.rev || fam == FamCalleeValue || fam == FamYield && k.rev {
+		if f.entry != rootEntry {
+			r.entryAsked()
+		}
 		if e := f.entry; e != rootEntry && r.entered(n, e) {
 			k.entry, k.sites = e, len(r.inc[e])
 		}

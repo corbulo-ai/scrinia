@@ -14,6 +14,8 @@ type declWalker struct {
 	init  int         // the module init (-1 in a declaration file)
 	of    map[int]int // binding → the declaration that declares its value (or its type)
 	decor []decorator
+	// topNames are the functions, classes and variables of the file's top, by name (fileNames)
+	topNames map[string]nid
 }
 
 // decorator is one decorator of a declaration: its expression, evaluated by a call in the module init; the

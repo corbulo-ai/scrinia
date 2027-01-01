@@ -105,8 +105,7 @@ func (pr *paramRun) nominalOverrides(ctx context.Context, scans, links []run.Res
 		}
 	}()
 	var work int64
-	nr := &nominalReader{pr: parts, work: &work, rows: map[model.KeyHash][]hierPosting{}, lins: map[model.KeyHash][]model.KeyHash{},
-		linWhy: map[model.KeyHash]model.Reason{}, langs: unitLangs(pr.in.Units)}
+	nr := parts.nominalReader(unitLangs(pr.in.Units), &work)
 	for u, r := range links {
 		if r.State == run.StateFailed {
 			continue

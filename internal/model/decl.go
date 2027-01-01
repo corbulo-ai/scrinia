@@ -82,6 +82,22 @@ const (
 	// lists, test shapes) leaves it out, as it leaves out a package's or module's initialiser scope
 	// (CallablePackageInit), which is synthetic by its kind.
 	DeclSynthetic
+	// DeclMixesIn marks a nominal type whose bases are mixed in one after another (Ruby's include): its superclass, where it has one,
+	// is its last Extends base, and the bases before it are the modules, the one mixed in last first. Its linearisation takes them in
+	// from the last to the first, and one that is there already keeps its place; there is no order that the language refuses
+	// (LineariseIn), as there is where C3 merges them.
+	DeclMixesIn
+	// DeclLibraryCalls marks a method that a library calls on an object of its class: the class is derived from a library's that declares the
+	// method, or from a base that is not read, which may call any method of it (a stream's _transform). The language's front end states it,
+	// as it knows the base. Such a method's callers are not all in the repository (ReasonOutsideCode).
+	DeclLibraryCalls
+	// DeclLanguageCalls marks a method that the language itself calls by its name, with no call of it written: toJSON, toString and valueOf
+	// in JavaScript, __enter__ in Python. Its callers are not all known (ReasonOutsideCode).
+	DeclLanguageCalls
+	// DeclUnimportedExport marks what a file exports, or passes on of another, that no file of the repository imports, loads or re-exports: whoever loads the file from
+	// outside may call it, a build tool by its configuration or a person's script. Whether any does is not known, so it is no entry, and its
+	// parameters are no input; its callers in the repository are all named, others may be missing (ReasonOutsideCode).
+	DeclUnimportedExport
 )
 
 // Decls is a file fragment's declaration table. Containment (primitive edge D Contains) is the Parent column; the
@@ -149,7 +165,7 @@ const (
 // BaseKind is the Sub of a DeclBase.
 type BaseKind uint8
 
-// Base kinds. A base is declared, never computed: a linearisation is computed from the Extends rows in Order (C3
+// Base kinds. A base is declared, never computed: a linearisation is computed from the Extends and Prepends rows in Order (C3
 // over the bases in precedence order, most specific first) when a reader asks for it, and is never stored.
 const (
 	BaseInvalid    BaseKind = iota // zero value; never stored
@@ -157,6 +173,7 @@ const (
 	BaseImplements                 // a declared contract the type satisfies, inheriting no members (an implements clause)
 	BaseRequires                   // a declared bound on the type's implementers: implementing the type needs a separate implementation of the base, whose members the type neither inherits nor overrides (Rust's supertrait); a type whose Requires base code outside the repository cannot name is implemented only inside it (sealed); Order is the position among the type's Requires bases; no linearisation reads it
 	BaseDefines                    // a block of definitions of the type its Type names, written outside the type's declaration (Parent none, Recv the type's name: C++'s void T::m() {…} in another file); the members it parents are the type's own, exactly as if declared inside it; no linearisation reads it
+	BasePrepends                   // a base whose members stand before the type's own (Ruby's prepend): of two of a name the base's is run, and its super call the type's; Order as for Extends, among the type's Prepends bases
 )
 
 // ImportKind is the Sub of a DeclImport.

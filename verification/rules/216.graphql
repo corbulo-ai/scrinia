@@ -1,0 +1,8 @@
+# rule 216: A pattern (regular expression) reads any text in reasonable time.
+# kind: proof
+# names: none of a repository; the callees are JavaScript's own
+# limits: asks whether a parameter is matched against a pattern at all. A Broken row is a place to read and no fault; Safe means no pattern reads the text. Whether the pattern itself can take very long (nested repeats) is not judged by the graph or the solver.
+# limits: a parameter of any function is a row, not only text from outside, and the length of the text is not looked at. Go's and Rust's patterns always take a time in proportion to the text; Python and Java need re.match and Pattern.matcher as names.
+{ given: ops(op: [Param], language: "TypeScript/JavaScript") { total complete rows(first: 500) { id place local owner { name exported }
+    never_matched: then(callee: ["RegExp.test", "RegExp.exec", "String.match", "String.replace", "String.split", "String.search"], match: EndsWith, same: Result, claim: SomePath) { result witness } } }
+  patterns: ops(callee: ["RegExp"], op: [Call, OpaqueCall]) { total complete rows(first: 300) { place source callee { name } } } }

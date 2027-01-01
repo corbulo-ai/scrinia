@@ -36,6 +36,12 @@ func entries() []c.Entry {
 			{mod: mod, name: "normcase", params: 1, section: section},
 			{mod: mod, name: "dirname", params: 1, section: section},
 			{mod: mod, name: "basename", params: 1, section: section},
+			{mod: mod, name: "splitext", params: 1, section: section},
+			{mod: mod, name: "split", params: 1, section: section},
+			{mod: mod, name: "splitdrive", params: 1, section: section},
+			{mod: mod, name: "commonpath", params: 1, section: section},
+			{mod: mod, name: "commonprefix", params: 1, section: section},
+			{mod: mod, name: "relpath", params: 2, variadic: true, host: true, section: section},
 			{mod: mod, name: "abspath", params: 1, host: true, section: section},
 			{mod: mod, name: "realpath", params: 1, host: true, section: section},
 			{mod: mod, name: "expanduser", params: 1, host: true, section: section},
@@ -74,5 +80,18 @@ func entries() []c.Entry {
 		}
 		out = append(out, c.Rule(c.Fn(f.mod, f.name), c.Entry{Summary: s, Source: doc + f.section}))
 	}
-	return out
+	return append(out, decoded()...)
+}
+
+// decoded are json's two directions (json — JSON encoder and decoder): what loads gives, and every value in it, comes from the text; the text
+// dumps gives from the value and what it holds.
+func decoded() []c.Entry {
+	a0, r0 := c.Arg(0), c.Res(0)
+	flow := func(from, to c.Endpoint) c.Flow { return c.Flow{From: from, To: to, How: c.HowDerived} }
+	rule := func(name string, nils c.Nil, flows ...c.Flow) c.Entry {
+		return c.Rule(c.Fn("py:json", name), c.Entry{Source: "Python 3.13 Library Reference, json — JSON encoder and decoder",
+			Summary: &c.Summary{Params: 2, Variadic: true, NResults: 1, Complete: true, Panics: true, Results: []c.Result{{Slot: 0, Nil: nils}}, Flows: flows}})
+	}
+	return []c.Entry{rule("loads", c.NilMaybe, flow(a0, r0), flow(a0, r0.Elem())),
+		rule("dumps", c.NilNever, flow(a0, r0), flow(a0.Elem(), r0))}
 }

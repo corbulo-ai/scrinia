@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
@@ -76,6 +77,46 @@ func accessLabelled(callee Callee, es []*Entry) error {
 		}
 	}
 	return nil
+}
+
+// LabelsAt are the labels of a call of the rule's callee: its Labels, or those of Where at a call it is of. operand says of the operand at an
+// endpoint whether the call passes it, whether it is a text written there, and the library's variable it is read from ("" for none).
+func (e *Entry) LabelsAt(operand func(Endpoint) (variable string, passed, fixed bool)) []model.LabelKind {
+	if e.Where == nil {
+		return e.Labels
+	}
+	if v, passed, fixed := operand(e.Where.At); e.Where.Absent && !passed || e.Where.Fixed && fixed || v != "" && slices.Contains(e.Where.Variables, v) {
+		return e.Where.Labels
+	}
+	return e.Labels
+}
+
+// validateWhere checks a rule's labels for some of its calls (LabelsWhere).
+func (e *Entry) validateWhere(fail func(format string, args ...any)) {
+	w := e.Where
+	if w == nil {
+		return
+	}
+	if w.At.Kind != model.PositionArg && w.At.Kind != model.PositionReceiver || w.At.Below || w.At.Field != "" {
+		fail("labels of some calls: the operand is an argument or the receiver itself")
+	}
+	said := 0
+	for _, is := range []bool{w.Absent, w.Fixed, len(w.Variables) > 0} {
+		if is {
+			said++
+		}
+	}
+	if said != 1 || slices.Contains(w.Variables, "") {
+		fail("labels of some calls: those that read the operand from a variable, or those that do not pass it, or those that are given a fixed text")
+	}
+	if len(e.Labels) == 0 || e.Contract {
+		fail("labels of some calls: in place of labels of its own, of a callee that is known")
+	}
+	for _, l := range w.Labels {
+		if !l.Valid() {
+			fail("labels of some calls: no label")
+		}
+	}
 }
 
 // validateTextLabels checks a rule's text labels: each names a label, a literal text and an argument or the receiver

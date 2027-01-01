@@ -1,0 +1,103 @@
+-- main.py --
+import threading
+
+
+class Store:
+    def __init__(self):
+        self.mu = threading.Lock()
+        self.n = 0
+
+    def adds(self):
+        with self.mu:  # = Safe
+            self.n += 1
+
+    def in_try(self, k):
+        self.mu.acquire()  # = Safe
+        try:
+            self.n += k
+        finally:
+            self.mu.release()
+
+    def leaves(self, k):
+        self.mu.acquire()  # = Broken
+        if k > 3:
+            return 0
+        self.mu.release()
+        return k
+
+    def raises(self, k):
+        self.mu.acquire()  # = Broken
+        if k > 3:
+            raise ValueError("more than 3")
+        self.mu.release()
+        return k
+
+    def raises_inside(self, k):
+        with self.mu:  # = Safe
+            if k > 3:
+                raise ValueError("more than 3")
+            return k
+
+    # that reading what is not there raises is not known, and so no way into the except
+    def when_missing(self):
+        try:
+            return self.table
+        except AttributeError:
+            self.mu.acquire()  # = Gap
+            return 0
+
+    def calls(self, f):
+        self.mu.acquire()  # = Gap
+        f()
+        self.mu.release()
+
+
+class Again:
+    def __init__(self):
+        self.mu = threading.RLock()
+        self.n = 0
+
+    def inner(self):
+        with self.mu:  # = Safe
+            self.n += 1
+
+    def outer(self):
+        self.mu.acquire()  # = Gap
+        self.inner()
+        self.mu.release()
+
+    def twice(self):
+        self.mu.acquire()  # = Broken
+        self.mu.acquire()  # = Safe
+        self.mu.release()
+
+
+class Pair:
+    def __init__(self):
+        self.mu = threading.Lock()
+
+    def lock(self):
+        self.mu.acquire()  # = Safe
+
+    def unlock(self):
+        self.mu.release()
+
+    def uses(self):
+        self.lock()
+        self.unlock()
+
+
+def main():
+    Store().adds()
+    Store().in_try(1)
+    Store().leaves(4)
+    Store().calls(lambda: 1)
+    Pair().uses()
+    Again().outer()
+    Again().twice()
+    Store().raises_inside(1)
+    Store().raises(4)
+    Store().when_missing()
+
+
+main()

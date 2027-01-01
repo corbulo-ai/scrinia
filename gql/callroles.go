@@ -35,6 +35,8 @@ type CallRoleTable struct {
 	commands withheld.Options
 	// managers are the names of package managers' files: which of a repository's were not read is not said without them
 	managers query.ManagerFiles
+	// readAt is what the library of a callee was read at (WithReadAt); nil: not known to this reader
+	readAt func(key string) (library string, versions []string)
 	// keysOnly: the table states the calls that take a key and nothing of the others
 	keysOnly bool
 }
@@ -90,6 +92,13 @@ func (t *CallRoleTable) WithManagerFiles(files, manifests []string, later []Late
 	return t
 }
 
+// WithReadAt gives the table which library a callee is of, and the versions of it that what is known of the callee was read at, and
+// returns it.
+func (t *CallRoleTable) WithReadAt(of func(key string) (library string, versions []string)) *CallRoleTable {
+	t.readAt = of
+	return t
+}
+
 // KeysOnly marks the table as one that states only which calls take a key (gql/keycalls), and returns it: what is a
 // secret is masked by it, and a question of a call's role is refused, since "none" would not be true.
 func (t *CallRoleTable) KeysOnly() *CallRoleTable {
@@ -98,6 +107,9 @@ func (t *CallRoleTable) KeysOnly() *CallRoleTable {
 }
 
 var errNoCallRoles = errors.New("the call role table is not configured for this reader")
+
+// CodeNoCallRoles is the code of the error of a field that asks a call's role of a reader that has no table of them.
+const CodeNoCallRoles = "no_call_roles"
 
 // errKeysOnly refuses a question of a call's role that the reader's table does not answer.
 var errKeysOnly = query.Refuse(query.InvalidArguments, errors.New("this reader has no table of call roles (source, sink, sanitizer, guard, gate, middleware): name the functions themselves, as in ops(callee: [\"os/exec.Command\"])"))
@@ -169,4 +181,6 @@ func (e *Engine) opCallRoles(o *obj, n *query.Node) {
 	o.lazy["claims"] = func(ctx context.Context, _ call) (any, error) { return e.claimsOf(ctx, n) }
 	o.lazy["claimedBy"] = func(ctx context.Context, _ call) (any, error) { return e.claimedBy(ctx, n) }
 	o.lazy["callRoles"] = func(context.Context, call) (any, error) { return e.callRoleFacts(n) }
+	o.lazy["compares"] = func(ctx context.Context, _ call) (any, error) { return e.comparesText(ctx, n) }
+	o.lazy["changesText"] = func(ctx context.Context, _ call) (any, error) { return e.changesText(ctx, n) }
 }

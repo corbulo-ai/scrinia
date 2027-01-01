@@ -1,0 +1,9 @@
+# rule 14: The signature covers everything the code relies on afterwards.
+# kind: proof
+# names: encryption.Validate is oauth2-proxy's own check; put the repository's in. Request.Cookie, hmac and jwt-go are libraries.
+# limits: The proof says that what is read goes into the check, not that every part used later is in it. For that read signed: the origins of what is signed; only argument 0 is asked, and values handed on in a list are not all found. A cookie that is only deleted, or whose reader hands it back unchecked, is a row too, and mostly gives Safe if.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ relied: ops(callee: ["net/http.Request.Cookie"], op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    must_be_covered: then(callee: ["encryption.Validate", "hmac.Equal"], same: Result, claim: EveryPath) { result witness } } }
+  signed: ops(callee: ["crypto/hmac.New", "jwt-go.NewWithClaims", "hash.Hash.Write"], op: [Call]) { total complete rows(first: 200) { place owner { name }
+    covers: origins(argument: 0) { complete rows { kind inputs at { place } } } } } }

@@ -5,9 +5,9 @@
 // What a kind means is the Go side's table (lang/java). It never runs, loads or generates code of the files it reads.
 //
 // Run: java -Xmx<heap> --add-exports … -cp <dir> JavaEmit <root> <release> <classes>
-//   on stdin, one checkout-relative path per line, each section ended by an empty line: the batch's files, the
-//   program's other files (read for their declarations, not written), the source path's directories
-//   directories; <classes> the construct table's tree kinds (a file holding any other kind fails, named).
+//   on stdin, checkout-relative paths, each ended by a zero byte, each section by an empty one: the batch's files, the
+//   program's other files (read for their declarations, not written), the source path's
+//   directories, the class path's files, and the classes that several programs declare; <classes> the construct table's tree kinds (a file holding any other kind fails, named).
 // Exit status: 0 when every file was written (a file javac rejected is written with its errors), 1 on the emitter's
 // own failure (a check, an exception of javac's or of the writer).
 
@@ -42,19 +42,30 @@ public final class JavaEmit {
         List<String> paths = new ArrayList<>();
         List<String> context = new ArrayList<>();
         List<Path> sp = new ArrayList<>();
+        List<Path> cp = new ArrayList<>();
         Map<String, String> declared = new HashMap<>();
         try (BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
-            for (String l; (l = in.readLine()) != null && !l.isEmpty(); ) paths.add(l);
-            for (String l; (l = in.readLine()) != null && !l.isEmpty(); ) context.add(l);
-            for (String l; (l = in.readLine()) != null && !l.isEmpty(); ) sp.add(root.resolve(l));
-            for (String l; (l = in.readLine()) != null; ) {
+            for (String l; (l = next(in)) != null && !l.isEmpty(); ) paths.add(l);
+            for (String l; (l = next(in)) != null && !l.isEmpty(); ) context.add(l);
+            for (String l; (l = next(in)) != null && !l.isEmpty(); ) sp.add(root.resolve(l));
+            for (String l; (l = next(in)) != null && !l.isEmpty(); ) cp.add(Paths.get(l));
+            for (String l; (l = next(in)) != null; ) {
                 int tab = l.indexOf('\t');
                 if (tab < 0) fail("a declared class line without its place: " + l);
                 declared.put(l.substring(0, tab), l.substring(tab + 1));
             }
         }
         JavaEmit.declared = declared;
-        new JavaEmit(root, release, sp, known).run(paths, context);
+        new JavaEmit(root, release, sp, cp, known).run(paths, context);
+    }
+
+    /** The next text of in, which a zero byte ends: a file's name may hold any other character. Null where there is none. */
+    static String next(Reader in) throws IOException {
+        StringBuilder b = new StringBuilder();
+        for (int c; (c = in.read()) >= 0; b.append((char) c)) {
+            if (c == 0) return b.toString();
+        }
+        return null;
     }
 
     /** The document of a file the writer failed on: the failure and the frames it was thrown from. */
@@ -105,12 +116,14 @@ public final class JavaEmit {
     private final Path root;
     private final String release;
     private final List<Path> sourcepath;
+    private final List<Path> classpath;
     private final Set<String> known;
 
-    JavaEmit(Path root, String release, List<Path> sourcepath, Set<String> known) {
+    JavaEmit(Path root, String release, List<Path> sourcepath, List<Path> classpath, Set<String> known) {
         this.root = root;
         this.release = release;
         this.sourcepath = sourcepath;
+        this.classpath = classpath;
         this.known = known;
     }
 
@@ -146,25 +159,34 @@ public final class JavaEmit {
             "100000"));
         // A source path, empty or not: a name no file of the program declares resolves against no other file (javac would
         // otherwise read the class path). It is given as paths: in an option, a directory with a ":" in its name is two.
-        // And a class path of nothing: the option's "" is the working directory, and javac starts the plugins it finds on
-        // its class path by itself.
+        // The class path holds class files alone (libfetch keeps nothing else of a jar), or nothing: the option's "" is the
+        // working directory. javac starts the plugins that META-INF/services of a processor path names by itself, and takes the
+        // class path for one that is not set: it is set, and empty.
         fm.setLocationFromPaths(StandardLocation.SOURCE_PATH, sourcepath);
-        fm.setLocationFromPaths(StandardLocation.CLASS_PATH, List.of());
+        fm.setLocationFromPaths(StandardLocation.CLASS_PATH, classpath);
+        fm.setLocationFromPaths(StandardLocation.ANNOTATION_PROCESSOR_PATH, List.of());
         JavacTask task = (JavacTask) javac.getTask(null, fm, dl, opts, null, fm.getJavaFileObjectsFromFiles(all));
         List<CompilationUnitTree> units = new ArrayList<>();
         Set<String> batchPaths = new HashSet<>();
         for (File f : files) batchPaths.add(f.toURI().getPath());
+        // A module declaration is written and not compiled: with one, javac takes every file, of other modules of the program too, for
+        // that module's, which sees no class path and no package it does not require.
+        Map<JCCompilationUnit, com.sun.tools.javac.util.List<JCTree>> modules = new IdentityHashMap<>();
         for (CompilationUnitTree u : task.parse()) {
+            JCCompilationUnit cu = (JCCompilationUnit) u;
+            if (cu.getModuleDecl() != null) {
+                modules.put(cu, cu.defs);
+                cu.defs = com.sun.tools.javac.util.List.nil();
+            }
             if (batchPaths.contains(u.getSourceFile().toUri().getPath())) units.add(u);
         }
         parsing[0] = false;
         com.sun.tools.javac.api.JavacTaskImpl impl = (com.sun.tools.javac.api.JavacTaskImpl) task;
         impl.enter();
-        // the batch's own classes, packages (package-info) and module (module-info): what is attributed
+        // the batch's own classes and packages (package-info): what is attributed
         List<Element> own = new ArrayList<>();
         for (CompilationUnitTree u : units) {
             JCCompilationUnit cu = (JCCompilationUnit) u;
-            if (cu.getModuleDecl() != null && cu.modle != null) own.add(cu.modle);
             if (cu.getPackage() != null && cu.packge != null && u.getSourceFile().isNameCompatible("package-info", JavaFileObject.Kind.SOURCE)) {
                 own.add(cu.packge);
             }
@@ -173,6 +195,7 @@ public final class JavaEmit {
             }
         }
         impl.analyze(own);
+        modules.forEach((cu, defs) -> cu.defs = defs);
         Context ctx = ((com.sun.tools.javac.api.BasicJavacTask) task).getContext();
         Symtab syms = Symtab.instance(ctx);
         Types types = Types.instance(ctx);
@@ -367,6 +390,18 @@ public final class JavaEmit {
                 ClassType ct = (ClassType) s.type;
                 if (ct.supertype_field != null && ct.supertype_field.hasTag(TypeTag.CLASS)) {
                     o.key("super").num(type(ct.supertype_field));
+                }
+                // the supertypes that are not there, as the source names them: javac keeps no type of them
+                List<JCExpression> named = new ArrayList<>(c.implementing);
+                if (c.extending != null) named.add(c.extending);
+                named.removeIf(e -> e.type != null && !e.type.isErroneous());
+                if (!named.isEmpty()) {
+                    o.key("missing").arr();
+                    for (JCExpression e : named) o.str((e instanceof JCTypeApply ta ? ta.clazz : e).toString());
+                    o.end();
+                    o.key("missingOf").arr();
+                    for (JCExpression e : named) o.num(e instanceof JCTypeApply ta && ta.arguments.nonEmpty() && ta.arguments.head.type != null ? type(ta.arguments.head.type) : 0);
+                    o.end();
                 }
                 o.key("ifaces").arr();
                 if (ct.interfaces_field != null) for (Type t : ct.interfaces_field) o.num(type(t));
@@ -991,20 +1026,38 @@ public final class JavaEmit {
 
         // whether each class c names as its superclass or interface is there
         static boolean supersKnown(ClassSymbol c) {
-            if (c.getSuperclass() != null && c.getSuperclass().isErroneous()) return false;
-            for (Type i : c.getInterfaces()) if (i.isErroneous()) return false;
+            if (c.getSuperclass() != null && !there(c.getSuperclass())) return false;
+            for (Type i : c.getInterfaces()) if (!there(i)) return false;
             return true;
+        }
+
+        // whether the class of t is there: a class file names others, which javac looks for only when they are asked for
+        static boolean there(Type t) {
+            if (t.isErroneous()) return false;
+            if (t.tsym == null) return true;
+            try {
+                t.tsym.complete();
+            } catch (Symbol.CompletionFailure e) {
+                return false;
+            }
+            return !t.tsym.type.isErroneous();
         }
 
         /**
          * Whether everything a value of type a is, is there: no supertype of its class is missing. Only then is it known
-         * not to be of a class it does not name. A class that is there is the program's or the JDK's: the class path is
-         * empty, and no library is read for Java.
+         * not to be of a class it does not name. A library that is there may have a superclass in one that is not.
          */
         boolean supertypesKnown(Type a) {
             while (a.hasTag(TypeTag.ARRAY) || a.hasTag(TypeTag.TYPEVAR)) a = a.hasTag(TypeTag.ARRAY) ? types.elemtype(a) : a.getUpperBound();
             if (a.isPrimitive() || a.hasTag(TypeTag.BOT) || a.hasTag(TypeTag.NONE) || a.hasTag(TypeTag.VOID)) return true;
-            for (Type t : types.closure(a)) if (!(t.tsym instanceof ClassSymbol c) || !supersKnown(c)) return false;
+            return a.tsym instanceof ClassSymbol c && there(a) && allSupersKnown(c, new HashSet<>());
+        }
+
+        private static boolean allSupersKnown(ClassSymbol c, Set<ClassSymbol> seen) {
+            if (!seen.add(c)) return true;
+            if (!supersKnown(c)) return false;
+            if (c.getSuperclass() != null && c.getSuperclass().tsym instanceof ClassSymbol s && !allSupersKnown(s, seen)) return false;
+            for (Type i : c.getInterfaces()) if (!(i.tsym instanceof ClassSymbol s) || !allSupersKnown(s, seen)) return false;
             return true;
         }
 

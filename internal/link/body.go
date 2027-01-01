@@ -84,10 +84,20 @@ func callableNames(r *store.UnitRecord) map[[2]uint32]string {
 
 // closureCreation adds the creation rows of closure op i of body f: to the closure it makes (spec 1 row 33).
 func (l *linker) closureCreation(f *fn, i int) {
-	s := f.tab.sym(model.SymIx(f.body.Ops.A[i]))
-	if s.kind == model.SymMethod {
+	if s := f.tab.sym(model.SymIx(f.body.Ops.A[i])); s.kind == model.SymMethod {
 		l.memberCreation(f, i, s)
 		return
+	}
+	for _, t := range l.closureTargets(f, i) {
+		l.add(edge{kind: model.EdgeKStatic, src: self(f, uint32(i)), dst: l.ref(t, 0), aux: model.AuxCreation, prov: exact})
+	}
+}
+
+// closureTargets are the declarations of the closure op i of body f makes.
+func (l *linker) closureTargets(f *fn, i int) []target {
+	s := f.tab.sym(model.SymIx(f.body.Ops.A[i]))
+	if s.kind == model.SymMethod {
+		return nil // a half of an accessor: reading the member runs it, no call of the member does
 	}
 	s.recv = l.closureOwner(f)
 	ts := l.lk.resolve(nil, s)
@@ -97,18 +107,22 @@ func (l *linker) closureCreation(f *fn, i int) {
 			repo++
 		}
 	}
-	var own map[model.KeyHash]bool
-	if repo > 1 {
-		// two top callables of one name in two files (a Python module's function p.X.m and the method m of a class
-		// p.X) each have a closure of this ordinal: the op makes one its own file declares
-		own = ownClosures(f, s.ord)
+	if repo < 2 {
+		return ts
 	}
+	// two top callables of one name in two files (a Python module's function p.X.m and the method m of a class
+	// p.X) each have a closure of this ordinal: the op makes one its own file declares
+	own := ownClosures(f, s.ord)
+	if len(own) == 0 {
+		return ts
+	}
+	var out []target
 	for _, t := range ts {
-		if len(own) > 0 && t.repo && !own[t.key] {
-			continue
+		if !t.repo || own[t.key] {
+			out = append(out, t)
 		}
-		l.add(edge{kind: model.EdgeKStatic, src: self(f, uint32(i)), dst: l.ref(t, 0), aux: model.AuxCreation, prov: exact})
 	}
+	return out
 }
 
 // memberCreation adds the creation row of closure op i of body f whose symbol s is a member, not a closure (an

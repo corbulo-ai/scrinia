@@ -1,0 +1,10 @@
+# rule 262: Settings that are loaded again while the program runs all take effect, and no work under way is lost.
+# kind: proof
+# names: SetRebalanceConfig stands for each function that puts one setting into use; it and LoadConfig are of s3-orchestrator. One must row for each such function
+# limits: the start reads the settings too, and its rows are checked by the same rule. A path on which the new settings are refused does not apply them, and comes out as Broken or Safe if: that is right as long as the old ones stay.
+# limits: That no work under way is lost is covered only as far as the reloading does not end the program.
+{ loaded: ops(callee: ["LoadConfig"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_apply: then(callee: ["SetRebalanceConfig"], match: EndsWith, claim: EveryPath) { result witness } } }
+  reload: functions(calls: ["SetRebalanceConfig"], match: EndsWith) { total complete rows(first: 100) { name place
+    never_ends: then(effect: [NoReturn], claim: SomePath) { result witness } } }
+  signals: ops(callee: ["signal.Notify", "viper.WatchConfig", "fsnotify.NewWatcher"], match: EndsWith, op: [Call]) { total complete rows(first: 50) { place owner { name } } } }

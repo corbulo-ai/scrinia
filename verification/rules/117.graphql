@@ -1,0 +1,10 @@
+# rule 117: No status is a dead end: from every one that is not final there is a way on, also after a failure, a cancel or a restart.
+# kind: proof
+# names: Store.GetPendingCleanups (takes work), CompleteCleanupItem and RetryCleanupItem (move it on) are s3-orchestrator's; put in the repository's own. marked needs none.
+# limits: taken: every way after work was taken moves it on. An empty list, an error of the taking itself and a function that only hands the work to its caller come out Broken. marked: a flag set with CompareAndSwap is put back in the same function; put back by another function it is not Safe.
+# limits: A restart in between is not covered: for that some function has to pick up what was left (a query by the status and its age).
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ taken: ops(callee: ["Store.GetPendingCleanups"], op: [Call], owner: "BackendManager.", match: Contains) { total complete rows(first: 100) { id place owner { name }
+    must_move_on: then(callee: ["CompleteCleanupItem", "RetryCleanupItem"], claim: EveryPath) { result witness } } }
+  marked: ops(callee: ["sync/atomic.Bool.CompareAndSwap"], match: Exact, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_put_back: then(callee: ["sync/atomic.Bool.Store"], match: Exact, claim: EveryPath, same: Subject) { result witness } } } }

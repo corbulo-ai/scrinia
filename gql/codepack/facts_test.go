@@ -51,6 +51,7 @@ func TestRender_undecidedIsStated(t *testing.T) {
 	}
 	require.NotContains(t, undecided, "no witness path decided it")
 	require.Contains(t, factsPackage(t, "null", "null", "null", "false", `{"result":"Unresolved","witness":[]}`), "\nrecovered of a.Run: Unresolved (not decided)\n")
+	require.Contains(t, factsPackage(t, "null", "null", "null", "false", `{"result":"Holds","witness":[],"assumedTotal":7}`), "\n  assumed: 7 calls into code outside the graph return; ask assumed { place callee } for them\n")
 	no := factsPackage(t, "false", "false", "false", "false", `{"result":"Refuted","witness":[]}`)
 	for _, w := range []string{"reached: false\n", "tested: false\n", "testOnly: false\n", "\nrecovered of a.Run: Refuted\n"} {
 		require.Contains(t, no, w)

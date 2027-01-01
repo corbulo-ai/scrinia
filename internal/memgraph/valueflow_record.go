@@ -24,7 +24,7 @@ func (vf *valueFlow) record() *model.ValueFlowRecord {
 	setOf := func(ids []uint32) uint32 {
 		ms := make([][2]uint32, 0, len(ids))
 		for _, c := range ids {
-			if c < vfHeld && !vf.objf.holder[c] { // vfOther, vfNil, vfHeld and holders (as vfOther) are no node
+			if c < vfHeld && !vf.objf.holder[c] && !vf.standsForClass(c) { // vfOther, vfNil, vfHeld and holders (as vfOther) are no node
 				ms = append(ms, [2]uint32{gr.Owner[c], gr.Local(c)})
 			}
 		}

@@ -54,8 +54,8 @@ func (x *bx) vecMacro(n treesitter.Node, s, e int, want *rt) model.ValIx {
 	}
 	var es []treesitter.Node
 	if hasArr {
-		for i := range arr.NamedChildCount() {
-			if c, ok := arr.NamedChild(i); ok && x.w.kind(c) != "attribute_item" {
+		for _, c := range arr.NamedChildren() {
+			if x.w.kind(c) != "attribute_item" {
 				es = append(es, c)
 			}
 		}

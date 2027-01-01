@@ -3,8 +3,12 @@ package ruby
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 // Node is one Prism node as the emitter writes it: its type, its byte range, its set flags and its fields.
@@ -176,192 +180,292 @@ func (n *Node) Has(f string) bool {
 	return false
 }
 
+// decoded is a file's document as it is read alone, or why it cannot be.
+type decoded struct {
+	d   *doc
+	err error
+}
+
+// decodeTree is decode of a document that must hold a tree.
+func decodeTree(b []byte) decoded {
+	d, err := decode(b)
+	if err == nil && d.tree == nil {
+		err = errors.New("a document with no tree")
+	}
+	return decoded{d: d, err: err}
+}
+
 // decode reads one file's document.
 func decode(b []byte) (*doc, error) {
 	d := &doc{end: -1}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.UseNumber()
-	if err := expect(dec, json.Delim('{')); err != nil {
-		return nil, err
-	}
-	for dec.More() {
-		key, err := dec.Token()
-		if err != nil {
-			return nil, err
+	r := &docReader{b: b, names: map[string]string{}}
+	err := r.members(func(key string) error {
+		if key == "tree" {
+			var err error
+			d.tree, err = d.node(r)
+			return err
 		}
-		switch key {
-		case "path":
-			if err := dec.Decode(&d.path); err != nil {
-				return nil, err
-			}
-		case "tree":
-			if d.tree, err = d.node(dec); err != nil {
-				return nil, err
-			}
-		case "comments":
-			if err := dec.Decode(&d.comments); err != nil {
-				return nil, err
-			}
-		case "end":
+		of := map[string]any{"path": &d.path, "comments": &d.comments, "errors": &d.errors, "unknown": &d.unknown, "unread": &d.unread,
+			"crash": &d.crash}
+		if key == "end" {
 			var e *int64
-			if err := dec.Decode(&e); err != nil {
-				return nil, err
+			if err := r.value(&e); err != nil {
+				return err
 			}
 			if e != nil {
 				d.end = *e
 			}
-		case "errors":
-			if err := dec.Decode(&d.errors); err != nil {
-				return nil, err
-			}
-		case "unknown":
-			if err := dec.Decode(&d.unknown); err != nil {
-				return nil, err
-			}
-		case "unread":
-			if err := dec.Decode(&d.unread); err != nil {
-				return nil, err
-			}
-		case "crash":
-			if err := dec.Decode(&d.crash); err != nil {
-				return nil, err
-			}
-		default:
-			return nil, fmt.Errorf("document member %v", key)
+			return nil
 		}
+		into, ok := of[key]
+		if !ok {
+			return fmt.Errorf("document member %s", key)
+		}
+		return r.value(into)
+	})
+	if err != nil {
+		return nil, err
 	}
-	return d, expect(dec, json.Delim('}'))
+	return d, nil
 }
 
-func expect(dec *json.Decoder, want json.Delim) error {
-	t, err := dec.Token()
-	if err != nil {
+// node reads one node object, or null.
+func (d *doc) node(r *docReader) (*Node, error) {
+	if r.null() {
+		return nil, nil
+	}
+	n := &Node{doc: d}
+	return n, r.members(func(key string) error {
+		switch key {
+		case "t":
+			return r.name(&n.T)
+		case "s":
+			return r.offset(&n.S)
+		case "e":
+			return r.offset(&n.E)
+		case "f":
+			return r.elements(func() error {
+				var f string
+				err := r.name(&f)
+				n.Flags = append(n.Flags, f)
+				return err
+			})
+		case "lossy":
+			return r.value(&n.Lossy)
+		}
+		f := field{name: key}
+		var err error
+		switch c := r.next(); {
+		case r.null():
+			f.kind = fNull
+		case c == '"':
+			f.kind = fStr
+			f.str, err = r.text()
+		case c == '{':
+			f.kind = fNode
+			f.node, err = d.node(r)
+		case c == '[':
+			f.kind, f.list, f.strs, err = d.list(r)
+		default:
+			f.kind = fNum
+			f.str, err = r.number()
+		}
+		n.fields = append(n.fields, f)
 		return err
+	})
+}
+
+// list reads a list: of nodes or of names.
+func (d *doc) list(r *docReader) (kind fieldKind, nodes []*Node, names []string, err error) {
+	kind = fList
+	err = r.elements(func() error {
+		switch c := r.next(); c {
+		case '"':
+			s, err := r.text()
+			kind, names = fStrs, append(names, s)
+			return err
+		case '{':
+			n, err := d.node(r)
+			nodes = append(nodes, n)
+			return err
+		default:
+			return r.bad("a list element")
+		}
+	})
+	return kind, nodes, names, err
+}
+
+// docReader reads the emitter's JSON in one pass over its bytes. encoding/json's Decoder scans each value for its end and then
+// again for what it is, and makes the name of every field anew: it took most of the reading of a large program.
+type docReader struct {
+	b     []byte
+	i     int
+	names map[string]string // the field names, node types and flags read, each made once
+}
+
+// bad is the error of a byte that begins or continues no what.
+func (r *docReader) bad(what string) error {
+	if r.i >= len(r.b) {
+		return fmt.Errorf("%s at byte %d: %w", what, r.i, io.ErrUnexpectedEOF)
 	}
-	if t != want {
-		return fmt.Errorf("%v where %v was expected", t, want)
+	return fmt.Errorf("%s at byte %d: found %q", what, r.i, r.b[r.i])
+}
+
+// next is the first byte of the next token (0 at the end), which is not read.
+func (r *docReader) next() byte {
+	for ; r.i < len(r.b); r.i++ {
+		switch r.b[r.i] {
+		case ' ', '\t', '\n', '\r':
+		default:
+			return r.b[r.i]
+		}
 	}
+	return 0
+}
+
+// take reads the one byte c.
+func (r *docReader) take(c byte) error {
+	if r.next() != c {
+		return r.bad(fmt.Sprintf("%q expected", c))
+	}
+	r.i++
 	return nil
 }
 
-// node reads one node object; its opening brace is the next token.
-func (d *doc) node(dec *json.Decoder) (*Node, error) {
-	t, err := dec.Token()
+// null reads null, where it is next.
+func (r *docReader) null() bool {
+	if r.next() != 'n' || !bytes.HasPrefix(r.b[r.i:], []byte("null")) {
+		return false
+	}
+	r.i += len("null")
+	return true
+}
+
+// members reads an object: read reads the value of each member.
+func (r *docReader) members(read func(key string) error) error {
+	return r.between('{', '}', func() error {
+		var key string
+		if err := r.name(&key); err != nil {
+			return err
+		}
+		if err := r.take(':'); err != nil {
+			return err
+		}
+		return read(key)
+	})
+}
+
+// elements reads an array: read reads each element.
+func (r *docReader) elements(read func() error) error { return r.between('[', ']', read) }
+
+func (r *docReader) between(first, last byte, read func() error) error {
+	if err := r.take(first); err != nil {
+		return err
+	}
+	if r.next() == last {
+		r.i++
+		return nil
+	}
+	for {
+		if err := read(); err != nil {
+			return err
+		}
+		if r.next() != ',' {
+			return r.take(last)
+		}
+		r.i++
+	}
+}
+
+// quoted reads a string's bytes with its quotes; plain says that they are its text as they stand.
+func (r *docReader) quoted() (raw []byte, plain bool, err error) {
+	if r.next() != '"' {
+		return nil, false, r.bad("a string expected")
+	}
+	start, plain := r.i, true
+	for i := r.i + 1; i < len(r.b); i++ {
+		switch c := r.b[i]; {
+		case c == '"':
+			r.i = i + 1
+			raw = r.b[start:r.i]
+			return raw, plain && utf8.Valid(raw), nil
+		case c == '\\':
+			plain = false
+			i++
+		case c < ' ':
+			plain = false // no JSON string: encoding/json says so
+		}
+	}
+	r.i = len(r.b)
+	return nil, false, r.bad("a string's end")
+}
+
+// text reads a string.
+func (r *docReader) text() (string, error) {
+	raw, plain, err := r.quoted()
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if t == nil {
-		return nil, nil
+	if plain {
+		return string(raw[1 : len(raw)-1]), nil
 	}
-	if t != json.Delim('{') {
-		return nil, fmt.Errorf("a node where %v is", t)
-	}
-	return d.nodeBody(dec)
+	var s string
+	err = json.Unmarshal(raw, &s)
+	return s, err
 }
 
-// nodeBody reads a node object's members, its opening brace read.
-func (d *doc) nodeBody(dec *json.Decoder) (*Node, error) {
-	n := &Node{doc: d}
-	for dec.More() {
-		kt, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		key, _ := kt.(string)
-		switch key {
-		case "t":
-			if err := dec.Decode(&n.T); err != nil {
-				return nil, err
-			}
-			continue
-		case "s", "e":
-			var v uint32
-			if err := dec.Decode(&v); err != nil {
-				return nil, err
-			}
-			if key == "s" {
-				n.S = v
-			} else {
-				n.E = v
-			}
-			continue
-		case "f":
-			if err := dec.Decode(&n.Flags); err != nil {
-				return nil, err
-			}
-			continue
-		case "lossy":
-			if err := dec.Decode(&n.Lossy); err != nil {
-				return nil, err
-			}
-			continue
-		}
-		f := field{name: key}
-		vt, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		switch v := vt.(type) {
-		case nil:
-			f.kind = fNull
-		case string:
-			f.kind, f.str = fStr, v
-		case json.Number:
-			f.kind, f.str = fNum, v.String()
-		case json.Delim:
-			switch v {
-			case '{':
-				f.kind = fNode
-				if f.node, err = d.nodeBody(dec); err != nil {
-					return nil, err
-				}
-			case '[':
-				if f.kind, f.list, f.strs, err = d.list(dec); err != nil {
-					return nil, err
-				}
-			default:
-				return nil, fmt.Errorf("field %s: %v", key, v)
-			}
-		default:
-			return nil, fmt.Errorf("field %s: a value of type %T", key, vt)
-		}
-		n.fields = append(n.fields, f)
+// name reads a string of the few that name a field or a node's type.
+func (r *docReader) name(into *string) error {
+	raw, plain, err := r.quoted()
+	if err != nil {
+		return err
 	}
-	if err := expect(dec, json.Delim('}')); err != nil {
-		return nil, err
+	if !plain {
+		return json.Unmarshal(raw, into)
 	}
-	return n, nil
+	raw = raw[1 : len(raw)-1]
+	s, ok := r.names[string(raw)]
+	if !ok {
+		s = string(raw)
+		r.names[s] = s
+	}
+	*into = s
+	return nil
 }
 
-// list reads a list's elements, its opening bracket read: nodes or names.
-func (d *doc) list(dec *json.Decoder) (fieldKind, []*Node, []string, error) {
-	kind := fList
-	var nodes []*Node
-	var names []string
-	for dec.More() {
-		t, err := dec.Token()
-		if err != nil {
-			return 0, nil, nil, err
-		}
-		switch v := t.(type) {
-		case string:
-			kind = fStrs
-			names = append(names, v)
-		case json.Delim:
-			if v != '{' {
-				return 0, nil, nil, fmt.Errorf("a list element %v", v)
-			}
-			n, err := d.nodeBody(dec)
-			if err != nil {
-				return 0, nil, nil, err
-			}
-			nodes = append(nodes, n)
-		default:
-			return 0, nil, nil, fmt.Errorf("a list element of type %T", t)
-		}
+// number reads a number as it is written.
+func (r *docReader) number() (string, error) {
+	r.next()
+	i := r.i
+	for i < len(r.b) && (r.b[i] >= '0' && r.b[i] <= '9' || strings.IndexByte("+-.eE", r.b[i]) >= 0) {
+		i++
 	}
-	if err := expect(dec, json.Delim(']')); err != nil {
-		return 0, nil, nil, err
+	s := r.b[r.i:i]
+	if !json.Valid(s) {
+		return "", r.bad("a value expected")
 	}
-	return kind, nodes, names, nil
+	r.i = i
+	return string(s), nil
+}
+
+// offset reads a number of a byte of the file.
+func (r *docReader) offset(into *uint32) error {
+	s, err := r.number()
+	if err != nil {
+		return err
+	}
+	v, err := strconv.ParseUint(s, 10, 32)
+	*into = uint32(v)
+	return err
+}
+
+// value reads the next value into into, as encoding/json does: the document's few members beside its nodes.
+func (r *docReader) value(into any) error {
+	r.next()
+	dec := json.NewDecoder(bytes.NewReader(r.b[r.i:]))
+	if err := dec.Decode(into); err != nil {
+		return err
+	}
+	r.i += int(dec.InputOffset())
+	return nil
 }

@@ -161,7 +161,11 @@ func (f *fn) ret(r *ast.ReturnStmt) {
 	switch {
 	case len(r.Results) == 0:
 	case len(r.Results) == 1 && len(f.rtypes) > 1:
-		vals = f.tuple(r.Results[0], len(f.rtypes))
+		var ts []types.Type
+		vals, ts = f.multi(r.Results[0], len(f.rtypes))
+		for i := range vals {
+			vals[i] = f.convertTo(r.Results[0], vals[i], ts[i], f.rtypes[i])
+		}
 	default:
 		for i, e := range r.Results {
 			var t types.Type

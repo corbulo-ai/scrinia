@@ -1,0 +1,19 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query entries($after: String, $in: String) {
+  entries(in: $in, kind: [Consumer, Scheduled, Command, RPC]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { kind path place handler { complexity ...function } }
+  }
+}
+
+query handed($in: String = "") {
+  entry: entries(in: $in, kind: [Consumer, Scheduled, Command, RPC]) {
+    total complete
+    rows(first: 10000) {
+      path place kind concurrent
+      handler { name place ops(op: [Call, OpaqueCall]) { total complete rows(first: 10000) { place effect callee { name } } } }
+    }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

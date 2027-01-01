@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync/atomic"
 
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/model"
@@ -19,11 +20,11 @@ const noNode nid = -1
 
 // Node flags of a syntax.
 const (
-	nNamed   uint8 = 1 << iota // a named node (not an anonymous token)
-	nExtra                     // a comment
-	nError                     // an ERROR node
-	nMissing                   // a MISSING node
-	nHasErr                    // the node is or holds an ERROR or MISSING node
+	nNamed   = treesitter.ColumnNamed    // a named node (not an anonymous token)
+	nExtra   = treesitter.ColumnExtra    // a comment
+	nError   = treesitter.ColumnError    // an ERROR node
+	nMissing = treesitter.ColumnMissing  // a MISSING node
+	nHasErr  = treesitter.ColumnHasError // the node is or holds an ERROR or MISSING node
 )
 
 // syntax is one file's tree copied out of the parser's C memory into columns (the tree is freed as soon as it is
@@ -41,59 +42,28 @@ type syntax struct {
 	parent     []nid
 	first      []nid // first child (named or not)
 	next       []nid // next sibling
+
+	siblingReads atomic.Int64 // the nodes read to find the sibling before one (docComment)
 }
 
 // parseSyntax parses content with the dialect's grammar and copies its tree.
 func (l *Language) parseSyntax(ctx context.Context, d model.DialectID, content []byte) (s *syntax, err error) {
-	g := l.grammars.of(d)
-	tr, err := treesitter.Parse(ctx, g, content)
+	tr, err := treesitter.Parse(ctx, l.grammars.of(d), content)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, tr.Close()) }()
-	s = &syntax{g: g, src: tr.Source(), lines: lang.LineStarts(content), dialect: d}
-	c := tr.Walk(tr.Root())
-	defer c.Close()
-	var stack []nid // the open ancestors
-	var last []nid  // per node: its last child so far
-	for {
-		n := c.Node()
-		id := nid(len(s.kind))
-		par := noNode
-		if len(stack) > 0 {
-			par = stack[len(stack)-1]
-		}
-		var fl uint8
-		for _, b := range []struct {
-			on bool
-			f  uint8
-		}{{n.IsNamed(), nNamed}, {n.IsExtra(), nExtra}, {n.IsError(), nError}, {n.IsMissing(), nMissing}, {n.HasError(), nHasErr}} {
-			if b.on {
-				fl |= b.f
-			}
-		}
-		s.kind, s.field, s.start, s.end = append(s.kind, n.Kind()), append(s.field, c.Field()), append(s.start, n.Start()), append(s.end, n.End())
-		s.flags, s.parent, s.first, s.next = append(s.flags, fl), append(s.parent, par), append(s.first, noNode), append(s.next, noNode)
-		last = append(last, noNode)
-		if par != noNode {
-			if prev := last[par]; prev != noNode {
-				s.next[prev] = id
-			} else {
-				s.first[par] = id
-			}
-			last[par] = id
-		}
-		if c.FirstChild() {
-			stack = append(stack, id)
-			continue
-		}
-		for !c.NextSibling() {
-			if !c.Parent() {
-				return s, nil
-			}
-			stack = stack[:len(stack)-1]
-		}
+	return l.syntaxOf(tr, d, content)
+}
+
+// syntaxOf is the syntax of tr, the tree of content in dialect d.
+func (l *Language) syntaxOf(tr *treesitter.Tree, d model.DialectID, content []byte) (*syntax, error) {
+	c, err := treesitter.CopyColumns[nid](tr)
+	if err != nil {
+		return nil, err
 	}
+	return &syntax{g: l.grammars.of(d), src: tr.Source(), lines: lang.LineStarts(content), dialect: d, kind: c.Kind, field: c.Field,
+		start: c.Start, end: c.End, flags: c.Flags, parent: c.Parent, first: c.First, next: c.Next}, nil
 }
 
 // root is the program node.

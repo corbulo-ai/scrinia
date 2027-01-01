@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"strings"
+
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
 
@@ -21,14 +23,15 @@ func (f *fn) stmts(list []nid) {
 // stmt translates one statement; label is the label naming it (a labelled loop).
 func (f *fn) stmt(n nid, label string) {
 	s := f.s
-	if s.flags[n]&nExtra != 0 {
+	if s.flags[n]&(nExtra|nError) == nExtra {
 		return
 	}
-	if s.flags[n]&(nError|nMissing) != 0 || (s.flags[n]&nHasErr != 0 && !compound[s.k(n)]) {
+	if s.flags[n]&(nError|nMissing) != 0 || (!compound[s.k(n)] && s.misread(n)) {
 		f.gap(n)
 		return
 	}
 	f.ensure()
+	f.skippedIn(n)
 	switch k := s.k(n); k {
 	case "expression_statement":
 		f.exprStmt(n)
@@ -85,6 +88,41 @@ func (f *fn) stmt(n nid, label string) {
 	}
 }
 
+// statements are n's children as stmts takes them: its statements, and among them each text the parser skipped there that
+// names something (a() b(): the second call), which stmt states as a gap.
+func (s *syntax) statements(n nid) []nid {
+	var out []nid
+	for c := s.first[n]; c != noNode; c = s.next[c] {
+		if s.flags[c]&(nNamed|nExtra) == nNamed || s.flags[c]&nError != 0 && s.hidesCode(c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// skippedIn states, before compound statement n, the text the parser skipped in it outside its blocks and statements: in its
+// condition, or between its parts.
+func (f *fn) skippedIn(n nid) {
+	s := f.s
+	if s.flags[n]&nHasErr == 0 || s.k(n) == "statement_block" {
+		return
+	}
+	for c := s.first[n]; c != noNode; c = s.next[c] {
+		switch k := s.k(c); {
+		case s.flags[c]&nHasErr == 0 || compound[k] && !partKinds[k] || strings.HasSuffix(k, "_statement") || strings.HasSuffix(k, "_declaration") ||
+			k == "class_body" || functionKinds[s.k(n)]:
+		case s.flags[c]&nError == 0:
+			f.skippedIn(c)
+		case s.hidesCode(c):
+			f.gap(c)
+		}
+	}
+}
+
+// partKinds are the compound kinds that are parts of a statement, and no statement of their own.
+var partKinds = map[string]bool{"else_clause": true, "catch_clause": true, "finally_clause": true, "switch_body": true, "switch_case": true,
+	"switch_default": true}
+
 // compound are the statements whose parts are translated one by one even when a part holds a syntax error.
 var compound = map[string]bool{"statement_block": true, "if_statement": true, "else_clause": true, "while_statement": true,
 	"do_statement": true, "for_statement": true, "for_in_statement": true, "try_statement": true, "catch_clause": true,
@@ -92,8 +130,29 @@ var compound = map[string]bool{"statement_block": true, "if_statement": true, "e
 	"switch_default": true, "function_declaration": true, "generator_function_declaration": true,
 	"class_declaration": true, "abstract_class_declaration": true, "export_statement": true}
 
+// misread reports a syntax error within n that is of its own code: one in the code of a function made there (const run =
+// async () => { … }) is a gap of that function's body, which states it, and leaves n read.
+func (s *syntax) misread(n nid) bool {
+	if s.flags[n]&nHasErr == 0 {
+		return false
+	}
+	if s.flags[n]&(nError|nMissing) != 0 {
+		return true
+	}
+	for c := s.first[n]; c != noNode; c = s.next[c] {
+		if s.k(c) == "statement_block" && functionKinds[s.k(n)] {
+			continue
+		}
+		if s.misread(c) {
+			return true
+		}
+	}
+	return false
+}
+
 // gap is a statement holding a syntax error: not modeled, limited to the statement. It may
-// read, write and call, but where hidesCode says it cannot.
+// read, write and call, but where hidesCode says it cannot. What it declares is known by name only: each has an unknown value,
+// for what the rest of the body reads of it or a closure holds.
 func (f *fn) gap(n nid) {
 	f.ensure()
 	o := f.opaque(rSyntaxGap, model.OpaqueSyntaxGap, model.ReasonParseRecovery, n)
@@ -101,6 +160,30 @@ func (f *fn) gap(n nid) {
 		o.Open = model.LayerControl
 	}
 	f.b.OpaqueStmt(o, syntaxOpen(model.ReasonParseRecovery))
+	var v model.ValIx
+	for i, name := range f.declaredIn(n, nil) {
+		if i == 0 {
+			v = f.unread(n)
+		}
+		f.writeBinding(f.m.b.bindAt[name], v, name, f.m.b.binds[f.m.b.bindAt[name]].kind != bVar)
+	}
+}
+
+// declaredIn appends the names of the variables statement n declares in this function.
+func (f *fn) declaredIn(n nid, names []nid) []nid {
+	if b, ok := f.m.b.bindAt[n]; ok {
+		switch f.m.b.binds[b].kind {
+		case bVar, bLet, bConst, bUsing, bEnum:
+			names = append(names, n)
+		case bFunction, bClass, bParam, bCatch, bImport, bNamespace, bType, bTypeParam, bMember:
+		}
+	}
+	for c := f.s.first[n]; c != noNode; c = f.s.next[c] {
+		if !functionKinds[f.s.k(c)] {
+			names = f.declaredIn(c, names)
+		}
+	}
+	return names
 }
 
 // hidesCode reports whether statement n, which holds a syntax error, may read, write or call: skipped text without a
@@ -171,7 +254,7 @@ func (f *fn) blockStmt(n nid) {
 	if sc, ok := f.m.b.scopeAt[n]; ok {
 		f.hoist(sc, n)
 	}
-	f.stmts(f.s.children(n))
+	f.stmts(f.s.statements(n))
 }
 
 // ret returns v (undefined when the statement has no value and the callable returns one) after the finalisers of

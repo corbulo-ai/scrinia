@@ -83,10 +83,8 @@ func (ty *typer) typ(n treesitter.Node, tc tctx) *rt {
 		return ty.array(n, tc)
 	case "tuple_type":
 		var es []*rt
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				es = append(es, ty.typ(c, tc))
-			}
+		for _, c := range n.NamedChildren() {
+			es = append(es, ty.typ(c, tc))
 		}
 		return tupleT(es...)
 	case "function_type":
@@ -145,9 +143,8 @@ func (ty *typer) array(n treesitter.Node, tc tctx) *rt {
 func (ty *typer) fnType(n treesitter.Node, tc tctx) *rt {
 	f := &rt{kind: model.TypeFunc}
 	if ps, ok := ty.child(n, "parameters"); ok {
-		for i := range ps.NamedChildCount() {
-			c, ok := ps.NamedChild(i)
-			if !ok || ty.w.kind(c) == "attribute_item" {
+		for _, c := range ps.NamedChildren() {
+			if ty.w.kind(c) == "attribute_item" {
 				continue
 			}
 			if ty.w.kind(c) == "parameter" {
@@ -176,10 +173,8 @@ func (ty *typer) boundNodes(n treesitter.Node) []treesitter.Node {
 		return nil
 	case "bounded_type", "trait_bounds":
 		var out []treesitter.Node
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				out = append(out, ty.boundNodes(c)...)
-			}
+		for _, c := range n.NamedChildren() {
+			out = append(out, ty.boundNodes(c)...)
 		}
 		return out
 	case "lifetime", "removed_trait_bound", "use_bounds", "line_comment", "block_comment":
@@ -208,11 +203,7 @@ func (ty *typer) typeArgs(n treesitter.Node, tc tctx) []rmem {
 		return nil
 	}
 	var out []rmem
-	for i := range args.NamedChildCount() {
-		c, ok := args.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, c := range args.NamedChildren() {
 		m := rmem{kind: model.MemberTypeArg}
 		switch ty.w.kind(c) {
 		case "lifetime", "line_comment", "block_comment":
@@ -321,11 +312,7 @@ func memberT(base *rt, s translate.SymSpec) *rt {
 func (ty *typer) qualified(n, br treesitter.Node, tc tctx) *rt {
 	var base *rt
 	trait := ""
-	for i := range br.NamedChildCount() {
-		c, ok := br.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, c := range br.NamedChildren() {
 		if ty.w.kind(c) == "qualified_type" {
 			base = ty.fieldType(c, "type", tc)
 			if a, ok := ty.child(c, "alias"); ok {

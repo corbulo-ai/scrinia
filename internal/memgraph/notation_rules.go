@@ -332,7 +332,7 @@ func (s scope) end(raw json.RawMessage) (EndRule, error) {
 	}
 	var err error
 	e.EntryLibrary, e.LibraryInput = q.EntryLibrary, q.LibraryInput
-	e.Name, e.Alone, e.Past, e.EntryMade, e.Whole, e.UnlessBuilt, e.MemberZero = q.Name, q.Alone, q.Past, q.EntryMade, q.Whole, q.UnlessBuilt, q.MemberZero
+	e.Name, e.Alone, e.Past, e.EntryMade, e.Whole, e.UnlessBuilt, e.MemberZero, e.Reference = q.Name, q.Alone, q.Past, q.EntryMade, q.Whole, q.UnlessBuilt, q.MemberZero, q.Reference
 	if e.When, err = s.pred(q.When); err != nil {
 		return e, err
 	}

@@ -76,6 +76,9 @@ func entries() []c.Entry {
 		rule(c.Fn("os", "Mkdir"), false, arg(model.EffectPath, 0), arg(model.EffectMode, 1)),
 		rule(c.Fn("os", "MkdirAll"), false, arg(model.EffectPath, 0), arg(model.EffectMode, 1)),
 		rule(c.Fn("os", "Remove"), false, arg(model.EffectPath, 0)),
+		// the other functions that take a path: the file or the folder they work on
+		rule(c.Fn("os", "Link"), false, arg(model.EffectPath, 0), arg(model.EffectPath, 1)),
+		rule(c.Fn("os", "Symlink"), false, arg(model.EffectPath, 0), arg(model.EffectPath, 1)),
 		// a buffer over a writer (bufio.go: Writer): what fills it, and what writes it out
 		rule(c.M("bufio", "Writer", "Flush"), false, at(model.EffectFlushes, c.Recv())),
 		into("Write"), into("WriteString"), into("WriteByte"), into("WriteRune"), into("ReadFrom"),
@@ -166,8 +169,29 @@ func entries() []c.Entry {
 	}
 	for _, pkg := range []string{"text/template", "html/template"} {
 		out = append(out,
-			rule(c.M(pkg, "Template", "Parse"), false, arg(model.EffectTemplateText, 0)),
+			rule(c.M(pkg, "Template", "Parse"), false, arg(model.EffectTemplateText, 0), role{Role: model.EffectWaitNothing}),
 			rule(c.M(pkg, "Template", "Execute"), false, arg(model.EffectTemplateData, 1)))
+	}
+	out = append(out, rule(c.Fn("path/filepath", "Glob"), false, arg(model.EffectPath, 0), arg(model.EffectPattern, 0)))
+	for _, name := range []string{"Open", "ReadFile", "Stat", "Lstat", "Readlink", "OpenRoot", "Create", "Remove", "RemoveAll", "Chown", "Lchown", "Chtimes"} {
+		out = append(out, rule(c.M("os", "Root", name), false, arg(model.EffectPath, 0)))
+	}
+	for _, name := range []string{"Rename", "Link", "Symlink"} {
+		out = append(out, rule(c.M("os", "Root", name), false, arg(model.EffectPath, 0), arg(model.EffectPath, 1)))
+	}
+	out = append(out, rule(c.M("os", "Root", "OpenFile"), false, arg(model.EffectPath, 0), arg(model.EffectMode, 2)),
+		rule(c.M("os", "Root", "WriteFile"), false, arg(model.EffectPath, 0), arg(model.EffectData, 1), arg(model.EffectMode, 2)),
+		rule(c.M("os", "Root", "Mkdir"), false, arg(model.EffectPath, 0), arg(model.EffectMode, 1)),
+		rule(c.M("os", "Root", "MkdirAll"), false, arg(model.EffectPath, 0), arg(model.EffectMode, 1)),
+		rule(c.M("os", "Root", "Chmod"), false, arg(model.EffectPath, 0), arg(model.EffectMode, 1)))
+	for pkg, names := range map[string][]string{
+		"os":            {"RemoveAll", "Stat", "Lstat", "ReadDir", "Chdir", "Readlink", "Truncate", "Chown", "Lchown", "Chtimes", "CreateTemp", "MkdirTemp", "CopyFS", "OpenRoot"},
+		"path/filepath": {"Walk", "WalkDir", "EvalSymlinks"},
+		"io/ioutil":     {"ReadFile", "ReadDir", "TempFile", "TempDir"},
+	} {
+		for _, name := range names {
+			out = append(out, rule(c.Fn(pkg, name), false, arg(model.EffectPath, 0)))
+		}
 	}
 	return out
 }

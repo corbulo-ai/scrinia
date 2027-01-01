@@ -97,6 +97,46 @@ func entries() []c.Entry {
 	into := c.Arg(0)
 	into.Below = true
 	out = append(out, at(c.Rule(c.M(pkg, "Context", "Bind"), c.Entry{Contract: true}), &c.Summary{Params: 1, NResults: 1,
-		Flows: []c.Flow{{From: c.CellOf(c.Recv(), body), To: into, How: c.HowDerived}}}))
+		Flows:     []c.Flow{{From: c.CellOf(c.Recv(), body), To: into, How: c.HowDerived}},
+		Externals: []c.External{{To: into, Source: model.InputRequest}}}))
+	return append(out, inputs()...)
+}
+
+// inputs are the methods of Context that return a part of the client's request (context.go:235-420 of v4.11.4, the same of
+// v4.15.2): Request the request itself; Param and ParamValues what the router cut out of its path; QueryParam, QueryParams
+// and QueryString its query; FormValue, FormParams, FormFile and MultipartForm its form; Cookie and Cookies its cookies;
+// RealIP the address in X-Forwarded-For or X-Real-IP, and Scheme that in X-Forwarded-Proto and its like, where the
+// client, or a proxy, sends them. Path and ParamNames are the route's own text and Get is what the program set: neither
+// is stated.
+func inputs() []c.Entry {
+	var out []c.Entry
+	for _, m := range []struct {
+		name            string
+		params, results uint8
+		src             model.InputSource
+		whole           bool // the method does no more than return it: RealIP may run the program's own function, a form is read off the body
+	}{{"Request", 0, 1, model.InputRequest, true}, {"Param", 1, 1, model.InputPath, true}, {"ParamValues", 0, 1, model.InputPath, true},
+		{"QueryParam", 1, 1, model.InputQuery, true}, {"QueryParams", 0, 1, model.InputQuery, true}, {"QueryString", 0, 1, model.InputQuery, true},
+		{"FormValue", 1, 1, model.InputForm, false}, {"FormParams", 0, 2, model.InputForm, false}, {"FormFile", 1, 2, model.InputForm, false},
+		{"MultipartForm", 0, 2, model.InputForm, false}, {"Cookie", 1, 2, model.InputCookie, true}, {"Cookies", 0, 1, model.InputCookie, true},
+		{"RealIP", 0, 1, model.InputHeader, false}, {"Scheme", 0, 1, model.InputHeader, true}} {
+		below := c.Res(0)
+		below.Below = true // the request, a cookie, the values of a query: what the result leads to is the client's too
+		e := c.Entry{Module: pkg, Versions: c.Versions{Min: "v4.11.4", Max: "v4.15.2"},
+			Summary: &c.Summary{Params: m.params, NResults: m.results, Complete: m.whole,
+				Externals: []c.External{{To: c.Res(0), Source: m.src}, {To: below, Source: m.src}}}}
+		if m.results == 2 { // nil beside an error
+			e.Summary.Results = []c.Result{{Slot: 0, Nil: c.NilMaybe}, {Slot: 1, Nil: c.NilMaybe}}
+		}
+		if m.src != model.InputRequest {
+			w := c.Wiring{Kind: c.WireRequestParam, Source: m.src}
+			if m.params == 1 {
+				name := c.Arg(0)
+				w.Path = &name
+			}
+			e.Wiring = []c.Wiring{w}
+		}
+		out = append(out, c.Rule(c.M(pkg, "Context", m.name), e))
+	}
 	return out
 }

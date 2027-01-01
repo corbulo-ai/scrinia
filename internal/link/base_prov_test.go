@@ -90,7 +90,7 @@ func TestBaseProvenanceIsTheWeakerOfStatedAndResolved(t *testing.T) {
 					require.Equal(t, keys["C"], r.key)
 					require.Equal(t, keys["impl"], r.sub)
 				case model.HierarchyInvalid, model.HierarchyContract, model.HierarchyMethod, model.HierarchyOverride, model.HierarchyComputed,
-					model.HierarchyMember, model.HierarchySlot, model.HierarchyHidden:
+					model.HierarchyMember, model.HierarchySlot, model.HierarchyHidden, model.HierarchyBefore:
 					continue
 				}
 				hier[r.kind] = r.reason
@@ -119,7 +119,8 @@ func TestNominalNodeOpenOnAnUnestablishedRelation(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var work int64
-			r := &nominalReader{work: &work, rows: tt.rows, lins: map[model.KeyHash][]model.KeyHash{}, linWhy: map[model.KeyHash]model.Reason{}}
+			r := &nominalReader{work: &work, nominalRead: newNominalRead()}
+			r.rows = tt.rows
 			for _, sub := range r.rows[k("I")] {
 				r.rows[sub.sub] = nil
 			}
@@ -152,14 +153,14 @@ func TestNominalNodeStatedSlotThroughRepositoryClass(t *testing.T) {
 	} {
 		t.Run(tt.match, func(t *testing.T) {
 			var work int64
-			r := &nominalReader{work: &work, lins: map[model.KeyHash][]model.KeyHash{}, linWhy: map[model.KeyHash]model.Reason{},
-				rows: map[model.KeyHash][]hierPosting{
-					k("C"):                                {{kind: model.HierarchyContract, tkey: k("C")}},
-					statedTarget("run()"):                 nil,
-					k("C.m"):                              nil,
-					model.KeyHash{}:                       nil,
-					slotKey(k("C"), statedMatch("run()")): {{kind: model.HierarchySlot, sub: k("C.run"), owner: k("C")}},
-				}}
+			r := &nominalReader{work: &work, nominalRead: newNominalRead()}
+			r.rows = map[model.KeyHash][]hierPosting{
+				k("C"):                                {{kind: model.HierarchyContract, tkey: k("C")}},
+				statedTarget("run()"):                 nil,
+				k("C.m"):                              nil,
+				model.KeyHash{}:                       nil,
+				slotKey(k("C"), statedMatch("run()")): {{kind: model.HierarchySlot, sub: k("C.run"), owner: k("C")}},
+			}
 			target := statedTarget(tt.match) // a callback's node (nominalCallback)
 			if tt.match == "run" {
 				target = k("C.m") // a call's node naming a member whose row is absent (nominalCall)

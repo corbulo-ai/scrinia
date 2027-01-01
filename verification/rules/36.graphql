@@ -1,0 +1,8 @@
+# rule 36: An error message shown outside gives away nothing internal.
+# kind: proof
+# names: nats.go.Msg.Respond and fiber/v2.Ctx.* are example libraries, replace them by your ways to answer; the other callees are of the Go library
+# limits: asks that the text of an error (err.Error()) does not go into an answer; an error passed on whole, printed with %v, or shown by the framework itself is not a row.
+# limits: whether the text is really internal is not known: a message written for the user comes out as Broken too. Stack traces and debug pages are not asked.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ errors: ops(callee: ["error.Error"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place owner { name }
+    never_shown: then(callee: ["net/http.Error", "net/http.ResponseWriter.Write", "fmt.Fprintf", "json.Encoder.Encode", "fiber/v2.Ctx.SendString", "fiber/v2.Ctx.Send", "nats.go.Msg.Respond"], match: EndsWith, same: Result, claim: SomePath) { result witness } } } }

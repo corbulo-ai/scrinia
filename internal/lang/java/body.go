@@ -263,6 +263,9 @@ func (fn *fnTr) stmt(n *Node) *ctree.Stmt {
 		s.Kind = ctree.StmtNull
 	case "EXPRESSION_STATEMENT":
 		s.Kind, s.X = ctree.StmtExpr, fn.expr(n.X)
+		if c := fn.checked(n.X, s.X); c != nil {
+			return c
+		}
 		if s.X == nil {
 			s.Kind = ctree.StmtNull // a constructor call of a class whose constructor runs nothing (Object)
 		}

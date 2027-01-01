@@ -131,9 +131,12 @@ func ParseList(r io.Reader) (*List, error) {
 // Registries are the registry and proxy URLs, one per ecosystem. None has a default: a dependency of an ecosystem
 // whose URL is not given is not fetched (its result says so).
 type Registries struct {
-	GoProxy   string // the Go module proxy (GOPROXY protocol)
-	NPM       string // the npm registry
-	CratesDL  string // the crates.io download URL (<url>/<name>/<name>-<version>.crate)
+	GoProxy  string // the Go module proxy (GOPROXY protocol)
+	NPM      string // the npm registry
+	CratesDL string // the crates.io download URL (<url>/<name>/<name>-<version>.crate)
+	// Maven are the folders on this machine that Java libraries are read from, each as Maven or as Gradle keeps them (MavenFolders). No
+	// request is made for one.
+	Maven     []string
 	PyPIFiles string // the URL prefix every pypi archive URL of a list must start with
 	// PyPIIndex is the package index (PEP 503, its JSON form PEP 691) a pypi version whose lock names no archive URL
 	// is looked up on: the file whose sha256 the lock lists.
@@ -161,8 +164,10 @@ type FetchRequest struct {
 	// source does not fit what is left is not fetched (OverBound). 0: the directory is the operator's own, unbounded
 	// (the command).
 	Bound int64
+	// Beside is how many versions are fetched side by side. 0: one at a time, the polite default towards a registry.
+	Beside int
 	// Now is the caller's clock, which times each requested version (Result.Timing): required by Fetch. FetchReport
-	// prints no timing and reads none.
+	// prints no timing and reads none. With Beside it is asked by several fetches at once.
 	Now func() time.Time
 }
 
@@ -171,7 +176,7 @@ func (req FetchRequest) prepare() (registries, malicious, error) {
 		return registries{}, nil, fmt.Errorf("%w: a fetch needs an HTTP client, and an absolute held directory", ErrUsage)
 	}
 	reg := registries{goProxy: req.Registries.GoProxy, npm: req.Registries.NPM, crates: req.Registries.CratesDL, pypiFiles: req.Registries.PyPIFiles,
-		pypiIndex: req.Registries.PyPIIndex, gitURLs: req.Registries.GitURLs, git: req.Registries.Git}
+		pypiIndex: req.Registries.PyPIIndex, gitURLs: req.Registries.GitURLs, git: req.Registries.Git, maven: req.Registries.Maven}
 	for _, p := range reg.gitURLs {
 		if u, err := neturl.Parse(p); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
 			return registries{}, nil, fmt.Errorf("%w: a git URL prefix is not an http(s) URL with a host", ErrUsage)
@@ -194,7 +199,7 @@ func (req FetchRequest) prepare() (registries, malicious, error) {
 	return reg, mal, nil
 }
 
-// Fetch fetches every dependency version of the list that is not held, one at a time, and returns one result per
+// Fetch fetches every dependency version of the list that is not held, req.Beside side by side, and returns one result per
 // version in list order: a version that is not fetched is its own result, and the others are fetched all the same.
 // The error is the request's (ErrUsage, an unreadable OSV report) or the context's; the results before it stand.
 func Fetch(ctx context.Context, req FetchRequest, l *List) ([]Result, error) {
@@ -206,7 +211,7 @@ func Fetch(ctx context.Context, req FetchRequest, l *List) ([]Result, error) {
 		return nil, fmt.Errorf("%w: a fetch that returns its results times them: it needs the caller's clock", ErrUsage)
 	}
 	out := make([]Result, 0, len(l.items))
-	err = fetchEach(ctx, req.Client, reg, mal, req.Held, req.Bound, l.items, req.Now, func(r Result) error {
+	err = fetchEach(ctx, req.Client, reg, mal, req.Held, req.Bound, l.items, req.Beside, req.Now, func(r Result) error {
 		out = append(out, r)
 		return nil
 	})
@@ -238,7 +243,7 @@ func HeldMalicious(held, osvReport string) ([]Dependency, error) {
 	for k := range mal {
 		dir, err := heldDir(held, item{eco: k.eco, module: k.module, version: k.version})
 		if err != nil {
-			return nil, err
+			continue // it names no directory: it is not held
 		}
 		if _, err := os.Stat(dir); os.IsNotExist(err) {
 			continue
@@ -272,15 +277,14 @@ func RemoveMalicious(held, osvReport string) ([]Dependency, error) {
 }
 
 // Prune removes from the held directory every held version that is none of keep, and returns how many it removed
-// and the bytes they held: the versions a checkout's locks no longer select make room for the ones they do.
+// and the bytes they held: the versions a checkout's locks no longer select make room for the ones they do. One of keep that can
+// name no directory (an address in the place of a version) is held nowhere, so there is nothing of it to keep.
 func Prune(held string, keep []Dependency) (removed int, freed int64, err error) {
 	kept := make(map[string]bool, len(keep))
 	for _, d := range keep {
-		dir, err := heldDir(held, item{eco: d.Ecosystem, module: d.Module, version: d.Version})
-		if err != nil {
-			return 0, 0, err
+		if dir, err := heldDir(held, item{eco: d.Ecosystem, module: d.Module, version: d.Version}); err == nil {
+			kept[dir] = true
 		}
-		kept[dir] = true
 	}
 	dirs, err := versionDirs(held)
 	if err != nil {

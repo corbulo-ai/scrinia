@@ -21,8 +21,10 @@ type stubHome struct {
 	modules  map[string]string        // entry file → its entry module (the first entry resolving to it)
 	prefixes map[[2]string]homeTarget // (file, owner path) → where it is published
 	scripts  map[string]bool          // script files: their top-level declarations are globals
+	ambient  map[string]bool          // files that declare ambient modules
 	shared   []string                 // declarations several entries of one package export (homed at the first)
 	classes  map[[2]string]bool       // (file, owner path) of each class a file declares (classDecls)
+	bases    map[[2]string][2]string  // (file, owner path) of a class → that of the class it extends (baseDecls)
 }
 
 // homeTarget is where one declaration is published.
@@ -34,7 +36,7 @@ type homeTarget struct {
 
 func newStubHome() *stubHome {
 	return &stubHome{files: map[string]string{}, modules: map[string]string{}, prefixes: map[[2]string]homeTarget{},
-		scripts: map[string]bool{}, classes: map[[2]string]bool{}}
+		scripts: map[string]bool{}, ambient: map[string]bool{}, classes: map[[2]string]bool{}, bases: map[[2]string][2]string{}}
 }
 
 // classDecls records the classes fragment f of file declares, by owner path: an export = value naming one publishes
@@ -50,6 +52,49 @@ func (h *stubHome) classDecls(file string, f *model.FileFragment) {
 			recv = f.Strings.At(d.Recv[i])
 		}
 		h.classes[[2]string{file, joinRecv(recv, f.Strings.At(d.Name[i]))}] = true
+	}
+}
+
+// baseDecls records which class each class fragment f of file declares extends, where its declaration names one.
+func (h *stubHome) baseDecls(file string, f *model.FileFragment) {
+	d := &f.Decls
+	at := func(x model.StrIx) string {
+		if x == model.NoStr {
+			return ""
+		}
+		return f.Strings.At(x)
+	}
+	for i := range d.Kind {
+		p, t := d.Parent[i], d.Type[i]
+		if d.Kind[i] != model.DeclBase || model.BaseKind(d.Sub[i]) != model.BaseExtends || p == model.NoDecl || int(t) >= len(f.Types.Kind) ||
+			d.Kind[p] != model.DeclTypeDecl || model.TypeDeclKind(d.Sub[p]) != model.TypeDeclClass {
+			continue
+		}
+		s := f.Types.Sym[t]
+		if s == model.NoSym || int(s) >= len(f.Syms.Name) {
+			continue
+		}
+		h.bases[[2]string{file, joinRecv(at(d.Recv[p]), at(d.Name[p]))}] = [2]string{at(f.Syms.Pkg[s]), joinRecv(at(f.Syms.Recv[s]), at(f.Syms.Name[s]))}
+	}
+}
+
+// inherited publishes the members a published class has from a class its package exports nowhere (class Client extends API, with
+// API in a file of its own): a consumer names them as the published class's. A class that more than one published class extends is
+// left where it is declared: which of them a call means is not the declaration's to say.
+func (h *stubHome) inherited(own func(a, b string) bool) {
+	heirs := map[[2]string][]homeTarget{}
+	for k, to := range h.prefixes {
+		for b, ok := h.bases[k]; ok && len(heirs[b]) < 2; b, ok = h.bases[b] {
+			if _, published := h.prefixes[b]; published || !own(k[0], b[0]) {
+				break
+			}
+			heirs[b] = append(heirs[b], to)
+		}
+	}
+	for b, tos := range heirs {
+		if len(tos) == 1 {
+			h.prefixes[b] = tos[0]
+		}
 	}
 }
 
@@ -79,7 +124,11 @@ func (h *stubHome) publish(module string, sf *surface, own func(string) bool) {
 		case n == "export=":
 			to = homeTarget{module: module, base: "", name: "default"}
 		}
-		if prev, ok := h.prefixes[key]; ok {
+		prev, ok := h.prefixes[key]
+		if ok && n == "export=" && prev.module == "globalThis" && h.ambient[t.sym.Pkg] {
+			ok = false // a global that the package's own module exports too: who imports the package names it by that
+		}
+		if ok {
 			if prev.module != module {
 				h.shared = append(h.shared, key[0]+" "+key[1]+" "+module+" (homed at "+prev.module+")")
 			}

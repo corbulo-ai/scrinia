@@ -289,3 +289,24 @@ func TestGiven(t *testing.T) {
 		require.Equal(t, at, Given(strings.Replace(text, "|", "", 1)), text)
 	}
 }
+
+// TestValue_keyOfMap: the place of a key among others is no secret for the word KEY in its name; with any other word of a secret in the name,
+// for a word alone, and for what looks drawn at random, it stays one.
+func TestValue_keyOfMap(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]Reason{
+		"counts_monthly.deployments": No, "redis_hll_counters.analytics.p_analytics_pipelines_monthly": No, "counts.i_ci_runners_28d.total_views2": No,
+		"deployments": ByName, "counts_monthly": ByName, "opensesame": ByName,
+		"kqzjxw.fhwqpt": ByName, "counts.zxcvbnm": ByName, "ab.cd.ef": ByName, "aB3dE5.monthly": ByName, "counts.a8f3k2m9x1": ByName, "Counts.Monthly": ByName,
+		"counts.monthly=": ByName, "counts monthly.total": ByName, "counts.monthly.": ByName, "https://host.example/monthly": ByName,
+		"monthly.00112233445566778899aabbccddeeff": ByName, "count.eyjhbgcioi.payload1234": ByName,
+	} {
+		require.Equal(t, want, Value("key_path", text), text)
+	}
+	const text = "counts_monthly.deployments"
+	for name, want := range map[string]Reason{"KEY_NAME": No, "cacheKeyPrefix": No, "metric.key_path": No,
+		"key": ByName, "keys": ByName, "private_key_path": ByName, "secret_key_name": ByName, "api_key_name": ByName, "access_key_name": ByName, "encryption_key_path": ByName,
+		"key_password": ByName, "password": ByName, "key_path_secret": ByName, "token_key_path": ByName, "path_key": ByName} {
+		require.Equal(t, want, Value(name, text), name)
+	}
+}

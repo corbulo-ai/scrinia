@@ -12,10 +12,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/corbulo-ai/scrinia/held"
 	"github.com/corbulo-ai/scrinia/internal/boundary"
 	"github.com/corbulo-ai/scrinia/internal/capacity"
+	"github.com/corbulo-ai/scrinia/internal/kit/front"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/pipeline"
@@ -152,6 +154,9 @@ type Report struct {
 	// BudgetStops are the units stopped at their step's budget, each with the claim it needed, in step order (the
 	// report's "stopped at budget" lines); NeededClaim is the most of them.
 	BudgetStops []BudgetStop
+	// Unread is how many functions were read only in part, and AbsentHeaders the headers not found that are why, sorted
+	Unread        int
+	AbsentHeaders []string
 }
 
 // BudgetStop is a unit stopped at its step's budget: its name ("<step> <unit>") and the smallest claim that holds
@@ -176,6 +181,13 @@ type StepCounts struct {
 func reportOf(r run.Report) Report {
 	out := Report{Text: r.Text(), Outcome: r.Outcome.String(), Claim: r.Claim, ChargedPeak: r.ChargedPeak,
 		NeededClaim: r.NeededClaim, NeededBy: r.NeededBy}
+	for _, c := range r.Coverage {
+		if strings.HasSuffix(c.Label, " "+front.UnreadFunctions) {
+			out.Unread += int(c.N)
+		} else if _, name, ok := strings.Cut(c.Label, " "+front.AbsentHeader); ok {
+			out.AbsentHeaders = append(out.AbsentHeaders, name)
+		}
+	}
 	for _, s := range r.Steps {
 		out.Steps = append(out.Steps, StepCounts{Step: s.Stage.String(), Units: s.Units, Reused: s.Reused, Done: s.Done,
 			Failed: s.Failed, Split: s.Split, Planned: s.Planned})
@@ -283,7 +295,11 @@ func publish(ctx context.Context, cfg Config, lim *capacity.Limits, ex *run.Exec
 	if err == nil && ptr != nil {
 		p := boundary.PointerOf(*ptr)
 		res.Pointer = &p
-		res.ProjectLink, err = afterPublish(ctx, cfg, ex, dir, *ptr)
+		// as a stall line, which every reader of the events shows: nothing else is said while the files are deleted
+		still := func(format string, args ...any) {
+			ser.Deliver(Event{Kind: EventStall, Text: fmt.Sprintf(format, args...)})
+		}
+		res.ProjectLink, err = afterPublish(ctx, cfg, ex, dir, *ptr, still)
 	}
 	return errors.Join(err, watch())
 }

@@ -13,7 +13,7 @@ import (
 )
 
 // TestClassListMatchesPython: the embedded class list is the node classes each supported interpreter's parser
-// produces (the direct subclasses of ast.stmt and ast.expr of every python3.10 to python3.13 on PATH: the list's
+// produces (the direct subclasses of ast.stmt and ast.expr of every python3.10 to python3.14 on PATH: the list's
 // classes of that version or before), so every class a tree can hold has a row; Python 3.10's are in its order.
 func TestClassListMatchesPython(t *testing.T) {
 	ran := 0
@@ -45,7 +45,7 @@ func TestClassListMatchesPython(t *testing.T) {
 		sort.Strings(want)
 		require.Equal(t, want, got, "Python %s's classes", v)
 	}
-	require.Positive(t, ran, "no python3.10 to python3.13 on PATH")
+	require.Positive(t, ran, "no python3.10 to python3.14 on PATH")
 }
 
 // versionAfter reports whether Python version a ("3.12") is after b.

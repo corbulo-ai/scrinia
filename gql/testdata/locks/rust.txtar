@@ -1,0 +1,75 @@
+Several locks of one object and of the objects it holds, taken in one function: each has its own ways to its release.
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+use std::sync::Mutex;
+
+struct Inner {
+    mu: Mutex<i32>,
+}
+
+struct Bank {
+    mu: Mutex<i32>,
+    second: Mutex<i32>,
+    inner: Option<Inner>,
+}
+
+impl Bank {
+    fn snapshot(&self) -> i32 {
+        let g = self.mu.lock().unwrap();
+        if *g > 3 {
+            return 0;
+        }
+        let mut n = *g;
+        if let Some(i) = &self.inner {
+            let h = i.mu.lock().unwrap();
+            n += *h;
+        }
+        n
+    }
+
+    fn leaves(&self) {
+        let g = self.mu.lock().unwrap();
+        let h = self.second.lock().unwrap();
+        drop(h);
+        std::mem::forget(g);
+    }
+
+    fn crossed(&self, x: bool) {
+        let g = self.mu.lock().unwrap();
+        let h = self.second.lock().unwrap();
+        if x {
+            drop(h);
+            return;
+        }
+        drop(g);
+    }
+
+    fn often(&self) {
+        let g = self.mu.lock().unwrap();
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        drop(self.second.lock().unwrap());
+        std::mem::forget(g);
+    }
+}
+
+fn main() {
+    let b = Bank { mu: Mutex::new(1), second: Mutex::new(2), inner: Some(Inner { mu: Mutex::new(3) }) };
+    b.snapshot();
+    b.leaves();
+    b.crossed(true);
+    b.often();
+}

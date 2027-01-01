@@ -98,8 +98,9 @@ func (gr *Graph) structureColumns(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	gr.absentUnits, gr.unparsed = slices.Concat(absent, parts), len(parts) > 0 || len(gr.gapFns) > 0
-	gr.hiddenCode = slices.Concat(parts, gr.unparsedBodies())
+	gr.absentUnits, gr.unparsed = slices.Concat(absent, parts, gr.unreadFiles()), len(parts) > 0 || len(gr.gapFns) > 0
+	code := slices.DeleteFunc(slices.Clone(parts), func(a unitAbsence) bool { return a.declares })
+	gr.hiddenCode = slices.Concat(code, gr.unparsedBodies())
 	gr.linkAbsent, gr.linkAbsentPath = map[uint32]int{}, map[string]int{}
 	for i, a := range absent {
 		if gr.Kinds[a.node] != KindUnit {

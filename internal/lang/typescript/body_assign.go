@@ -76,7 +76,7 @@ func (f *fn) readTarget(t target) model.ValIx {
 	case tElem:
 		return f.elemRead(t.node, t.base, t.key, t.elem)
 	case tInvalid:
-		return f.typed(f.b.OpaqueValue(f.opaque(rSyntaxGap, model.OpaqueSyntaxGap, model.ReasonParseRecovery, t.node), syntaxOpen(model.ReasonParseRecovery)), f.unknown())
+		return f.unread(t.node)
 	case tPattern:
 	}
 	return f.opaqueValue(rAssignment, model.ReasonUnsupportedConstruct, t.node)

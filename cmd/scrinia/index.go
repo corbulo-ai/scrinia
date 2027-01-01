@@ -15,6 +15,8 @@ import (
 
 	"github.com/corbulo-ai/scrinia/indexer"
 	"github.com/corbulo-ai/scrinia/internal/capacity"
+	"github.com/corbulo-ai/scrinia/internal/local"
+	"github.com/corbulo-ai/scrinia/internal/readcmd"
 )
 
 // checkout is one directory to index: its files and the commit they are at.
@@ -27,14 +29,16 @@ type checkout struct {
 
 func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	fs := flags("index", std)
-	var mem byteSize
+	var mem local.ByteSize
 	fs.Var(&mem, "memory", "memory to use, such as 8G (default: half of what is free)")
 	cpus := fs.Int("cpus", runtime.NumCPU(), "processors to use")
 	keep := fs.Int("keep", 3, "how many graphs of the checkout to keep, the new one among them")
 	name := fs.String("name", "", "the name to index a checkout under (default: its directory's)")
 	as := fs.String("as", "", "index the checkouts given as one graph with this name: calls between them are followed")
 	offline := fs.Bool("offline", false, "send nothing to the network: only libraries fetched before are read from their sources")
+	maven := fs.String("maven", "", "the folder that Java libraries are read from, as Maven or Gradle keeps it, or the .m2 or .gradle it is in (default: ~/.m2/repository and ~/.gradle/caches/modules-2)")
 	verbose := fs.Bool("v", false, "print the whole report of the run")
+	cpuProfile := fs.String("cpuprofile", "", "write a CPU profile of the run to this file, for the question why it is slow (go tool pprof)")
 	given := toolFlags{}
 	for _, l := range languages() {
 		given[l.flag] = fs.String(strings.TrimPrefix(l.flag, "-"), "", "the program "+l.name+" is read with: "+l.needs+" (default: looked for on PATH)")
@@ -54,11 +58,18 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	case *keep < 1:
 		return usage("-keep %d: want 1 or more", *keep)
 	}
-	h, err := openHome()
+	if *cpuProfile != "" {
+		stop, err := readcmd.CPUProfile(*cpuProfile)
+		if err != nil {
+			return usage("-cpuprofile: %w", err)
+		}
+		defer func() { err = errors.Join(err, stop()) }()
+	}
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
-	claim, err := memory(mem)
+	claim, err := local.Memory(mem)
 	if err != nil {
 		return err
 	}
@@ -66,8 +77,8 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	if within(x.Path, string(h)) && len(x.Members) == 0 {
-		return usage("Scrinia keeps its files in %s, inside the checkout: set %s to a directory outside it", h, envHome)
+	if local.Within(x.Path, string(h)) && len(x.Members) == 0 {
+		return usage("Scrinia keeps its files in %s, inside the checkout: set %s to a directory outside it", h, local.EnvHome)
 	}
 	t, unread, err := found(ctx, h, given, func(l language) bool { return holds(src.paths, l.endings) })
 	if err != nil {
@@ -83,7 +94,7 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 			x.Unread = append(x.Unread, note)
 		}
 	}
-	share, err := diskShare(string(h))
+	share, err := local.DiskShare(string(h))
 	if err != nil {
 		return err
 	}
@@ -92,16 +103,19 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 		return usage("-memory: %w", err)
 	}
 	debug.SetMemoryLimit(limit)
+	// a package's functions are translated at the run's width inside a step that has the same width: the processors are
+	// what bounds both together
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(min(*cpus, runtime.NumCPU())))
 
-	cfg.Checkout, cfg.Project, cfg.Repository = x.Path, x.ID, repository
-	cfg.Out, cfg.Cache, cfg.Scratch, cfg.Store = h.dir("runs", x.ID, cfg.Commit), h.dir("cache"), h.dir("scratch"), h.dir("store")
+	cfg.Checkout, cfg.Project, cfg.Repository = x.Path, x.ID, local.Repository
+	cfg.Out, cfg.Cache, cfg.Scratch, cfg.Store = h.Dir("runs", x.ID, cfg.Commit), h.Dir("cache"), h.Dir("scratch"), h.Dir("store")
 	cfg.Claim, cfg.Width, cfg.Retain, cfg.Now = claim, *cpus, *keep, time.Now
 	cfg.CacheBound, cfg.ScratchBound, cfg.GC, cfg.StoreBound = share, share, true, share
 	cfg.Python, cfg.Java, cfg.Ruby, cfg.ClangCC, cfg.ClangCXX, cfg.LLVMConfig = t.python, t.java, t.ruby, t.clang, t.clangxx, t.llvmCfg
 	if err := os.MkdirAll(cfg.Out, 0o700); err != nil {
 		return fmt.Errorf("making the run's directory: %w", err)
 	}
-	fmt.Fprintf(std.err, "Indexing %s with %s of memory and %d processors.\n", x.Name, sized(claim), *cpus)
+	fmt.Fprintf(std.err, "Indexing %s with %s of memory and %d processors.\n", x.Name, local.Sized(claim), *cpus)
 	start := time.Now()
 	libs, err := openLibraries(h, x, filepath.Join(cfg.Out, "libraries.txt"), std.err)
 	if err != nil {
@@ -109,10 +123,12 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	}
 	defer func() { err = errors.Join(err, libs.close()) }()
 	cfg.Libraries = libs.dir
-	if !*offline {
-		if err := libs.fetch(ctx, &cfg, src.source, public, share); err != nil {
-			return err
-		}
+	from := public
+	if from.Maven, err = mavenFolders(*maven); err != nil {
+		return err
+	}
+	if err := libs.fetch(ctx, &cfg, src.source, from, share, *offline); err != nil {
+		return err
 	}
 	res, err := indexer.Index(ctx, cfg, src.source, &progress{w: std.err, all: *verbose})
 	if *verbose {
@@ -125,7 +141,7 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 }
 
 // finish records what the run published and says how it went.
-func finish(w io.Writer, h home, x index, cfg indexer.Config, res indexer.Result, err error, took time.Duration) error {
+func finish(w io.Writer, h local.Home, x local.Index, cfg indexer.Config, res indexer.Result, err error, took time.Duration) error {
 	report := filepath.Join(cfg.Out, "report.txt")
 	if err != nil {
 		if int(res.Exit) == exitUsage {
@@ -139,10 +155,21 @@ func finish(w io.Writer, h home, x index, cfg indexer.Config, res indexer.Result
 	if res.Pointer == nil {
 		return fmt.Errorf("the run published no graph (%s): its report is %s", strings.Join(res.Systemic, "; "), report)
 	}
-	if err := h.save(x); err != nil {
+	if err := h.Save(x); err != nil {
 		return err
 	}
 	fmt.Fprintf(w, "%s is indexed: graph %d, commit %s, %s.\n", x.Name, res.Pointer.Generation, cfg.Commit, took.Round(100*time.Millisecond))
+	if n := res.Report.Unread; n > 0 {
+		why := ""
+		if hs := res.Report.AbsentHeaders; len(hs) > 0 {
+			why = " Headers that were not found: " + strings.Join(hs[:min(len(hs), 5)], ", ")
+			if len(hs) > 5 {
+				why += fmt.Sprintf(" and %d more (all: %s)", len(hs)-5, report)
+			}
+			why += "."
+		}
+		fmt.Fprintf(w, "Functions with a part that was not read: %d. Answers say where it matters.%s\n", n, why)
+	}
 	for _, s := range res.Report.BudgetStops {
 		if s.Claim > 0 {
 			fmt.Fprintf(w, "%s ran out of memory and is left open in the graph; it needs -memory %dG.\n", s.Unit, (s.Claim+(1<<30)-1)>>30)
@@ -164,8 +191,8 @@ func finish(w io.Writer, h home, x index, cfg indexer.Config, res indexer.Result
 }
 
 // quoted is how x is named on a command line.
-func quoted(x index) string {
-	if plain(x.Name) == x.Name {
+func quoted(x local.Index) string {
+	if local.Plain(x.Name) == x.Name {
 		return x.Name
 	}
 	return "'" + strings.ReplaceAll(x.Name, "'", `'\''`) + "'"
@@ -178,7 +205,7 @@ type source struct {
 }
 
 // sourceOf is the index the command line asks for, with the files and the commit of its run.
-func sourceOf(ctx context.Context, h home, as, name string, given []string) (index, source, indexer.Config, error) {
+func sourceOf(ctx context.Context, h local.Home, as, name string, given []string) (local.Index, source, indexer.Config, error) {
 	if as != "" {
 		return joined(ctx, h, as, given)
 	}
@@ -186,14 +213,14 @@ func sourceOf(ctx context.Context, h home, as, name string, given []string) (ind
 	if len(given) == 1 {
 		path = given[0]
 	}
-	dir, err := realPath(path)
+	dir, err := local.RealPath(path)
 	if err != nil {
-		return index{}, source{}, indexer.Config{}, failure{exitUsage, err}
+		return local.Index{}, source{}, indexer.Config{}, failure{exitUsage, err}
 	}
 	if path == "" { // the repository the current directory is in
 		top, _, err := gitDirOf(dir)
 		if err != nil {
-			return index{}, source{}, indexer.Config{}, err
+			return local.Index{}, source{}, indexer.Config{}, err
 		}
 		if top != "" {
 			dir = top
@@ -201,7 +228,7 @@ func sourceOf(ctx context.Context, h home, as, name string, given []string) (ind
 	}
 	co, err := open(ctx, dir)
 	if err != nil {
-		return index{}, source{}, indexer.Config{}, err
+		return local.Index{}, source{}, indexer.Config{}, err
 	}
 	if name == "" {
 		name = filepath.Base(dir)
@@ -209,32 +236,32 @@ func sourceOf(ctx context.Context, h home, as, name string, given []string) (ind
 	src := source{source: indexer.WalkSource()}
 	if co.files != nil {
 		if src.source, err = indexer.ListSource(co.files); err != nil {
-			return index{}, source{}, indexer.Config{}, fmt.Errorf("listing the files of %s: %w", dir, err)
+			return local.Index{}, source{}, indexer.Config{}, fmt.Errorf("listing the files of %s: %w", dir, err)
 		}
 		src.paths = co.files
 	} else if src.paths, err = walk(ctx, dir); err != nil {
-		return index{}, source{}, indexer.Config{}, err
+		return local.Index{}, source{}, indexer.Config{}, err
 	}
-	return newIndex(name, dir), src, indexer.Config{Commit: co.commit, Submodules: co.submodules}, nil
+	return local.NewIndex(name, dir), src, indexer.Config{Commit: co.commit, Submodules: co.submodules}, nil
 }
 
 // joined is one graph of several checkouts: a directory with a link to each and the workspace files that join them.
-func joined(ctx context.Context, h home, as string, given []string) (index, source, indexer.Config, error) {
-	fail := func(err error) (index, source, indexer.Config, error) {
-		return index{}, source{}, indexer.Config{}, err
+func joined(ctx context.Context, h local.Home, as string, given []string) (local.Index, source, indexer.Config, error) {
+	fail := func(err error) (local.Index, source, indexer.Config, error) {
+		return local.Index{}, source{}, indexer.Config{}, err
 	}
-	root := h.dir("groups", plain(as))
+	root := h.Dir("groups", local.Plain(as))
 	if err := os.RemoveAll(root); err != nil { // links and generated files alone
 		return fail(fmt.Errorf("clearing the joint checkout: %w", err))
 	}
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return fail(fmt.Errorf("making the joint checkout: %w", err))
 	}
-	x := newIndex(as, root)
+	x := local.NewIndex(as, root)
 	var cos []indexer.Checkout
 	seen := map[string]string{}
 	for _, g := range given {
-		dir, err := realPath(g)
+		dir, err := local.RealPath(g)
 		if err != nil {
 			return fail(failure{exitUsage, err})
 		}

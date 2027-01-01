@@ -43,9 +43,9 @@ database/sql.DB#QueryRow|Query arg 0; QueryParam arg 1…|database/sql@go1.25.7 
 database/sql.DB#QueryRowContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:1841-1844: rows, err := db.QueryContext(ctx, query, args...)
 database/sql.DB#Exec|Query arg 0; QueryParam arg 1…|database/sql@go1.25.7 src/database/sql/sql.go:1684-1686: db.ExecContext(context.Background(), query, args...)
 database/sql.DB#ExecContext|Query arg 1; QueryParam arg 2…|database/sql@go1.25.7 src/database/sql/sql.go:1667-1675: db.exec(ctx, query, args, strategy), retried
-text/template.Template#Parse|TemplateText arg 0|text/template@go1.25.7 src/text/template/template.go:205-208: parse.Parse(t.name, text, …)
+text/template.Template#Parse|TemplateText arg 0; WaitNothing|text/template@go1.25.7 src/text/template/template.go:205-208: parse.Parse(t.name, text, …): it parses in memory
 text/template.Template#Execute|TemplateData arg 1|text/template@go1.25.7 src/text/template/exec.go:206-208: t.execute(wr, data)
-html/template.Template#Parse|TemplateText arg 0|html/template@go1.25.7 src/html/template/template.go:186-192: t.text.Parse(text)
+html/template.Template#Parse|TemplateText arg 0; WaitNothing|html/template@go1.25.7 src/html/template/template.go:186-192: t.text.Parse(text): in memory
 html/template.Template#Execute|TemplateData arg 1|html/template@go1.25.7 src/html/template/template.go:120-125: t.escape(), then t.text.Execute(wr, data)
 net/http#Head|URL arg 0; Method HEAD; WaitUnlimited; WaitOwner net/http.DefaultClient; WaitOwner net/http.DefaultTransport; WaitConnect 30|net/http@go1.25.7 src/net/http/client.go:922-924: DefaultClient.Head(url); 938-939: Client.Head is NewRequest("HEAD", url, nil); client.go:109: DefaultClient is &Client{} (no Timeout); transport.go:45-56: DefaultTransport dials with a Timeout of 30 s
 net/http#PostForm|URL arg 0; Data arg 1; Method POST; WaitUnlimited; WaitOwner net/http.DefaultClient; WaitOwner net/http.DefaultTransport; WaitConnect 30|net/http@go1.25.7 src/net/http/client.go:886-888: DefaultClient.PostForm(url, data); 904-906: c.Post(url, form content type, the encoded data); client.go:109: DefaultClient is &Client{} (no Timeout); transport.go:45-56: DefaultTransport dials with a Timeout of 30 s
@@ -103,3 +103,47 @@ bufio.Writer#WriteByte|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:704-71
 bufio.Writer#WriteRune|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:718-744: encoded into b.buf
 bufio.Writer#WriteString|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:750-782: copied into b.buf, flushed where it is full
 bufio.Writer#ReadFrom|FillsBuffer recv|bufio@go1.25.7 src/bufio/bufio.go:787-835: read into b.buf; or, with nothing in it, by the ReadFrom of the writer beneath
+os#RemoveAll|Path arg 0|os@go1.25.7 src/os/path.go:73: RemoveAll(path)
+os#Stat|Path arg 0|os@go1.25.7 src/os/stat.go:11: Stat(name)
+os#Lstat|Path arg 0|os@go1.25.7 src/os/stat.go:24: Lstat(name)
+os#ReadDir|Path arg 0|os@go1.25.7 src/os/dir.go:114: ReadDir(name)
+os#Chdir|Path arg 0|os@go1.25.7 src/os/file.go:361: Chdir(dir)
+os#Readlink|Path arg 0|os@go1.25.7 src/os/file.go:449: Readlink(name)
+os#Truncate|Path arg 0|os@go1.25.7 src/os/file_unix.go:344: Truncate(name, size)
+os#Chown|Path arg 0|os@go1.25.7 src/os/file_posix.go:105: Chown(name, uid, gid)
+os#Lchown|Path arg 0|os@go1.25.7 src/os/file_posix.go:121: Lchown(name, uid, gid)
+os#Chtimes|Path arg 0|os@go1.25.7 src/os/file_posix.go:179: Chtimes(name, atime, mtime)
+os#CreateTemp|Path arg 0|os@go1.25.7 src/os/tempfile.go:35: CreateTemp(dir, pattern)
+os#MkdirTemp|Path arg 0|os@go1.25.7 src/os/tempfile.go:86: MkdirTemp(dir, pattern)
+os#Link|Path arg 0; Path arg 1|os@go1.25.7 src/os/file_unix.go:403: Link(oldname, newname)
+os#Symlink|Path arg 0; Path arg 1|os@go1.25.7 src/os/file_unix.go:417: Symlink(oldname, newname)
+io/ioutil#ReadFile|Path arg 0|io/ioutil@go1.25.7 src/io/ioutil/ioutil.go:41: os.ReadFile(filename)
+io/ioutil#ReadDir|Path arg 0|io/ioutil@go1.25.7 src/io/ioutil/ioutil.go:76: os.ReadDir(dirname)
+io/ioutil#TempFile|Path arg 0|io/ioutil@go1.25.7 src/io/ioutil/tempfile.go:26: os.CreateTemp(dir, pattern)
+io/ioutil#TempDir|Path arg 0|io/ioutil@go1.25.7 src/io/ioutil/tempfile.go:43: os.MkdirTemp(dir, pattern)
+os#CopyFS|Path arg 0|os@go1.25.7 src/os/dir.go: CopyFS(dir, fsys) copies into dir
+os#OpenRoot|Path arg 0|os@go1.25.7 src/os/root.go: OpenRoot(name)
+path/filepath#Walk|Path arg 0|path/filepath@go1.25.7 src/path/filepath/path.go: Walk(root or path)
+path/filepath#WalkDir|Path arg 0|path/filepath@go1.25.7 src/path/filepath/path.go: WalkDir(root or path)
+path/filepath#EvalSymlinks|Path arg 0|path/filepath@go1.25.7 src/path/filepath/path.go: EvalSymlinks(root or path)
+path/filepath#Glob|Path arg 0; Pattern arg 0|path/filepath@go1.25.7 src/path/filepath/match.go: Glob(pattern) reads the folders the pattern names
+os.Root#Open|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#ReadFile|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Stat|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Lstat|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Readlink|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#OpenRoot|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Create|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Remove|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#RemoveAll|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Chown|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Lchown|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Chtimes|Path arg 0|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Rename|Path arg 0; Path arg 1|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Link|Path arg 0; Path arg 1|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Symlink|Path arg 0; Path arg 1|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#OpenFile|Path arg 0; Mode arg 2|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#WriteFile|Path arg 0; Data arg 1; Mode arg 2|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Mkdir|Path arg 0; Mode arg 1|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#MkdirAll|Path arg 0; Mode arg 1|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at
+os.Root#Chmod|Path arg 0; Mode arg 1|os@go1.25.7 src/os/root.go: a name below the folder the Root was opened at

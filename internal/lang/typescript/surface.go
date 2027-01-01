@@ -152,6 +152,21 @@ func (sc *surfaces) starOpen(m *mod, seen map[string]bool) (bool, model.Reason) 
 	return false, model.ReasonInvalid
 }
 
+// defaultIsModule reports a library's declaration file whose default import is the module itself: it states exports, no default and no
+// __esModule, so the code it describes may be CommonJS, whose default import is module.exports (TypeScript's
+// allowSyntheticDefaultImports, which esModuleInterop turns on). Without that setting the import is an error of the program.
+func (m *mod) defaultIsModule() bool {
+	if !m.library || m.h.Dialect != DialectDeclaration || m.script || len(m.es) == 0 {
+		return false
+	}
+	for _, name := range []string{"default", "export=", "__esModule"} {
+		if _, ok := m.esAt[name]; ok {
+			return false
+		}
+	}
+	return true
+}
+
 // exportedNames is ECMA-262 GetExportedNames of a member module: its entries' names, its CommonJS exports, and
 // (never default) the names of its export * modules.
 func (sc *surfaces) exportedNames(m *mod, seen map[string]bool) []string {
@@ -183,7 +198,7 @@ func (sc *surfaces) exportedNames(m *mod, seen map[string]bool) []string {
 			names[n] = true
 		}
 	}
-	if !names["default"] && (names["export="] || (m.cjs && !m.script)) {
+	if !names["default"] && (names["export="] || (m.cjs && !m.script) || m.defaultIsModule()) {
 		names["default"] = true // a default import binds the module value
 	}
 	for _, k := range m.stars {
@@ -255,10 +270,8 @@ func (sc *surfaces) resolve(path, name string, set map[resolveKey]bool) (exportT
 		}
 		return sc.external(path, name), true
 	}
-	for _, e := range m.es {
-		if e.name == name {
-			return sc.entry(m, e, set), true
-		}
+	if i, ok := m.esAt[name]; ok {
+		return sc.entry(m, m.es[i], set), true
 	}
 	if m.cjsWhole >= 0 {
 		t, ok := sc.resolve(sc.factModule(m, m.cjsWhole), name, set) // module.exports = require('./m'): the module is m
@@ -274,12 +287,15 @@ func (sc *surfaces) resolve(path, name string, set map[resolveKey]bool) (exportT
 		if m.cjs && !m.script {
 			return exportTarget{outcome: exNamespace, sym: translate.SymSpec{Kind: model.SymPackage, Pkg: path}}, true
 		}
+		if m.defaultIsModule() {
+			return exportTarget{outcome: exNamespace, sym: translate.SymSpec{Kind: model.SymPackage, Pkg: path}, typeOnly: true}, true
+		}
 		return exportTarget{}, false
 	}
 	if name == "export=" {
 		return exportTarget{}, false // the module value is never reached through export * or open members
 	}
-	if t, ok := sc.valueMember(m, name); ok {
+	if t, ok := sc.valueMember(m, name, set); ok {
 		return t, true
 	}
 	var found *exportTarget

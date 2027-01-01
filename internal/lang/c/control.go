@@ -98,9 +98,67 @@ func DeclStmt(c *cfamily.Ctx, n *cfamily.Node) *ctree.Stmt {
 				}
 			}
 		}
+		if sized := sizedArray(c, v, at); sized != nil {
+			lc.Init, lc.Type = sized, sized.Type
+		} else if buffer(v.T) {
+			lc.Init = storage(lc, at)
+			lc.Type = ctree.PointerTo(lc.Type.Elem)
+		}
 		s.List = append(s.List, &ctree.Stmt{Kind: ctree.StmtLocal, Site: at, Local: lc})
 	}
 	return s
+}
+
+// sizedArray is the value of the variable v where the length of its array is computed as the declaration runs (int a[n]; C11 6.7.6.2): a
+// reference to storage made in that length, as of a buffer (storage). A length that is not greater than zero is undefined, as an index out
+// of range is. nil: v is no such array.
+func sizedArray(c *cfamily.Ctx, v cfamily.Var, at ctree.Site) *ctree.Expr {
+	if len(v.Lengths) == 0 {
+		return nil
+	}
+	of := func(t *ctree.TypeRef, n *cfamily.Node, at ctree.Site) *ctree.Expr {
+		e := &ctree.Expr{Kind: ctree.ExprCollection, Site: at, Type: t, Heap: true}
+		if n != nil {
+			e.Length, e.Panics = c.Value(n), c.MayFail(model.PanicMakeSize)
+		}
+		return e
+	}
+	elem := c.Type(v.T).Elem
+	out := of(ctree.PointerTo(elem), v.Lengths[0], at)
+	in := out
+	for _, n := range v.Lengths[1:] { // an array of arrays: one inner array, at its length, stands for all
+		if n != nil {
+			at = cfamily.Site(n)
+		}
+		in.Args = []*ctree.Expr{of(elem, n, at)}
+		in, elem = in.Args[0], elem.Elem
+	}
+	return out
+}
+
+// buffer reports the type of an array of bytes: a text, or what is read and sent.
+func buffer(t *cfamily.Type) bool {
+	if t == nil || t.Elem == nil || t.Class != "ConstantArray" && t.Class != "VariableArray" {
+		return false
+	}
+	return t.Elem.Builtin == "char" || t.Elem.Builtin == "unsigned char" || t.Elem.Builtin == "signed char"
+}
+
+// storage is the value of the variable lc, a buffer: a reference to storage made where it is declared, with what its initialiser puts there. An
+// array is never passed or assigned as a whole (C11 6.3.2.1): used as a value it is the address of its first element, and what is written
+// through that, here or in a function given it, is written into the variable.
+func storage(lc *ctree.Local, at ctree.Site) *ctree.Expr {
+	switch x := lc.Init; {
+	case x == nil:
+		return &ctree.Expr{Kind: ctree.ExprCollection, Site: at, Type: lc.Type, Heap: true}
+	case x.Kind == ctree.ExprCollection:
+		x.Heap = true
+		return x
+	case x.Kind == ctree.ExprLit: // a string's characters are the elements
+		return &ctree.Expr{Kind: ctree.ExprCollection, Site: x.Site, Type: lc.Type, Heap: true, Args: []*ctree.Expr{x}}
+	default:
+		return x
+	}
 }
 
 // typeDecls are the declarations a declaration statement may hold that declare a type or a name, not storage.

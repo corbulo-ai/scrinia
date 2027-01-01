@@ -82,10 +82,8 @@ var itemKindsInBody = map[string]bool{"function_item": true, "impl_item": true, 
 // closures declares the closures and async blocks of a body in source order: each a closure callable whose parent
 // is the innermost enclosing callable, its ordinal among that parent's (from 1), named <parent>.closure<k>.
 func (fw *fragWriter) closures(n treesitter.Node, parent model.DeclIx, task int, parentName, parentKey string, tc tctx, ord *uint32, c0 *cond) {
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok {
-			fw.closuresAt(c, parent, task, parentName, parentKey, tc, ord, c0)
-		}
+	for _, c := range n.NamedChildren() {
+		fw.closuresAt(c, parent, task, parentName, parentKey, tc, ord, c0)
 	}
 }
 
@@ -163,8 +161,8 @@ func (fw *fragWriter) closuresAt(c treesitter.Node, parent model.DeclIx, task in
 
 // hasToken reports an anonymous child token with the text.
 func (ty *typer) hasToken(n treesitter.Node, text string) bool {
-	for i := range n.ChildCount() {
-		if c, ok := n.Child(i); ok && !c.IsNamed() && ty.w.text(c) == text {
+	for _, c := range n.Children() {
+		if !c.IsNamed() && ty.w.text(c) == text {
 			return true
 		}
 	}

@@ -1,8 +1,7 @@
 package translate
 
 import (
-	"fmt"
-	"strings"
+	"encoding/binary"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
@@ -15,7 +14,8 @@ type tables struct {
 	addL  func(model.LitKind, uint64, model.StrIx) model.LitIx
 	syms  map[SymSpec]model.SymIx
 	types map[string]model.TypeIx
-	lits  map[string]model.LitIx
+	lits  map[litKey]model.LitIx
+	key   []byte // the last type's key (typ)
 }
 
 func (t *tables) optStr(s string) model.StrIx {
@@ -34,34 +34,50 @@ func (t *tables) sym(s SymSpec) model.SymIx {
 	return ix
 }
 
-// typeKey is the structural identity of a type row.
-func typeKey(s model.TypeSpec) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d/%d/%d/%d/%d/%d/%d/%d", s.Kind, s.Basic, s.Bits, s.Flags, s.Elem, s.Key, s.Sym, s.Len)
+// typeKey appends the structural identity of a type row to b: its columns, each ending where it ends (uvarints).
+func typeKey(b []byte, s *model.TypeSpec) []byte {
+	add := func(v uint64) { b = binary.AppendUvarint(b, v) }
+	add(uint64(s.Kind))
+	add(uint64(s.Basic))
+	add(uint64(s.Bits))
+	add(uint64(s.Flags))
+	add(uint64(s.Elem))
+	add(uint64(s.Key))
+	add(uint64(s.Sym))
+	add(uint64(s.Len))
 	if s.Kind == model.TypeLiteral {
-		fmt.Fprintf(&b, "/lit%d", s.Lit) // two literal types of one base are two types
+		add(uint64(s.Lit)) // two literal types of one base are two types
 	}
-	for _, m := range s.Members {
-		fmt.Fprintf(&b, "|%d/%d/%d/%d", m.Kind, m.Name, m.Type, m.Tag)
-		if m.Flags != 0 {
-			fmt.Fprintf(&b, "/%d", m.Flags) // an optional or read-only member is another member
-		}
+	for i := range s.Members {
+		m := &s.Members[i]
+		add(uint64(m.Kind))
+		add(uint64(m.Name))
+		add(uint64(m.Type))
+		add(uint64(m.Tag))
+		add(uint64(m.Flags)) // an optional or read-only member is another member
 	}
-	return b.String()
+	return b
 }
 
 func (t *tables) typ(s model.TypeSpec) model.TypeIx {
-	k := typeKey(s)
-	if ix, ok := t.types[k]; ok {
+	t.key = typeKey(t.key[:0], &s)
+	if ix, ok := t.types[string(t.key)]; ok {
 		return ix
 	}
 	ix := t.addT(s)
-	t.types[k] = ix
+	t.types[string(t.key)] = ix
 	return ix
 }
 
+// litKey is the identity of a literal.
+type litKey struct {
+	kind model.LitKind
+	bits uint64
+	text string
+}
+
 func (t *tables) lit(k model.LitKind, bits uint64, text string) model.LitIx {
-	key := fmt.Sprintf("%d/%d/%s", k, bits, text)
+	key := litKey{k, bits, text}
 	if ix, ok := t.lits[key]; ok {
 		return ix
 	}

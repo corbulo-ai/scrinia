@@ -1,0 +1,138 @@
+-- src/main/java/m/Main.java --
+package m;
+
+public final class Main {
+    private int f;
+    private long wide;
+    static int g;
+
+    public static void main(String[] args) {
+        Main m = new Main();
+        System.out.println(m.field(1, m) + guarded(1, 2) + either(1, true) + mixed(1, 2L, (short) 1) + sw(1, 2) + looped(3)
+            + stat(1) + text("a", null) + replaced(1, 2, true) + raised("1") + shared(1, args.length == 0 ? null : new int[2], new int[2]));
+    }
+
+    void reset() { f = 0; }
+
+    void deeper() { reset(); }
+
+    int field(int x, Main other) {
+        if (f != 0) {
+            x = x / f; // Safe MODEL Eq(f@19,22,20, 0) if Ne(f@19,22,20, 0)
+        }
+        if (f != 0) {
+            other.f = 0;
+            x = x / f; // Gap MODEL Eq(f@24, 0) if Ne(f@19,22,20, 0)
+        }
+        if (this.f != 0) {
+            deeper();
+            x = x / f; // Gap MODEL Eq(f@28, 0) if Ne(f@26, 0)
+        }
+        if (wide != 0) {
+            x = (int) (x / wide); // Safe MODEL Eq(wide@30,31, 0) if Ne(wide@30,31, 0)
+        }
+        return x;
+    }
+
+    static int stat(int x) {
+        if (g > 0) {
+            return x / g; // Safe MODEL Eq(java/program.m.Main.g@37,38, 0) if Gt(java/program.m.Main.g@37,38, 0)
+        }
+        return 0;
+    }
+
+    static int guarded(int x, int y) {
+        if (y == 0 || x < 0) {
+            throw new IllegalArgumentException("y");
+        }
+        return x / y; // Safe MODEL Eq(y, 0) if not Either(Eq(y, 0), Lt(x, 0))
+    }
+
+    static int either(int x, boolean b) {
+        int n = b ? 1 : 2;
+        n += 1;
+        return x % n; // Safe MODEL Eq(AddWraps(Meet(1, 2), 1), 0)
+    }
+
+    static int mixed(int x, long y, short z) {
+        int c = (int) y;
+        if (y > 0) {
+            x = x / c; // Gap MODEL Eq(ResizeWraps(y), 0) if Gt(y, 0)
+        }
+        x = x / (z | 1); // Safe MODEL Eq(Or(ResizeWraps(z), 1), 0)
+        x = x / (z >>> 31 | 2); // Safe MODEL Eq(Or(UShr(ResizeWraps(z), 31), 2), 0)
+        return x / (char) z; // Gap MODEL Eq(ResizeWraps(ResizeWraps(z)), 0)
+    }
+
+    static int sw(int x, int y) {
+        switch (y) {
+            case 0:
+                return 0;
+            case 1:
+            case 2:
+                return x / y; // Safe MODEL Eq(y, 0)
+            default:
+                return x / y; // Safe MODEL Eq(y, 0) if not Eq(y, 0) and not Eq(y, 1) and not Eq(y, 2)
+        }
+    }
+
+    static int looped(int x) {
+        int n = 0;
+        do {
+            n++;
+        } while (n < x);
+        return x / n; // Gap MODEL Eq(AddWraps(ByLoop n@81, 1), 0) if not Lt(AddWraps(ByLoop n@81, 1), x)
+    }
+
+    static int text(String s, Integer boxed) {
+        int n = 10 / s.length(); // Gap MODEL Eq(Call@87, 0)
+        return n / boxed; // Gap MODEL Eq(Convert Value@88, 0)
+    }
+
+    static int replaced(int x, int y, boolean b) {
+        int n;
+        if (b) {
+            n = y;
+        } else {
+            n = 4;
+        }
+        if (y <= 0) {
+            y = 1;
+        }
+        return x / n + // Gap MODEL Eq(Meet(y, 4), 0)
+            x / y; // Gap, else Safe MODEL Eq(Meet(y, Which(1, y)), 0)
+    }
+
+    static int raised(String s) {
+        int n = 1;
+        try {
+            n = Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return 1 / n; // Gap MODEL Eq(ByRaise n@108, 0) if Untold @109
+        } finally {
+            g = 1;
+        }
+        return 1 / n; // Gap MODEL Eq(Call@108, 0)
+    }
+
+    static void clear() { g = 0; }
+
+    static void clearFurther(int[] xs) { clear(); xs[0] = 0; }
+
+    static int shared(int x, int[] xs, int[] ys) {
+        if (g != 0) {
+            clearFurther(ys);
+            x = x / g; // Gap MODEL Eq(java/program.m.Main.g@124, 0) if Ne(java/program.m.Main.g@122, 0)
+        }
+        if (xs[0] != 0) {
+            x = x / xs[0]; // Safe MODEL Eq([]@126,127, 0) if Ne([]@126,127, 0)
+            ys[0] = 0;
+            x = x / xs[0]; // Gap MODEL Eq([]@129, 0) if Ne([]@126,127, 0)
+        }
+        if (xs[1] != 0) {
+            clearFurther(xs);
+            x = x / xs[1]; // Gap MODEL Eq([]@133, 0) if Ne([]@131, 0)
+        }
+        return x;
+    }
+}

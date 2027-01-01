@@ -341,8 +341,7 @@ func (dw *declWriter) sourceHash(d model.DeclIx, kind model.AttributeKind, name 
 // not read.
 func (dw *declWriter) paramTypes(n treesitter.Node, kinds ...string) []*typeExpr {
 	var out []*typeExpr
-	for i := range n.NamedChildCount() {
-		c, _ := n.NamedChild(i)
+	for _, c := range n.NamedChildren() {
 		if !slices.Contains(kinds, dw.w.kind(c)) {
 			continue
 		}

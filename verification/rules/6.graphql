@@ -1,0 +1,11 @@
+# rule 6: A request can set only the fields meant for it, so users cannot raise their own rights.
+# kind: proof
+# names: AdminController.CreateUser and CreateAccount are of an example (versity/versitygw): the handler that takes a body, and what saves the account. The field list is of usual names for rights; add the repository's own.
+# limits: The proof asks that each field which the handler reads of the body is tested before the function ends. That a body is written whole into a stored object is not seen by it when no field is read: a type with a rights field that is filled by a decoder has to be read by hand.
+# limits: `rights` lists every write of a rights field and whether its value comes from a request: `reached` breaks the rule unless an administrator sends it, `incomplete` is not "none". prove says "not checked" of these rows, which is expected.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ bodies: functions(named: "AdminController.CreateUser", match: EndsWith) { total complete rows(first: 20) { name place
+    ops(op: [FieldRead]) { total complete rows(first: 100) { id place access { path }
+      must_be_tested: then(op: [Operator], same: Result, claim: EveryPath) { result witness gaps { reason place } } } } } }
+  rights: ops(op: [FieldWrite], field: ["Role", "IsAdmin", "Admin", "Permissions", "Scopes"]) { total complete
+    cohorts(along: Origins, target: {input: true, threat: [remote]}) { key count exact rows(first: 100) { place name reached path } } } }

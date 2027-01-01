@@ -45,8 +45,11 @@ const (
 	KeySetBytesPerSet                             // measured live heap bytes the below run's key-set interning holds per distinct set
 	KeySetBytesPerMember                          // measured live heap bytes the below run's key-set interning holds per member of a set
 	RelationBytesPerFact                          // heap bytes a relation's tabulation's fact table holds per fact
+	RouterUsesWork                                // steps the wiring run may take to follow where the routers of a generation go
+	RoutesWork                                    // steps the routes question may take
+	WrapsWork                                     // steps the wiring run may take to work out what runs in front of the routes
 
-	lastLimit = RelationBytesPerFact // the last limit: the report's table iterates up to it
+	lastLimit = WrapsWork // the last limit: the report's table iterates up to it
 )
 
 // Role is what a limit is for: a limit exists only to partition, to schedule, or as a fuse.
@@ -201,6 +204,35 @@ var fixed = map[LimitID]Limit{
 			"(336,544 in this repository's backend, LinkShardRows: a visited caller site is one argument row), 43,077,632, " +
 			"rounded up to a power of two. Measured on one repository; a run reports its unit charging most (the Written " +
 			"line \"parameter classes work of the unit charging most\") for the second"},
+	RouterUsesWork: {Name: "RouterUsesWork", Role: RoleFuse, Value: 1 << 25,
+		Prevents: "a graph held back by one question of its publication: where a router goes in a program whose types hold each other in circles",
+		Measured: []Measurement{
+			{Repository: "Sei", Observed: 3_354_735, Unit: "the wiring run whole (its steps), the most of the generations at hand"},
+			{Repository: "dYdX", Observed: 497_333, Unit: "the wiring run whole (its steps)"}},
+		Bounds: "edges and set members the wiring run's router uses may read (memgraph run.scanSteps). Past it no router's uses are " +
+			"stated: whether it is mounted anywhere else is open, reason Budget, for each of them. The routes, their handlers and " +
+			"the mounts their own answers name are not touched",
+		Derivation: "fixed: 10× the most measured (3,354,735 steps of the whole wiring run on Sei), rounded to a power of two. It counts " +
+			"work and never time or memory, so a generation is the same on every machine and at any claim"},
+	RoutesWork: {Name: "RoutesWork", Role: RoleFuse, Value: 1 << 20,
+		Prevents: "a list of routes that never comes, where the program's types hold each other in circles (RouterUsesWork)",
+		Measured: []Measurement{
+			{Repository: "Sei", Observed: 3_270, Unit: "the routes question (its steps, from 115 registrations), the most of thirteen generations"},
+			{Repository: "Grafana", Observed: 736, Unit: "the routes question (its steps, from 51 registrations)"}},
+		Bounds: "edges and set members the routes question may read (memgraph run.scanSteps). Past it the routes found stand, and " +
+			"each registration it started from has a break, reason Budget: the answer is never complete",
+		Derivation: "fixed: 320× the most measured (3,270 steps on Sei), and seconds of a reader's time"},
+	WrapsWork: {Name: "WrapsWork", Role: RoleFuse, Value: 1 << 28,
+		Prevents: "a graph that is never published, where what runs in front of its routes calls a large part of the program",
+		Measured: []Measurement{
+			{Repository: "LiteLLM", Observed: 2_310_665, Unit: "the middleware chains (Stats.WrapWork), the most of six projects"},
+			{Repository: "Swiss Post e-voting", Observed: 26_373, Unit: "the middleware chains of 89 routes (Stats.WrapWork), its libraries read"},
+			{Repository: "coder", Observed: 150, Unit: "the middleware chains (Stats.WrapWork)"}},
+		Bounds: "steps the wiring run's middleware chains may take (memgraph Stats.WrapWork). Past it the chain of each route not yet " +
+			"worked out is open, with no row, and says why. The routes, their handlers and their mounts are not touched",
+		Derivation: "fixed: 100× the most measured, rounded up to a power of two, and seconds of work: a search that follows every way ends " +
+			"there. It counts work and never time, so a generation is the " +
+			"same on every machine"},
 	HeldBytesPerPartByte: {Name: "HeldBytesPerPartByte", Role: RoleScheduling, Value: 10,
 		Prevents: "a publication run charging the whole claim whatever the generation's size, so a small repository's charges " +
 			"stand far above its use, or charging its held generation at twice what it holds, so a unit's measured growth " +

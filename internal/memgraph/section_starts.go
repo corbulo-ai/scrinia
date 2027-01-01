@@ -15,8 +15,9 @@ import (
 // tagStarts states, on each node of answer s asked from two or more starts, the starts that reach it over the
 // question's result edges (query.Node.Starts): what the answer from that start alone holds, which a consumer
 // splitting an answer by start reads instead of re-reading the edges from each start. It reads the run's result
-// (res), not the placed answer, so an answer that leaves out its paths (MembersOnly, ResultsOnly) tags its nodes as
-// the whole answer does.
+// (res), not the placed answer, so an answer that leaves out its paths (ResultsOnly) tags its nodes as
+// the whole answer does. One read for its groups or their members (GroupsOnly, MembersOnly) has no tags: nobody splits it by start,
+// and from every function of a large program they are more than all else of it.
 //
 // Each (node, start) pair is reached once and propagated along the node's out-edges once, so work is the result's
 // edges times the starts reaching their source and memory is the pairs reached: what the tags themselves hold. A
@@ -26,7 +27,7 @@ import (
 //
 // The tags are part of the answer, so they are charged to the unit meter ctx carries with its nodes (answerCharge).
 func (gr *Graph) tagStarts(ctx context.Context, res *Result, s *query.Section) error {
-	if s == nil || len(s.Query.Starts) < 2 || res.Desc.StartsAsOne || res.sources != nil { // a kept lane's nodes are of every question's starts
+	if s == nil || len(s.Query.Starts) < 2 || res.Desc.StartsAsOne || res.untagged || res.sources != nil { // a kept lane's nodes are of every question's starts
 		return nil
 	}
 	startIx := make(map[string]int, len(s.Query.Starts))

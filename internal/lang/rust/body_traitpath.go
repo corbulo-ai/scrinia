@@ -20,9 +20,8 @@ func (x *bx) qualifiedPath(n treesitter.Node) (self, trait treesitter.Node, name
 	if !ok || x.w.kind(br) != "bracketed_type" {
 		return self, trait, "", false
 	}
-	for i := range br.NamedChildCount() {
-		c, ok := br.NamedChild(i)
-		if !ok || x.w.kind(c) != "qualified_type" {
+	for _, c := range br.NamedChildren() {
+		if x.w.kind(c) != "qualified_type" {
 			continue
 		}
 		s, okS := x.child(c, "type")

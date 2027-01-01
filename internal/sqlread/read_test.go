@@ -354,7 +354,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 	ix := all[1]
 	require.Equal(t, KindCreateIndex, ix.Kind, ix.Gap)
-	assert.Equal(t, IndexDef{Name: "idx_one_running", Table: Name{Name: "analysis_runs"}, Columns: []string{"project_id"}, Unique: true, Partial: true}, *ix.Index)
+	assert.Equal(t, IndexDef{Name: "idx_one_running", Table: Name{Name: "analysis_runs"}, Columns: []string{"project_id"}, Unique: true, Partial: true, Where: "status = 'running'"}, *ix.Index)
 
 	al := all[2]
 	require.Equal(t, KindAlterTable, al.Kind, al.Gap)

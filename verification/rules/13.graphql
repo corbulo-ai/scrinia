@@ -1,0 +1,11 @@
+# rule 13: When access ends (expiry, logout, password change, block), every session, token and open connection loses it at once.
+# kind: proof
+# names: all of them are oauth2-proxy's (SignOut, ClearSessionCookie, Manager.Clear, Store.Clear, SessionStore.Load, IsExpired, Age); put in the repository's own ways to end access, its stores and its age test.
+# limits: Covers logout and the age test after a session is loaded. A way that leaves with an error first comes out Broken. Password change, a blocked user, open connections, other sessions of the same user and tokens that stay valid without a store are not covered: each needs a row of its own.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ out: functions(named: "*SignOut") { total complete rows(first: 50) { name place
+    must_end_cookie: then(callee: ["ClearSessionCookie", "SessionStore.Clear"], claim: EveryPath) { result witness } } }
+  clear: functions(named: "Manager.Clear") { total complete rows(first: 50) { name place
+    must_end_stored: then(callee: ["persistence.Store.Clear"], claim: EveryPath) { result witness } } }
+  load: ops(callee: ["sessions.SessionStore.Load"], op: [Call]) { total complete rows(first: 50) { id place
+    must_test_age: then(callee: ["SessionState.IsExpired", "SessionState.Age"], claim: EveryPath) { result witness } } } }

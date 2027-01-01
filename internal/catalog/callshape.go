@@ -30,6 +30,12 @@ const (
 	FormFunction            // the argument is passed and is a function value
 	FormNotFunction         // the argument is passed and is not a function value
 	FormNotList             // the argument is passed and is no list (an array, a tuple)
+	FormList                // the argument is passed and is a list
+	FormTrue                // the argument is passed and is written as true
+	FormNotTrue             // the argument is not passed, or is written as a constant that is not true
+	FormText                // the argument is passed and is a text
+	FormSet                 // the member that Subject.Field names is given a value that holds: true, a text that is not empty
+	FormNotSet              // that member is not given, or its value does not hold; so is it where the argument is not passed, or is no options object
 )
 
 // validCondition checks a condition stated over an argument's form: it names a whole argument inside the signature
@@ -39,10 +45,12 @@ func validCondition(c *Condition, params uint8) error {
 		return nil
 	}
 	switch {
-	case c.Form > FormNotList:
+	case c.Form > FormNotSet:
 		return fmt.Errorf("argument form %d is not a form", c.Form)
-	case c.Subject.Kind != model.PositionArg || c.Subject.Below || c.Subject.Part != PartWhole || c.Subject.Field != "":
+	case c.Subject.Kind != model.PositionArg || c.Subject.Below || c.Subject.Part != PartWhole:
 		return errors.New("an argument-form condition names a whole argument")
+	case (c.Subject.Field != "") != (c.Form >= FormSet):
+		return errors.New("an argument-form condition names a whole argument, or a member of one that is set or not (FormSet, FormNotSet)")
 	case c.Path != "" || c.Measure != "" || c.Operator != "" || c.Literal != "" || c.LiteralKind != "":
 		return errors.New("an argument-form condition compares nothing")
 	case c.Subject.Index >= params && !trailing(c.Subject.Index):

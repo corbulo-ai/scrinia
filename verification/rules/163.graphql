@@ -1,0 +1,12 @@
+# rule 163: Work started in the background (task, thread, process) is waited for or told to stop, and it ends when told.
+# kind: proof
+# names: none of a repository; the task and thread starters are those of the Python and Rust libraries, add those of other libraries
+# limits: asks only that the function that starts the work waits for it on every path; work that lives on by design, or is stopped by a cancel or waited for elsewhere, comes out as Broken.
+# limits: a wait for any group counts, not only for this work. That the work ends when told is not asked, and started processes are only covered where the library call counts as a start.
+# checked: on two repositories, 5 Broken read: 2 real, 3 false, 0 unclear.
+{ goroutines: ops(effect: [Spawn], language: "Go") { total complete rows(first: 100) { id place
+    must_joined: then(effect: [Join], claim: EveryPath) { result } } }
+  tasks: ops(callee: ["asyncio.create_task", "asyncio.ensure_future", "asyncio.to_thread", "ThreadPoolExecutor.submit", "tokio.task::spawn::spawn", "std.thread::spawn"], match: EndsWith, op: [Call, OpaqueCall]) { total complete rows(first: 100) { id place
+    must_awaited: then(op: [Await], same: Result, claim: EveryPath) { result } } }
+  threads: ops(callee: ["threading.Thread.start"], match: EndsWith, op: [Call, OpaqueCall]) { total complete rows(first: 100) { id place
+    must_joined: then(effect: [Join], claim: EveryPath) { result } } } }

@@ -44,13 +44,24 @@ func (r StoreRule) call(b *model.Body, c model.OpIx) storeCall {
 type StoreRules interface {
 	Method(pkg, typ, m string) (StoreRule, bool)
 	Named(m string) bool
+	// Methods are the library methods named m that have a rule, by package and type.
+	Methods(m string) []StoreMethod
 	Returns(pkg, recv, name string) [][2]string
+	// Made reports whether a rule makes an object (Returns) of a library type that has a method named m with a rule (Method, or Rows):
+	// only then can the origins of a receiver tell a rule for a call of m on it.
+	Made(m string) bool
 	// Rows reports whether method m of library type pkg.typ returns the rows of the statement its receiver last ran
 	// (EffectStatementRows: a cursor's fetchone)
 	Rows(pkg, typ, m string) bool
 	// Handle is the collection, and field ("" for the collection's own), a repository type of path typ stands for in
 	// the statements a query builder makes (diesel's `folders::table`, `folders::columns::uuid`)
 	Handle(typ string) (coll, field string, ok bool)
+}
+
+// StoreMethod is a library method with its store rule: the method of type Typ of package Pkg.
+type StoreMethod struct {
+	Pkg, Typ string
+	Rule     StoreRule
 }
 
 // PersistRun is the generation's persisted-data run (model.PersistRecord), made once when the generation is published,
@@ -271,6 +282,11 @@ func (gr *Graph) PersistRun(ctx context.Context, schemaLangs map[model.LanguageI
 						return nil, err
 					}
 				}
+				if own.docs[uint32(c)] {
+					if err := pr.documents(uint32(c), f); err != nil {
+						return nil, err
+					}
+				}
 			}
 		}
 	}
@@ -285,6 +301,7 @@ func (gr *Graph) PersistRun(ctx context.Context, schemaLangs map[model.LanguageI
 	gr.prof.Count("steps", own.work+asked)
 	gr.prof.Count("parts relations", pr.nr.partsWaves)
 	gr.prof.Count("parts asked late", pr.nr.partsLate)
+	gr.prof.Count("values whose origins were asked", int64(len(pr.ends)))
 	if err := charge(); err != nil {
 		return nil, err
 	}
@@ -308,7 +325,8 @@ type persistRun struct {
 	nr    *networkRun
 	rules StoreRules
 	// ifaceImpls: per repository interface, the library types converted to it (impls)
-	ifaceImpls map[[2]string]map[[2]string]bool
+	ifaceResults map[[2]string][]string // resultsOf
+	ifaceImpls   map[[2]string]map[[2]string]bool
 	// typed: per value node, the library types it may be (typesOf), being computed when nil; roots its origins'
 	// ends (rootsOf)
 	typed map[uint32][][2]string
@@ -572,27 +590,7 @@ func (pr *persistRun) storeCalls(fn uint32, f *fnInfo, calls []storeCall, others
 // interface's, not the call's: any value converted to the interface may arrive (a pool here, a transaction there),
 // and their rules must agree on where the statement is.
 func (pr *persistRun) byCallee(f *fnInfo, c model.OpIx) (storeCall, bool) {
-	gr := pr.gr
-	v := f.value(uint32(c))
-	method, iface, dispatch := "", [2]string{}, false
-	gr.Fwd.Edges(v, graphaccess.FamLink, func(k uint32) {
-		x := gr.Fwd.To[k]
-		if !callKinds[gr.Fwd.Kind[k]] || gr.Kinds[x] != KindCallable || gr.Fn(x) || int(x) >= len(gr.cl.Nodes.Kind) {
-			return
-		}
-		nd := &gr.cl.Nodes
-		if nd.Name[x] == model.NoStr || nd.Pkg[x] == model.NoStr || method != "" && !dispatch {
-			return
-		}
-		// a dispatch node is named by its interface; a library method no rows of the call state (one named by the
-		// source in a dependency the index does not hold) by its receiver type, a library function by its package
-		method = gr.cl.Strings.At(nd.Name[x])
-		iface = [2]string{model.PackageImportPath(gr.cl.Strings.At(nd.Pkg[x])), ""}
-		if nd.Recv[x] != model.NoStr {
-			iface[1] = gr.cl.Strings.At(nd.Recv[x])
-		}
-		dispatch = nd.Kind[x] == model.LinkUnitDispatch
-	})
+	method, iface, dispatch := pr.namedCallee(f, c)
 	if method == "" || !pr.rules.Named(method) {
 		return storeCall{}, false
 	}
@@ -626,9 +624,124 @@ func (pr *persistRun) byCallee(f *fnInfo, c model.OpIx) (storeCall, bool) {
 		rule, found = r, true
 	}
 	if !found {
-		return storeCall{}, false
+		if rule, found = pr.byResults(f.b, c, method, iface); !found {
+			return storeCall{}, false
+		}
 	}
 	return rule.call(f.b, c), true
+}
+
+// namedCallee is what call c of f calls by the name alone of the graph's own code, as the call's link states it: a method of an interface, whose
+// name iface then is, through its dispatch node; a method of a library type; or a library's function. "" where it is none.
+func (pr *persistRun) namedCallee(f *fnInfo, c model.OpIx) (method string, iface [2]string, dispatch bool) {
+	gr := pr.gr
+	v := f.value(uint32(c))
+	gr.Fwd.Edges(v, graphaccess.FamLink, func(k uint32) {
+		x := gr.Fwd.To[k]
+		if !callKinds[gr.Fwd.Kind[k]] || gr.Kinds[x] != KindCallable || gr.Fn(x) || int(x) >= len(gr.cl.Nodes.Kind) {
+			return
+		}
+		nd := &gr.cl.Nodes
+		if nd.Name[x] == model.NoStr || nd.Pkg[x] == model.NoStr || method != "" && !dispatch {
+			return
+		}
+		// a dispatch node is named by its interface; a library method no rows of the call state (one named by the
+		// source in a dependency the index does not hold) by its receiver type, a library function by its package
+		method = gr.cl.Strings.At(nd.Name[x])
+		iface = [2]string{model.PackageImportPath(gr.cl.Strings.At(nd.Pkg[x])), ""}
+		if nd.Recv[x] != model.NoStr {
+			iface[1] = gr.cl.Strings.At(nd.Recv[x])
+		}
+		dispatch = nd.Kind[x] == model.LinkUnitDispatch
+	})
+	return method, iface, dispatch
+}
+
+// byResults is the store rule that call c of method m on an interface has by what it returns, where the program gives the interface no
+// library type (the caller is in another repository): the methods of that name of the library whose own types the results are (pgx's Rows,
+// database/sql's Result), which nothing else makes; of a bulk write, whose result may be a number, the library that the results of the
+// interface's other methods are of. Their rules must agree, and the text of a statement must be a string.
+func (pr *persistRun) byResults(b *model.Body, c model.OpIx, m string, iface [2]string) (rule StoreRule, found bool) {
+	results := resultPackages(b, c)
+	for _, r := range pr.rules.Methods(m) {
+		from := results
+		if r.Rule.Query == model.NoIndex {
+			from = pr.resultsOf()[iface]
+		}
+		if !slices.ContainsFunc(from, func(pkg string) bool { return pkg == r.Pkg || strings.HasPrefix(pkg, r.Pkg+"/") }) {
+			continue
+		}
+		if found && r.Rule != rule {
+			return StoreRule{}, false
+		}
+		rule, found = r.Rule, true
+	}
+	return rule, found && (rule.Query == model.NoIndex || isText(b, c, rule.Query))
+}
+
+// resultPackages are the packages of the named types that call c returns.
+func resultPackages(b *model.Body, c model.OpIx) []string {
+	var out []string
+	add := func(t model.TypeIx) {
+		if pkg, _, ok := namedType(b, t); ok {
+			out = append(out, pkg)
+		}
+	}
+	t := b.Ops.Type[c]
+	if int(t) >= len(b.Types.Kind) || b.Types.Kind[t] != model.TypeTuple {
+		add(t)
+		return out
+	}
+	for _, x := range typeMembers(b, t) {
+		add(b.TypeMembers.Type[x])
+	}
+	return out
+}
+
+// resultsOf are, per interface, the packages of what the calls of its methods that have the name of a store rule return, computed once.
+func (pr *persistRun) resultsOf() map[[2]string][]string {
+	if pr.ifaceResults != nil {
+		return pr.ifaceResults
+	}
+	pr.ifaceResults = map[[2]string][]string{}
+	for _, f := range pr.gr.fns {
+		if f == nil || f.absent {
+			continue
+		}
+		for i, k := range f.b.Ops.Kind {
+			if k != model.OpCall {
+				continue
+			}
+			pkgs := resultPackages(f.b, model.OpIx(i))
+			if len(pkgs) == 0 {
+				continue
+			}
+			if m, iface, dispatch := pr.namedCallee(f, model.OpIx(i)); dispatch && pr.rules.Named(m) {
+				pr.ifaceResults[iface] = append(pr.ifaceResults[iface], pkgs...)
+			}
+		}
+	}
+	return pr.ifaceResults
+}
+
+// isText reports whether operand slot of call c is a string.
+func isText(b *model.Body, c model.OpIx, slot uint32) bool {
+	v, ok := b.CallOperand(c, slot)
+	if !ok || int(v) >= len(b.Ops.Type) {
+		return false
+	}
+	t := b.Ops.Type[v]
+	return int(t) < len(b.Types.Kind) && b.Types.Basic[t] == model.BasicString
+}
+
+// typeMembers are the rows of type t's members in b.
+func typeMembers(b *model.Body, t model.TypeIx) []uint32 {
+	span := b.Types.Members[t]
+	out := make([]uint32, 0, span.N)
+	for x := span.Off; x < span.Off+span.N; x++ {
+		out = append(out, x)
+	}
+	return out
 }
 
 // ruleParams are the parameters call c binds by rule r (none when it states no parameters, or the call does not
@@ -731,7 +844,7 @@ func (pr *persistRun) onUntyped(f *fnInfo, c model.OpIx) (storeCall, bool, error
 	}
 	var rule StoreRule
 	found := false
-	ts, err := pr.typesOf(f.value(uint32(recv)))
+	ts, err := pr.receiverTypes(f, recv, method)
 	if err != nil {
 		return storeCall{}, false, err
 	}
@@ -781,7 +894,7 @@ func (pr *persistRun) fetches(fn uint32, f *fnInfo, first int) {
 		if !ok || int(recv) >= len(b.Ops.Kind) {
 			continue
 		}
-		ts, err := pr.typesOf(f.value(uint32(recv)))
+		ts, err := pr.receiverTypes(f, recv, m)
 		if err != nil {
 			pr.unreadCall(fn, model.OpIx(i), err)
 			continue
@@ -923,6 +1036,17 @@ func (pr *persistRun) unreadCall(fn uint32, c model.OpIx, err error) {
 	pr.gaps = append(pr.gaps, persistGap{fn: fn, op: c, reason: model.ReasonInternalFailure, detail: err.Error()})
 }
 
+// receiverTypes are the library types receiver recv of a call of method m in f may be (typesOf), those that matter to m's rules: the
+// origins of a value of no stated type are a question of their own, asked only where a type they can come to has such a rule
+// (StoreRules.Made). A method name as common as each or find has rules on types that no rule makes; asked for all the same, each call
+// of that name in the program was a question whose answer was known before to be of no use.
+func (pr *persistRun) receiverTypes(f *fnInfo, recv model.Operand, m string) ([][2]string, error) {
+	if _, _, stated := namedType(f.b, f.b.Ops.Type[recv]); !stated && !pr.rules.Made(m) {
+		return nil, nil
+	}
+	return pr.typesOf(f.value(uint32(recv)))
+}
+
 // typesOf are the library types value node v may be: its op's own named type where the front end states one, else
 // those of the calls its origins end at — a library callee's result types (its rules' ResultTypes), or an opaque
 // method call's on the types of its own receiver. Computed once per value; a cycle of values types nothing.
@@ -1000,7 +1124,8 @@ func (pr *persistRun) typesOf(v uint32) ([][2]string, error) {
 
 // impls are, per interface type, the named types the program converts to it (an implicit conversion at an
 // assignment, an argument, a return: Convert ToInterface), computed once per run. Which of them are library store
-// types is the rules' to say: a store rule names a library method.
+// types is the rules' to say: a store rule names a library method. A type converted to an interface without a name counts for each interface
+// embedded in it, whose methods are then called on it (a field `dbtx interface { DBTX; Begin() }`).
 func (pr *persistRun) impls() map[[2]string]map[[2]string]bool {
 	if pr.ifaceImpls != nil {
 		return pr.ifaceImpls
@@ -1016,8 +1141,8 @@ func (pr *persistRun) impls() map[[2]string]map[[2]string]bool {
 			if k != model.OpConvert || model.ConvertKind(o.Sub[i]) != model.ConvertToInterface {
 				continue
 			}
-			ipkg, iname, ok := namedType(f.b, o.Type[i])
-			if !ok {
+			ifaces := interfacesOf(f.b, o.Type[i])
+			if len(ifaces) == 0 {
 				continue
 			}
 			a := uint32(o.A[i])
@@ -1028,24 +1153,43 @@ func (pr *persistRun) impls() map[[2]string]map[[2]string]bool {
 			if !ok {
 				continue
 			}
-			key := [2]string{ipkg, iname}
-			if out[key] == nil {
-				out[key] = map[[2]string]bool{}
+			for _, key := range ifaces {
+				if out[key] == nil {
+					out[key] = map[[2]string]bool{}
+				}
+				out[key][[2]string{cpkg, cname}] = true
 			}
-			out[key][[2]string{cpkg, cname}] = true
 		}
 	}
 	pr.ifaceImpls = out
 	return out
 }
 
-// namedType is the import path of the package and the name of type t of body b, through pointers, when it is a named
-// type.
+// interfacesOf are the named interfaces whose methods a value of interface type t has by name: t itself, or of one without a name those
+// embedded in it.
+func interfacesOf(b *model.Body, t model.TypeIx) [][2]string {
+	if pkg, name, ok := namedType(b, t); ok {
+		return [][2]string{{pkg, name}}
+	}
+	if int(t) >= len(b.Types.Kind) || b.Types.Kind[t] != model.TypeInterface {
+		return nil
+	}
+	var out [][2]string
+	for _, x := range typeMembers(b, t) {
+		if b.TypeMembers.Kind[x] == model.MemberEmbedded {
+			out = append(out, interfacesOf(b, b.TypeMembers.Type[x])...)
+		}
+	}
+	return out
+}
+
+// namedType is the import path of the package and the name of type t of body b, through pointers, when it is a named type, or one of a
+// library that is not held which the source names.
 func namedType(b *model.Body, t model.TypeIx) (pkg, name string, ok bool) {
 	for int(t) < len(b.Types.Kind) && b.Types.Kind[t] == model.TypePointer {
 		t = b.Types.Elem[t]
 	}
-	if int(t) >= len(b.Types.Kind) || b.Types.Kind[t] != model.TypeNamed || int(b.Types.Sym[t]) >= len(b.Syms.Name) {
+	if int(t) >= len(b.Types.Kind) || b.Types.Kind[t] != model.TypeNamed && b.Types.Kind[t] != model.TypeUnresolved || int(b.Types.Sym[t]) >= len(b.Syms.Name) {
 		return "", "", false
 	}
 	s := b.Types.Sym[t]
@@ -1497,6 +1641,9 @@ func (pr *persistRun) call(fn uint32, f *fnInfo, sc storeCall, sts []sqlread.Sta
 			if built {
 				pr.accs[j].flags |= model.AccessBuiltText
 			}
+			if st.ByName {
+				pr.accs[j].flags |= model.AccessByName
+			}
 			pr.accs[j].txs = txs
 			switch {
 			case !known:
@@ -1722,11 +1869,15 @@ func (pr *persistRun) record() *model.PersistRecord {
 	r.StoreKind, r.StoreName = append(r.StoreKind, model.StoreKindRelational), append(r.StoreName, str("default"))
 	colls := append([]*schemaColl(nil), sc.colls...)
 	sort.Slice(colls, func(i, j int) bool { return colls[i].name < colls[j].name })
-	kvStore := uint32(0)
+	kvStore, docStore := uint32(0), uint32(0)
 	for _, c := range colls {
 		if c.keyValue && kvStore == 0 {
 			kvStore = uint32(len(r.StoreKind))
 			r.StoreKind, r.StoreName = append(r.StoreKind, model.StoreKindKeyValue), append(r.StoreName, str(keyValueStore))
+		}
+		if c.document && docStore == 0 {
+			docStore = uint32(len(r.StoreKind))
+			r.StoreKind, r.StoreName = append(r.StoreKind, model.StoreKindSearch), append(r.StoreName, str(documentStore))
 		}
 	}
 	for i, c := range colls {
@@ -1734,6 +1885,9 @@ func (pr *persistRun) record() *model.PersistRecord {
 		store := uint32(0)
 		if c.keyValue {
 			store = kvStore
+		}
+		if c.document {
+			store = docStore
 		}
 		r.CollStore = append(r.CollStore, store)
 		r.CollName = append(r.CollName, str(c.name))
@@ -1801,6 +1955,9 @@ func (pr *persistRun) record() *model.PersistRecord {
 		}
 		r.ConsValues = append(r.ConsValues, vs)
 		r.ConsFlags = append(r.ConsFlags, cs.flags)
+		r.ConsCondition = append(r.ConsCondition, str(cs.condition))
+		r.ConsPath = append(r.ConsPath, str(cs.path))
+		r.ConsLine = append(r.ConsLine, cs.line)
 	}
 	for _, c := range colls {
 		for _, cs := range c.cons {

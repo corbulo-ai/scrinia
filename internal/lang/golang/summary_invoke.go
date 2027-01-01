@@ -222,6 +222,7 @@ func (w *walk) dispatch(c *ast.CallExpr, fun ast.Expr, m *lang.CalleeName) {
 	if w.emit {
 		w.sum.panics = true // a nil function value or interface panics when called
 	}
+	w.contractEffects(m)
 	if len(s) == 0 {
 		if follow {
 			w.openedAt(model.ReasonOpenDispatch, "a call of a library value", c)
@@ -247,6 +248,26 @@ func (w *walk) dispatch(c *ast.CallExpr, fun ast.Expr, m *lang.CalleeName) {
 		}
 		for r := 0; r < n; r++ {
 			w.result(c, r, srcs{cbBase + int32(idx)*64 + int32(r): false}, false)
+		}
+	}
+}
+
+// contractEffects adds the effects a contract rule states of interface method m, whichever implementation the call runs: a client that
+// hands a request to its transport uses the network.
+func (w *walk) contractEffects(m *lang.CalleeName) {
+	if !w.emit || m == nil || m.Recv == "" {
+		return
+	}
+	version := ""
+	if !w.sm.p.lang.std.IsStd(m.Pkg) {
+		version = w.versionOf(m.Pkg)
+	}
+	for _, r := range w.sm.rules.RulesOf(*m, version) {
+		if !r.Contract {
+			continue
+		}
+		for _, l := range r.Labels {
+			w.sum.effects[lang.SummaryEffect{Label: l, Input: model.InputNone}] = true
 		}
 	}
 }
@@ -367,6 +388,7 @@ func (w *walk) concreteEffects(a ast.Expr, m *lang.CalleeName, params func(int) 
 	if es := w.sm.rules.RulesOf(callee, version); len(es) > 0 {
 		for _, e := range es {
 			for _, l := range e.Labels {
+				l = w.effectOn(l, a, f.Name())
 				about := false
 				for _, es2 := range es {
 					for _, r := range es2.Roles {

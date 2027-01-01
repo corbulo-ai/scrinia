@@ -41,16 +41,8 @@ net.Resolver#LookupAddr|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:662: loo
 net.Resolver#LookupIPAddr|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:220: looks up under ctx
 net.Resolver#LookupNetIP|WaitWithin arg 0|net@go1.25.7 src/net/lookup.go:258: looks up under ctx
 os/exec.Cmd#Start|WaitNothing|os/exec@go1.25.7 src/os/exec/exec.go:726-779: os.StartProcess, then goroutines that copy and watch the context; it returns with the program running
-os#StartProcess|WaitNothing|os@go1.25.7 src/os/exec_posix.go:26-75: syscall.StartProcess forks and executes, and the process is returned running
+os#StartProcess|WaitNothing; Command arg 0; CommandArg arg 1|os@go1.25.7 src/os/exec_posix.go:26-75: syscall.StartProcess forks and executes, and the process is returned running; exec.go:264: StartProcess(name, argv, attr)
 os/exec.Cmd#Wait|WaitWithin recv; WaitUnlimited; WaitAfter recv; WaitBy recv; WaitCopied recv; WaitCopied recv; WaitCopied recv|os/exec@go1.25.7 src/os/exec/exec.go:914-1003: waits for the process, then for the goroutines that copy (546-550, 595-599), one per Stdin, Stdout and Stderr that is neither nil nor an *os.File (525-541, 574-582); 788-830: when the context is done Cancel is called and, WaitDelay later where that is above zero, the process is killed and the pipes are closed
 os/exec.Cmd#Run|WaitWithin recv; WaitUnlimited; WaitAfter recv; WaitBy recv; WaitCopied recv; WaitCopied recv; WaitCopied recv|os/exec@go1.25.7 src/os/exec/exec.go:622-627: Start, then Wait
 os/exec.Cmd#Output|WaitWithin recv; WaitUnlimited; WaitAfter recv; WaitBy recv; WaitCopied|os/exec@go1.25.7 src/os/exec/exec.go:1006-1020: Stdout is a bytes.Buffer of its own, then Run
 os/exec.Cmd#CombinedOutput|WaitWithin recv; WaitUnlimited; WaitAfter recv; WaitBy recv; WaitCopied|os/exec@go1.25.7 src/os/exec/exec.go:1029-1040: Stdout and Stderr are a bytes.Buffer of its own, then Run
-py:subprocess#run|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:461-528: communicate(input, timeout=timeout); when it is over the program is killed and waited for, and its pipes are not read again (505-518; Windows reads them again)
-py:subprocess#call|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:337-351: p.wait(timeout=timeout); when it is over the program is killed, and __exit__ waits for it
-py:subprocess#check_call|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:354-370: call(*popenargs, **kwargs)
-py:subprocess#check_output|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:373-422: run(..., timeout=timeout)
-py:subprocess#getoutput|WaitUnlimited|CPython 3.10 Lib/subprocess.py:635-645: getstatusoutput(cmd)
-py:subprocess#getstatusoutput|WaitUnlimited|CPython 3.10 Lib/subprocess.py:604-632: check_output with no timeout
-py:subprocess.Popen#wait|WaitUnlimited; Wait arg 0; WaitSeconds arg 0; WaitNoneUnlimited arg 0|CPython 3.10 Lib/subprocess.py:1204-1224, 1927-1951: None waits for the program with no limit, else TimeoutExpired after timeout seconds
-py:subprocess.Popen#communicate|WaitUnlimited; Wait arg 1; WaitSeconds arg 1; WaitNoneUnlimited arg 1|CPython 3.10 Lib/subprocess.py:1110-1178, 1968-2047: None reads the pipes to their end with no limit, else TimeoutExpired after timeout seconds

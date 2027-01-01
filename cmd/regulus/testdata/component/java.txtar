@@ -1,0 +1,220 @@
+Each lock says after LOCK what the order of the locks is there, and before it what it comes to.
+-- src/main/java/m/Main.java --
+package m;
+
+import java.util.concurrent.locks.ReentrantLock;
+
+public final class Main {
+    private final Object mu = new Object(); // Safe LOCK in order
+    private final ReentrantLock ledger = new ReentrantLock(); // Safe LOCK in order
+    private static final Object FIRST = new Object(); // Broken LOCK circle FIRST SECOND
+    private static final Object SECOND = new Object(); // Broken LOCK circle FIRST SECOND
+    private final Object again = new Object(); // Gap LOCK circle again
+    private final Object hooked = new Object(); // Gap LOCK unknown call Main.java:81
+    private final Closing closing = new Closing();
+    private Runnable onDone;
+    private int n;
+    private static int m;
+
+    public static void main(String[] args) {
+        Main a = new Main();
+        a.move(args.length);
+        a.hook(null);
+        new Thread(Main::there).start();
+        back();
+        a.add(1);
+        a.done();
+        a.closed();
+        a.closed();
+        given(); Handed.all();
+    }
+
+    void hook(Runnable r) { onDone = r; }
+
+    private void move(int by) {
+        synchronized (mu) {
+            if (by == 0) {
+                return;
+            }
+            n -= by;
+            put(by);
+        }
+    }
+
+    private void put(int by) {
+        ledger.lock();
+        try {
+            n += by;
+        } finally {
+            ledger.unlock();
+        }
+    }
+
+    private static void there() {
+        synchronized (FIRST) {
+            synchronized (SECOND) {
+                m++;
+            }
+        }
+    }
+
+    private static void back() {
+        synchronized (SECOND) {
+            synchronized (FIRST) {
+                m--;
+            }
+        }
+    }
+
+    private void add(int by) {
+        synchronized (again) {
+            reset();
+        }
+    }
+
+    private void reset() {
+        synchronized (again) {
+            n = 0;
+        }
+    }
+
+    private void done() {
+        synchronized (hooked) {
+            onDone.run();
+        }
+    }
+
+    private static void given() {
+        new Twice().add();
+        Shown shown = new Shown();
+        new Behind(shown);
+        shown.add();
+        shown.add();
+    }
+
+    private void closed() {
+        try (AutoCloseable c = closing.lock()) {
+            n++;
+        } catch (Exception e) {
+            n--;
+        }
+    }
+}
+-- src/main/java/m/Closing.java --
+package m;
+
+import java.util.concurrent.locks.ReentrantLock;
+
+/** Closing gives its lock back where what lock returns is closed. */
+public final class Closing implements AutoCloseable {
+    private final ReentrantLock inner = new ReentrantLock(); // Gap LOCK circle inner, freed? Closing.java:16
+
+    AutoCloseable lock() {
+        inner.lock();
+        return this;
+    }
+
+    @Override
+    public void close() {
+        inner.unlock();
+    }
+}
+-- src/main/java/m/Twice.java --
+package m;
+
+import java.util.concurrent.locks.ReentrantLock;
+
+/** Its constructor takes the lock it sets, sets another, and gives that one back. */
+final class Twice {
+    private ReentrantLock mu; // Gap LOCK circle mu, freed? Twice.java:13 Twice.java:18
+
+    Twice() {
+        mu = new ReentrantLock(); // Gap LOCK circle mu, freed? Twice.java:13 Twice.java:18
+        mu.lock();
+        mu = new ReentrantLock(); // Gap LOCK circle mu, freed? Twice.java:13 Twice.java:18
+        mu.unlock();
+    }
+
+    void add() {
+        mu.lock();
+        mu.unlock();
+    }
+}
+-- src/main/java/m/Shown.java --
+package m;
+
+import java.util.concurrent.locks.ReentrantLock;
+
+final class Shown {
+    ReentrantLock mu; // Gap LOCK circle mu, freed? Shown.java:14
+
+    Shown() {
+        mu = new ReentrantLock(); // Gap LOCK circle mu, freed? Shown.java:14
+    }
+
+    void add() {
+        mu.lock();
+        mu.unlock();
+    }
+}
+-- src/main/java/m/Behind.java --
+package m;
+
+import java.util.concurrent.locks.ReentrantLock;
+
+/** Its constructor sets the lock of another object, which others have. */
+final class Behind {
+    private final Shown to;
+
+    Behind(Shown to) {
+        this.to = to;
+        this.to.mu = new ReentrantLock(); // Gap LOCK circle mu, freed? Shown.java:14
+    }
+}
+-- src/main/java/m/Handed.java --
+package m;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+
+/** What is handed to a call under a lock, and whether it runs under it. */
+final class Handed {
+    private static final Object OWN = new Object(); // Gap LOCK circle OWN OWNED
+    private static final Object OWNED = new Object(); // Gap LOCK circle OWN OWNED
+    private static final Object MADE = new Object(); // Gap LOCK unknown call Handed.java:33
+    private static final Object MAKES = new Object(); // Gap LOCK unknown call Handed.java:33
+    private static final Object POOL = new Object(); // Gap LOCK unknown call Handed.java:36
+    private static final Object POOLED = new Object(); // Gap LOCK unknown call Handed.java:36
+    private final Map<Integer, Integer> made = new HashMap<>();
+    private static int n;
+
+    static void all() {
+        Handed h = new Handed();
+        h.own(new Direct());
+        h.make();
+        h.pool(n > 0 ? new Direct() : Executors.newFixedThreadPool(2));
+        synchronized (OWNED) { synchronized (OWN) { n++; } }
+        synchronized (MAKES) { synchronized (MADE) { n++; } }
+        synchronized (POOLED) { synchronized (POOL) { n++; } }
+    }
+
+    /** The program's own executor runs it before it returns. */
+    void own(Direct direct) { synchronized (OWN) { direct.execute(() -> { synchronized (OWNED) { n++; } }); } }
+
+    /** So does the library's map, of which the graph does not know what it does. */
+    int make() { synchronized (MADE) { return made.computeIfAbsent(n, k -> { synchronized (MAKES) { return n++; } }); } }
+
+    /** An executor of which only the interface is known may run it beside, or before it returns. */
+    void pool(Executor e) { synchronized (POOL) { e.execute(() -> { synchronized (POOLED) { n++; } }); } }
+}
+-- src/main/java/m/Direct.java --
+package m;
+
+import java.util.concurrent.Executor;
+
+final class Direct implements Executor {
+    @Override
+    public void execute(Runnable r) { r.run(); }
+}

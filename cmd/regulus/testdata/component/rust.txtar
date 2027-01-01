@@ -1,0 +1,45 @@
+Each lock says after LOCK what the order of the locks is there, and before it what it comes to. That the end of a guard gives its lock back is not certain in
+the graph (InstanceNotDecided), so what main calls after go runs under the lock too.
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+use std::sync::Mutex;
+use std::thread;
+
+static BANK: Mutex<i32> = Mutex::new(1); // Gap LOCK unknown call main.rs:10 main.rs:11 main.rs:34 main.rs:36, freed? main.rs:10 main.rs:9
+static LEDGER: Mutex<i32> = Mutex::new(2); // Gap LOCK unknown call main.rs:16 main.rs:17 main.rs:34 main.rs:36, freed? main.rs:15 main.rs:16
+static LEFT: Mutex<i32> = Mutex::new(3); // Gap LOCK circle LEFT RIGHT, freed? main.rs:20 main.rs:21 main.rs:22 main.rs:26 main.rs:28
+static RIGHT: Mutex<i32> = Mutex::new(4); // Gap LOCK circle LEFT RIGHT, freed? main.rs:20 main.rs:22 main.rs:26 main.rs:27 main.rs:28
+
+fn go(n: i32) {
+    let mut g = BANK.lock().unwrap();
+    *g -= n;
+    add(n);
+}
+
+fn add(n: i32) {
+    let mut l = LEDGER.lock().unwrap();
+    *l += n;
+}
+
+fn there() {
+    let a = LEFT.lock().unwrap();
+    let mut b = RIGHT.lock().unwrap();
+    *b += *a;
+}
+
+fn back() {
+    let b = RIGHT.lock().unwrap();
+    let mut a = LEFT.lock().unwrap();
+    *a += *b;
+}
+
+fn main() {
+    go(1);
+    let t = thread::spawn(there);
+    back();
+    t.join().unwrap();
+}

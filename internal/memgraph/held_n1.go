@@ -14,13 +14,9 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/store"
 )
 
-// heldLoads are the load passes that read the store beside the rows: the accessor-set flags, then the N1 identity
-// keys, the N2 constant memberships and the aggregate portions (N3 labels, N5).
+// heldLoads are the load passes that read the store beside the rows: the accessor-set flags, then the N2 constant memberships and the aggregate portions (N3 labels, N5).
 func (gr *Graph) heldLoads(ctx context.Context, lim *capacity.Limits) error {
 	if err := gr.accessorFlags(ctx); err != nil {
-		return err
-	}
-	if err := gr.holdKeys(ctx, lim); err != nil {
 		return err
 	}
 	if err := gr.holdLanguages(); err != nil {
@@ -29,8 +25,8 @@ func (gr *Graph) heldLoads(ctx context.Context, lim *capacity.Limits) error {
 	if err := gr.holdConsts(ctx); err != nil {
 		return err
 	}
-	gr.holdRepoPackages()
 	gr.holdAggregates()
+	gr.labelLayers()
 	return nil
 }
 
@@ -376,6 +372,20 @@ func init() {
 				}
 			}
 		}, Named: calleesOtherNames, Open: func(gr *Graph, n uint32, _ []uint32) *undecided { return gr.calleeOpen(n) }},
+		// calleeOtherVersion: the callees of a library that was read at another version than the program has, the language's own
+		// left out: what such a call does is known of the version read (model.AuxVersionAssumed, AuxOwnLibrary)
+		&heldAttr{Name: "calleeOtherVersion", Carriers: kinds(KindValue), Keys: func(gr *Graph, n uint32, visit func(string)) {
+			if gr.Kinds[n] != KindValue {
+				return
+			}
+			gr.Fwd.Edges(n, graphaccess.FamLink, func(e uint32) {
+				if gr.restsOnOtherVersion(e) {
+					if k, ok := gr.keys[gr.Fwd.To[e]]; ok {
+						visit(k)
+					}
+				}
+			})
+		}},
 		// calleePublished: the names libraries publish a call's callees under, where a callee's own key is another
 		&heldAttr{Name: "calleePublished", Carriers: kinds(KindValue), Keys: publishedCallees,
 			Open: func(gr *Graph, n uint32, _ []uint32) *undecided { return gr.calleeOpen(n) }},

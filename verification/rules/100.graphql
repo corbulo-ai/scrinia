@@ -1,0 +1,8 @@
+# rule 100: A key that everybody knows never signs on a real chain, and a trial run sends nothing.
+# kind: graph   (the rule is about commands and keys in files, which are no operations of the code)
+# names: none
+# limits: Only calls of known tools (anvil, hardhat, forge, cast, ganache, geth) are read. A key given by a variable at run time is not known, and a script that sends from its own code is not seen. Broken is a row of known with does Sends and where Outside, or a trial that is not NoSend.
+{ sends: chainCalls(does: Sends) { total complete gaps { reason read } rows { of place address chain where accounts } }
+  known: chainCalls(accounts: Published) { total complete rows { of place does where chain } }
+  trial: chainCalls(does: NoSend) { total complete rows { of place where } }
+  unread: chainCalls(does: Unknown) { total complete rows { of place where accounts } } }

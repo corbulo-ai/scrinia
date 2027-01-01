@@ -1,0 +1,97 @@
+-- main.c --
+struct s { int n; };
+static int g;
+
+static void reset(struct s *a) { a->n = 0; }
+
+static void deeper(struct s *a) { reset(a); }
+
+static int field(int x, struct s *a, struct s *b) {
+    if (!a->n) { return 0; }
+    x = x / a->n; /* Safe MODEL Eq(n@9,10, 0) if not Neither(Ne(n@9,10, 0)) */
+    b->n = 0;
+    x = x / a->n; /* Gap MODEL Eq(n@12,13, 0) if not Neither(Ne(n@9,10, 0)) */
+    if (a->n) {
+        deeper(a);
+        x = x % a->n; /* Gap MODEL Eq(n@15, 0) if not Neither(Ne(n@9,10, 0)) and Ne(n@12,13, 0) */
+    }
+    return x;
+}
+
+static int global(int x) {
+    return g && x > 0 ? x / g : 0; /* Safe MODEL Eq(c-family/program.g@21,21, 0) if Both(Ne(c-family/program.g@21,21, 0), Gt(x, 0)) */
+}
+
+static int hidden(int x, int c, int d) {
+    int n = x;
+    if (c) { int n; n = 5; c = n; }
+    if (d) n = 3;
+    return x / n; /* Gap MODEL Eq(Meet(Meet(x, Which(5, x)), Which(3, Meet(x, Which(5, x)))), 0) */
+}
+
+static int addressed(int x) {
+    int n = 1;
+    int *p = &n;
+    *p = 0;
+    return x / n; /* Gap MODEL Eq(OtherCode n@35, 0) */
+}
+
+static long widths(long x, unsigned y, int i, int *xs) {
+    x = x / (y + 1);        /* Gap MODEL Eq(ResizeAnyValue(AddWraps(y, 1)), 0) */
+    x = x / (i + 1);        /* Gap MODEL Eq(ResizeAnyValue(AddAnyValue(i, 1)), 0) */
+    x = x / (char)i;        /* Gap MODEL Eq(ResizeAnyValue(ResizeAnyValue(i)), 0) */
+    x = x / (i > 1);        /* Gap MODEL Neither(Gt(i, 1)) */
+    x = x / sizeof(int);    /* Safe MODEL Eq(4, 0) */
+    x = x / (y << 2 | 1);   /* Safe MODEL Eq(ResizeAnyValue(Or(ShlWraps(y, 2), 1)), 0) */
+    if (xs[i] != 0) {
+        x = x / xs[i];      /* Safe MODEL Eq(ResizeAnyValue([]@45,46), 0) if Ne([]@45,46, 0) */
+    }
+    for (int k = 1; k < 4; k++) {
+        x = x / k;          /* Gap MODEL Eq(ResizeAnyValue(ByLoop k@48), 0) if Lt(ByLoop k@48, 4) */
+    }
+    return x;
+}
+
+static int unset(int x) {
+    int u;
+    if (x) { u = 1; }
+    return x / u; /* Gap MODEL Eq(Meet(NoValue u@54, 1), 0) */
+}
+
+static int later(int x) {
+    int n;
+    for (int i = 0; i < 3; i++) {
+        if (i > 0) { x = x / n; } /* Gap MODEL Eq(ByLoop n@62, 0) if Lt(ByLoop i@62, 3) and Gt(ByLoop i@62, 0) */
+        n = i - 1;
+    }
+    return x;
+}
+
+static void clear(void) { g = 0; }
+
+static void clearFurther(int *xs) { clear(); xs[0] = 0; }
+
+static int shared(int x, int *xs, int *ys) {
+    if (g != 0) {
+        clearFurther(ys);
+        x = x / g; /* Gap MODEL Eq(c-family/program.g@76, 0) if Ne(c-family/program.g@74, 0) */
+    }
+    if (xs[0] != 0) {
+        ys[0] = 0;
+        x = x / xs[0]; /* Gap MODEL Eq([]@80, 0) if Ne([]@78, 0) */
+    }
+    if (*xs != 0) {
+        *ys = 0;
+        x = x / *xs; /* Gap MODEL Eq(Load@84, 0) if Ne(Load@82, 0) */
+    }
+    if (xs[1] != 0) {
+        clearFurther(ys);
+        x = x / xs[1]; /* Gap MODEL Eq([]@88, 0) if Ne([]@86, 0) */
+    }
+    return x;
+}
+
+int main(int argc, char **argv) {
+    struct s a = {1};
+    return field(argc, &a, &a) + global(argc) + hidden(argc, 1, 0) + addressed(argc) + widths(argc, 1, 2, &argc) + unset(argc) + later(argc) + shared(argc, &argc, &argc);
+}

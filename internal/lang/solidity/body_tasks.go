@@ -106,8 +106,7 @@ func (dw *declWriter) prologue(n treesitter.Node, sc scope, first int) {
 	if !ok {
 		return
 	}
-	for i := range body.NamedChildCount() {
-		m, _ := body.NamedChild(i)
+	for _, m := range body.NamedChildren() {
 		if dw.w.kind(m) != "state_variable_declaration" || dw.w.hasToken(m, "constant") {
 			continue
 		}

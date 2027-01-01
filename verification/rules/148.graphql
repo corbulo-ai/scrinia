@@ -1,0 +1,8 @@
+# rule 148: The file that was tested is the file that is used.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks that after a file was tested by its name no file is opened, changed or removed by name. It does not tie the two names together, so a test of one file followed by the use of another comes out as Broken.
+# limits: a test only for "does it exist" with no harm in a race is listed as well; a test in the caller's caller is seen only on the ways of the function and its callees.
+# checked: on one repository, 1 Broken read: 1 real, 0 false, 0 unclear.
+{ tested: ops(callee: ["os.Stat", "os.Lstat", "os.Access", "path/filepath.EvalSymlinks"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place owner { name }
+    never_opened_after: then(callee: ["os.Open", "os.OpenFile", "os.Create", "os.ReadFile", "os.WriteFile", "os.Remove", "os.RemoveAll", "os.Rename", "os.Chmod", "os.Chown"], match: Exact, claim: SomePath) { result witness } } } }

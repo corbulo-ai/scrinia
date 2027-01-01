@@ -99,6 +99,7 @@ type callerEntry struct {
 	params, made    bool
 	library         bool // the read holds what a library call put in an object it made (madeByLibrary: the library_result end)
 	reason          model.Reason
+	unruled         openWrites // the writes that may have set the cell before the read, where reads go on from the entry
 }
 
 // open records why the decision is Open (the first reason stays).
@@ -215,7 +216,9 @@ func (r *run) paramCallers(f *fnInfo, c cellKey, p uint32, d *callerEntry) {
 	if gr.unbound[c.owner] {
 		d.open(model.ReasonNotBuilt) // a call binds no row for it: a method expression's, or one resolved per question
 	}
+	known := map[uint32]bool{}
 	gr.callerSites(c.owner, func(cs callerSite) {
+		known[cs.site] = true
 		at, ok := callerSlot(slot, cs.back)
 		if !ok {
 			if cs.viaSet {
@@ -228,6 +231,16 @@ func (r *run) paramCallers(f *fnInfo, c cellKey, p uint32, d *callerEntry) {
 			return
 		}
 		bound = true
+	})
+	gr.fieldCallSites(c.owner, func(site uint32) {
+		if known[site] {
+			return
+		}
+		// which object's field the call reads is not known: its state is one the cell may have, never all of them
+		d.open(model.ReasonNoPointsTo)
+		if r.bindSite(site, slot, c, true, d) == model.ReasonInvalid {
+			bound = true
+		}
 	})
 	if r.libraryCallers(f, c, p, d) {
 		bound = true
@@ -456,11 +469,35 @@ func (r *run) bindSets(f *fnInfo, site uint32, sets []model.SetID, hidden bool, 
 		if via != 0 {
 			cell.via, cell.viaSite = via, site+1
 		}
-		if why := r.bindCell(f, site, call, cell, compl, d); why != model.ReasonInvalid {
-			return why
+		for _, v := range pointeeVars(x, set, c.v) {
+			cell.v = v
+			if why := r.bindCell(f, site, call, cell, compl, d); why != model.ReasonInvalid {
+				return why
+			}
 		}
 	}
 	return model.ReasonInvalid
+}
+
+// pointeeVars are the variables that may hold, in the function of facts x, what a pointer to an object of set points at,
+// v being its variable in the function the pointer is handed to. What a pointer to a field points at is the field's cell:
+// the function that has the object writes it on the field's own variable, and a function given the pointer on v.
+func pointeeVars(x *model.AcrossFacts, set model.SetID, v cellbind.Var) []cellbind.Var {
+	out := []cellbind.Var{v}
+	if v.Kind != model.PartitionDeref {
+		return out
+	}
+	for _, m := range cellbind.Members(x, set) {
+		if x.Objects.Kind[m] != model.ObjInterior || x.Objects.KeyKind[m] != model.PartitionField {
+			continue
+		}
+		for _, flavor := range []model.PartitionFlavor{v.Flavor, model.FlavorCell} { // a type parameter's pointee is a whole, the field may be none
+			if at := (cellbind.Var{Kind: model.PartitionField, Key: x.Objects.Key[m], Flavor: flavor}); !slices.Contains(out, at) {
+				out = append(out, at)
+			}
+		}
+	}
+	return out
 }
 
 // callerEdge adds to d the FamCellCaller edge to memory node node of the caller, its follow carrying cell carried, at

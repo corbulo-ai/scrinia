@@ -1,0 +1,26 @@
+#ifndef PQXX_H
+#define PQXX_H
+#include <string>
+namespace pqxx {
+class result {
+public:
+  int size() const;
+};
+class connection {
+public:
+  explicit connection(const std::string &options);
+  void prepare(const std::string &name, const std::string &definition);
+};
+class transaction_base {
+public:
+  result exec(const std::string &query);
+  template <typename... Args> result exec_params(const std::string &query, Args &&...args);
+  void commit();
+  void abort();
+};
+class work : public transaction_base {
+public:
+  explicit work(connection &c);
+};
+}
+#endif

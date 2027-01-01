@@ -28,8 +28,8 @@ func threadLocalNames(tokens string) [][2]string {
 func (fw *fragWriter) threadLocal(n treesitter.Node, ic itemCtx) {
 	var tt treesitter.Node
 	found := false
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && fw.w.kind(c) == "token_tree" {
+	for _, c := range n.NamedChildren() {
+		if fw.w.kind(c) == "token_tree" {
 			tt, found = c, true
 		}
 	}
@@ -45,9 +45,8 @@ func (fw *fragWriter) threadLocal(n treesitter.Node, ic itemCtx) {
 	defer func() { fw.err = errors.Join(fw.err, tr.Close()) }()
 	tc := tctx{mod: ic.mod}
 	root := tr.Root()
-	for i := range root.NamedChildCount() {
-		c, ok := root.NamedChild(i)
-		if !ok || fw.w.kind(c) != "static_item" {
+	for _, c := range root.NamedChildren() {
+		if fw.w.kind(c) != "static_item" {
 			continue
 		}
 		q := fw.mod(ic, c)

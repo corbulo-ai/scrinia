@@ -1,0 +1,6 @@
+# rule 34: A signature or key has only one valid form.
+# kind: proof
+# names: none; the callees are Go's decoders and comparisons. One of them has to exist in the repository.
+# limits: Broken marks a place where a signature is read by a decoder that may take several spellings of the same bytes; it does not say that the spelling matters. The upper half of s in an ECDSA signature, and a contract's ecrecover, are not asked. A decoded value handed back to a caller is not followed.
+{ decoded: ops(callee: ["base64.Encoding.DecodeString", "base64.Encoding.Decode", "hex.DecodeString", "math/big.Int.SetBytes"], op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_a_signature: then(callee: ["crypto/hmac.Equal", "subtle.ConstantTimeCompare", "rsa.VerifyPKCS1v15", "ecdsa.Verify", "ed25519.Verify"], same: Result, claim: SomePath) { result witness } } } }

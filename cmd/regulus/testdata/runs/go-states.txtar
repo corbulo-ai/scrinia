@@ -1,0 +1,299 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	"os"
+	"slices"
+	"time"
+)
+
+type box struct{ n int }
+
+func (b *box) rounds(k int) int {
+	p, x := &b.n, 0
+	b.n = 1
+	for i := 0; i < k; i++ {
+		x += 10 / b.n // = Gap
+		*p = 0
+	}
+	return x
+}
+
+func zero(p *int) {
+	*p = 0
+}
+
+func (b *box) byCallee() int {
+	b.n = 1
+	zero(&b.n)
+	return 10 / b.n // = Gap
+}
+
+func chosen(i int) int {
+	n := 1
+	reset := func() { n = 0 }
+	all := []func(){reset}
+	reset()
+	n = 5
+	all[i]()
+	return 10 / n // = Gap
+}
+
+func handed(xs []int) int {
+	n := 1
+	slices.ContainsFunc(xs, func(x int) bool {
+		n = 0
+		return true
+	})
+	return 10 / n // = Gap
+}
+
+type holder struct{ do func() }
+
+func (h *holder) run() { h.do() }
+
+func kept(h *holder) int {
+	n := 1
+	h.do = func() { n = 0 }
+	n = 5
+	h.run()
+	return 10 / n // = Gap
+}
+
+func byParameter() int {
+	n := 1
+	do := func(f func()) { f() }
+	n = 5
+	do(func() { n = 0 })
+	return 10 / n // = Broken
+}
+
+func started(k int) {
+	n := 0
+	for i := 0; i < k; i++ {
+		n = 1
+		print(10 / n) // = Gap
+		go func() { n = 0 }()
+	}
+}
+
+func beside(k int) {
+	n := 1
+	print(10 / n) // = Safe
+	n = 0
+	for i := 0; i < k; i++ {
+		print(i)
+	}
+	n = 2
+	print(10 / n) // = Safe
+}
+
+func entered(k int) int {
+	n, i := 0, 0
+	if k > 5 {
+		n = 1
+		goto in
+	}
+	n = 2
+again:
+	print(10 / n) // = Gap
+	n = 0
+in:
+	i++
+	n++
+	if i < k {
+		n = i - 1
+		goto again
+	}
+	return 10 / n // = Gap
+}
+
+func ends(k int) {
+	print(k)
+	os.Exit(1)
+}
+
+func afterTheEnd(k int) int {
+	ends(k)
+	return 10 / (k - k) // = Safe: no run comes here
+}
+
+func behindATest(k int) int {
+	zero := 0
+	if k > 3 {
+		return 10 / zero // = Gap
+	}
+	return 0
+}
+
+func withoutATest(k int) int {
+	zero := 0
+	return k / zero // = Broken
+}
+
+func perhapsEnds(k int, f func()) int {
+	f()
+	return 10 / (k - k) // = Broken
+}
+
+type gauge struct{ n int }
+
+func (g *gauge) empties() {
+	for {
+		g.n = 0
+	}
+}
+
+func (g *gauge) shares() (int, int) {
+	if g.n > 0 {
+		a := 100 / g.n // = Gap
+		b := 200 / g.n // = Gap
+		return a, b
+	}
+	return 0, 0
+}
+
+func (g *gauge) keepsOne() int {
+	n := g.n
+	if g.n > 0 {
+		return 100 / n // = Gap
+	}
+	return 0
+}
+
+func (g *gauge) testsWhatItKeeps() int {
+	n := g.n
+	if n > 0 {
+		return 100 / n // = Safe
+	}
+	return 0
+}
+
+// What was handed on runs while the function that made it goes on.
+func handsOn(k int) {
+	n := k
+	go func() {
+		if n > 0 {
+			print(10 / n) // = Gap
+		}
+	}()
+	n = 0
+}
+
+func handsOnLater(k int) int {
+	n := k
+	time.AfterFunc(time.Second, func() { n = 0 })
+	if n > 0 {
+		return 10 / n // = Gap
+	}
+	return 0
+}
+
+// It is given once, and is the same for all who read it.
+func handsOnAValue(k int) {
+	n := k
+	go func() {
+		if n > 0 {
+			print(10 / n) // = Safe
+		}
+	}()
+}
+
+func divides(n int, sure bool) int {
+	if sure {
+		return 10 / n // = Safe
+	}
+	return 0
+}
+
+func dividesForAll(n int, sure bool) int {
+	if sure {
+		return 10 / n // = Gap
+	}
+	return 0
+}
+
+func refuses(n int) {
+	if n == 0 {
+		panic("nothing to divide by")
+	}
+}
+
+func checked(n int) int {
+	refuses(n)
+	return 10 / n // = Safe
+}
+
+func notChecked(n int) int {
+	refuses(n + 1)
+	return 10 / n // = Broken
+}
+
+func gives(n int) int {
+	if n > 9 {
+		return 0
+	}
+	return 1
+}
+
+func takes(n int) int {
+	return 10 / gives(n) // = Broken
+}
+
+func takesOne() int {
+	return 10 / gives(4) // = Safe
+}
+
+type purse struct{ n int }
+
+func empties(p *purse) { p.n = 0 }
+
+// Who calls it gives the object, and who changes it is called in between.
+func spends(p *purse) int {
+	if p.n > 0 {
+		empties(p)
+		return 10 / p.n // = Broken
+	}
+	return 0
+}
+
+func main() {
+	handsOn(len(os.Args))
+	print(handsOnLater(len(os.Args)))
+	handsOnAValue(len(os.Args))
+	print(divides(0, false), divides(5, true), dividesForAll(0, false), dividesForAll(5, true))
+	each := []func(int, bool) int{dividesForAll}
+	print(each[len(os.Args)-1](len(os.Args), true))
+	print(checked(len(os.Args)-1), notChecked(0), takes(len(os.Args)), takes(10), takesOne())
+	g := &gauge{n: len(os.Args)}
+	go g.empties()
+	print(g.shares())
+	print(g.keepsOne(), g.testsWhatItKeeps())
+	b := &box{}
+	k := len(os.Args)
+	print(b.rounds(k), b.byCallee(), chosen(k-1), entered(k))
+	print(handed([]int{k}), kept(&holder{}), byParameter())
+	started(k)
+	beside(k)
+	print(behindATest(k), withoutATest(k))
+	print(spends(&purse{n: 3}))
+	print(perhapsEnds(k, func() {}), afterTheEnd(k))
+}
+-- after/main.go --
+package main
+
+func over(a, b int) int { return a / b } // = Broken
+
+func divided(b int) int {
+	x := over(1, b)
+	return x + 2/b // = Safe
+}
+
+func main() {
+	print(divided(1))
+	print(divided(0))
+}

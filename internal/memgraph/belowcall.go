@@ -28,7 +28,7 @@ import (
 //   - otherwise the call does not write the read's cell.
 // The writers are the break's far side, named and never stepped. What runs below a call is the generation's below
 // run (model.BelowRecord, held in below_held.go): the decision reads the record of the call's targets in one hop, and
-// names the writers by descending only into callees whose key set holds the read's key (holdersBelow).
+// names the writers by descending only into callees whose key set holds the read's key (ownersFrom).
 
 // callDecision is what one call decides for one read's key (spec 8 §1.2): Open with reason (ReasonInvalid: known),
 // and the writers of the key that run below it by a route the read's own steps do not deliver.
@@ -146,7 +146,7 @@ var keyWritersBelowBytes = capacity.SizeOf[keyWritersBelow]()
 // writersBelowOnce is writersBelow's answer, computed.
 func (gr *Graph) writersBelowOnce(site, k uint32, synced bool) *keyWritersBelow {
 	gr.prof.Count("call decisions' writer lists made", 1)
-	below := gr.holdersBelow(site, k)
+	below := gr.writersOwnersBelow(site, k)
 	kw := &keyWritersBelow{}
 	// a writer runs below the call before it is asked whether it writes only fresh objects: a key's writers are
 	// every write of it in the repository, and freshWrite reads the writer's origin set, so asking it of writers

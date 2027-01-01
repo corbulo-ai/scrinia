@@ -1,0 +1,6 @@
+# What stands at a place of which the graph has no name: the calls there with what they are given, and the function it is in.
+query named($at: String = "") {
+  at(place: $at) {
+    rows(first: 1000) { op owner { name } callee { name place } arguments { op { op type local callee { name place } field { name } } } }
+  }
+}

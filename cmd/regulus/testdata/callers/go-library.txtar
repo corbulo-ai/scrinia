@@ -1,0 +1,44 @@
+A library: code outside may call what it exports.
+-- go.mod --
+module example.com/lib
+
+go 1.25
+-- lib.go --
+package lib
+
+import (
+	"os"
+	"strings"
+)
+
+func Use() int { return Good(7, 1) + Bad(7, 0) + Unsure(7, os.Getpid()) + inner(7, 2) + through(7) }
+
+func Good(x, n int) int   { return x / n } // = Gap, with no outside caller Safe
+func Bad(x, n int) int    { return x / n } // = Broken
+func Unsure(x, n int) int { return x / n } // = Gap
+func Alone(x, n int) int  { return x / n } // = Gap
+func inner(x, n int) int  { return x / n } // = Safe
+
+func through(x int) int { return Passes(x, 1) }
+
+func Passes(x, n int) int { return passed(x, n) }
+
+func passed(x, n int) int { return x / n } // = Gap, with no outside caller Safe
+
+func OnlyOutside(x, n int) int { return behind(x, n) }
+
+func behind(x, n int) int { return x / n } // = Gap
+
+// Handed on to a library too, which passes what it likes.
+func Handed(n rune) rune { return 7 / n } // = Gap
+
+func Hands(s string) string { println(Handed(3)); return strings.Map(Handed, s) }
+
+type Halves struct{}
+
+// By is the only one that a call of the interface runs here; there may be others outside.
+type Divider interface{ By(n int) int }
+
+func (Halves) By(n int) int { return 7 / n } // = Gap, with no outside caller Safe
+
+func Uses(d Divider) int { return d.By(1) }

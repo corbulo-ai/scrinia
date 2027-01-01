@@ -46,7 +46,7 @@ func (l *linker) fileTypeRelations(fr *model.FileFragment) {
 		case k == model.DeclBase && typeDecl(d.Parent[di]):
 			kind := model.EdgeTInherits
 			switch model.BaseKind(d.Sub[di]) {
-			case model.BaseExtends, model.BaseRequires: // a supertrait is the type graph's inheritance edge
+			case model.BaseExtends, model.BasePrepends, model.BaseRequires: // a supertrait is the type graph's inheritance edge
 			case model.BaseImplements:
 				kind = model.EdgeTImplements
 			case model.BaseInvalid, model.BaseDefines:
@@ -219,6 +219,7 @@ func (l *linker) hierarchy(u *store.Unit, parts []*partView) error {
 		}
 		return target{}, false
 	}
+	rows := l.nominalRows()
 	n := &s.Named
 	for r := range n.Sym {
 		ts := st.sym(n.Sym[r])
@@ -242,7 +243,9 @@ func (l *linker) hierarchy(u *store.Unit, parts []*partView) error {
 		nominal := tflags&model.DeclNominal != 0
 		switch {
 		case nominal:
-			l.nominalTypeKey(ty.key, st.Key(n.Type[r]))
+			for _, i := range rows[ty.key] {
+				l.hier[i].tkey = st.Key(n.Type[r])
+			}
 		case f&model.SurfaceInterface != 0 && f&model.SurfaceStructural == 0:
 			l.hier = append(l.hier, hierRow{key: ty.key, kind: model.HierarchyContract, sub: ty.key, reason: model.ReasonByShape})
 		case class && ty.flags&model.DeclOutside != 0 && f&model.SurfaceSealed == 0:

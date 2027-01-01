@@ -1,0 +1,8 @@
+# rule 137: Only complete and checked results go into a cache, never a failure or half an answer.
+# kind: proof
+# names: LocationCache.Set (afreidah/s3-orchestrator) and icache.set (versity/versitygw) put into a cache; they are of examples and must be replaced. Cache.Add is of hashicorp/golang-lru, Cache.Set of several cache libraries.
+# limits: asks that once an error was made nothing goes into the cache on that way. An error that comes from outside and is not looked at is not asked: read the guards listed under `kept`, where a test of the error should stand.
+# limits: in a loop the error of one round is followed by the next round's entry and comes out as Broken. Whether the answer is whole is not in the code.
+{ failures_made: ops(callee: ["fmt.Errorf", "errors.New"], op: [Call]) { total complete rows(first: 500) { id place owner { name }
+    never_cached: then(callee: ["LocationCache.Set", "icache.set", "Cache.Set", "Cache.Add"], match: EndsWith, claim: SomePath) { result witness } } }
+  kept: ops(callee: ["LocationCache.Set", "icache.set", "Cache.Set", "Cache.Add"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { place owner { name } guards { total complete rows { place when distance source } } } } }

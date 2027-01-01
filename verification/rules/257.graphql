@@ -1,0 +1,10 @@
+# rule 257: Every table and column in use exists after each schema change, and the version still running can live with the change.
+# kind: graph
+# (the schema files are compared with the statements, not the ways of one function)
+# names: none
+# limits: a column with the flag Undeclared or Dropped that has readers, writers or filters is used and does not exist. Where the schema is not read at all, every column is Undeclared; a statement built at run time is not seen.
+# limits: that the version still running can live with the change is only listed: `steps` gives the schema steps, and a drop or rename of a column that is still used has to be read.
+{ storeFields { total complete gaps { reason place read } rows(first: 1000) { qualifiedName type flags steps
+    writers { total complete rows(first: 5) { place owner { name } } }
+    readers { total complete rows(first: 5) { place owner { name } } }
+    filters: uses(role: [Key, Filter, Order]) { total complete rows(first: 5) { place owner { name } } } } } }

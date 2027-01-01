@@ -27,9 +27,11 @@ var orderings = map[string]bool{"__lt__": true, "__le__": true, "__gt__": true, 
 //     class of the same name, bases and members;
 //   - functools.total_ordering: sets the missing orderings on the class and returns it;
 //   - typing (and typing_extensions) final, runtime_checkable: each sets an attribute and returns its argument;
+//   - django's method_decorator(d, name="m") on a class: puts d around the class's method m and returns the class;
 //   - attrs' define, mutable, frozen and attr.s, attrs, dataclass: the class, or with slots a new one of the same members.
 var classSame = map[string]classDecorator{
 	"dataclasses.dataclass": {true, true, dataMethods}, "functools.total_ordering": {true, false, orderings},
+	"django.utils.decorators.method_decorator": {made: true, writes: map[string]bool{"dispatch": true}},
 	"typing.final": {plain: true}, "typing_extensions.final": {plain: true},
 	"typing.runtime_checkable": {plain: true}, "typing_extensions.runtime_checkable": {plain: true},
 	"attrs.define": {true, true, dataMethods}, "attrs.mutable": {true, true, dataMethods}, "attrs.frozen": {true, true, dataMethods},

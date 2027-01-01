@@ -1,0 +1,8 @@
+# rule 222: A value that is taken for a certain type is of that type.
+# kind: proof
+# names: none
+# limits: It shows for each type assertion that the answer 'is it so' is taken (v, ok). A row whose mayPanic is empty cannot fail; where ok is dropped with _ the assertion still counts as asked.
+# limits: Values taken for a type without any assertion (casts in TypeScript, Python, unsafe) are not rows. The tool adds its own check of assertions that can panic.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ asserted: ops(op: [TypeAssert]) { total complete rows(first: 300) { id place mayPanic type owner { name }
+    must_ask_whether: then(op: [Extract], claim: EveryPath, same: Result) { result witness } } } }

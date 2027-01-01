@@ -99,8 +99,8 @@ const (
 	// callee changes the field in place, which only its own facts say.
 	AuxPartCall
 	// AuxVersionAssumed marks a call row to a library callee typed at another version of its module's major line
-	// than the one required, whose catalogue rule is applied all the same: the row is closed so the rule's facts
-	// are read, and every library row they yield carries LibVersionAssumed.
+	// than the one required, which has a catalogue rule, applied all the same, or is of the language's own library
+	// (AuxOwnLibrary): the row is closed so the rule's facts are read, and every library row they yield carries LibVersionAssumed.
 	AuxVersionAssumed
 	// AuxImplicit marks a call row from an op that is no call op: the language runs the callable for it
 	// (an accessor read or write, an iteration step by protocol, an overloaded operator), chosen by its operand's type
@@ -136,6 +136,10 @@ const (
 	// generic type's declaration says, perhaps behind a pointer of its own too, so a callee handed the container by
 	// value may have a way to the target.
 	AuxTypeArg
+	// AuxOwnLibrary marks, with AuxVersionAssumed, a call row to a callee of the language's own library: it keeps what
+	// its functions do through a major line, so what is known of the version read holds for the one the program has. Of
+	// any other library only which function runs is known so.
+	AuxOwnLibrary
 )
 
 // Aux flags of argument rows (EdgeVArgParam), ORed with the argument index in the low bits.

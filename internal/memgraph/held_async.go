@@ -22,6 +22,7 @@ func (gr *Graph) holdAsync(ctx context.Context) error {
 	gr.async = make([]uint8, len(nd.Unit))
 	gr.coroutine = make([]bool, len(nd.Unit))
 	gr.synthetic = make([]bool, len(nd.Unit))
+	gr.madeByIndex = map[uint32]bool{}
 	gr.anonymous = make([]uint8, len(nd.Unit))
 	gr.initOrdered = map[uint32]bool{}
 	frags := map[[2]uint32]*model.FileFragment{}
@@ -68,9 +69,13 @@ func (gr *Graph) holdAsync(ctx context.Context) error {
 		}
 		fl := frag.Decls.Flags[d]
 		gr.async[n] = uint8(yesNoOf(fl&model.DeclAsync != 0))
+		gr.noteCalledUnseen(n, fl)
 		gr.coroutine[n] = fl&model.DeclAsync != 0 && model.LazyCall(fl)
 		initScope := frag.Decls.Kind[d] == model.DeclCallable && model.CallableKind(frag.Decls.Sub[d]) == model.CallablePackageInit
 		gr.synthetic[n] = fl&model.DeclSynthetic != 0 || initScope
+		if frag.MadeByIndex(row.Row) {
+			gr.madeByIndex[n] = true
+		}
 		gr.anonymous[n] = uint8(yesNoOf(frag.Decls.Name[d] == model.NoStr))
 	}
 	return nil
@@ -279,6 +284,14 @@ func init() {
 		Each: func(gr *Graph, n uint32, visit func(uint32)) {
 			if gr.Kinds[n] == KindCallable {
 				visit(yesNoOf(gr.isSynthetic(n)))
+			}
+		}})
+	// madeByIndex: a callable is one that holds what the index states of its type (gr.madeByIndex), or not (every other callable).
+	registerAttrs(&heldAttr{Name: "madeByIndex", Carriers: kinds(KindCallable), FromOwner: ownedK, Vocab: yesNo, Valid: yesNoValid,
+		Has: func(gr *Graph, n uint32) bool { return gr.Kinds[n] == KindCallable },
+		Each: func(gr *Graph, n uint32, visit func(uint32)) {
+			if gr.Kinds[n] == KindCallable {
+				visit(yesNoOf(gr.madeByIndex[n]))
 			}
 		}})
 	// anonymous: a repository callable with a body has no declared name (yes: a function value written inline that no

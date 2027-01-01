@@ -102,6 +102,10 @@ var reserved = set("SELECT", "FROM", "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT
 	"UPDATE", "DELETE", "INSERT", "OUTER", "ALL", "DISTINCT", "ESCAPE", "ASC", "DESC", "NULLS", "LOOP", "DUPLICATE",
 	"OVER", "FILTER", "WITHIN", "TO", "BY", "OF", "NOWAIT", "SKIP", "LOCKED", "ISNULL", "NOTNULL", "STRAIGHT_JOIN")
 
+// later are those of reserved that PostgreSQL leaves free as names and that say something only behind an expression or a table: where an expression
+// begins, such a word is a column.
+var later = set("FILTER", "OVER", "WITHIN", "LOCKED", "SKIP", "NOWAIT", "CONFLICT", "NULLS", "ESCAPE", "LOOP", "DUPLICATE", "BY", "OF")
+
 func set(ws ...string) map[string]bool {
 	m := make(map[string]bool, len(ws))
 	for _, w := range ws {
@@ -524,6 +528,16 @@ func (p *parser) fromList() []*fromItem {
 	return out
 }
 
+// queryInside reports whether the bracket next holds a query, however many brackets stand around it, and not tables that are joined: ((a JOIN b) JOIN c).
+func (p *parser) queryInside() bool {
+	k := 1
+	for p.peekAt(k).punct("(") {
+		k++
+	}
+	t := p.peekAt(k)
+	return t.is("SELECT") || t.is("WITH") || t.is("VALUES")
+}
+
 // fromJoined reads one FROM item and the joins that follow it.
 func (p *parser) fromJoined() *fromItem {
 	left := p.fromItem()
@@ -572,7 +586,7 @@ func (p *parser) fromItem() *fromItem {
 	it.lateral = p.word("LATERAL")
 	p.word("ONLY")
 	switch t := p.peek(); {
-	case t.punct("(") && (p.peekAt(1).is("SELECT") || p.peekAt(1).is("WITH") || p.peekAt(1).is("VALUES") || p.peekAt(1).punct("(")):
+	case t.punct("(") && p.queryInside():
 		p.next()
 		it.kind = fromSub
 		it.sub = p.dataStatement()
@@ -947,9 +961,11 @@ func (p *parser) cmpExpr() *node {
 			l = &node{kind: nBinary, op: op, args: []*node{l, p.binExpr()}}
 		case t.is("IS"):
 			p.next()
-			p.word("NOT")
+			not := p.word("NOT")
 			switch {
-			case p.word("NULL") || p.word("TRUE") || p.word("FALSE") || p.word("UNKNOWN"):
+			case p.word("NULL"):
+				l = isNull(l, not)
+			case p.word("TRUE") || p.word("FALSE") || p.word("UNKNOWN"):
 				l = &node{kind: nOther, op: "IS", args: []*node{l}}
 			case p.words("DISTINCT", "FROM"):
 				l = &node{kind: nOther, op: "IS DISTINCT", args: []*node{l, p.binExpr()}}
@@ -963,7 +979,7 @@ func (p *parser) cmpExpr() *node {
 			}
 		case t.is("ISNULL") || t.is("NOTNULL"):
 			p.next()
-			l = &node{kind: nOther, op: "IS", args: []*node{l}}
+			l = isNull(l, t.is("NOTNULL"))
 		case t.is("NOT") && (p.peekAt(1).is("IN") || p.peekAt(1).is("LIKE") || p.peekAt(1).is("ILIKE") ||
 			p.peekAt(1).is("BETWEEN") || p.peekAt(1).is("SIMILAR") || p.peekAt(1).is("REGEXP")):
 			p.next()
@@ -1279,6 +1295,10 @@ func (p *parser) primary() *node {
 			s := p.next()
 			return &node{kind: nLiteral, text: s.text}
 		}
+		if later[t.upper] {
+			p.next()
+			return &node{kind: nColumn, name: identText(t)}
+		}
 		if reserved[t.upper] {
 			p.fail("expected an expression")
 			return &node{}
@@ -1461,4 +1481,13 @@ func columnsOf(n *node) []string {
 	}
 	each(n)
 	return out
+}
+
+// isNull is n IS [NOT] NULL.
+func isNull(n *node, not bool) *node {
+	text := "NULL"
+	if not {
+		text = "NOT NULL"
+	}
+	return &node{kind: nOther, op: "IS", text: text, args: []*node{n}}
 }

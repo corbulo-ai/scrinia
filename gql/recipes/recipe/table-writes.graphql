@@ -1,7 +1,8 @@
 # Which tables does this function change, through everything it calls, cascades included?
 # words: database sql table store write delete insert update cascade request persistence
 # read: `storeImplied` is what the database does by itself (ON DELETE CASCADE, a trigger). `path` is the way to the statement.
-# trap: `collections` can say complete though a statement built at run time was not read: `storeOpen` of its operations tells.
+# trap: `collections` is not complete where a statement built at run time was not read: `storeOpen` of its operations says which.
+# trap: a table that is reached through the project's own adapter, or through an object mapper without a rule, is a gap at the call. `scrinia ask -layer FILE` names such calls once (docs/graphql.md).
 { function(name: "server.cancelOrder") { function { name place
     collections(mode: [Insert, Update, Delete]) { complete gaps { reason place read } rows { name } }
     storeOperations(path: true) { total complete rows(first: 200) { place storeOpen storeImplied

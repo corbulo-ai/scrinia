@@ -66,6 +66,7 @@ func entries() []c.Entry {
 	out = append(out, insert(str, "push_back"), access(str, "operator[]", 1), access(str, "at", 1), concat(), construct())
 	out = append(out, stringMembers()...)
 	out = append(out, atomics()...)
+	out = append(out, files()...)
 	return append(out, threads()...)
 }
 

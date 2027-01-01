@@ -1,0 +1,87 @@
+-- go.mod --
+module example.com/m
+
+go 1.22
+-- main.go --
+package main
+
+import (
+	"database/sql"
+	"net/http"
+	"strconv"
+	"strings"
+)
+
+type server struct{ db *sql.DB }
+
+func (s *server) joined(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	s.db.Query("SELECT * FROM users WHERE name = '" + name + "'") // = Broken
+}
+
+func (s *server) passed(w http.ResponseWriter, r *http.Request) {
+	s.db.Query("SELECT * FROM users WHERE name = ?", r.FormValue("name")) // = Safe
+}
+
+func (s *server) number(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.FormValue("n"))
+	if err != nil {
+		return
+	}
+	// Safe only where what the library says of Itoa is read: that its result comes from the number alone.
+	s.db.Query("SELECT * FROM users LIMIT " + strconv.Itoa(n)) // = Safe
+	s.db.Query("SELECT * FROM users LIMIT " + strconv.Itoa(n) + " OFFSET " + r.FormValue("from")) // = Broken
+}
+
+func (s *server) cleaned(w http.ResponseWriter, r *http.Request) {
+	name := strings.ReplaceAll(r.FormValue("name"), "'", "''")
+	s.db.Query("SELECT * FROM users WHERE name = '" + name + "'") // = Not finished
+}
+
+func (s *server) allowed(w http.ResponseWriter, r *http.Request) {
+	by := r.FormValue("by")
+	if by != "name" && by != "age" {
+		return
+	}
+	s.db.Query("SELECT * FROM users ORDER BY " + by) // = Not finished
+}
+
+func (s *server) through(w http.ResponseWriter, r *http.Request) {
+	s.find(r.FormValue("name"))
+}
+
+func (s *server) find(name string) {
+	s.db.Query("SELECT * FROM users WHERE name = '" + name + "'") // = Broken
+}
+
+func (s *server) made(w http.ResponseWriter, r *http.Request) {
+	var b strings.Builder
+	b.WriteString("SELECT * FROM ")
+	b.WriteString(r.FormValue("table"))
+	s.db.Query(b.String()) // = Not finished
+}
+
+func (s *server) given(w http.ResponseWriter, r *http.Request) {
+	name := r.FormValue("name")
+	if name == "" {
+		return
+	}
+	s.db.Query("SELECT * FROM " + name) // = Broken
+}
+
+func main() {
+	db, err := sql.Open("postgres", "")
+	if err != nil {
+		return
+	}
+	s := &server{db}
+	http.HandleFunc("/joined", s.joined)
+	http.HandleFunc("/passed", s.passed)
+	http.HandleFunc("/number", s.number)
+	http.HandleFunc("/cleaned", s.cleaned)
+	http.HandleFunc("/allowed", s.allowed)
+	http.HandleFunc("/through", s.through)
+	http.HandleFunc("/made", s.made)
+	http.HandleFunc("/given", s.given)
+	http.ListenAndServe(":80", nil)
+}

@@ -1,0 +1,10 @@
+# rule 273: Loading a package has no effect outside the program.
+# kind: proof
+# names: none
+# limits: effects are network, file, store, another program and something started beside the rest. Output, environment reads and a change of a global of a library are not counted as outside.
+# limits: What an imported library does when it is loaded is not asked: the lists hold functions of the repository only.
+# checked: on one repository, 3 Broken read: 3 real, 0 false, 0 unclear.
+{ init: functions(kind: InitFunc) { total complete rows(first: 1000) { name place
+    never_outside: then(effect: [Network, File, Store, ProcExec, Spawn], claim: SomePath) { result witness } } }
+  values: functions(kind: PackageInit, synthetic: true) { total complete rows(first: 1000) { name place
+    never_outside: then(effect: [Network, File, Store, ProcExec, Spawn], claim: SomePath) { result witness } } } }

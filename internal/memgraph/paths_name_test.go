@@ -75,6 +75,12 @@ func TestSomePath_claimNamesNoAnswer(t *testing.T) {
 	require.NotNil(t, path.Verdict, "the claim states a verdict")
 	require.Equal(t, query.Holds, path.Verdict.Outcome, "f0 holds the lock and calls f1, which takes it")
 	require.Equal(t, 0, count(), "answers named to judge the claim")
+	// Nor is the answer that a question runs on, where the new answer is whole: only the handle of a cut one names it.
+	whole, err := h.Reader.On(ctx, blocks, query.Written{Text: []byte(`{"name": "values", "ask": "find", "start": {"kinds": ["value"]}}`)})
+	require.NoError(t, err)
+	require.Empty(t, whole.Frontier)
+	require.Equal(t, tgt.Result, whole.Result)
+	require.Equal(t, 0, count(), "answers named to run a question on one")
 }
 
 // ownerName is the name of the one callable owning the node at handle.

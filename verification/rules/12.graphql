@@ -1,0 +1,10 @@
+# rule 12: Checks run in the right order, before everything they protect.
+# kind: proof
+# names: all are of an example (versity/versitygw) and must be replaced: S3ApiController. are the handlers, auth.VerifyACL is the check, the Posix functions are the protected work.
+# limits: It proves the order of one check and the work inside a handler. The order of the checks among each other (sign-in before rights before limits) is only listed: `middleware` of a route is in the order it runs, middleware of a library is not in it, and middlewareComplete: false means that more may be missing.
+# limits: The parameters of the handler are the rows, so each handler comes several times; one row a handler is enough.
+# checked: on one repository, no Broken; 0 Safe if.
+{ handlers: functions(named: "S3ApiController.", match: Contains) { total complete rows(first: 200) { name place
+    ops(op: [Param]) { total complete rows(first: 20) { id place local
+      never_work_unchecked: then(callee: ["Posix.PutObject", "Posix.DeleteObject", "Posix.DeleteObjects", "Posix.DeleteBucket", "Posix.PutBucketAcl", "Posix.CopyObject"], match: EndsWith, claim: SomePath, before: {callee: ["auth.VerifyACL"], match: EndsWith}) { result witness gaps { reason place } } } } } }
+  routes { total complete rows(first: 1000) { method path place handler { name place } middleware { name place } middlewareComplete middlewareOpen } } }

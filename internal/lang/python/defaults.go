@@ -78,7 +78,7 @@ func (u *unit) defaultGlobals(m *module) []*ctree.Global {
 // defaultWrites are def statement n's default evaluations where it runs, in order: each stored into its module
 // variable when the def's defaults are held, else evaluated for its effects only.
 func (x *fn) defaultWrites(n *Node) []*ctree.Stmt {
-	var out []*ctree.Stmt
+	out := x.annotationReads(n)
 	if !x.u.defaultsHeld(n) {
 		args := n.Node("args")
 		for _, d := range append(append([]*Node(nil), args.List("defaults")...), args.List("kw_defaults")...) {
@@ -93,6 +93,60 @@ func (x *fn) defaultWrites(n *Node) []*ctree.Stmt {
 		g := &ctree.Expr{Kind: ctree.ExprGlobal, Site: at, Sym: ctree.Sym{Kind: ctree.SymGlobal,
 			Name: x.u.defaultGlobal(x.m, n, pd.param.Str("arg"))}}
 		out = append(out, &ctree.Stmt{Kind: ctree.StmtExpr, Site: at, X: &ctree.Expr{Kind: ctree.ExprAssign, Site: at, Target: g, Y: x.expr(pd.value)}})
+	}
+	return out
+}
+
+// annotationReads are the parts of def statement n's parameter annotations that a library reads at run time: the calls written in
+// them (Annotated[User, Depends(current_user)]) and the module variables they name (CurrentUser = Annotated[…]), evaluated where
+// the def statement runs, as Python does unless the module defers its annotations. A class named there is the parameter's type
+// (annot) and no value read.
+func (x *fn) annotationReads(n *Node) []*ctree.Stmt {
+	args := n.Node("args")
+	if args == nil {
+		return nil
+	}
+	var out []*ctree.Stmt
+	read := func(e *Node) {
+		out = append(out, &ctree.Stmt{Kind: ctree.StmtExpr, Site: site(e), X: x.expr(e)})
+	}
+	var visit func(a *Node)
+	visit = func(a *Node) {
+		if a == nil {
+			return
+		}
+		switch a.C {
+		case "Call":
+			read(a)
+		case "Name", "Attribute":
+			if a.C == "Name" && x.isLocal(a.Str("id")) {
+				return
+			}
+			b := x.u.dotted(x.m, x.local, a)
+			if a.C == "Attribute" && b.kind != kGlobal {
+				if v := x.u.dotted(x.m, x.local, a.Node("value")); v.kind == kModule {
+					b = x.u.member(v.qn, a.Str("attr"))
+				}
+			}
+			if b.kind == kGlobal {
+				read(a)
+			}
+		case "Subscript":
+			visit(a.Node("value"))
+			visit(a.Node("slice"))
+		case "Tuple", "List":
+			for _, e := range a.List("elts") {
+				visit(e)
+			}
+		case "BinOp":
+			visit(a.Node("left"))
+			visit(a.Node("right"))
+		}
+	}
+	for _, list := range []string{"posonlyargs", "args", "kwonlyargs"} {
+		for _, p := range args.List(list) {
+			visit(p.Node("annotation"))
+		}
 	}
 	return out
 }

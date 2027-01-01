@@ -40,6 +40,11 @@ func TestEntryValidation(t *testing.T) {
 		{"a role under a condition on a part of an argument", func(e *Entry) {
 			e.Roles = []OperandRole{{Role: model.EffectWaitOwner, At: Arg(1), If: []Condition{*Arity(Arg(1).Elem(), FormNotList)}}}
 		}, "role EffectWaitOwner: an argument-form condition names a whole argument"},
+		{"labels of some calls that says of none which", func(e *Entry) {
+			e.Labels, e.Where = []model.LabelKind{model.LabelFile}, &LabelsWhere{At: Arg(0)}
+		}, "those that read the operand from a variable, or those that do not pass it"},
+		{"labels of some calls in place of no labels", func(e *Entry) { e.Labels, e.Where = nil, &LabelsWhere{At: Arg(0), Absent: true} },
+			"in place of labels of its own"},
 		{"no source", func(e *Entry) { e.Source = "" }, "names its source"},
 		{"a function listed by two callbacks", func(e *Entry) {
 			e.Summary.Callbacks = append(e.Summary.Callbacks, Callback{Function: Arg(0), When: WhenNow})

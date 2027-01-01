@@ -47,9 +47,11 @@ d14 TypeDecl.Interface I : interface{p string; q? func() void; call func(float64
 d15 Field.Named p recv I : string parent d14 order 0 [Exported] (Syntax, Exact)
 d16 Callable.InterfaceMethod q recv I : func() void parent d14 [Exported] (Syntax, Exact)
 d17 TypeDecl.Alias F : interface{a float64; m func() void} [Exported TypeOnly] (Syntax, Exact)
-d18 TypeDecl.Interface J : interface{a.ts.I; globalThis.Partial[a.ts.F]} [Exported TypeOnly] (Syntax, Exact)
-d19 Base.Extends _ : a.ts.I parent d18 order 0 (Syntax, Exact)
-d20 Base.Extends _ : globalThis.Partial[a.ts.F] parent d18 order 1 (Syntax, Exact)
+d18 Field.Named a recv F : float64 parent d17 order 0 [Exported] (Syntax, Exact)
+d19 Callable.InterfaceMethod m recv F : func() void parent d17 [Exported] (Syntax, Exact)
+d20 TypeDecl.Interface J : interface{a.ts.I; globalThis.Partial[a.ts.F]} [Exported TypeOnly] (Syntax, Exact)
+d21 Base.Extends _ : a.ts.I parent d20 order 0 (Syntax, Exact)
+d22 Base.Extends _ : globalThis.Partial[a.ts.F] parent d20 order 1 (Syntax, Exact)
 attr Export d8 A ""
 visibility d1 Private
 visibility d4 Private
@@ -63,4 +65,6 @@ visibility d15 Public
 visibility d16 Public
 visibility d17 Public
 visibility d18 Public
+visibility d19 Public
+visibility d20 Public
 callable d0 role Init

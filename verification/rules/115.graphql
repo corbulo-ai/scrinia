@@ -1,0 +1,9 @@
+# rule 115: A key is built in the same form when it is stored, looked up and removed.
+# kind: graph
+# (the origins of the keys of the three uses are compared; no path leads from one use to the other)
+# names: LocationCache.Set, .Get and .Delete are s3-orchestrator's; put in the repository's own, with the argument of the key (0).
+# limits: made is the operation that gives the key at each use: a call (ToLower, Clean, a key builder) at one use and a plain variable at another is the thing to look for. Changes made earlier, in a caller, are only seen in the origins, which are often open.
+# limits: The same shape does not prove the same form.
+{ uses: ops(callee: ["LocationCache.Set", "LocationCache.Get", "LocationCache.Delete"], op: [Call]) { total complete rows(first: 100) { place callee { name } owner { name }
+    made: operands { slot role op { op local callee { name } operands { role op { op local callee { name } } } } }
+    key: origins(argument: 0) { complete rows { kind at { place local } } } } } }

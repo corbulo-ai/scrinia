@@ -1,0 +1,20 @@
+# The places are the functions with an operation in them that can fail, each once. The proof finds what the function
+# needs so that none fails, and then goes to every call of it.
+# An operation that loses a value without failing is not counted here, nor is a library call that can fail: the graph
+# does not show what makes it fail.
+# A function that needs something of the object it belongs to, and has no parameter, is left out.
+# rows(first:) is how many places one answer holds, no limit: the pages are read to the total.
+query failing($after: String) {
+  ops(
+    mayPanic: [
+      NilDeref, Uninitialized, IndexRange, SliceRange, PopEmpty, DivideByZero, Overflow, OverflowChecked, NegativeShift,
+      FailedAssertion, EnumRange, CorruptEncoding, NilMapWrite, MakeSize
+    ],
+    tests: true
+  ) { total complete gaps { kind reason place at read } rows(first: 10000, after: $after) { ...place } }
+}
+
+fragment place on Op {
+  id place
+  owner { name place params language fileClass reached testOnly }
+}

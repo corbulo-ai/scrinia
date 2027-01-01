@@ -2,9 +2,11 @@ package ruby
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/kit/ctree"
 	"github.com/corbulo-ai/scrinia/internal/kit/front"
 	"github.com/corbulo-ai/scrinia/internal/model"
@@ -31,13 +33,28 @@ type ns struct {
 	// method may run with another self): a lookup of one is open
 	loose   map[string]bool
 	missing bool // it defines method_missing: a lookup missing on it is open
+	concern bool // a module extended with ActiveSupport::Concern: a class including it is extended with its ClassMethods
 	// computed: code defines methods on it by names the source does not write (define_method or attr_reader of a
 	// computed name, a definer called in a block of its body): it may define any name, so a lookup reaching it is open
 	computed bool
+	defining []*Node         // the calls that do (readDefinedNames)
+	shapes   []nameShape     // and the forms of the names of which a part is known
 	ivars    map[string]bool // the instance variables its methods name
+	bodies   []classBody     // its definitions, in the order they are read
 	cvars    map[string]bool // the class variables its body and methods name
+	mixins   []mixin         // the modules that methods of the program mix in under a name they compute (mixins.go)
+	open     bool            // such a method mixes in a module that isn't known (mayStandBefore)
+	opened   *Node           // the call that does
+	wrapped  map[string]bool // the methods that a module made for it, and mixed in before it, may define again
 	ancs     []anc           // its ancestors, once computed
 	state    uint8           // ancestors: 0 not computed, 1 computing, 2 done
+}
+
+// classBody is one definition of a class or module: its node, the scope inside it, its file.
+type classBody struct {
+	n   *Node
+	lex *lexScope
+	f   *pfile
 }
 
 // anc is an ancestor of a class: a namespace of the repository, or a library class or module by its name.
@@ -48,8 +65,9 @@ type anc struct {
 
 // cref is a constant reference with the lexical scope it is written in.
 type cref struct {
-	n   *Node
-	lex *lexScope
+	n    *Node
+	lex  *lexScope
+	self *ns // the class self is there, which a superclass written self names (class A < self); nil: none the source fixes
 }
 
 // lexScope is a lexical scope of constants: the class or module bodies a node is written in, innermost first.
@@ -122,27 +140,90 @@ type unit struct {
 	// globals are the $ variables the program names, by the file first naming one
 	globals map[string]string
 	failed  bool // a file the emitter failed on: a constant no read file defines may be one of its
-	// opDefined are the operator method names some class of the program defines: an operator on a receiver of no
-	// fixed class may run one
+	// opDefined are the operator method names, and to_s, that some class of the program defines: an operator on a receiver of no
+	// fixed class, or a value put into a text, may run one
 	opDefined map[string]bool
 	ivarRep   map[ivarKey]ivarKey
 	// ivarWrites are the instance variables' assignments, typed after the program is declared (typeVariables)
 	ivarWrites []ivarWrite
 	ivarTypes  map[ivarKey]*ctree.TypeRef
-	below      map[*ns]*defined // what the program's classes below each namespace define (definedBelow)
+	below      map[*ns]*defined      // what the program's classes below each namespace define (definedBelow)
+	index      *lists                // what translating a file asks of the whole program, made once it is declared
+	web        map[*Node]*webCall    // the calls of web frameworks' own languages (web.go)
+	callbacks  *callbacks            // what the program's models run
+	given      map[*Node]*method     // the blocks a library runs as methods of the program's objects (blockMethod)
+	parents    map[string]*ns        // the program's class that the controllers of a library's module derive from (libParent)
+	inputs     map[*method]bool      // the methods whose keyword arguments a query from outside gives
+	mixed      map[*ns][]*ns         // the classes that include each module (includers)
+	derived    map[*ns]bool          // the classes that code which isn't known derives from, or mixes in (derivable)
+	made       map[*ns]*defined      // the methods that classes made while the program runs have in place of those of each class (readDerivable)
+	gems       map[string]bool       // the folders of the gems in the program
+	before     map[*ns]bool          // the classes that a module that isn't known is mixed into, with what stands before them (mayStandBefore)
+	unnamed    map[string]bool       // the methods of the modules that no class mixes in (mayStandBefore)
+	byMixed    map[includerKey]found // what these give a module's calls on self (byIncluders)
+	words      *words                // the program's own inflections
+	records    *records              // the program's Active Record models
+	mapper     map[string]value      // the instance variables of the routes being read (nil: none are)
+	mountedAt  map[*ns][]mountPoint  // where a routes file mounts an application class of the program
 }
 
 // defined are method names some namespaces define: any, every name (one of them defines names not written).
 type defined struct {
-	names map[string]bool
-	any   bool
+	names  map[string]bool
+	shapes []nameShape
+	any    bool
+}
+
+// lists are what the translation of each file asks of the whole program: made once, as a list of the program made again
+// for each file would cost the square of its size.
+type lists struct {
+	spaces          map[string]bool     // the names of the namespaces
+	consts, globals map[string][]string // by the file they are written in, the constants' and the globals' names, sorted
+	paths           map[string]bool     // the files read
+	// lib is, by the path below a lib directory, the file a require of that path loads: the first in path order
+	lib map[string]string
+}
+
+func (u *unit) lists() *lists {
+	if u.index != nil {
+		return u.index
+	}
+	l := &lists{spaces: map[string]bool{}, consts: map[string][]string{}, globals: map[string][]string{}, paths: map[string]bool{},
+		lib: map[string]string{}}
+	for qn := range u.nss {
+		l.spaces[qn] = true
+	}
+	for _, qn := range sortedNames(u.consts) {
+		l.consts[u.consts[qn].file] = append(l.consts[u.consts[qn].file], qn)
+	}
+	for _, name := range sortedNames(u.globals) {
+		l.globals[u.globals[name]] = append(l.globals[u.globals[name]], name)
+	}
+	for _, f := range u.files { // in path order
+		l.paths[f.path] = true
+		for below := "/" + f.path; ; {
+			i := strings.Index(below, "/lib/")
+			if i < 0 {
+				break
+			}
+			below = below[i+len("/lib"):]
+			if _, ok := l.lib[below[1:]]; !ok {
+				l.lib[below[1:]] = f.path
+			}
+		}
+	}
+	u.index = l
+	return l
 }
 
 // overriddenBelow reports whether a namespace of the program with c among its ancestors (c itself not counted)
 // defines name, or may define any name: a call on a receiver of class c may run that namespace's method.
 func (u *unit) overriddenBelow(c *ns, name string) bool {
 	b := u.definedBelow(c)
-	return b != nil && (b.any || b.names[name])
+	if b == nil {
+		return false
+	}
+	return b.any || b.names[name] || slices.ContainsFunc(b.shapes, func(s nameShape) bool { return s.fits(name) })
 }
 
 // definedBelow is what the namespaces of the program with c among their ancestors define (nil: none has it).
@@ -161,6 +242,7 @@ func (u *unit) definedBelow(c *ns) *defined {
 						u.below[a.ns] = b
 					}
 					b.any = b.any || s.computed
+					b.shapes = append(b.shapes, s.shapes...)
 					for m := range s.methods {
 						b.names[m] = true
 					}
@@ -191,16 +273,17 @@ type ivarKey struct {
 // readProgram decodes the unit's documents and translates the program. A file whose document cannot be read fails
 // alone: its tree carries the error and the program is read without it.
 func (l *Language) readProgram(outs []front.Output, failed []string) ([]*ctree.File, error) {
-	u := &unit{l: l, nss: map[string]*ns{}, consts: map[string]*constant{}, top: map[string][]*method{}, globals: map[string]string{},
+	u := &unit{l: l, nss: map[string]*ns{}, consts: map[string]*constant{}, top: map[string][]*method{}, given: map[*Node]*method{}, globals: map[string]string{},
 		failed: len(failed) > 0, opDefined: map[string]bool{}, ivarRep: map[ivarKey]ivarKey{}}
 	var bad []*ctree.File
 	for _, o := range outs {
-		d, err := decode(o.Bytes)
-		if err == nil && d.tree == nil {
-			err = fmt.Errorf("a document with no tree")
+		read, ok := o.Decoded.(decoded)
+		if !ok {
+			read = decodeTree(o.Bytes)
 		}
-		if err != nil {
-			bad = append(bad, &ctree.File{Path: o.Path, Err: fmt.Errorf("reading the emitter's document: %w", err)})
+		d := read.d
+		if read.err != nil {
+			bad = append(bad, &ctree.File{Path: o.Path, Err: fmt.Errorf("reading the emitter's document: %w", read.err)})
 			u.failed = true
 			continue
 		}
@@ -223,7 +306,7 @@ func (l *Language) readProgram(outs []front.Output, failed []string) ([]*ctree.F
 		}
 		// a file holding a node the reader cannot read fails alone; the program is read again without it, so nothing
 		// of the others rests on what was read of it
-		u = &unit{l: l, files: keep, nss: map[string]*ns{}, consts: map[string]*constant{}, top: map[string][]*method{},
+		u = &unit{l: l, files: keep, nss: map[string]*ns{}, consts: map[string]*constant{}, top: map[string][]*method{}, given: map[*Node]*method{},
 			globals: map[string]string{}, failed: true, opDefined: map[string]bool{}, ivarRep: map[ivarKey]ivarKey{}}
 		for _, f := range keep {
 			f.types, f.methods = nil, nil
@@ -237,11 +320,15 @@ func (u *unit) build() []*ctree.File {
 	// may be the one to define
 	known := map[string]bool{}
 	for _, f := range u.files {
-		(&decls{u: u, f: f, known: known, dry: true}).program()
+		f.whole(func() { (&decls{u: u, f: f, known: known, dry: true}).program() })
 	}
 	for _, f := range u.files {
-		(&decls{u: u, f: f, known: known}).program()
+		f.whole(func() { (&decls{u: u, f: f, known: known}).program() })
 	}
+	u.readInflections()
+	u.readControllerSettings()
+	u.readMixins()
+	u.readFrameworks()
 	for _, c := range u.order {
 		u.ancestors(c)
 		u.ancestors(c.meta)
@@ -250,9 +337,29 @@ func (u *unit) build() []*ctree.File {
 	u.typeVariables()
 	var out []*ctree.File
 	for _, f := range u.files {
-		out = append(out, u.translate(f))
+		f.whole(func() { out = append(out, u.translate(f)) })
 	}
 	return out
+}
+
+// whole runs a part of reading file f that no callable of it is read alone in: a panic of it is f's defect (doc.fail).
+func (f *pfile) whole(read func()) {
+	if err := capacity.Recover(func() error { read(); return nil }); err != nil {
+		f.d.fail("%w", err)
+	}
+}
+
+// alone translates the body of callable fc of file f by body. A defect met in it (doc.fail), a panic included, is the
+// callable's own (ctree.Func.Err): the file's other callables stand.
+func (f *pfile) alone(fc *ctree.Func, body func()) {
+	before := f.d.err
+	f.d.err = nil
+	f.whole(body)
+	if f.d.err != nil {
+		fc.Err = f.d.err
+		fc.Body = block(fc.Site) // what was read of it is no fact
+	}
+	f.d.err = before
 }
 
 // namespace is the class or module qn, made on its first definition (at site of file f).
@@ -339,6 +446,11 @@ func (u *unit) resolve(lex *lexScope, n *Node) constTarget {
 		case pt.open:
 			return pt
 		case pt.lib != "":
+			// a class the program writes below a module it does not (class A::B, where a library or the folder a loader
+			// maps to it makes A) is the program's
+			if t, ok := u.named(pt.lib + "::" + name); ok {
+				return t
+			}
 			return constTarget{lib: pt.lib + "::" + name}
 		case pt.ns != nil:
 			if t, ok := u.named(pt.ns.qn + "::" + name); ok {
@@ -352,10 +464,26 @@ func (u *unit) resolve(lex *lexScope, n *Node) constTarget {
 				}
 			}
 		}
-		return constTarget{open: true} // below a namespace of the program, which no file defines
+		// no file of the program defines it: code outside does, as a library whose module the program opens too (module
+		// ActiveRecord, and ActiveRecord::Base used). A namespace with a library ancestor may have it from there, by
+		// another name.
+		if pt.ns == nil || u.failed || !u.ownNames(pt.ns) {
+			return constTarget{open: true}
+		}
+		return constTarget{lib: pt.ns.qn + "::" + name}
 	}
-	n.doc.fail("%s at %d is no constant reference", n.T, n.S)
-	return constTarget{open: true}
+	return constTarget{open: true} // a computed value (class A < base)
+}
+
+// ownNames reports that a constant of c is c's own or a namespace of the program's: no library ancestor but Object's
+// (which every class has) can give it.
+func (u *unit) ownNames(c *ns) bool {
+	for _, a := range u.ancestors(c) {
+		if a.ns == nil && a.lib != "Object" {
+			return false
+		}
+	}
+	return true
 }
 
 // named is the namespace or constant of qualified name qn.
@@ -376,12 +504,18 @@ func (u *unit) superOf(c *ns) (anc, bool) {
 		return anc{}, false
 	}
 	if c.super == nil {
+		if lib := u.reopened(c); lib != "" {
+			return anc{lib: lib}, true
+		}
 		return anc{lib: "Object"}, true
 	}
-	if c.super.n.T == "CallNode" { // Struct.new(...), Data.define(...), Class.new(...): the library class
-		return anc{lib: u.structBase(c.super)}, true
+	if base, _, _, ok := structCall(c.super.n); ok { // Struct.new(...), Data.define(...)
+		return anc{lib: base}, true
 	}
 	t := u.resolve(c.super.lex, c.super.n)
+	if c.super.n.T == "SelfNode" && c.super.self != nil {
+		t = constTarget{ns: c.super.self}
+	}
 	switch {
 	case t.ns != nil && !t.ns.module && t.ns != c:
 		return anc{ns: t.ns}, true
@@ -389,14 +523,6 @@ func (u *unit) superOf(c *ns) (anc, bool) {
 		return anc{lib: t.lib}, true
 	}
 	return anc{}, true // a superclass the source does not fix (open)
-}
-
-// structBase is the library class a Struct.new, Data.define or Class.new superclass expression makes a subclass of.
-func (u *unit) structBase(r *cref) string {
-	if recv := r.n.N("receiver"); recv != nil && recv.T == "ConstantReadNode" {
-		return recv.Str("name")
-	}
-	return "Object"
 }
 
 // ancestors is the method lookup order of c (Module#ancestors): its prepended modules (last first, each with its
@@ -413,34 +539,32 @@ func (u *unit) ancestors(c *ns) []anc {
 	c.state = 1
 	var out []anc
 	seen := map[*ns]bool{}
-	above := map[*ns]bool{} // while the includes are added: the superclass's ancestors
 	add := func(a anc) {
 		if a.ns != nil {
-			if seen[a.ns] || above[a.ns] {
+			if seen[a.ns] {
 				return
 			}
 			seen[a.ns] = true
 		}
 		out = append(out, a)
 	}
-	mods := func(rs []*cref) {
+	mods := func(rs []*cref) (ls [][]anc) { // the last first
 		for i := len(rs) - 1; i >= 0; i-- {
 			if rs[i].n == nil { // a module of a computed value
-				add(anc{})
+				ls = append(ls, []anc{{}})
 				continue
 			}
 			t := u.resolve(rs[i].lex, rs[i].n)
 			switch {
 			case t.ns != nil && t.ns.module:
-				for _, a := range u.ancestors(t.ns) {
-					add(a)
-				}
+				ls = append(ls, u.ancestors(t.ns))
 			case t.lib != "":
-				add(anc{lib: t.lib})
+				ls = append(ls, []anc{{lib: t.lib}})
 			default:
-				add(anc{}) // open
+				ls = append(ls, []anc{{}}) // open
 			}
 		}
+		return ls
 	}
 	host := c
 	if c.of != nil {
@@ -458,35 +582,108 @@ func (u *unit) ancestors(c *ns) []anc {
 			case s.ns != nil:
 				sup = u.ancestors(s.ns.meta)
 			case s.lib != "":
-				sup = []anc{{lib: "#<Class:" + s.lib + ">"}}
+				sup = u.aboveLib(s.lib, true)
 			default:
 				sup = []anc{{}}
 			}
 		}
 	default:
 		if s, ok := u.superOf(c); ok {
-			if s.ns != nil {
+			switch {
+			case s.ns != nil:
 				sup = u.ancestors(s.ns)
-			} else {
+			case s.lib != "":
+				sup = u.aboveLib(s.lib, false)
+			default:
 				sup = []anc{s}
 			}
 		}
 	}
-	if c.of == nil {
-		mods(c.prepends)
+	for _, l := range mods(c.prepends) {
+		for _, a := range l {
+			add(a)
+		}
+	}
+	for _, s := range u.concernSides(c, true) {
+		for _, a := range u.ancestors(s) {
+			add(a)
+		}
 	}
 	add(anc{ns: c})
+	above := map[*ns]bool{}
 	for _, a := range sup {
 		if a.ns != nil {
 			above[a.ns] = true
 		}
 	}
-	mods(c.includes) // of a singleton class: the extends of its class
-	clear(above)
+	var ls [][]anc
+	for _, s := range u.concernSides(c, false) {
+		ls = append(ls, u.ancestors(s))
+	}
+	ls = append(ls, mods(c.includes)...) // of a singleton class: the extends of its class
+	for _, a := range mixed(ls, func(n *ns) bool { return seen[n] || above[n] }) {
+		add(a)
+	}
 	for _, a := range sup {
 		add(a)
 	}
 	c.ancs, c.state = out, 2
+	return out
+}
+
+// mixed are the modules of ls, the ancestors of those a class includes, the last included first, in the order that Ruby gives them
+// (include_modules_at; model.LineariseIn has the same for the linker): one after another goes directly behind the class, its own behind it, but one
+// that is there already keeps its place, and the rest of them goes behind that. those: what the class has elsewhere, which isn't taken in again.
+func mixed(ls [][]anc, those func(*ns) bool) []anc {
+	var own []anc
+	for i := len(ls) - 1; i >= 0; i-- {
+		at := 0 // behind the one before
+		for _, a := range ls[i] {
+			if a.ns != nil {
+				if those(a.ns) {
+					continue
+				}
+				if j := slices.Index(own, a); j >= 0 {
+					at = j + 1
+					continue
+				}
+			}
+			own = slices.Insert(own, at, a)
+			at++
+		}
+	}
+	return own
+}
+
+// concernSides are the modules ClassMethods that singleton class c is extended with by the concerns its class includes
+// (ActiveSupport::Concern's append_features), last first. A concern that includes another is not extended itself: the
+// class that includes it is, with both. before: those of the concerns it prepends, which stand before it (prepend_features).
+func (u *unit) concernSides(c *ns, before bool) []*ns {
+	if c.of == nil || c.of.concern && !before { // prepend_features does it to a concern too
+		return nil
+	}
+	above := map[*ns]bool{}
+	if s, ok := u.superOf(c.of); ok && s.ns != nil {
+		for _, a := range u.ancestors(s.ns) {
+			above[a.ns] = true
+		}
+	}
+	var out []*ns
+	front := true
+	for _, a := range u.ancestors(c.of) {
+		if a.ns == c.of {
+			front = false
+		}
+		if front != before {
+			continue
+		}
+		if a.ns == nil || !a.ns.concern || a.ns == c.of || above[a.ns] {
+			continue
+		}
+		if s := u.nss[a.ns.qn+concernSide]; s != nil {
+			out = append(out, s)
+		}
+	}
 	return out
 }
 
@@ -495,21 +692,35 @@ func (u *unit) ancestors(c *ns) []anc {
 type found struct {
 	m   *method
 	lib string
+	// other: a module that isn't known may stand before it and have a method of the name (mayStandBefore)
+	other bool
 }
 
 // lookup is method name on an instance of c (a singleton class: on the class object), along its ancestors from
 // index from. A method of the program is exact when it is the name's one definition on its namespace; a library
 // ancestor reached first answers by its name, except Object, whose methods the core list states (and whose private
 // methods the top-level defs are, receiverless only).
-func (u *unit) lookup(c *ns, name string, from int, receiverless bool) found {
+func (u *unit) lookup(c *ns, name string, from int, receiverless bool) (fd found) {
+	other := false
+	defer func() {
+		if other && fd != (found{}) {
+			fd.other = true
+		}
+	}()
 	ancs := u.ancestors(c)
 	missing := false
-	for _, a := range ancs[min(from, len(ancs)):] {
+	for i, a := range ancs[min(from, len(ancs)):] {
+		if has, known := u.ofParent(a.lib, name); known && has {
+			return found{lib: a.lib}
+		} else if known {
+			continue
+		}
 		switch {
 		case a.ns != nil:
-			if a.ns.loose[name] || a.ns.computed {
+			if a.ns.mayDefine(name) {
 				return found{}
 			}
+			other = other || u.mayStandBefore(ancs, a.ns, name)
 			switch ms := a.ns.methods[name]; len(ms) {
 			case 0:
 			case 1:
@@ -522,13 +733,28 @@ func (u *unit) lookup(c *ns, name string, from int, receiverless bool) found {
 			return found{}
 		case a.lib == "Object" || a.lib == "#<Class:Object>":
 			return u.objectMethod(name, receiverless, missing)
-		case missing:
+		case libOwner(ancs, name) != "":
+			return found{lib: libOwner(ancs, name)}
+		case !missing && u.behindModule(ancs[min(from, len(ancs))+i:], name) != nil:
+			return found{m: u.behindModule(ancs[min(from, len(ancs))+i:], name)}
+		case missing || u.libBeside(ancs, a.lib) || receiverless && len(u.top[name]) > 0:
+			// of two library classes, or one and the program's top-level def, it is not known which defines the method
 			return found{}
 		default:
 			return found{lib: a.lib}
 		}
 	}
 	return found{}
+}
+
+// libBeside reports a library class among ancs beside lib and what every object has.
+func (u *unit) libBeside(ancs []anc, lib string) bool {
+	for _, a := range ancs {
+		if a.ns == nil && a.lib != lib && smallModules[a.lib] == nil && a.lib != "Object" && a.lib != "#<Class:Object>" && a.lib != "Module" {
+			return true
+		}
+	}
+	return false
 }
 
 // objectMethod is name on an object whose program ancestors define none: a top-level def (receiverless calls only),
@@ -687,7 +913,13 @@ func (u *unit) staticType(lex *lexScope, n *Node) *ctree.TypeRef {
 			}
 		}
 	case "CallNode":
+		if t := u.recordType(lex, n); t != nil {
+			return t
+		}
 		recv := n.N("receiver")
+		if of := u.fileResult(lex, recv, n.Str("name")); of != "" && !(opens[n.Str("name")] && n.N("block") != nil) {
+			return libType(of)
+		}
 		if n.Str("name") != "new" || recv == nil || recv.T != "ConstantReadNode" && recv.T != "ConstantPathNode" {
 			return nil
 		}
@@ -702,7 +934,29 @@ func (u *unit) staticType(lex *lexScope, n *Node) *ctree.TypeRef {
 	return nil
 }
 
-// libType is the type of an instance of library class name.
+// fileResult is the class of what method name called on recv (nil: with no receiver) gives by fileResults ("": none, or the receiver's class
+// is not fixed).
+func (u *unit) fileResult(lex *lexScope, recv *Node, name string) string {
+	switch {
+	case recv == nil:
+		if len(u.top[name]) == 0 {
+			return fileResults["Kernel"][name]
+		}
+	case recv.T == "ConstantReadNode" || recv.T == "ConstantPathNode":
+		switch t := u.resolve(lex, recv); {
+		case t.lib != "":
+			return fileResults[metaName(t.lib)][name]
+		case t.ns != nil && len(t.ns.meta.methods[name]) == 0 && !t.ns.meta.loose[name]: // the library's own, which the program opens again (module Rails)
+			return fileResults[metaName(t.ns.qn)][name]
+		}
+	case fileResults["Pathname"][name] != "": // a method of a path that is made here: Pathname.new(a).join(b)
+		if lib, of := classOf(u.staticType(lex, recv)); lib {
+			return fileResults[of][name]
+		}
+	}
+	return ""
+}
+
 // libType is the type of a value of core class name: an Array a slice and a Hash a map of values of no class the
 // source fixes, so an element stored by an index or a library call and one read back are one memory cell; any other
 // class a reference to the class.

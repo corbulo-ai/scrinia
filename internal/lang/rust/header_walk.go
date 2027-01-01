@@ -184,9 +184,8 @@ func (w *walker) scope(n treesitter.Node, parent int32) (*cond, error) {
 	var pending []treesitter.Node // outer attributes not yet attached to an item
 	var inner *cond
 	w.markGates(n)
-	for i := range n.ChildCount() {
-		c, ok := n.Child(i)
-		if !ok || !c.IsNamed() {
+	for _, c := range n.Children() {
+		if !c.IsNamed() {
 			continue
 		}
 		switch w.kind(c) {
@@ -386,9 +385,8 @@ func (w *walker) visibility(n treesitter.Node) vis { return visOrPrivate(w.visTe
 
 // visText is an item's visibility modifier as written ("" for none).
 func (w *walker) visText(n treesitter.Node) string {
-	for i := range n.NamedChildCount() {
-		c, ok := n.NamedChild(i)
-		if ok && w.kind(c) == "visibility_modifier" {
+	for _, c := range n.NamedChildren() {
+		if w.kind(c) == "visibility_modifier" {
 			return w.text(c)
 		}
 	}

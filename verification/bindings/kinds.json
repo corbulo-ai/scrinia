@@ -1,0 +1,7 @@
+{
+  "*ruby.Integer": "Whole",
+  "*ruby.Float": "Number",
+  "*ruby.TrueClass": "Truth",
+  "*ruby.FalseClass": "Truth",
+  "*ruby.String": "NoNumber"
+}

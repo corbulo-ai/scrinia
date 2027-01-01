@@ -112,6 +112,9 @@ type Query struct {
 	Group *GroupSpec `json:"group,omitempty"`
 	// Aggregate is an aggregate answer's spec (AskAggregate only).
 	Aggregate *AggregateSpec `json:"aggregate,omitempty"`
+	// Each is, in the answer of a question to be asked start by start (Written.EachStart), that question. It is no part of
+	// the answer's text: an answer read back from its text cannot be asked
+	Each *Written `json:"-"`
 }
 
 // UserQuery is the name of a user's written query that states none.
@@ -195,6 +198,8 @@ const (
 	AttrCallee          = "callee"
 	AttrCalleePublished = "calleePublished"
 	AttrCalleeOverload  = "calleeOverload"
+	// AttrCalleeOtherVersion is a callee of a library read at another version than the program has, not the language's own.
+	AttrCalleeOtherVersion = "calleeOtherVersion"
 )
 
 // CalleeNames are the names a call's callees go by, own keys first, each once: the one place that answers whether a call is a
@@ -232,6 +237,15 @@ const (
 	Candidate Evidence = "candidate" // one of a stored candidate set, not proven taken
 )
 
+// FrontPart parts the fields of a route's "front" attribute.
+const FrontPart = "\x1f"
+
+// CheckPart parts the fields of a collection's "checks" attribute, and CheckItem the items of a field that is a list.
+const (
+	CheckPart = "\x1f"
+	CheckItem = "\x1e"
+)
+
 // Edge is one edge of a Section, in the question's direction: From is where the walk was, To where it went. Kind
 // is the via of the rule that took it (display). Family, EdgeKind and Against name the held graph's own edge it
 // is, independent of how the question walked it: its family, its edge kind (a call-layer, link, control or
@@ -253,6 +267,8 @@ type Edge struct {
 	// Handle is set on a break's candidate only: the handle of the node it leads to, which the trajectory did not
 	// reach and so is no node of the Section — a subject for `get` or a next question.
 	Handle string `json:"handle,omitempty"`
+	// Outside, on a break's candidate: it is a function of code outside the graph, of a library or of the language.
+	Outside bool `json:"outside,omitempty"`
 	// Slot is the operand position the stored row names, when HasSlot: on an edge of a family whose rows carry one
 	// (SchemaFamily Slot: an operand, origins, library or effect-operand edge). The JSON form is "slot", present
 	// exactly when HasSlot (Edge MarshalJSON).
@@ -421,6 +437,21 @@ type Break struct {
 	Far        string `json:"far"`
 	FarKey     string `json:"far_key"`
 	Candidates []Edge `json:"candidates"`
+	// OtherModules are the interfaces of the repository at which alone it is open what runs, where nothing but a type of a module that
+	// imports this one can be missing: no library the program uses can implement them. Of an open caller set it is the exported function that
+	// only such a module can call too. Empty where anything else can be missing.
+	OtherModules []string `json:"other_modules,omitempty"`
+	// Followed: an open dispatch of which all that can run is known and among the candidates: every object it is called on is made in the
+	// program. Which of them runs is not. RestOutside: one over a type that is not the repository's, where what the repository has for it
+	// are the candidates, and whatever else runs is code outside. Both say what no path comes to, and nothing of a path that leads through
+	// one of the candidates (query.Whole).
+	Followed    bool `json:"followed,omitempty"`
+	RestOutside bool `json:"rest_outside,omitempty"`
+	// Said: the break says on what the answer rests and leaves nothing of it open: whoever reads the trajectories goes on past it.
+	Said bool `json:"said,omitempty"`
+	// LinesLost is how many lines of a file the parser did not understand, outside what it read as a function: an answer names the
+	// longest loss first (800 lines of a router are not one gap among others). 0 for every other break.
+	LinesLost int `json:"lines_lost,omitempty"`
 }
 
 // StartNotApart is the detail of a break at a start of a question that tells its starts apart (startsApart) where that
@@ -441,3 +472,6 @@ type Frontier struct {
 	Handle string `json:"handle"`
 	Exact  bool   `json:"exact"`
 }
+
+// SchemaUnread is a statement of a schema source that was not read, and why.
+type SchemaUnread struct{ Place, Why string }

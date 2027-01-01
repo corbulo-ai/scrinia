@@ -1,0 +1,9 @@
+# rule 198: One bad item, or one receiver that refuses, does not stop the others.
+# kind: proof
+# names: none
+# limits: It shows that every round of a loop goes on to the next element, so that no element ends the loop early, and that no loop ends the program. A loop that searches for one thing and stops is Broken and right.
+# limits: A way on which a plain library call (fmt.Printf, fmt.Sprintf) raises counts as an early end, so many Broken rows are only that: read the way of the result. A receiver that refuses a payment (Solidity) is not told apart from other failures.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ rounds: ops(op: [IterElem]) { total complete rows(first: 300) { id place owner { name }
+    must_go_on_with_the_next: then(op: [IterNext], claim: EveryPath) { result witness }
+    never_ends_the_program: then(effect: [NoReturn], claim: SomePath) { result witness } } } }

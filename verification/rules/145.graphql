@@ -1,0 +1,10 @@
+# rule 145: The guard against re-entry stays closed the whole time, however the object was made.
+# kind: proof
+# names: nonReentrant and CircuitBreaker.lock are of an example (Lido's circuit-breaker) and must be replaced by the guard and its field; _nonReentrantBefore and _nonReentrantAfter are OpenZeppelin's
+# limits: asks that the guard is given back on every way after the guarded code. That it is not opened in between, and is set however the object was made, is only listed: under state, a writer besides the guard itself opens it, and a writer of kind Constructor or <init> alone does not run for a contract behind a proxy.
+# limits: on the example the solver said Safe where the graph's own answer to the same then was Refuted (one call, CircuitBreaker.sol:130); not looked into. A guard kept in transient storage or in assembly gives no FieldWrite. Solidity only.
+{ guarded: ops(owner: "nonReentrant", op: [Call], language: "Solidity") { total complete rows(first: 200) { id place callee { name }
+    must_open_again: then(op: [FieldWrite], claim: EveryPath) { result witness } } }
+  closed: ops(callee: ["_nonReentrantBefore"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    must_open_again: then(callee: ["_nonReentrantAfter"], match: EndsWith, claim: EveryPath) { result witness } } }
+  state: fields(named: "CircuitBreaker.lock") { total complete rows(first: 50) { name place writers { total complete rows(first: 50) { place owner { name kind } } } } } }

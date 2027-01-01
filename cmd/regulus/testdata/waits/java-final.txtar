@@ -1,0 +1,23 @@
+A method has a monitor and calls another one, which takes it again. The class cannot be extended, so that it is known which method runs: nobody waits for ever.
+-- Counter.java --
+public final class Counter {
+    private int n;
+
+    public static void main(String[] args) {
+        Counter c = new Counter();
+        c.add(1);
+        System.out.println(c.value());
+    }
+
+    void add(int by) {
+        synchronized (this) { // = Safe
+            n = value() + by;
+        }
+    }
+
+    int value() {
+        synchronized (this) { // = Safe
+            return n;
+        }
+    }
+}

@@ -78,6 +78,14 @@ func entries() []c.Entry {
 		out = append(out, c.Rule(c.M(pkg, recv, "register_blueprint"), c.Entry{Source: source,
 			Summary: &c.Summary{Params: 1, Variadic: true, NResults: 1, Complete: true, Results: []c.Result{{Slot: 0, Nil: c.NilAlways}}},
 			Wiring:  []c.Wiring{{Kind: c.WireMount, Handler: &a0}}}))
+		// @recv.before_request registers the decorated function in front of the application's or blueprint's routes, whatever
+		// the order; what it returns ends the request (flask/app.py preprocess_request)
+		out = append(out, c.Rule(c.M(pkg, recv, "before_request"), c.Entry{Source: source, Summary: fresh(1),
+			Wiring: []c.Wiring{{Kind: c.WireUse, Handler: &a0, Scope: c.UseAll}}}))
+		if recv == "Blueprint" {
+			out = append(out, c.Rule(c.M(pkg, recv, "before_app_request"), c.Entry{Source: source, Summary: fresh(1),
+				Wiring: []c.Wiring{{Kind: c.WireUse, Scope: c.UseUnread, Note: "before_app_request puts a function in front of every route of the application"}}}))
+		}
 		for _, v := range verbs {
 			// @recv.verb(rule): returns the decorator that registers the decorated function for the rule; route alone
 			// takes methods= (the verbs set it themselves: _method_route). Under a blueprint's prefix the rule is
@@ -113,7 +121,7 @@ func entries() []c.Entry {
 	body := func(src string, nils c.Nil) c.Entry {
 		return c.Entry{Source: src,
 			Summary: &c.Summary{Params: 0, Variadic: true, NResults: 1, Results: []c.Result{{Slot: 0, Nil: nils}},
-				Externals: []c.External{{To: c.Res(0), Source: model.InputBody}}},
+				Externals: []c.External{{To: c.Res(0), Source: model.InputBody}, {To: c.Res(0).Elem(), Source: model.InputBody}}},
 			Wiring: []c.Wiring{{Kind: c.WireRequestParam, Source: model.InputBody}}}
 	}
 	return append(out, c.Rule(c.Fn(request, "get_json"), body(source, c.NilMaybe)),

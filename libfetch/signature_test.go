@@ -152,7 +152,7 @@ func TestFetchSignedByRegistry(t *testing.T) {
 			srv := serve(t, tt.files)
 			held := t.TempDir()
 			var results []Result
-			err := fetchEach(context.Background(), srv.Client(), registries{npm: srv.URL + "/npm"}, nil, held, 0, []item{it}, nil,
+			err := fetchEach(context.Background(), srv.Client(), registries{npm: srv.URL + "/npm"}, nil, held, 0, []item{it}, 1, nil,
 				func(r Result) error { results = append(results, r); return nil })
 			require.NoError(t, err)
 			require.Len(t, results, 1)

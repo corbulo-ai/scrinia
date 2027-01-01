@@ -1,0 +1,10 @@
+# rule 40: Guessing is slowed down: wherever a secret is tested, the tries per person are limited, counted over all ways in.
+# kind: proof
+# names: none of a repository; the callees are Go library functions that test a secret. The repository's own test (Store.Authenticate) has to be added, and one of the names has to exist.
+# limits: It proves that a handler tests no secret at all, so every handler that does comes out Broken: those are the places where a limit has to be found. Where the repository has a limiter, put it in as an end of the way (rows ops(op: [Param]) of the handler, before: {callee: ["Limiter.Allow"]}): then only the unlimited ones stay Broken.
+# limits: `limited` shows which tests stand behind a limiter of a known library; `none` breaks the rule, `incomplete` is not "none". That the tries are counted per person, and in one count over all ways in, is not in the code's facts. Handlers behind a middleware that tests the secret are not rows of it. prove says "not checked" of the rows of `limited`, which is expected.
+{ handlers: functions(entry: HTTPRoute) { total complete rows(first: 500) { name place
+    never_tests_a_secret: then(callee: ["bcrypt.CompareHashAndPassword"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } } } }
+  tests: ops(callRole: [gate, guard], op: [Call]) { total complete
+    limited: cohorts(along: Guards, target: {role: [gate]}) { key count exact rows(first: 100) { place name reached path } }
+    rows(first: 200) { place owner { name routes { total complete rows(first: 20) { method path } } } callee { name } callRoles { kind } } } }

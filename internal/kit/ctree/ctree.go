@@ -91,6 +91,8 @@ type Type struct {
 	// NominalMembers: its fields are read and written only by declaration, never by a value's shape: every access the
 	// language allows names the field's declaration (model.DeclNominalMembers)
 	NominalMembers bool
+	// MixesIn: its bases are mixed in one after another, a class's superclass the last of Bases (model.DeclMixesIn)
+	MixesIn bool
 	// Visibility is what the language's access rules make it (File.Access Stated; zero: the language gives it none)
 	Visibility model.Visibility
 	Bases      []Base
@@ -143,6 +145,8 @@ type Base struct {
 	Name string
 	Pkg  string // the library package declaring the base ("": the unit's own)
 	Site Site
+	// Before: its members stand before the type's own (model.BasePrepends)
+	Before bool
 }
 
 // Field is a data member.
@@ -158,6 +162,8 @@ type Field struct {
 	NamedUnseen bool
 	// ReadOnly: the language forbids writing it once its object is made (Java's final; model.DeclReadOnly)
 	ReadOnly bool
+	// Outside: code outside the repository can name it (model.DeclOutside)
+	Outside bool
 	// Visibility is what the language's access rules make it (File.Access Stated; zero: the language gives it none)
 	Visibility model.Visibility
 }
@@ -210,6 +216,9 @@ type Func struct {
 	Async, Generator bool
 	// Synthetic: the language's own code, which no source of the program writes as a callable (model.DeclSynthetic).
 	Synthetic bool
+	// Err is why the language could not translate the callable's body (nil: it could): a defect of the indexer. The
+	// callable keeps its declaration and fails alone; the file's others stand. Its Body is then any statement.
+	Err error
 }
 
 // LocalID identifies a local variable or parameter inside one callable.
@@ -266,7 +275,11 @@ type Stmt struct {
 	Body   *Stmt
 	Reason model.Reason
 	Exprs  []*Expr // StmtOpaque: the expressions inside it, still evaluated
-	Name   string  // StmtLabel, StmtGoto: the label; StmtBreak, StmtContinue: the label they name ("": the innermost)
+	// Open is what a StmtOpaque leaves open (0: control, values and calls). Hides marks one whose code may call, read or
+	// write what no operand of it says: the lists of what does so to any declaration are open for it
+	Open  model.Layers
+	Hides bool
+	Name  string // StmtLabel, StmtGoto: the label; StmtBreak, StmtContinue: the label they name ("": the innermost)
 	// Breakable marks a StmtLabel a break may leave by its name (Java: break L ends the labelled statement), and
 	// whose loop, when Body is one, a continue may name: the label is a scope of control, its statement's alone (two
 	// statements may carry one name), and no goto target
@@ -418,9 +431,17 @@ type Expr struct {
 	Heap    bool
 	Post    bool // ExprAssign with Op: the expression's value is the target's value before the store (x++)
 	Static  bool // ExprCall of a method: that member itself, never an override (a qualified call, Base::f())
+	// Other is, on an ExprCall of a method, why what runs may be other code than the member that Sym names, which the program doesn't
+	// tell (ReasonInvalid: it is the member, or an override): the call has the member as its callee, and is open beside it.
+	Other model.Reason
 	// Call marks an ExprOpaque that is a call whose callee the language does not fix: it is an opaque call (its
 	// callees are open there), never only an opaque value.
 	Call bool
+	// Class is, on an ExprOpaque, the class of the unit whose name the expression is, as a value (what its decorators made of it,
+	// where they are not known to leave it the class): the record names it.
+	Class string
+	// Unread is, on an ExprOpaque, code inside it that was not read (a StmtOpaque): it runs before the value is there.
+	Unread *Stmt
 	// Keywords are a call's keyword arguments (f(x=v)), after its positional Args: each binds the parameter its
 	// keyword names. Spread marks an argument whose elements bind the following parameters (f(*xs), f(**kw)).
 	Keywords []*Expr
@@ -435,6 +456,9 @@ type Expr struct {
 	// Keys make an ExprCollection a map display: Keys[i] is the key Args[i] is stored under, in order (nil: Args[i]
 	// is a mapping whose every entry the display copies). nil for a collection of elements by position.
 	Keys []*Expr
+	// Length is how many elements an ExprCollection is made with, where the source gives that and not the elements (new int[n]); it is computed
+	// before the collection is made, and Args after it: the elements that are made with it (the inner lists of new int[n][m]).
+	Length *Expr
 	// Panics are the implicit failures the operation may raise, as the language defines them (the kit's may-fail
 	// marks: a division by zero, an index out of range, a dereference of nothing).
 	Panics model.MayPanic

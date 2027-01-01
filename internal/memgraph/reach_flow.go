@@ -185,7 +185,7 @@ func (vc *valueCalls) store(gr *Graph, rr *model.ReachRecord) error {
 		rr.CreationClosed = append(rr.CreationClosed, closed)
 		var rows []uint32
 		for _, s := range vc.sites[cr] {
-			if gr.Kinds[s] != KindValue || gr.Flags[s]&FlagIndirect == 0 || gr.Op[s] != model.OpCall && !gr.iteratesFunction(s) || !gr.mayCall(cr, s) {
+			if gr.Kinds[s] != KindValue || gr.Flags[s]&FlagIndirect == 0 || gr.Op[s] != model.OpCall && !gr.iteratesFunction(s) || !gr.mayCall(cr, s, vc.closed[s]) {
 				continue
 			}
 			r, ok := row[s]

@@ -1,0 +1,194 @@
+Several locks of one object and of the objects it holds, taken in one function: each has its own ways to its release.
+-- app.rb --
+class Inner
+  attr_reader :mu, :n
+
+  def initialize
+    @mu = Mutex.new
+    @n = 0
+  end
+end
+
+class Box
+  def initialize
+    @mu = Mutex.new
+    @second = Mutex.new
+    @inner = Inner.new
+    @n = 0
+  end
+
+  def ensured
+    @n > 3
+  end
+
+  def snapshot
+    @mu.lock
+    begin
+      return 0 if ensured
+      k = @n
+      if @inner
+        @inner.mu.lock
+        k += @inner.n
+        @inner.mu.unlock
+      end
+      k
+    ensure
+      @mu.unlock
+    end
+  end
+
+  def leaves
+    @mu.lock
+    @second.lock
+    k = @n
+    @second.unlock
+    k
+  end
+
+  def crossed(x)
+    @mu.lock
+    @second.lock
+    if x
+      @second.unlock
+      return
+    end
+    @second.unlock
+  end
+
+  def often
+    @mu.lock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+    @second.lock
+    @n += 1
+    @second.unlock
+  end
+
+  def same(m)
+    m
+  end
+
+  def helped
+    first = same(@mu)
+    other = same(@second)
+    first.lock
+    other.lock
+    @n += 1
+    other.unlock
+  end
+
+  def through
+    first = @mu
+    other = @second
+    first.lock
+    other.lock
+    same(first)
+    same(other).unlock
+  end
+
+  def turns
+    first = Mutex.new
+    other = Mutex.new
+    @n += 1
+    @n += 1
+    first.lock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+    other.lock
+    @n += 1
+    other.unlock
+  end
+
+  def named
+    first = Mutex.new
+    other = Mutex.new
+    a = same(first)
+    b = same(other)
+    a.lock
+    b.lock
+    other.unlock
+  end
+
+  def give(m)
+    m.unlock
+  end
+
+  def given
+    @mu.lock
+    @second.lock
+    give(@second)
+  end
+end
+
+b = Box.new
+b.snapshot
+b.leaves
+b.crossed(true)
+b.often
+b.helped
+b.through
+b.turns
+b.named
+b.given

@@ -87,6 +87,12 @@ func CheckoutLibraryFiles(l Language, thirdParty, toolVendored []File) []File {
 	return out
 }
 
+// ReadsAlong is a language that reads files of another reader beside its own: the schema of a database, which a format reads for its tables, and
+// from which a tool writes code that the program calls.
+type ReadsAlong interface {
+	ReadsAlong(p string) bool
+}
+
 // WithCheckoutLibraries is l reading files, the checkout's withheld third-party files it claims, as library code; l
 // itself when there are none or it reads no library code from the checkout.
 func WithCheckoutLibraries(l Language, files []File) Language {

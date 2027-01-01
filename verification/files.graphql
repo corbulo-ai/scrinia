@@ -1,0 +1,4 @@
+# Every file and what it is, for the places that are in no function.
+query files($after: String) {
+  files { total complete gaps { kind reason place at read } rows(first: 10000, after: $after) { path class language } }
+}

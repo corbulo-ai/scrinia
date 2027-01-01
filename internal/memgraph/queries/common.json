@@ -142,7 +142,7 @@
       {"via": "library cell", "family": "library-cell", "adj": "out", "from": {"mem": ["Def"], "parts": ["OtherCode"]}},
       {"via": "memory (a library load)", "family": "lib-load", "adj": "in", "from": {"all": ["LibBelow"]}, "carry": true, "member": "enter"},
       {"via": "the caller's state at the call", "family": "cell-caller", "adj": "out", "from": {"mem": ["Entry"]}, "label": "pop"},
-      {"via": "the read whose value refers to the cell's objects (their state at the entry)", "family": "read-entry", "adj": "in", "from": {"mem": ["Entry"]}},
+      {"via": "what it held when the function was called", "family": "read-entry", "adj": "in", "from": {"mem": ["Entry"]}},
       {"via": "a write of the package variable's object elsewhere", "family": "cell-writes", "adj": "out", "from": {"mem": ["Entry"]}},
       {"via": "the writes before the call", "family": "cell-segment", "adj": "out", "from": {"mem": ["Def"], "parts": ["OtherCode"]}},
       {"via": "the entry's input (the state at its start)", "family": "entry-input", "adj": "in", "from": {"mem": ["Entry"], "ownerEntry": "yes"}, "stop": true},
@@ -160,12 +160,14 @@
       {"name": "unreached", "when": {"kinds": ["value"], "unreached": ["yes"], "notOps": ["Literal", "Zero", "FuncRef", "Closure", "Cleanup"]}, "alone": true}
     ],
     "memory-ends": [
-      {"name": "zero_value", "memberZero": true, "when": {"origins": ["OriginCreation"]}},
-      {"name": "zero_value", "entryMade": true, "when": {"mem": ["Def", "Entry"]}},
+      {"name": "zero_value", "reference": true, "memberZero": true, "when": {"origins": ["OriginCreation"]}},
+      {"name": "zero_value", "reference": true, "entryMade": true, "when": {"mem": ["Def", "Entry"]}},
       {"name": "library_result", "entryLibrary": true, "when": {"mem": ["Def", "Entry"]}},
-      {"name": "zero_value", "when": {"mem": ["Def"], "defOps": ["ConstructObject"]}}
+      {"name": "zero_value", "reference": true, "when": {"mem": ["Def"], "defOps": ["ConstructObject"], "hasNot": [{"family": "lib-flow", "adj": "in"}]}}
     ],
     "memory-breaks": [
+      {"kind": "no_rule", "reason": "OutsideCode", "detail": "a member of an object that a library made: what else the library puts there is not told",
+        "when": {"mem": ["Def"], "has": [{"family": "lib-flow", "adj": "in", "edge": {"auxAll": ["MemberOpen"]}}]}, "farKey": "self", "far": "none_stored"},
       {"kind": "state_at_call", "reason": "NotBuilt", "detail": "the state at the function's entry: its callers' objects",
         "cellEntry": "own", "when": {"mem": ["Entry"]},
         "farKey": "owner", "candidates": "@known-callers"},
@@ -206,6 +208,16 @@
       {"via": "control flow", "family": "cflow", "adj": "out", "from": {"kinds": ["value"], "all": ["Indirect"], "valueCallClosed": ["no"]}},
       {"via": "call", "family": "cflow-call", "adj": "out", "label": "push"},
       {"via": "call through a function value", "family": "cflow-value-call", "adj": "out", "label": "push"}
+    ],
+    "cflow-entered-by-name": {"family": "cflow-call", "adj": "out", "edge": {"notKinds": ["KCallback"], "auxNone": ["OneOf"]}},
+    "cflow-value-entered-by-name": {"family": "cflow-value-call", "adj": "out", "edge": {"exact": "yes"}},
+    "cflow-gone-past": {"family": "cflow-call", "adj": "out", "edge": {"auxAll": ["OneOf"]}},
+    "cflow-value-gone-past": {"family": "cflow-value-call", "adj": "out", "edge": {"exact": "no"}},
+    "cflow-rules-by-name": [
+      {"via": "control flow", "family": "cflow", "adj": "out", "from": {"hasNot": ["@cflow-entered-by-name", "@cflow-value-entered-by-name"]}},
+      {"via": "control flow", "family": "cflow", "adj": "out", "from": {"kinds": ["value"], "all": ["OpenDispatch"]}},
+      {"via": "call", "family": "cflow-call", "adj": "out", "edge": {"auxNone": ["OneOf"]}, "label": "push"},
+      {"via": "call through a function value", "family": "cflow-value-call", "adj": "out", "edge": {"exact": "yes"}, "label": "push"}
     ],
     "sync-rules": [
       {"via": "spawns the goroutine starting", "family": "spawn-entry", "adj": "out", "inLanes": ["value", "start-flow", "after"], "lane": "after"},

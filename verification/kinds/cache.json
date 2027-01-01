@@ -1,0 +1,51 @@
+{
+  "title": "Cache or kept collection",
+  "asked": [
+    "The key of",
+    "What is meant",
+    "A key is",
+    "A cached value",
+    "Only complete and",
+    "What the program"
+  ],
+  "lists": ["elements", "appended", "tested"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "byList": {
+    "elements": {"each": "access.variable", "placeElse": "of.place", "functions": ["of.owner"]},
+    "appended": {"each": "operands.op.access.variable", "placeElse": "of.of.place", "functions": ["of.of.owner"]},
+    "tested": {"each": "tests.access.variable", "placeElse": "of.place", "functions": ["of.owner"]}
+  },
+  "excluded": [
+    {"reason": "a list or map of one function", "field": "name", "is": "null"},
+    {"reason": "it is what is added, not the list", "field": "of.slot", "notIn": [0], "lists": ["appended"]},
+    {"reason": "no test of whether the element is there", "field": "of.of.kind", "notIn": ["CommaOk", "IsNil", "IsNullish", "IsUndefined", "Truth", "Truthy"], "lists": ["tested"]},
+    {"reason": "the function that tests it does not fill it", "count": "testedAndFilled", "distinct": ["place"], "fewer": 1, "lists": ["tested"]}
+  ],
+  "counts": {
+    "testedAndFilled": { "members": {"tested": "of.owner.ops.rows"}, "but": [
+      {"field": "access.variable.place", "notAs": "of.place"},
+      {"field": "access.root.op", "in": ["ConstructObject"]},
+      {"field": "of.of.owner.kind", "in": ["Constructor", "PackageInit", "InitFunc"]}
+    ] },
+    "changes": { "members": {"elements": "of", "appended": "of.of"}, "but": [
+      {"field": "op", "in": ["ElemRead"], "lists": ["elements"]}
+    ] }
+  },
+  "order": {"text": "first those that one function looks up and fills where nothing is there, then those that most functions fill or change", "by": [{"count": "testedAndFilled", "distinct": ["of.of.owner.place"]}, {"count": "changes", "distinct": ["owner.place"]}]},
+  "behind": [
+    {"text": "it is not known which list or map it is", "field": "place", "is": "null"},
+    {"text": "nothing seen here looks an element of it up", "throughout": true, "field": "of.op", "in": ["ElemWrite"], "lists": ["elements"]},
+    {"text": "nothing seen here looks an element of it up", "throughout": true, "field": "of.slot", "in": [0], "lists": ["appended"]},
+    {"text": "its elements are read, and nothing seen here fills it", "field": "of.op", "in": ["ElemRead"], "lists": ["elements"]},
+    {"text": "filled only while it, the program or the module is made", "field": "of.access.root.op", "in": ["ConstructObject"], "lists": ["elements"]},
+    {"text": "filled only while it, the program or the module is made", "field": "of.owner.kind", "in": ["Constructor", "PackageInit", "InitFunc"], "lists": ["elements"]},
+    {"text": "filled only while it, the program or the module is made", "field": "of.op.access.root.op", "in": ["ConstructObject"], "lists": ["appended"]},
+    {"text": "filled only while it, the program or the module is made", "field": "of.of.owner.kind", "in": ["Constructor", "PackageInit", "InitFunc"], "lists": ["appended"]}
+  ],
+  "search": [
+    "Every map, list or library object that outlives one call and is looked up by a key: what the key is made of, what fills it, what removes from it.",
+    "By name: cache, memo, store, registry, pool, seen, pending; the calls get, set, put, add, delete, clear of a cache library; lru_cache and cached in Python; ConcurrentHashMap, @Cacheable in Java; Map, WeakMap, useMemo in TypeScript."
+  ]
+}

@@ -140,13 +140,7 @@ func (p *parser) tableConstraint() (Constraint, bool) {
 		c.Columns = p.nameList()
 		p.references(&c)
 	case p.word("CHECK"):
-		c.Kind = ConstraintCheck
-		p.expect("(")
-		e := p.expr()
-		p.expect(")")
-		c.Columns, c.Allowed = checkAllowed(e)
-		p.word("NOT")
-		p.word("VALID")
+		p.check(&c)
 	case c.Name != "" && p.word("EXCLUDE"):
 		for !p.eof() && !p.peek().punct(",") && !p.peek().punct(")") {
 			p.skipBalanced()
@@ -160,7 +154,40 @@ func (p *parser) tableConstraint() (Constraint, bool) {
 		return c, false
 	}
 	p.constraintTail(&c)
+	c.Line = p.lineAt(start)
 	return c, true
+}
+
+// check reads (condition) after CHECK.
+func (p *parser) check(c *Constraint) {
+	c.Kind = ConstraintCheck
+	p.expect("(")
+	from := p.i
+	e := p.expr()
+	to := p.i
+	p.expect(")")
+	if p.err != nil {
+		return
+	}
+	c.Condition = p.between(from, to)
+	c.Columns, c.Allowed = checkAllowed(e)
+	c.Checks = checksOf(e)
+}
+
+// between is the source from token a up to token b, which isn't of it, on one line.
+func (p *parser) between(a, b int) string {
+	if a >= b || b > len(p.t) {
+		return ""
+	}
+	return strings.Join(strings.Fields(p.src[p.t[a].start:p.t[b-1].end]), " ")
+}
+
+// lineAt is on which line of the statement token i stands, the first being 0.
+func (p *parser) lineAt(i int) int {
+	if i >= len(p.t) || len(p.t) == 0 {
+		return 0
+	}
+	return strings.Count(p.src[p.t[0].start:p.t[i].start], "\n")
 }
 
 // indexLine reports whether the line next is an index or an exclusion constraint, not a column named by the word it
@@ -234,7 +261,9 @@ func (p *parser) constraintTail(c *Constraint) {
 		switch {
 		case p.word("DEFERRABLE"):
 			c.Deferrable = true
-		case p.words("NOT", "DEFERRABLE"), p.words("NOT", "VALID"), p.words("NO", "INHERIT"):
+		case p.words("NOT", "VALID"):
+			c.NotValid = true
+		case p.words("NOT", "DEFERRABLE"), p.words("NO", "INHERIT"):
 		case p.word("INITIALLY"):
 			p.next()
 		case p.peek().is("USING") && p.peekAt(1).is("INDEX"):
@@ -428,11 +457,7 @@ func (p *parser) columnDef() (ColumnDef, []Constraint) {
 			c.Columns = []string{n}
 			p.references(&c)
 		case p.word("CHECK"):
-			p.expect("(")
-			e := p.expr()
-			p.expect(")")
-			c.Kind = ConstraintCheck
-			c.Columns, c.Allowed = checkAllowed(e)
+			p.check(&c)
 			if len(c.Columns) == 0 {
 				c.Columns = []string{n}
 			}
@@ -487,6 +512,7 @@ func (p *parser) columnDef() (ColumnDef, []Constraint) {
 			}
 			return col, cons
 		}
+		c.Line = p.lineAt(p.i - 1)
 		cons = append(cons, c)
 	}
 	return col, cons
@@ -758,7 +784,9 @@ func (p *parser) createIndex(st *Statement, unique bool) {
 	for p.err == nil && !p.eof() {
 		if p.word("WHERE") {
 			ix.Partial = true
+			from := p.i
 			p.expr()
+			ix.Where = p.between(from, p.i)
 			continue
 		}
 		p.skipBalanced() // INCLUDE (…), WITH (…), TABLESPACE x, NULLS NOT DISTINCT

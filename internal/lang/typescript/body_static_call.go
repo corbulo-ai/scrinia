@@ -16,38 +16,12 @@ func (f *fn) staticCall(n nid, c *sctx) model.TypeIx {
 	if s.k(argsNode) != "arguments" {
 		return f.unknown()
 	}
-	var cs callSig
-	switch e := s.unwrapParens(fnNode); s.k(e) {
-	case "member_expression":
-		if s.optionalLink(e) || s.k(s.child(e, "object")) == "super" {
-			return f.unknown()
-		}
-		if sym, p, ok := f.staticName(s.child(e, "object"), propName(s, e)); ok {
-			cs.calleeT, cs.fds = f.staticValue(sym, p)
-			break
-		}
-		r := f.lookup(f.staticType(s.child(e, "object"), c), propName(s, e))
-		if r.decl >= 0 {
-			return f.resultOf(r.decl)
-		}
-		cs.calleeT, cs.fds, cs.sigs = r.typ, r.fds, r.sigs
-	case "identifier":
-		rf, ok := f.refOf(e)
-		if ok && rf.kind == refBinding {
-			if pl := f.placeOf(rf.binding); pl.kind == plGlobal && pl.decl >= 0 && f.m.decls[pl.decl].kind == model.DeclCallable {
-				return f.resultOf(pl.decl)
-			}
-		}
-		cs.calleeT = f.staticType(e, c)
-		if ok && rf.kind == refBinding {
-			if pl := f.placeOf(rf.binding); pl.kind == plImport {
-				cs.calleeT, cs.fds = f.importValue(pl)
-			}
-		} else if ok && rf.kind == refGlobal {
-			cs.calleeT, cs.fds = f.valueOf(f.globalValue(rf.name))
-		}
-	default:
-		cs.calleeT = f.staticType(fnNode, c)
+	cs, ok := f.staticCalleeSig(fnNode, c)
+	switch {
+	case !ok:
+		return f.unknown()
+	case cs.decl >= 0:
+		return f.resultOf(cs.decl)
 	}
 	args := s.children(argsNode)
 	sig, params, bounds := f.pickSignature(cs, len(args), func(i int) model.TypeIx {
@@ -92,9 +66,49 @@ func (f *fn) staticCall(n nid, c *sctx) model.TypeIx {
 	return f.subst(f.resultType(sig), sub)
 }
 
-// callSig is what a call's callee states: its value's type, and its declarations outside the module with their
-// types as the callee is read (overloads in order).
+// staticCalleeSig is what callee expression fnNode states (false: a member of super or of an optional chain).
+func (f *fn) staticCalleeSig(fnNode nid, c *sctx) (callSig, bool) {
+	s := f.s
+	cs := callSig{calleeT: model.NoType, decl: -1}
+	switch e := s.unwrapParens(fnNode); s.k(e) {
+	case "member_expression":
+		if s.optionalLink(e) || s.k(s.child(e, "object")) == "super" {
+			return cs, false
+		}
+		if sym, p, ok := f.staticName(s.child(e, "object"), propName(s, e)); ok {
+			cs.calleeT, cs.fds = f.staticValue(sym, p)
+			break
+		}
+		r := f.lookup(f.staticType(s.child(e, "object"), c), propName(s, e))
+		cs.decl, cs.calleeT, cs.fds, cs.sigs = r.decl, r.typ, r.fds, r.sigs
+	case "identifier":
+		rf, ok := f.refOf(e)
+		if ok && rf.kind == refBinding {
+			pl := f.readPlace(rf.binding)
+			if pl.kind == plGlobal && pl.decl >= 0 && f.m.decls[pl.decl].kind == model.DeclCallable {
+				cs.decl = pl.decl
+				return cs, true
+			}
+			if pl.kind == plImport {
+				cs.calleeT, cs.fds = f.importValue(pl)
+				return cs, true
+			}
+		}
+		if ok && rf.kind == refGlobal {
+			cs.calleeT, cs.fds = f.valueOf(f.globalValue(rf.name))
+			return cs, true
+		}
+		cs.calleeT = f.staticType(e, c)
+	default:
+		cs.calleeT = f.staticType(fnNode, c)
+	}
+	return cs, true
+}
+
+// callSig is what a call's callee states: its declaration in the module (-1: none), its value's type, and its
+// declarations outside the module with their types as the callee is read (overloads in order).
 type callSig struct {
+	decl    int
 	calleeT model.TypeIx
 	fds     []tloc
 	sigs    []model.TypeIx
@@ -256,10 +270,19 @@ func (f *fn) staticArray(n nid, c *sctx) model.TypeIx {
 }
 
 // staticObject is an object literal's type: a type literal of its named members (a pair's value, a shorthand's
-// binding, a method's signature); a spread or a computed key it cannot name leaves those members out.
+// binding, a method's signature); a computed key it cannot name leaves that member out. With spreads it is the
+// intersection of what is written and what is spread, the last first, as a later member replaces an earlier one; a
+// spread of no established type leaves its members out.
 func (f *fn) staticObject(n nid, c *sctx) model.TypeIx {
 	s := f.s
 	t := spec(model.TypeInterface)
+	var parts []model.TypeIx
+	written := func() {
+		if len(t.Members) > 0 {
+			parts = append(parts, f.tb.Type(t))
+			t = spec(model.TypeInterface)
+		}
+	}
 	for _, m := range s.children(n) {
 		switch s.k(m) {
 		case "pair":
@@ -275,7 +298,23 @@ func (f *fn) staticObject(n nid, c *sctx) model.TypeIx {
 			if name != "" && s.k(s.child(m, "name")) != "computed_property_name" {
 				t.Members = append(t.Members, f.w.member(model.MemberMethod, name, f.w.funcType(m, false), 0))
 			}
+		case "spread_element":
+			if st := f.staticType(lastChild(s, m), c); f.established(st) && f.tb.specs[st].Kind != model.TypeBasic {
+				written()
+				parts = append(parts, st)
+			}
 		}
 	}
-	return f.tb.Type(t)
+	if len(parts) == 0 {
+		return f.tb.Type(t)
+	}
+	written()
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	out := spec(model.TypeIntersection)
+	for i := len(parts) - 1; i >= 0; i-- {
+		out.Members = append(out.Members, f.w.member(model.MemberTerm, "", parts[i], 0))
+	}
+	return f.tb.Type(out)
 }

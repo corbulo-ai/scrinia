@@ -1,0 +1,48 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+func passed(x, n int) int {
+	return x << n // = Broken
+}
+
+func tested(x, n int) int {
+	if n < 0 {
+		return 0
+	}
+	return x << n // = Safe
+}
+
+func right(x, n int) int {
+	return x >> (n - 1) // = Broken
+}
+
+func without(x int, n uint) int {
+	return x << n
+}
+
+func written(x int) int {
+	return x << 3
+}
+
+func rest(x, n int) int {
+	return x << (n % 8) // = Gap
+}
+
+func masked(x, n int) int {
+	return x << (n & 7) // = Safe
+}
+
+func assigned(x, n int) int {
+	if n > 0 {
+		x <<= n // = Safe
+	}
+	return x
+}
+
+func main() {
+	println(passed(1, -1), tested(1, -1), tested(1, 2), right(1, 0), without(1, 1), written(1), rest(1, -1), masked(1, -1), assigned(1, 2))
+}

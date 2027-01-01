@@ -107,6 +107,9 @@ func (a *fn) operandSlots(i int, e catalog.Endpoint, s *catalog.Summary) []uint3
 			}
 			n = uint32(k)
 		}
+		if e.Keyword != "" && e.Index >= s.Params && e.Index != catalog.LastFuncIndex {
+			return nil // a parameter past the positional ones is passed by its name alone: a spread doesn't hold it
+		}
 		if e.Index == catalog.LastFuncIndex {
 			if k, found, known := a.lastFunc(i); found && known {
 				return []uint32{3 + uint32(k)}
@@ -318,20 +321,8 @@ func methodCallee(b *model.Body, i int) (catalog.Callee, bool) {
 // typeCallee is the catalogue identity of the named function type of the value call op i of body b calls (a call
 // of a function value, not of a declaration): the type as a package-level name; ok false for any other call.
 func typeCallee(b *model.Body, i int) (catalog.Callee, bool) {
-	o := &b.Ops
-	c := o.A[i]
-	if o.Kind[i] != model.OpCall || c == model.NoOperand || int(c) >= len(o.Kind) || o.Kind[c] == model.OpFuncRef || o.Kind[c] == model.OpClosure {
-		return catalog.Callee{}, false
-	}
-	t := o.Type[c]
-	if t == model.NoType || int(t) >= len(b.Types.Kind) || b.Types.Kind[t] != model.TypeNamed {
-		return catalog.Callee{}, false
-	}
-	s := b.Types.Sym[t]
-	if s == model.NoSym || int(s) >= len(b.Syms.Kind) || b.Syms.Pkg[s] == model.NoStr || b.Syms.Name[s] == model.NoStr {
-		return catalog.Callee{}, false
-	}
-	return catalog.Callee{Pkg: b.Strings.At(b.Syms.Pkg[s]), Name: b.Strings.At(b.Syms.Name[s])}, true
+	pkg, name, ok := b.CalledType(model.OpIx(i))
+	return catalog.Callee{Pkg: pkg, Name: name}, ok
 }
 
 // valueRule is the rule of the named function type of the value call op i calls (context.CancelFunc: calling the
@@ -367,15 +358,16 @@ func (a *fn) ruleRows(i int, rule *Rule, lib *Library) []libRow {
 	return rows
 }
 
-// readRows are the rows of the declared cells the roles of rule name below an operand of call op i, once each: what the
-// callee reads there for its own use, as the call finds it (model.EndRead).
+// readRows are the rows of the declared cells the roles of rule name below an operand of call op i, and of what an operand
+// points at where a role is of that (catalog.OperandRole.Pointed), once each: what the callee reads there for its own use,
+// as the call finds it (model.EndRead).
 func (a *fn) readRows(i int, rule *Rule, lib *Library) []libRow {
 	var rows []libRow
 	for _, r := range a.rolesAt(i, rule.Roles) {
 		a.w.Add(1)
 		at := r.Role.At
 		field, flags := catalog.FieldKey(at, at)
-		if _, declared := lib.cells[field]; !at.Below || !declared {
+		if _, declared := lib.cells[field]; !r.Role.Pointed && (!at.Below || !declared) {
 			continue
 		}
 		for _, slot := range a.operandSlots(i, at, &catalog.Summary{Params: at.Index + 1, Variadic: r.Variadic}) {
@@ -384,6 +376,10 @@ func (a *fn) readRows(i int, rule *Rule, lib *Library) []libRow {
 				field: field, flags: flags, ref: r.Ref, depth: catalog.FieldDepth(at, at)}
 			if !slices.ContainsFunc(rows, func(x libRow) bool { return x.from == slot && x.field == field }) {
 				rows = append(rows, row)
+				if r.Role.Pointed { // what is put there one element at a time is in the elements' variable, not in the pointee's
+					row.pass = model.PassElement
+					rows = append(rows, row)
+				}
 			}
 		}
 	}
@@ -468,6 +464,8 @@ func (a *fn) libraryReads(rows []libRow, lib *Library) {
 			read(formPart, model.PartitionElem, model.NoType)
 		case k == model.TypeSlice || k == model.TypeArray:
 			read(formPart, model.PartitionElem, a.elem(t))
+		case r.end == model.EndRead && r.pass == model.PassElement && k == model.TypePointer:
+			read(formPart, model.PartitionElem, a.pointee(t)) // (readRows)
 		case k == model.TypeMap:
 			// an element of a map is one of its values, a key one of its keys (a dict's get, a dict's keys): one
 			// variable, so the row is a load of it (Read); any other row reads both

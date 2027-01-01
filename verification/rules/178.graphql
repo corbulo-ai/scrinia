@@ -1,0 +1,7 @@
+# rule 178: The mark "processed up to here" never passes something that is not done yet.
+# kind: proof
+# names: CircuitBreakerStore.CompleteCleanupItem and S3Backend.DeleteObject are of an example (afreidah/s3-orchestrator) and must be replaced: the mark, and the work it stands for. CommitMessages is of segmentio/kafka-go, MarkMessage of Sarama.
+# limits: asks that after the mark is set none of the work it stands for follows. In a loop the work of the next item follows and comes out as Broken: read the witness.
+# limits: that the work before the mark succeeded, and that the mark's number is not higher than what was done, are not asked.
+{ marks: ops(callee: ["CompleteCleanupItem", "Reader.CommitMessages", "ConsumerGroupSession.MarkMessage"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_work_after_mark: then(callee: ["S3Backend.DeleteObject"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } } } } }

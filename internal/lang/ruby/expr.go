@@ -1,6 +1,7 @@
 package ruby
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,6 +13,9 @@ import (
 func (x *fn) value(n *Node) *ctree.Expr {
 	if n == nil {
 		return nilLit(ctree.Site{})
+	}
+	if use := x.kept[n]; use != nil {
+		return use()
 	}
 	at := site(n)
 	switch n.T {
@@ -37,9 +41,13 @@ func (x *fn) value(n *Node) *ctree.Expr {
 		if n.Lossy {
 			return x.opaqueValue(at, x.row(n), model.ReasonUnsupportedConstruct)
 		}
-		return &ctree.Expr{Kind: ctree.ExprLit, Site: at, Type: libType("Regexp"), Lit: model.LitRegex, Text: "/" + n.Str("unescaped") + "/"}
+		return &ctree.Expr{Kind: ctree.ExprLit, Site: at, Type: libType("Regexp"), Lit: model.LitRegex, Text: "/" + n.Str("unescaped") + "/" + patternFlags(n)}
 	case "InterpolatedRegularExpressionNode":
-		return x.libNew(at, "Regexp", []*ctree.Expr{x.interpolated(n)})
+		args := []*ctree.Expr{x.interpolated(n)}
+		if o := patternOptions(n); o != 0 { // Regexp.new(text, options) makes the same pattern
+			args = append(args, &ctree.Expr{Kind: ctree.ExprLit, Site: at, Type: libType("Integer"), Lit: model.LitInt, Text: strconv.Itoa(o), Bits: uint64(o)})
+		}
+		return x.libNew(at, "Regexp", args)
 	case "ArrayNode":
 		return x.array(at, n.L("elements"))
 	case "HashNode", "KeywordHashNode":
@@ -225,6 +233,9 @@ func (x *fn) interpolated(n *Node) *ctree.Expr {
 			e := x.value(p)
 			if lib, name := classOf(e.Type); lib && name == "String" {
 				v = e
+			} else if name == "" { // of no class the source fixes: its to_s, which makes a text of it
+				v = &ctree.Expr{Kind: ctree.ExprConvert, Site: site(p), Type: libType("String"), Convert: model.ConvertCoerce, X: e,
+					Overloadable: x.u.opDefined["to_s"]}
 			} else {
 				v = x.callOn(site(p), x.recvExpr(e), false, "to_s", []*ctree.Expr{nilLit(site(p))}, nil)
 			}
@@ -381,6 +392,7 @@ func (x *fn) variable(n *Node) *ctree.Expr {
 
 // assign is t = v (t nil: v evaluated, stored nowhere the source fixes).
 func (x *fn) assign(n *Node, t, v *ctree.Expr) *ctree.Expr {
+	delete(x.assigned, holder(n)) // another record from here on
 	if t == nil {
 		return x.opaqueValue(site(n), x.row(n), model.ReasonUnsupportedConstruct, v)
 	}
@@ -508,11 +520,7 @@ func (x *fn) constValue(n *Node) *ctree.Expr {
 
 // qualifyDef is the name a definition at path (a constant path written as a target) gives in lexical scope lex.
 func (u *unit) qualifyDef(lex *lexScope, path *Node) string {
-	d := &decls{u: u, known: map[string]bool{}}
-	for qn := range u.nss {
-		d.known[qn] = true
-	}
-	return d.qualify(lex, path)
+	return (&decls{u: u, known: u.lists().spaces}).qualify(lex, path)
 }
 
 // classBody is a class or module definition run where it stands: the superclass expression, then the body, with self
@@ -529,16 +537,19 @@ func (x *fn) classBody(n *Node) *ctree.Expr {
 		s.List = append(s.List, &ctree.Stmt{Kind: ctree.StmtOpaque, Site: at, Row: x.row(n), Reason: model.ReasonDynamicCode})
 		return &ctree.Expr{Kind: ctree.ExprBlock, Site: at, Type: unknown(), Stmt: s, X: nilLit(at)}
 	}
-	lex, self, cls, loops, retry := x.lex, x.self, x.cls, x.loops, x.retry
-	x.lex, x.self, x.cls, x.loops, x.retry = &lexScope{ns: c, up: x.lex}, selfClass, c, nil, nil
+	lex, self, cls, loops, retry, redo := x.lex, x.self, x.cls, x.loops, x.retry, x.redo
+	x.lex, x.self, x.cls, x.loops, x.retry, x.redo = &lexScope{ns: c, up: x.lex}, selfClass, c, nil, "", ""
 	s.List = append(s.List, x.openScope(n, nil, false)...)
+	if e := x.webCallAt(n); e != nil { // what a library does with the class
+		s.List = append(s.List, exprStmt(e))
+	}
 	t, tv := x.temp(at, nilLit(at))
 	t.Local.Type = unknown()
 	s.List = append(s.List, t, x.into(n.N("body"), func(v *ctree.Expr) *ctree.Stmt {
 		return exprStmt(&ctree.Expr{Kind: ctree.ExprAssign, Site: v.Site, Type: unknown(), Target: tv(), Y: v})
 	}))
 	x.closeScope()
-	x.lex, x.self, x.cls, x.loops, x.retry = lex, self, cls, loops, retry
+	x.lex, x.self, x.cls, x.loops, x.retry, x.redo = lex, self, cls, loops, retry, redo
 	return &ctree.Expr{Kind: ctree.ExprBlock, Site: at, Row: rowClassBody, Type: unknown(), Stmt: s, X: tv()}
 }
 
@@ -547,23 +558,27 @@ func (x *fn) classBody(n *Node) *ctree.Expr {
 func (x *fn) singletonBody(n *Node) *ctree.Expr {
 	at := site(n)
 	s := block(at, exprStmt(x.value(n.N("expression"))))
-	self, cls, sc, loops := x.self, x.cls, x.sclass, x.loops
-	x.self, x.sclass, x.loops = selfNone, true, nil
+	self, cls, sc, loops, retry, redo := x.self, x.cls, x.sclass, x.loops, x.retry, x.redo
+	x.self, x.sclass, x.loops, x.retry, x.redo = selfNone, true, nil, "", ""
 	s.List = append(s.List, x.openScope(n, nil, false)...)
 	s.List = append(s.List, x.stmt(n.N("body")))
 	x.closeScope()
-	x.self, x.cls, x.sclass, x.loops = self, cls, sc, loops
+	x.self, x.cls, x.sclass, x.loops, x.retry, x.redo = self, cls, sc, loops, retry, redo
 	return &ctree.Expr{Kind: ctree.ExprBlock, Site: at, Type: unknown(), Stmt: s, X: nilLit(at)}
 }
 
 // closure is a block or lambda as a value: a callable of its own capturing the enclosing scopes' locals it names
 // by reference (Prism's depth), with self the enclosing callable's.
 func (x *fn) closureOf(b *Node, lambda bool) (*ctree.Expr, *fn) {
-	at := site(b)
+	if m := x.u.given[b]; m != nil {
+		return methodRef(site(b), m), nil
+	}
+	at, yields := site(b), x.yields
+	x.yields = nil
 	fc := &ctree.Func{Kind: model.CallableClosure, Site: at, Result: unknown()}
 	c := &fn{u: x.u, f: x.f, fnc: fc, parent: x, lex: x.lex, self: x.self, cls: x.cls, method: x.method, blockScope: x.blockScope,
-		closure: true, lambda: lambda, caps: map[capKey]int{}, labels: x.labels, destructured: map[*Node]ctree.LocalID{},
-		sigParams: map[*Node]*ctree.Param{}, scope: x.scope, sclass: x.sclass}
+		closure: true, lambda: lambda, lambdaBody: lambda, caps: map[capKey]int{}, sent: map[*Node]bool{}, kept: map[*Node]func() *ctree.Expr{}, labels: x.labels, destructured: map[*Node]ctree.LocalID{},
+		sigParams: map[*Node]*ctree.Param{}, scope: x.scope, sclass: x.sclass, condition: x.condition || x.u.records.conditions[b]}
 	var p *Node
 	var numbered int64
 	it := false
@@ -592,12 +607,37 @@ func (x *fn) closureOf(b *Node, lambda bool) (*ctree.Expr, *fn) {
 	}
 	decl := c.openScope(b, ids, false)
 	c.scope.it = itID
+	if first := firstParam(p); yields != nil && first != "" && !assigns(b.N("body"), first) {
+		c.scope.types[first] = yields
+	}
 	body := block(at, decl...)
 	body.List = append(body.List, c.bind(late)...)
-	body.List = append(body.List, c.into(b.N("body"), c.returns(at)))
+	body.List = append(body.List, c.redoable(b.N("body"), func() *ctree.Stmt { return c.into(b.N("body"), c.returns(at)) }))
 	c.closeScope()
 	fc.Body = body
 	return &ctree.Expr{Kind: ctree.ExprClosure, Site: at, Type: libType("Proc"), Func: fc}, c
+}
+
+// firstParam is the name of a block's first parameter, where it is a plain one ("": none).
+func firstParam(p *Node) string {
+	if p == nil {
+		return ""
+	}
+	if ps := p.L("requireds"); len(ps) > 0 && ps[0].T == "RequiredParameterNode" {
+		return ps[0].Str("name")
+	}
+	return ""
+}
+
+// assigns reports whether n assigns a local of this name.
+func assigns(n *Node, name string) bool {
+	if n == nil {
+		return false
+	}
+	if strings.HasPrefix(n.T, "LocalVariable") && n.T != "LocalVariableReadNode" && n.Str("name") == name {
+		return true
+	}
+	return slices.ContainsFunc(children(n), func(c *Node) bool { return assigns(c, name) })
 }
 
 // itLocal is it, the parameter of the innermost block written with it.
@@ -694,7 +734,15 @@ func (x *fn) super(n *Node) *ctree.Expr {
 	args = append([]*ctree.Expr{blk}, args...)
 	self := x.selfExpr(at)
 	var e *ctree.Expr
+	above := found{}
+	if m != nil && m.owner != nil && m.owner.module && x.self == selfInstance {
+		above = x.u.aboveModule(m)
+	}
 	switch {
+	case above != found{}:
+		if e = x.dispatch(at, recv{e: self, self: true, nonNil: true}, above, m.name, args, kws); e.Kind == ctree.ExprCall {
+			e.Static = true
+		}
 	case m == nil || m.owner == nil || m.owner.module || x.self != selfInstance:
 		e = &ctree.Expr{Kind: ctree.ExprOpaque, Site: at, Row: rowOpenCall, Reason: model.ReasonOutsideCode, Type: unknown(), Call: true, Recv: self,
 			Sym: ctree.Sym{Kind: ctree.SymMethod, Name: superName(m)}, Args: args, Keywords: kws}
@@ -710,6 +758,9 @@ func (x *fn) super(n *Node) *ctree.Expr {
 		e = x.dispatch(at, recv{e: self, c: m.owner, self: true, nonNil: true}, x.u.lookup(m.owner, m.name, from, false), m.name, args, kws)
 		if e.Kind == ctree.ExprCall {
 			e.Static = true
+			if e.Sym.Pkg == Lib && e.Sym.Owner == recordBase && x.u.isModel(m.owner) { // def save = super
+				x.ran(e, m.owner, m.name, n, false)
+			}
 		}
 	}
 	return x.nonLocal(at, e, bfn)
@@ -793,4 +844,29 @@ func cloneLocal(e *ctree.Expr) *ctree.Expr {
 	}
 	c := *e
 	return &c
+}
+
+// patternFlags are the flags of a pattern literal as they are written behind it, in one order.
+func patternFlags(n *Node) string {
+	var out []byte
+	for _, f := range []struct {
+		name   string
+		letter byte
+	}{{"ignore_case", 'i'}, {"multi_line", 'm'}, {"extended", 'x'}, {"once", 'o'}, {"ascii_8bit", 'n'}, {"euc_jp", 'e'}, {"windows_31j", 's'}, {"utf_8", 'u'}} {
+		if n.Has(f.name) {
+			out = append(out, f.letter)
+		}
+	}
+	return string(out)
+}
+
+// patternOptions are the same flags as Regexp.new takes them: Regexp::IGNORECASE, EXTENDED and MULTILINE, added up.
+func patternOptions(n *Node) int {
+	o := 0
+	for i, name := range []string{"ignore_case", "extended", "multi_line"} {
+		if n.Has(name) {
+			o |= 1 << i
+		}
+	}
+	return o
 }

@@ -1,0 +1,70 @@
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/Main.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+// A choice between a constant and a value of another width (y == 0 ? 1 : y) is in no line here: the index gives it the
+// constant's type.
+contract Main {
+    uint256 public n;
+    uint8 small;
+
+    function set(uint256 v) external { n = v; }
+
+    function deeper() internal { n = 0; }
+
+    function div(uint256 x) external view returns (uint256) {
+        require(n != 0, "zero");
+        return x / n; // Safe MODEL Eq(n@15,16, 0) if Ne(n@15,16, 0)
+    }
+
+    function plus(uint256 x, uint256 y) external pure returns (uint256 r) {
+        r = x / (y + 1); // Safe MODEL Eq(AddStops(y, 1), 0)
+        unchecked {
+            r = r / (y + 1); // Safe MODEL Eq(AddWraps(y, 1), 0)
+        }
+        if (y == 0) { y = 1; }
+        r = r % y; // Gap, else Safe MODEL Eq(Meet(y, Which(1, y)), 0)
+    }
+
+    function calls(uint256 x) external returns (uint256) {
+        if (n > 0) {
+            this.set(0);
+            return x / n; // Gap MODEL Eq(n@31, 0) if Gt(n@29,33, 0)
+        }
+        if (n > 1) {
+            deeper();
+            return x / n; // Safe MODEL Eq(n@35, 0) if not Gt(n@29,33, 0) and Gt(n@29,33, 1)
+        }
+        if (small == 0) revert();
+        return x / uint256(small); // Safe MODEL Eq(ResizeWraps(small@37,38), 0) if not Gt(n@29,33, 0) and not Gt(n@29,33, 1) and not Eq(small@37,38, 0)
+    }
+
+    mapping(address => uint256) sums;
+
+    function clear() internal { sums[msg.sender] = 0; }
+
+    function further() internal { clear(); }
+
+    function shared(uint256 x, address who) external returns (uint256) {
+        if (sums[who] > 0) {
+            x = x / sums[who]; // Safe MODEL Eq(sums[]@48,49, 0) if Gt(sums[]@48,49, 0)
+            further();
+            x = x / sums[who]; // Gap MODEL Eq(sums[]@51, 0) if Gt(sums[]@48,49, 0)
+        }
+        if (sums[who] > 1) {
+            (bool ok, ) = who.call("");
+            require(ok);
+            x = x / sums[who]; // Gap MODEL Eq(sums[]@56, 0) if Gt(sums[]@53, 1) and Extract@54
+        }
+        return x;
+    }
+
+    function unset(uint256 x, bool c) external pure returns (uint256) {
+        uint256 d;
+        if (c) { d = 2; }
+        return x / d; // Gap MODEL Eq(Meet(0, Which(2, 0)), 0)
+    }
+}

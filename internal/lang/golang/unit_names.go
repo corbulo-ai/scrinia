@@ -168,6 +168,16 @@ func (t *unitTrans) memberOwner(tn *types.TypeName) string {
 
 func (t *unitTrans) offset(p token.Pos) int { return t.fset.Position(p).Offset }
 
+// end is where n ends: n.End(), or the end of its file where the syntax tree does not say (the closing brace of a body, or
+// the value of a declaration, is missing in a file that does not parse).
+func (t *unitTrans) end(n ast.Node) token.Pos {
+	f, end := t.fset.File(n.Pos()), n.End()
+	if f != nil && (end < n.Pos() || t.fset.File(end) != f) {
+		return f.Pos(f.Size())
+	}
+	return end
+}
+
 func (t *unitTrans) fileBase(f *ast.File) string { return path.Base(t.fset.Position(f.Pos()).Filename) }
 
 // moduleOf maps an unresolved import path to its module: the longest required module path that prefixes it,

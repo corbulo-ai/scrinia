@@ -1,0 +1,8 @@
+# rule 231: A function with a known definition (a formula, a rule of a protocol) gives what the definition says.
+# kind: proof
+# names: "*ormat*" stands for the functions with a known definition (a fee, a hash, a conversion); the example is of grlx
+# limits: part: the result depends on the arguments alone (no clock, chance, file, network, store or environment), which a definition needs. That the value is the right one is not proved: it needs the formula itself.
+# limits: tests lists what is claimed of the function already.
+{ defined: functions(named: "*ormat*") { total complete rows(first: 200) { name place
+    never_outside: then(effect: [Network, File, Store, RandomRead, TimeRead, EnvRead, ProcExec], claim: SomePath) { result witness }
+    tests: testedBy { total complete rows(first: 5) { name asserts } } } } }

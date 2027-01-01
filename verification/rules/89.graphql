@@ -1,0 +1,9 @@
+# rule 89: Text from outside cannot end a line or a field in a log, a protocol or a table file.
+# kind: graph (whether a text from outside may hold a line end there is for a reader to judge)
+# names: none
+# limits: a row is a place to read, not a fault: ask whether somebody outside chooses the text, and whether a line end in it gets that far. Rows with cut: true come after the others (code that looks for line ends takes a piece of the text), those with tested: true last. Where kind is null, code that is not in the graph gives the text.
+# limits: of the lines a text comes to, the one with the fewest fields between is shown: ask lines without first for all of them.
+# limits: a field is followed whatever the object, so a way may join two objects. A key that the program itself writes into a map is not followed.
+# limits: only line ends are looked for, not the separators between the fields of a line. A logger that writes JSON quotes by itself, so its rows are without harm.
+{ lines: lineTexts { total complete gaps { reason read } rows(first: 1000) { kind tested cut at { place source callee { name } } field { name place } lineCount lines(first: 1) { tested text { place source owner { name } } through { name } } } }
+  logs: lineTexts(logs: true) { total complete gaps { reason read } rows(first: 1000) { kind tested cut at { place source callee { name } } field { name place } lineCount lines(first: 1) { tested text { place source owner { name } } through { name } } } } }

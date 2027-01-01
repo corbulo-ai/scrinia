@@ -210,6 +210,9 @@ func (f *fn) forStmt(x *ast.ForStmt, label string) {
 }
 
 func iterSource(t types.Type) (model.IterSource, bool) {
+	if signatureOf(t) != nil {
+		return model.IterFunction, true // also one of a type parameter
+	}
 	switch u := under(t).(type) {
 	case *types.Slice:
 		return model.IterSlice, true
@@ -223,8 +226,6 @@ func iterSource(t types.Type) (model.IterSource, bool) {
 		return model.IterMap, true
 	case *types.Chan:
 		return model.IterChannel, true
-	case *types.Signature:
-		return model.IterFunction, true
 	case *types.Basic:
 		if u.Info()&types.IsString != 0 {
 			return model.IterString, true
@@ -282,7 +283,7 @@ func (f *fn) rangeStmt(x *ast.RangeStmt, label string) {
 	f.b.Start(body)
 	// an unknown operand binds what the statement spells: a key and a value as written
 	elemOnly := kind == model.IterChannel
-	if sig, ok := under(f.t.info.TypeOf(x.X)).(*types.Signature); ok && sig.Params().Len() == 1 {
+	if sig := signatureOf(f.t.info.TypeOf(x.X)); sig != nil && sig.Params().Len() == 1 {
 		if y, ok := sig.Params().At(0).Type().Underlying().(*types.Signature); ok && y.Params().Len() == 1 {
 			elemOnly = true
 		}

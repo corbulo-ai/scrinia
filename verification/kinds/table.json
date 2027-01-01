@@ -1,0 +1,51 @@
+{
+  "title": "Table or key space",
+  "asked": [
+    "Users reach only",
+    "Text from outside stays",
+    "A write touches",
+    "What is stored in",
+    "A change of",
+    "Nothing is cut",
+    "Two different things",
+    "What is stored is",
+    "What is deleted",
+    "Of two changes",
+    "Every table and",
+    "In a sum"
+  ],
+  "effects": ["Store"],
+  "lists": ["made", "used", "unread"],
+  "named": "name",
+  "functions": ["accesses.rows.owner"],
+  "byList": {
+    "made": {"placeElse": "steps"},
+    "used": {"placeElse": "accesses.rows.place"},
+    "unread": {"named": "owner.name", "place": "owner.place", "functions": ["owner"]}
+  },
+  "counts": {
+    "uses": { "members": {"made": "accesses.rows", "used": "accesses.rows"}, "but": [
+      {"field": "owner.fileClass", "in": ["Test"]}
+    ] }
+  },
+  "order": {"text": "first those that most functions use", "by": [{"count": "uses", "distinct": ["owner.place"]}]},
+  "behind": [
+    {"text": "dropped by a later step of the schema", "field": "flags", "in": ["Dropped"], "lists": ["made", "used"]},
+    {"text": "a function that calls the store, and the table is not known", "field": "storeOpen", "is": "given", "lists": ["unread"]}
+  ],
+  "excluded": [
+    {"reason": "no step of a schema makes it", "field": "steps", "is": "empty", "lists": ["made"]},
+    {"reason": "a step of a schema makes it", "field": "steps", "is": "given", "lists": ["used"]}
+  ],
+  "unknown": [
+    {"text": "the step of the schema that makes it", "field": "steps", "is": "empty", "lists": ["used"]},
+    {"text": "what reads or writes it", "field": "accesses.rows", "is": "empty", "lists": ["made", "used"]},
+    {"text": "all that reads or writes it", "field": "accesses.complete", "is": "false", "lists": ["made", "used"]},
+    {"text": "which table it is", "field": "storeOpen", "is": "given", "lists": ["unread"]}
+  ],
+  "search": [
+    "The steps of the schema (migrations, SQL files), and the classes that stand for a table: by the base class or the annotation of the library that maps objects to tables, or by the folder they stand in.",
+    "The program's own layer over the store: its functions to insert, update, delete and find, and who calls them.",
+    "By name: save, create, update, delete, bulk_create, get_or_create in Python; EntityManager, @Entity, @Table in Java; the client of the library and its models in TypeScript."
+  ]
+}

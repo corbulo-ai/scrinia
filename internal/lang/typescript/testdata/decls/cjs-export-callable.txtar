@@ -25,8 +25,8 @@ export= exact j.cjs.Svc
 -- want decls h.cjs --
 file h.cjs package h.cjs class Source cond - dialect 3
 d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
-d1 Callable.Closure handler : func(?) ? parent d0 [Exported HasBody Async] (Syntax, Exact)
-d2 Callable.Closure other : func() ? parent d0 [Exported HasBody] (Syntax, Exact)
+d1 Callable.Closure handler : func(?) ? parent d0 [Exported HasBody Async UnimportedExport] (Syntax, Exact)
+d2 Callable.Closure other : func() ? parent d0 [Exported HasBody UnimportedExport] (Syntax, Exact)
 visibility d1 Public
 visibility d2 Public
 callable d0 role Init
@@ -35,7 +35,7 @@ callable d2
 -- want decls i.cjs --
 file i.cjs package i.cjs class Source cond - dialect 3
 d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
-d1 Callable.Closure export= : func() ? parent d0 [Exported HasBody] (Syntax, Exact)
+d1 Callable.Closure export= : func() ? parent d0 [Exported HasBody UnimportedExport] (Syntax, Exact)
 visibility d1 Public
 callable d0 role Init
 callable d1
@@ -43,7 +43,7 @@ callable d1
 file j.cjs package j.cjs class Source cond - dialect 3
 d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
 d1 TypeDecl.Class Svc [Exported] (Syntax, Exact)
-d2 Callable.Method run recv Svc : func() ? parent d1 [Exported HasBody Virtual] (Syntax, Exact)
+d2 Callable.Method run recv Svc : func() ? parent d1 [Exported HasBody Virtual UnimportedExport] (Syntax, Exact)
 d3 Param.Receiver this : j.cjs.Svc parent d2 order 0 (Syntax, Exact)
 d4 Result.Unnamed _ parent d2 order 0 (Syntax, Exact)
 visibility d1 Public

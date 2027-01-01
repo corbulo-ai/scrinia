@@ -8,20 +8,20 @@ import (
 
 // childEntries: node:child_process runs the command, file or module in argument 0 in another process. spawn, fork, exec and
 // execFile leave it running and come back at once, whatever timeout they are given: that is the program's (node v22.12.0
-// lib/child_process.js:122-166, 231-252, 323-458, 745-790). The Sync forms wait for it to end (823-895), as untilEnded says.
+// lib/child_process.js:122-166, 231-252, 323-458, 745-790). exec and execSync give their text to a shell (231-252, normalizeExecArgs); the
+// others do where their options say so (shape.ShellOption), but not fork, which sets shell to false (122-166). The Sync forms wait for it to end (823-895), as untilEnded says.
 func childEntries() []c.Entry {
 	cp := mod("node:child_process")
 	nowhere := c.Endpoint{} // a role of the call, with no operand
-	run := func(n uint8) *s.S { return s.Sig(n).Label(model.LabelProcExec).Role(model.EffectCommand, s.A0) }
 	out := []c.Entry{
 		// exec and execFile return the ChildProcess; the callback, when given, receives (error, stdout, stderr)
-		c.Rule(cp.fn("exec"), s.ErrorFirst(3, c.LastFuncIndex, c.Made(), c.Made()).Fresh().Label(model.LabelProcExec).Role(model.EffectCommand, s.A0).Role(model.EffectWaitNothing, nowhere).Entry()),
-		c.Rule(cp.fn("execFile"), s.ErrorFirst(4, c.LastFuncIndex, c.Made(), c.Made()).Fresh().Label(model.LabelProcExec).Role(model.EffectCommand, s.A0).Role(model.EffectWaitNothing, nowhere).Entry()),
-		c.Rule(cp.fn("execSync"), untilEnded(run(2).Throws(), 1).Entry()),
-		c.Rule(cp.fn("execFileSync"), untilEnded(run(3).Throws(), 2).Entry()),
-		c.Rule(cp.fn("spawn"), run(3).Fresh().Role(model.EffectWaitNothing, nowhere).Entry()),
-		c.Rule(cp.fn("spawnSync"), untilEnded(run(3).Fresh(), 2).Entry()),
-		c.Rule(cp.fn("fork"), run(3).Fresh().Role(model.EffectWaitNothing, nowhere).Entry()),
+		c.Rule(cp.fn("exec"), s.ErrorFirst(3, c.LastFuncIndex, c.Made(), c.Made()).Fresh().Label(model.LabelProcExec).Role(model.EffectCommandLine, s.A0).Role(model.EffectWaitNothing, nowhere).Entry()),
+		c.Rule(cp.fn("execFile"), s.ShellOption(s.ErrorFirst(4, c.LastFuncIndex, c.Made(), c.Made()).Fresh().Label(model.LabelProcExec).Role(model.EffectWaitNothing, nowhere), true).Entry()),
+		c.Rule(cp.fn("execSync"), untilEnded(s.Sig(2).Label(model.LabelProcExec).Role(model.EffectCommandLine, s.A0).Throws(), 1).Entry()),
+		c.Rule(cp.fn("execFileSync"), s.ShellOption(untilEnded(s.Sig(3).Label(model.LabelProcExec).Throws(), 2), false).Entry()),
+		c.Rule(cp.fn("spawn"), s.ShellOption(s.Sig(3).Label(model.LabelProcExec).Fresh().Role(model.EffectWaitNothing, nowhere), false).Entry()),
+		c.Rule(cp.fn("spawnSync"), s.ShellOption(untilEnded(s.Sig(3).Label(model.LabelProcExec).Fresh(), 2), false).Entry()),
+		c.Rule(cp.fn("fork"), s.Sig(3).Label(model.LabelProcExec).Role(model.EffectCommand, s.A0).RoleIf(model.EffectCommandArg, s.A1, *c.Arity(s.A1, c.FormList)).Fresh().Role(model.EffectWaitNothing, nowhere).Entry()),
 		c.Rule(cp.cls("ChildProcess", "kill"), s.Test(1).Label(model.LabelProcExec).Entry()),
 		c.Rule(cp.cls("ChildProcess", "send"), s.Test(4).Label(model.LabelProcExec, model.LabelPublish).Entry()),
 	}

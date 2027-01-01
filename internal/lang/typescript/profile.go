@@ -82,5 +82,9 @@ func languageProfile(typed model.TypeExcludesNothing) model.Profile {
 		WithoutResult: model.WithoutResultGivesNothing,
 		// "The String Type": a String is a sequence of "16-bit unsigned integer values"
 		CharacterWidth: model.CharacterWidthBits16,
+		// "ECMAScript Language Types": none of the types of a value is a reference to a binding
+		VariableAddress: model.VariableAddressNever,
+		// TypeScript handbook "Type Compatibility": types are related by their members
+		Subtypes: model.SubtypesByShape,
 	}
 }

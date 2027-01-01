@@ -1,5 +1,10 @@
 package model
 
+import (
+	"strconv"
+	"strings"
+)
+
 // PathJoin is how a route's path combines with the prefix of the router it is registered on (the catalogue rule's).
 type PathJoin uint8
 
@@ -49,6 +54,9 @@ const (
 	UseScopeCall                      // the registration the item's own call makes
 	UseScopeEarlier                   // the registrations made on the router before the item (a layer wrapping the routes already added)
 	UseScopeDecorated                 // the routes whose handler is the declaration Type names (a decorated method's callable key), or a method of the class it names (a decorated class's declaration key: the route's own Type)
+	UseScopeUnread                    // routes the call does not name: something stands in front of routes of its router (none known: of its framework) that no rule reads; RawPath says what
+	UseScopeHere                      // what the item's call is written in: the route, router or mount whose arguments hold it, or the route whose handler's declaration does
+	UseScopeParams                    // the registration the item's own call makes: the code of the types of its handler's parameters runs in front of it
 )
 
 // AcrossWiringMerges are the joins of a function's registration order: where paths with different last wiring items
@@ -146,4 +154,59 @@ type AcrossWiring struct {
 	Owner []KeyHash
 	// Listed is a list item's own class (a controller a module lists, whose Owner is the module); zero otherwise.
 	Listed []KeyHash
+	// PathParts is, for an item whose path argument is no constant (Path NoStr), the text the function puts together for it,
+	// with DynamicPart in the place of each part that is no constant ("<dynamic>/api/x"), or a DynamicRef where the part is a
+	// variable of the module or of the function, without a method token; NoStr for any other item. A generation stored before the column has none.
+	PathParts []StrIx
+}
+
+// DynamicPart stands in a path for a part that is no constant where it is given.
+const DynamicPart = "<dynamic>"
+
+// What a part of a path that is no constant in its function is read from (DynamicRef): its value may be known from outside.
+const (
+	DynamicGlobal byte = 'g' // a package variable: the index is its row of the body's Syms
+	DynamicLocal  byte = 'l' // a variable of the function (a parameter, one with a default): its row of the body's Locals
+)
+
+// DynamicRef stands in AcrossWiring.PathParts for a part that is variable ix of kind.
+func DynamicRef(kind byte, ix uint32) string {
+	return "<dynamic:" + string(kind) + strconv.FormatUint(uint64(ix), 10) + ">"
+}
+
+// ResolveDynamic is text with each DynamicRef replaced by what of gives for it, DynamicPart where that is not known (of nil: each);
+// constant: no part of it is left open.
+func ResolveDynamic(text string, of func(kind byte, ix uint32) (string, bool)) (out string, constant bool) {
+	const start = "<dynamic:"
+	var b strings.Builder
+	for {
+		i := strings.Index(text, start)
+		if i < 0 {
+			break
+		}
+		end := strings.IndexByte(text[i:], '>')
+		if end < len(start)+2 {
+			break // no reference: text of the program
+		}
+		ix, err := strconv.ParseUint(text[i+len(start)+1:i+end], 10, 32)
+		if err != nil {
+			break
+		}
+		b.WriteString(text[:i])
+		part, ok := "", false
+		if of != nil {
+			part, ok = of(text[i+len(start)], uint32(ix))
+		}
+		if !ok {
+			part = DynamicPart
+		}
+		b.WriteString(part)
+		text = text[i+end+1:]
+	}
+	b.WriteString(text)
+	out = b.String()
+	for strings.Contains(out, DynamicPart+DynamicPart) {
+		out = strings.ReplaceAll(out, DynamicPart+DynamicPart, DynamicPart)
+	}
+	return out, !strings.Contains(out, DynamicPart)
 }

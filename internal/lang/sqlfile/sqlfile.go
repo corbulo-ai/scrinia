@@ -58,7 +58,7 @@ func (*Format) Schema(f lang.File, content []byte, b *model.FileBuilder) error {
 	return nil
 }
 
-// StatementSteps are the steps one statement makes (lang.SchemaReader): Steps.
+// StatementSteps are the steps one statement makes (lang.StatementReader): Steps.
 func (*Format) StatementSteps(st sqlread.Statement) []model.SchemaStepSpec { return Steps(st) }
 
 // downFrom is the byte offset from which the file's statements reverse a migration: 0 for a down file, the down
@@ -112,7 +112,7 @@ func Steps(st sqlread.Statement) []model.SchemaStepSpec {
 			add(fieldStep(model.StepAddField, coll, c))
 		}
 		for _, c := range t.Constraints {
-			add(constraintStep(coll, c))
+			out = append(out, constraintSteps(coll, c)...)
 		}
 		if t.View {
 			for _, a := range st.Accesses {
@@ -136,10 +136,10 @@ func Steps(st sqlread.Statement) []model.SchemaStepSpec {
 			cf |= model.ConstraintPartial
 		}
 		add(model.SchemaStepSpec{Kind: model.StepAddIndex, Collection: coll, Text: ix.Name,
-			Constraint: &model.SchemaConstraintSpec{Kind: model.ConstraintKindIndex, Name: ix.Name, Fields: ix.Columns, Flags: cf}})
+			Constraint: &model.SchemaConstraintSpec{Kind: model.ConstraintKindIndex, Name: ix.Name, Fields: ix.Columns, Flags: cf, Condition: ix.Where}})
 		if ix.Unique {
 			add(model.SchemaStepSpec{Kind: model.StepAddConstraint, Collection: coll,
-				Constraint: &model.SchemaConstraintSpec{Kind: model.ConstraintKindUnique, Name: ix.Name, Fields: ix.Columns, Flags: cf}})
+				Constraint: &model.SchemaConstraintSpec{Kind: model.ConstraintKindUnique, Name: ix.Name, Fields: ix.Columns, Flags: cf, Condition: ix.Where}})
 		}
 	case sqlread.KindDropIndex:
 		for _, n := range st.Dropped {
@@ -286,9 +286,34 @@ func fieldStep(kind model.SchemaStepKind, coll string, c sqlread.ColumnDef) mode
 	return s
 }
 
+// checkKinds are the constraint kinds of what a check says.
+var checkKinds = map[sqlread.CheckKind]model.SchemaConstraintKind{sqlread.CheckUnread: model.ConstraintKindCheck, sqlread.CheckFilled: model.ConstraintKindFilled,
+	sqlread.CheckExactlyOne: model.ConstraintKindExactlyOne, sqlread.CheckAtLeastOne: model.ConstraintKindAtLeastOne,
+	sqlread.CheckAtMostOne: model.ConstraintKindAtMostOne, sqlread.CheckAllOrNone: model.ConstraintKindAllOrNone, sqlread.CheckAllowed: model.ConstraintKindAllowed}
+
+// constraintSteps are an added constraint's steps: one, or for a check one for each part that it joins with AND. They have its name, so what drops
+// the constraint drops them all.
+func constraintSteps(coll string, c sqlread.Constraint) []model.SchemaStepSpec {
+	if c.Kind != sqlread.ConstraintCheck || len(c.Checks) == 0 {
+		return []model.SchemaStepSpec{constraintStep(coll, c)}
+	}
+	var out []model.SchemaStepSpec
+	for _, k := range c.Checks {
+		cs := &model.SchemaConstraintSpec{Kind: checkKinds[k.Kind], Name: c.Name, Fields: k.Columns, Values: k.Allowed, Condition: c.Condition, Line: uint32(c.Line)}
+		if len(cs.Fields) == 0 {
+			cs.Fields = c.Columns
+		}
+		if c.NotValid {
+			cs.Flags |= model.ConstraintNotValid
+		}
+		out = append(out, model.SchemaStepSpec{Kind: model.StepAddConstraint, Collection: coll, Constraint: cs})
+	}
+	return out
+}
+
 // constraintStep is an added constraint's step.
 func constraintStep(coll string, c sqlread.Constraint) model.SchemaStepSpec {
-	cs := &model.SchemaConstraintSpec{Name: c.Name, Fields: c.Columns}
+	cs := &model.SchemaConstraintSpec{Name: c.Name, Fields: c.Columns, Line: uint32(c.Line)}
 	switch c.Kind {
 	case sqlread.ConstraintPrimaryKey:
 		cs.Kind = model.ConstraintKindKey
@@ -311,6 +336,9 @@ func constraintStep(coll string, c sqlread.Constraint) model.SchemaStepSpec {
 	}
 	if c.Deferrable {
 		cs.Flags |= model.ConstraintDeferrable
+	}
+	if c.NotValid {
+		cs.Flags |= model.ConstraintNotValid
 	}
 	return model.SchemaStepSpec{Kind: model.StepAddConstraint, Collection: coll, Constraint: cs}
 }
@@ -350,7 +378,7 @@ func alterSteps(coll string, a sqlread.AlterAction) []model.SchemaStepSpec {
 		s.Flags |= flags
 		out := []model.SchemaStepSpec{s}
 		for _, c := range a.Extra {
-			out = append(out, constraintStep(coll, c))
+			out = append(out, constraintSteps(coll, c)...)
 		}
 		return out
 	case sqlread.AlterDropColumn:
@@ -385,7 +413,7 @@ func alterSteps(coll string, a sqlread.AlterAction) []model.SchemaStepSpec {
 	case sqlread.AlterDropNotNull:
 		return []model.SchemaStepSpec{{Kind: model.StepFieldRequired, Collection: coll, Field: a.Column.Name}}
 	case sqlread.AlterAddConstraint:
-		return []model.SchemaStepSpec{constraintStep(coll, a.Constraint)}
+		return constraintSteps(coll, a.Constraint)
 	case sqlread.AlterDropConstraint:
 		return []model.SchemaStepSpec{{Kind: model.StepDropConstraint, Collection: coll, Text: a.Name, Flags: flags}}
 	}

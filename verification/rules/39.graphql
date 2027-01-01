@@ -1,0 +1,8 @@
+# rule 39: The protections a library offers are switched on.
+# kind: graph   (whether a protection is on is the value of a field, and then can look for a write but not for its value)
+# names: none; fields and callees are of Go's net/http and of fiber
+# limits: Covers cookie flags and server time limits. A cookie or server that does not set the field at all is no row of switches: compare with cookies and servers by function. A flag that comes from the settings gives an open origin.
+{ switches: ops(op: [FieldWrite], field: ["Cookie.HttpOnly", "Cookie.HTTPOnly", "Cookie.Secure", "Cookie.SameSite", "http.Server.ReadTimeout", "http.Server.ReadHeaderTimeout", "http.Server.WriteTimeout"]) { total complete rows(first: 200) { place owner { name } access { path }
+    value: origins { complete rows { kind at { place literal } config { key flag } } } } }
+  cookies: ops(callee: ["net/http.SetCookie", "fiber.Ctx.Cookie"], op: [Call]) { total complete rows(first: 200) { place owner { name } } }
+  servers: ops(callee: ["net/http.ListenAndServe", "net/http.ListenAndServeTLS", "net/http.Serve", "http.Server.Serve", "http.Server.ListenAndServe", "fiber.App.Listen"], op: [Call]) { total complete rows(first: 100) { place callee { name } waitLimits { complete } } } }

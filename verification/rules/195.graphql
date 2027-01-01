@@ -1,0 +1,8 @@
+# rule 195: The error that is tested and returned is the one the last call gave.
+# kind: proof
+# names: none
+# limits: It shows that after a call to a database, a file or the network no other such call is made before something was compared. Any comparison counts, not only one of this call's error, so Safe says little and a Broken row is the one to read.
+# limits: That the error returned is the same one that was tested (a second err in an inner block) is not asked.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ calls: ops(effect: [Store, File, Network], op: [Call]) { total complete rows(first: 500) { id place callee { name } owner { name } resultUsed
+    never_next_call_first: then(effect: [Store, File, Network], claim: SomePath, before: {op: [Operator]}) { result witness } } } }

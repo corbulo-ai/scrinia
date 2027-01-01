@@ -201,18 +201,21 @@ func (f *fn) memberReason(x ast.Expr) model.Reason {
 }
 
 // pkgOf reports whether x names an imported package, with its path.
-func (f *fn) pkgOf(x ast.Expr) (path string, ok bool) {
+func (f *fn) pkgOf(x ast.Expr) (path string, ok bool) { return f.t.pkgIn(f.file, x) }
+
+// pkgIn is pkgOf for an expression of file.
+func (t *unitTrans) pkgIn(file *ast.File, x ast.Expr) (path string, ok bool) {
 	id, ok := unparen(x).(*ast.Ident)
 	if !ok {
 		return "", false
 	}
-	if pn, ok := f.t.info.Uses[id].(*types.PkgName); ok {
+	if pn, ok := t.info.Uses[id].(*types.PkgName); ok {
 		return pn.Imported().Path(), true
 	}
-	if f.t.info.Uses[id] != nil || f.t.info.Defs[id] != nil {
+	if t.info.Uses[id] != nil || t.info.Defs[id] != nil {
 		return "", false
 	}
-	return f.t.unresolvedImport(f.file, id.Name)
+	return t.unresolvedImport(file, id.Name)
 }
 
 // module is the module an unresolved import path belongs to (report attribution).

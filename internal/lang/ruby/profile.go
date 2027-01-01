@@ -49,5 +49,9 @@ func (*Language) Profile() model.Profile {
 		// it; "Default Positional Arguments": a parameter with a default value takes it when its argument is
 		// left out
 		OmittedParameter: model.OmittedParameterFails,
+		// variables hold references to objects (the FAQ above); no value refers to a variable
+		VariableAddress: model.VariableAddressNever,
+		// a method is found by its name on the object, whatever its class
+		Subtypes: model.SubtypesByShape,
 	}
 }

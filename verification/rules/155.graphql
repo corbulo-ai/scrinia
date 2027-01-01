@@ -1,0 +1,8 @@
+# rule 155: Only the current holder of a lease acts, and only the holder gives it back.
+# kind: proof
+# names: none; the releases are of Go's sync package
+# limits: asks only that a lock is not given back twice without being taken again in between: giving back what one does not hold. It does not tie the two to one lock.
+# limits: a lease with a time limit (Redis SETNX, a row in a table, etcd) is not covered: that the holder is still the holder when it acts, and that its token is compared at release, has to be asked with the repository's own names. The first 100 releases.
+# checked: on two repositories, no Broken and no Safe if: all Safe but 1 Not finished.
+{ released: ops(callee: ["sync.Mutex.Unlock", "sync.RWMutex.Unlock", "sync.RWMutex.RUnlock"], match: Exact, op: [Call]) { total complete rows(first: 100) { id place
+    never_twice: then(effect: [LockRelease], claim: SomePath, before: {effect: [LockAcquire]}) { result witness } } } }

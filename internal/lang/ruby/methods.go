@@ -36,18 +36,20 @@ func (u *unit) methodFunc(m *method) *ctree.Func {
 	for t.kind == mAlias && t.at != nil {
 		t = t.at
 	}
-	switch t.kind {
-	case mDef:
-		x.def(t.node)
-	case mReader, mWriter:
-		x.accessor(t)
-	case mDefine:
-		x.defineMethod(t.node)
-	case mStructInit:
-		x.structInit(t)
-	case mAlias: // of a method the class does not define itself: what the old name looks up from there
-		x.forward(t)
-	}
+	t.file.alone(fc, func() {
+		switch t.kind {
+		case mDef:
+			x.def(t.node)
+		case mReader, mWriter:
+			x.accessor(t)
+		case mDefine:
+			x.defineMethod(t.node)
+		case mStructInit:
+			x.structInit(t)
+		case mAlias: // of a method the class does not define itself: what the old name looks up from there
+			x.forward(t)
+		}
+	})
 	return fc
 }
 
@@ -173,8 +175,18 @@ func (x *fn) bind(late []*Node) []*ctree.Stmt {
 			out = append(out, x.assignTarget(n, &ctree.Expr{Kind: ctree.ExprLocal, Site: at, Type: unknown(), Local: x.destructured[n]})...)
 		default:
 			cp := x.sigParams[n]
-			v := x.opaqueValue(at, x.row(n), model.ReasonUnsupportedConstruct)
-			out = append(out, &ctree.Stmt{Kind: ctree.StmtLocal, Site: at, Local: &ctree.Local{Name: cp.Name, ID: cp.Local, Type: unknown(),
+			v, t := x.opaqueValue(at, x.row(n), model.ReasonUnsupportedConstruct), unknown()
+			if x.u.inputs[x.method] && !x.closure {
+				v = x.queryArgument(at, n, v)
+				if n.T == "KeywordRestParameterNode" {
+					t = v.Type
+					if x.scope.types == nil {
+						x.scope.types = map[string]*ctree.TypeRef{}
+					}
+					x.scope.types[cp.Name] = t
+				}
+			}
+			out = append(out, &ctree.Stmt{Kind: ctree.StmtLocal, Site: at, Local: &ctree.Local{Name: cp.Name, ID: cp.Local, Type: t,
 				Site: at, Init: v}})
 			if n.T == "OptionalKeywordParameterNode" {
 				out = append(out, &ctree.Stmt{Kind: ctree.StmtIf, Site: at, Row: x.row(n), X: x.opaqueValue(at, x.row(n), model.ReasonUnsupportedConstruct),
@@ -260,7 +272,8 @@ func (x *fn) defineMethod(call *Node) {
 	x.blockScope = x.scope
 	body := &ctree.Stmt{Kind: ctree.StmtBlock, Site: site(b), List: decl}
 	body.List = append(body.List, x.bind(late)...)
-	body.List = append(body.List, x.into(b.N("body"), x.returns(site(b))))
+	x.lambdaBody = true
+	body.List = append(body.List, x.redoable(b.N("body"), func() *ctree.Stmt { return x.into(b.N("body"), x.returns(site(b))) }))
 	x.fnc.Body = body
 }
 
@@ -305,7 +318,13 @@ func exprStmt(e *ctree.Expr) *ctree.Stmt {
 func (u *unit) initFunc(f *pfile) (init *ctree.Func, mains []*ctree.Func) {
 	tree := f.d.tree
 	init = &ctree.Func{Name: "init:" + f.path, Kind: model.CallablePackageInit, Role: model.RoleInit, Result: ctree.Void(), Site: site(tree)}
-	x := u.newFn(f, init, nil)
+	f.alone(init, func() { mains = u.topLevel(f, u.newFn(f, init, nil)) })
+	return init, mains
+}
+
+// topLevel translates file f's top level as x's body, but its main blocks, which it returns.
+func (u *unit) topLevel(f *pfile, x *fn) (mains []*ctree.Func) {
+	tree := f.d.tree
 	decl := x.openScope(tree, nil, false)
 	body := &ctree.Stmt{Kind: ctree.StmtBlock, Site: site(tree), List: decl}
 	var stmts []*Node
@@ -323,8 +342,8 @@ func (u *unit) initFunc(f *pfile) (init *ctree.Func, mains []*ctree.Func) {
 		body.List = append(body.List, x.stmt(s))
 	}
 	x.closeScope()
-	init.Body = body
-	return init, mains
+	x.fnc.Body = body
+	return mains
 }
 
 // isMainGuard reports `__FILE__ == $0` (or $PROGRAM_NAME, either way round).
@@ -350,6 +369,11 @@ func (u *unit) mainFunc(f *pfile, guard *Node, ord uint32) *ctree.Func {
 	fc := &ctree.Func{Name: "main:" + f.path, Kind: model.CallableFunction, Role: model.RoleMain, Result: ctree.Void(), Site: site(guard), Ord: ord,
 		Exported: true}
 	x := u.newFn(f, fc, nil)
+	f.alone(fc, func() { u.mainBody(f, x, guard) })
+	return fc
+}
+
+func (u *unit) mainBody(f *pfile, x *fn, guard *Node) {
 	s := &pscope{fn: x, ids: map[string]ctree.LocalID{}, types: map[string]*ctree.TypeRef{}}
 	x.scope = s
 	body := &ctree.Stmt{Kind: ctree.StmtBlock, Site: site(guard)}
@@ -361,8 +385,7 @@ func (u *unit) mainFunc(f *pfile, guard *Node, ord uint32) *ctree.Func {
 			Init: x.opaqueValue(at, rowOuterLocal, model.ReasonUnsupportedConstruct)}})
 	}
 	body.List = append(body.List, x.stmt(guard.N("statements")))
-	fc.Body = body
-	return fc
+	x.fnc.Body = body
 }
 
 // imports are the file's require and require_relative calls outside its methods, classes and blocks, in source
@@ -374,10 +397,6 @@ func (u *unit) imports(f *pfile) ([]ctree.Import, bool) {
 	var stmts []*Node
 	if s := f.d.tree.N("statements"); s != nil {
 		stmts = s.L("body")
-	}
-	have := map[string]bool{}
-	for _, g := range u.files {
-		have[g.path] = true
 	}
 	for _, s := range stmts {
 		if s.T != "CallNode" || s.N("receiver") != nil {
@@ -400,7 +419,7 @@ func (u *unit) imports(f *pfile) ([]ctree.Import, bool) {
 				rel += ".rb"
 			}
 			imp.Path = rel
-		} else if q := libFile(have, p); q != "" {
+		} else if q := u.libFile(p); q != "" {
 			imp.Path = q
 		}
 		out = append(out, imp)
@@ -409,22 +428,14 @@ func (u *unit) imports(f *pfile) ([]ctree.Import, bool) {
 }
 
 // libFile is the checkout's file a require of name loads: name.rb at the root or below a lib/ directory ("": none).
-func libFile(have map[string]bool, name string) string {
+func (u *unit) libFile(name string) string {
 	if !strings.HasSuffix(name, ".rb") {
 		name += ".rb"
 	}
-	if have[name] {
+	if u.lists().paths[name] {
 		return name
 	}
-	var found string
-	for p := range have {
-		if strings.HasSuffix(p, "/lib/"+name) || strings.HasPrefix(p, "lib/") && p == "lib/"+name {
-			if found == "" || p < found {
-				found = p
-			}
-		}
-	}
-	return found
+	return u.lists().lib[name]
 }
 
 func dirOf(p string) string {

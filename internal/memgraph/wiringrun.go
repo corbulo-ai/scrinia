@@ -20,6 +20,7 @@ const (
 	wiringNotModelled  = "not_modelled"    // the router or handler is an object no catalogue maker makes, or a form with no stored rows
 	wiringNoStoredHop  = "no_stored_hop"   // an item names an operand the held graph has no edge to
 	wiringOpenCallers  = "open_caller_set" // the router is a parameter of an entry: callers outside the repository supply it
+	wiringUsesUnread   = "absent"          // where the generation's routers go was not read (routerUses, RouterUsesWork)
 	wiringRouterAbsent = "absent"          // the callable holding the item has no across facts
 )
 
@@ -424,6 +425,7 @@ func (gr *Graph) WiringRun(ctx context.Context, lim *capacity.Limits) (rec *mode
 		}
 	}
 	endRoots := gr.phase("roots")
+	gr.dropSelfMounts(rec, on, mounts)
 	roots := gr.wiringRoots(n, len(rec.Defaults), on, onC, onR, onK, mounts, served, maker, nowhere, nowhereR, nowhereK)
 	endRoots()
 	span := func(col *[]uint32, xs []uint32) model.Span {
@@ -456,7 +458,13 @@ func (gr *Graph) WiringRun(ctx context.Context, lim *capacity.Limits) (rec *mode
 	endFull()
 	endWraps := gr.phase("wrapped-by rows")
 	wrapBefore := gr.Stats.WrapWork.Load()
-	gr.wrapRecord(rec, items, kindOf)
+	most := lim.Get(capacity.WrapsWork).Value
+	if wrapsFuse != 0 {
+		most = wrapsFuse
+	}
+	if err := gr.wrapRecord(ctx, rec, items, most, kindOf); err != nil {
+		return nil, 0, 0, nil, fmt.Errorf("memgraph: the middleware chains: %w", err)
+	}
 	gr.prof.Count("wrapped-by steps", gr.Stats.WrapWork.Load()-wrapBefore)
 	endWraps()
 	for i, m := range makerNodes {

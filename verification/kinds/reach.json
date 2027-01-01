@@ -1,0 +1,38 @@
+{
+  "ways": [
+    {"who": "a request from outside", "points": 4, "entries": ["HTTPRoute"]},
+    {"who": "a remote call", "points": 4, "entries": ["RPC"], "uncaught": true},
+    {"who": "a message or transaction", "points": 4, "entries": ["Message"]},
+    {"who": "whoever calls the contract", "points": 4, "entries": ["Exported"], "languages": ["Solidity"]},
+    {"who": "a step of every block", "points": 4, "entries": ["BlockHook"], "uncaught": true},
+    {"who": "the building of a block", "points": 4, "entries": ["Proposer"]},
+    {"who": "a peer on a connection", "points": 4, "uncaught": true, "calls": ["net.Listener.Accept", "net.TCPListener.Accept", "net.TCPListener.AcceptTCP", "net.UnixListener.Accept", "net.UnixListener.AcceptUnix", "net.Conn.Read", "net.TCPConn.Read", "net.UDPConn.Read", "net.UDPConn.ReadFrom", "net.UDPConn.ReadFromUDP", "net.PacketConn.ReadFrom", "socket.socket.accept", "socket.socket.recv", "asyncio.start_server", "asyncio.StreamReader.read", "asyncio.StreamReader.readline", "asyncio.StreamReader.readexactly", "net.createServer", "java.net.ServerSocket.accept", "TcpListener.accept", "TcpListener.incoming", "UdpSocket.recv_from", "TCPServer.accept"]},
+    {"who": "a message from a queue", "points": 4, "entries": ["Consumer"], "uncaught": true},
+    {"who": "a step inside each request or transaction", "points": 3, "entries": ["Module"]},
+    {"who": "a query", "points": 3, "entries": ["Query"]},
+    {"who": "a library that it is handed to", "points": 2, "entries": ["Registered"]},
+    {"who": "code that the graph does not see (a framework, another program)", "points": 2, "entries": ["Exported"]},
+    {"who": "a vote", "points": 1, "entries": ["GovProposal"]},
+    {"who": "an upgrade", "points": 1, "entries": ["Upgrade"]},
+    {"who": "a schedule", "points": 1, "entries": ["Scheduled"], "uncaught": true},
+    {"who": "a command", "points": 1, "entries": ["Command"]},
+    {"who": "the start of a chain", "points": 1, "entries": ["Genesis"]},
+    {"who": "the start of the program", "points": 1, "entries": ["Main", "Init"]}
+  ],
+  "falls": [
+    {"what": "has a written panic that nobody on this way catches", "points": 3, "panics": true, "languages": ["Go", "Rust"]},
+    {"what": "ends the whole program", "points": 3, "exits": true},
+    {"what": "touches money", "points": 3, "words": ["balance", "borrow", "burn", "check out", "checkout", "coin", "collateral", "debit", "deposit", "escrow", "invoice", "liquidate", "mint", "pay", "payment", "payout", "purchase", "redeem", "repay", "stake", "swap", "undelegate", "unstake", "wallet", "withdraw", "withdrawal"], "weak": ["charge", "claim", "credit", "fee", "fund", "refund", "reward", "settle", "slash", "transfer"]},
+    {"what": "touches accounts or rights", "points": 3, "words": ["access token", "acl", "admin", "approval", "approve", "auth", "authenticate", "authorization", "authorize", "credential", "grant", "impersonate", "log in", "login", "ownership", "password", "permission", "privilege", "refresh token", "reset token", "revoke", "session", "sign in", "sign up", "signin", "signup"], "weak": ["account", "invite", "member", "membership", "owner", "policy", "role", "upgrade", "user"]},
+    {"what": "starts a program", "points": 3, "effects": ["ProcExec"]},
+    {"what": "changes what is stored", "points": 2, "writes": ["Store", "File"], "words": ["append", "create", "delete", "insert", "put", "remove", "save", "set", "store", "update", "upsert", "write"], "of": ["collection", "database", "db", "model", "repository", "store", "table"]},
+    {"what": "gives out what is stored", "points": 2, "reads": ["Store", "File"], "wayPoints": 3},
+    {"what": "handles a secret and lets something out", "points": 2, "words": ["api key", "credential", "mnemonic", "passphrase", "password", "private key", "secret", "signing key"], "beside": ["Log", "Network", "Publish"]},
+    {"what": "runs what is not in the graph", "points": 2, "unknown": true},
+    {"what": "sends something", "points": 1, "effects": ["Network", "Publish"]},
+    {"what": "changes what is kept in memory", "points": 1, "changes": true}
+  ],
+  "alone": ["Go"],
+  "beside": ["benchmark", "benchmarks", "demo", "e2e", "example", "examples", "fixture", "fixtures", "mock", "mocks", "simulation", "test", "testdata", "testhelpers", "test-utils", "testing", "tests", "testutil", "testutils"],
+  "reads": ["are", "assert", "by", "calculate", "can", "check", "clone", "compare", "compute", "convert", "copy", "count", "decode", "default", "encode", "equal", "err", "error", "estimate", "fetch", "filter", "find", "format", "from", "get", "has", "hash", "is", "iterate", "len", "list", "load", "log", "lookup", "marshal", "new", "parse", "print", "query", "range", "read", "render", "should", "show", "sort", "string", "to", "unmarshal", "validate", "verify", "with"]
+}

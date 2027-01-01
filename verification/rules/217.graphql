@@ -1,0 +1,8 @@
+# rule 217: How much is taken in from outside (body, unpacked data, picture, page) is limited before it is taken.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks that a request's or answer's body is not read whole before a limiter stands round it. A limit set for the whole server (MaxBytesHandler, fiber's BodyLimit, a proxy) is not seen, so such a row comes out as Broken.
+# limits: unpacked data (gzip, zip), pictures, uploads in parts and the size of a page asked for (limit=) are not rows.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ bodies: ops(field: ["Request.Body", "Response.Body"], op: [FieldRead]) { total complete rows(first: 500) { id place field { name } owner { name }
+    never_unlimited: then(callee: ["io.ReadAll", "io/ioutil.ReadAll", "io.Copy", "encoding/json.NewDecoder", "encoding/xml.NewDecoder"], match: Exact, same: Result, claim: SomePath, before: {callee: ["io.LimitReader", "net/http.MaxBytesReader"], same: Result}) { result witness } } } }

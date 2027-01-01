@@ -104,26 +104,29 @@ type Ref struct {
 
 // Class is a class, interface, enum, record or annotation type declared in the file.
 type Class struct {
-	Kind    string    `json:"kind"`
-	S       uint32    `json:"s"`
-	E       uint32    `json:"e"`
-	Name    string    `json:"name"`
-	Self    int       `json:"self"`
-	Bin     string    `json:"bin"`
-	Local   bool      `json:"local"`
-	Anon    bool      `json:"anon"`
-	Inner   bool      `json:"inner"`
-	Doc     string    `json:"doc"`
-	Mods    []string  `json:"mods"`
-	Implied bool      `json:"implicit"`
-	Depr    bool      `json:"deprecated"`
-	Anns    []Ann     `json:"anns"`
-	TParams []TParam  `json:"tparams"`
-	Super   int       `json:"super"`
-	Ifaces  []int     `json:"ifaces"`
-	Permits []int     `json:"permits"`
-	Sealed  bool      `json:"sealed"`
-	Members []*Member `json:"members"`
+	Kind    string   `json:"kind"`
+	S       uint32   `json:"s"`
+	E       uint32   `json:"e"`
+	Name    string   `json:"name"`
+	Self    int      `json:"self"`
+	Bin     string   `json:"bin"`
+	Local   bool     `json:"local"`
+	Anon    bool     `json:"anon"`
+	Inner   bool     `json:"inner"`
+	Doc     string   `json:"doc"`
+	Mods    []string `json:"mods"`
+	Implied bool     `json:"implicit"`
+	Depr    bool     `json:"deprecated"`
+	Anns    []Ann    `json:"anns"`
+	TParams []TParam `json:"tparams"`
+	Super   int      `json:"super"`
+	Ifaces  []int    `json:"ifaces"`
+	Missing []string `json:"missing"` // the supertypes that are not there, as the source names them
+	// MissingOf is, for each of Missing, the type row of its first type argument (0: none).
+	MissingOf []int     `json:"missingOf"`
+	Permits   []int     `json:"permits"`
+	Sealed    bool      `json:"sealed"`
+	Members   []*Member `json:"members"`
 }
 
 // TParam is a type parameter.

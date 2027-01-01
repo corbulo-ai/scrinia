@@ -1,0 +1,134 @@
+TypeScript. The module's own code is the entry. After MAP a line says what the map says of the places on it, written
+from the program.
+Rows: 2
+-- package.json --
+{"name": "m", "version": "0.1.0", "private": true, "type": "module", "main": "main.ts", "devDependencies": {"vitest": "3.0.0"}}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022", "module": "esnext"}}
+-- main.ts --
+class Box { // MAP 2.1 Excluded: the function has no parameter
+  v = 0;
+  // It is computed when it is read, and the graph has it as a field.
+  get w(): number {
+    return 1;
+  }
+  fill(n: Box | null): void { // MAP 2.1 To verify, rests on: only the calls seen here
+    this.v = n!.v;
+  }
+}
+
+function size(p: Box | null): number { // MAP 2.1 To verify, rests on: only the calls seen here
+  return p!.v;
+}
+
+function untyped(n: number) {
+  return n;
+}
+
+function parse(p: Box | null): number { // MAP 2.1 To verify, rests on: only the calls seen here
+  try {
+    return p!.v;
+  } catch {
+    return 0;
+  }
+}
+
+function closed(p: Box | null): void { // MAP 2.1 To verify, rests on: only the calls seen here
+  try {
+    untyped(p!.v);
+  } finally {
+    untyped(1);
+  }
+}
+
+async function later(n: number): Promise<number> {
+  return n;
+}
+
+// The promise is there, and nothing in it.
+async function nothing(): Promise<void> {}
+
+function sum(xs: number[]): number {
+  let n = 0;
+  for (const x of xs) {
+    n += x;
+  }
+  return n;
+}
+
+function last(p: Box | null): number { // MAP 2.1 To verify, rests on: only the calls seen here
+  let n = 0;
+  while (n < 3) {
+    n = p!.v;
+  }
+  return n;
+}
+
+function kind(s: "a" | "b"): number {
+  switch (s) {
+    case "a":
+      return 1;
+  }
+  return 2;
+}
+
+function named(s: string): number {
+  switch (s) {
+    case "a":
+      return 1;
+    default:
+      return 2;
+  }
+}
+
+function keep(p: Box | null): void { // MAP 2.1 To verify, rests on: only the calls seen here
+  localStorage.setItem("v", String(p!.v));
+}
+
+interface Sized {
+  size(): number;
+}
+
+class Fixed implements Sized {
+  readonly only = 1;
+  kept = 1;
+  size(): number { // MAP 2.1 Excluded: the function has no parameter
+    return this.only + this.kept;
+  }
+}
+
+// One of the two fields may be assigned again, so the place counts.
+class Twin { static readonly a = 1; a = 2; }
+
+const b = new Box();
+b.fill(b);
+size(b);
+parse(b);
+closed(b);
+b.w;
+void later(1);
+void nothing();
+sum([1]);
+last(b);
+kind("a");
+named("a");
+keep(b);
+new Fixed().size();
+closed(new Twin().a);
+
+// Nothing calls it, and nothing outside can.
+function dead(p: Box | null): number { // MAP 2.1 No impact: not reached
+  return p!.v;
+}
+-- helper.test.ts --
+import { test } from "vitest";
+
+type Box = { v: number };
+
+function value(p: Box | null): number { // MAP 2.1 No impact: test or generated code
+  return p!.v;
+}
+
+test("a value", () => {
+  value({ v: 1 });
+});

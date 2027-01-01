@@ -1,0 +1,61 @@
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+fn literal(x: i32, n: i32) -> i32 {
+    x / n // = Safe
+}
+
+fn zero(x: i32, n: i32) -> i32 {
+    x / n // = Broken
+}
+
+fn unknown(x: u32, n: u32) -> u32 {
+    x / n // = Gap
+}
+
+fn tested(x: u32, n: u32) -> u32 {
+    x / n // = Safe
+}
+
+fn twice(x: u32, n: u32) -> u32 {
+    x / n // = Broken
+}
+
+fn first(x: u32, n: u32) -> u32 {
+    second(x, n)
+}
+
+fn second(x: u32, n: u32) -> u32 {
+    x / n // = Broken
+}
+
+fn divided(x: u32, n: u32) -> u32 {
+    x / n // = Safe
+}
+
+fn itself(x: u32, n: u32) -> u32 {
+    if n > 5 {
+        return 0;
+    }
+    x / n + itself(x, n + 1) // = Gap
+}
+
+fn main() {
+    let n = std::process::id();
+    literal(7, 2);
+    zero(7, 0);
+    unknown(7, n);
+    if n != 0 {
+        tested(7, n);
+    }
+    twice(7, 1);
+    twice(7, 0);
+    first(7, 0);
+    itself(7, 1);
+    let k = std::process::id();
+    let all = n / k; // = Gap
+    println!("{}", all + divided(7, k));
+}

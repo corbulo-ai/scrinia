@@ -37,12 +37,12 @@ func init() {
 				case !ran(gr, n):
 				case gr.reach.Reached[n] != 0:
 					visit(1)
-				case gr.reachClosed(n):
+				case gr.entryClosed(n):
 					visit(2)
 				}
 			},
 			Open: func(gr *Graph, n uint32, _ []uint32) *undecided {
-				if !ran(gr, n) || gr.reach.Reached[n] != 0 || gr.reachClosed(n) {
+				if !ran(gr, n) || gr.reach.Reached[n] != 0 || gr.entryClosed(n) {
 					return nil
 				}
 				return gr.reachOpen(n, "entryReached")

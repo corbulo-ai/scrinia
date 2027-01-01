@@ -1,0 +1,8 @@
+# rule 30: The certificate and the host name of the other side are checked.
+# kind: proof
+# names: none; the fields are Go's and Node's switches for the check of certificate, host name and SSH host key
+# limits: Lists only places that write such a switch; value and guards say to what and when. The proof looks for a connection after the write within that function and what it calls: a client that is handed back and connects later comes out Safe, so read every row whose value can be true. Clients with a check of their own are not covered.
+{ off: ops(op: [FieldWrite], field: ["InsecureSkipVerify", "rejectUnauthorized", "HostKeyCallback"]) { total complete rows(first: 100) { id place owner { name } access { path }
+    never_connects: then(effect: [Network], claim: SomePath) { result witness }
+    value: origins { complete rows { kind at { place literal } config { key flag } } }
+    guards { rows { place source } } } } }

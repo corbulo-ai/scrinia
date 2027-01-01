@@ -20,6 +20,7 @@ type GCResult struct {
 	Leased                int      // generations kept only because a reader lease holds them
 	ProjectPointers       int      // project manifest pointers removed
 	DroppedProjects       []int    // the numbers of the project manifests dropped
+	pinsRead              int      // the pins of the collecting writer read: each once, however many blobs are deleted
 }
 
 // GCDrop is one generation retention dropped, and why.
@@ -35,13 +36,18 @@ type GCDrop struct {
 // gcBeforeDelete, when set (tests only), runs before each blob delete with the blob's address.
 var gcBeforeDelete func(Addr)
 
+// gcDeleting, when set (tests only), runs between the last check of a dead blob and its delete.
+var gcDeleting func(Addr)
+
 // GC applies retention to a project: per repository the newest generation and
 // every generation under a live reader lease always stay; older ones stay while at most keep are kept and the live
 // bytes stay within bound (the bound never drops the newest or a leased one); every drop is reported. The newest
 // keep project manifests and every leased one stay with every generation they name. Then every
 // blob no retained or leased generation references and no live writer lease pins is deleted. Leases are re-read
 // after marking and immediately before each pointer and blob delete, so a reader or writer that took its lease
-// meanwhile keeps what it holds. It never fails a run: its errors are returned to the caller, which reports them.
+// meanwhile keeps what it holds, and so does a generation published meanwhile by a writer that has gone again.
+// Killed at any point it leaves every retained generation whole (a pointer goes before its blobs), and the next
+// collection deletes the rest. It never fails a run: its errors are returned to the caller, which reports them.
 //
 // A retained generation or project manifest another version wrote is marked by the names its manifest states
 // (gc_versions.go). One whose blobs cannot be listed (*NotEnumerableError) keeps every blob of the project: the
@@ -75,8 +81,15 @@ func (d Dir) gc(ctx context.Context, project string, keep int, bound int64, pres
 	return d.collect(ctx, project, keep, bound, pressure)
 }
 
-func (d Dir) collect(ctx context.Context, project string, keep int, bound int64, pressure bool) (GCResult, error) {
-	var res GCResult
+func (d Dir) collect(ctx context.Context, project string, keep int, bound int64, pressure bool) (res GCResult, err error) {
+	w, err := d.watchLeases(project) // before the pointers are listed: a writer that comes later is noticed
+	if err != nil {
+		return res, err
+	}
+	defer func() {
+		res.pinsRead = w.pinsRead
+		err = errors.Join(err, w.gate.Close())
+	}()
 	repos, err := os.ReadDir(filepath.Join(d.Root, project, "gen"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return res, fmt.Errorf("listing repositories: %w", err)
@@ -89,7 +102,6 @@ func (d Dir) collect(ctx context.Context, project string, keep int, bound int64,
 		}
 		lists = append(lists, ps)
 	}
-	w := &leaseWatch{d: d, project: project, live: map[Addr]bool{}, marked: map[string]bool{}, off: map[string]int64{}}
 	var liveBytes int64
 	// add marks generation p; holds marks the blobs its unit outputs' reuse reads too (Dir.mark).
 	add := func(p Pointer, holds bool) (map[Addr]bool, int64, error) {
@@ -168,9 +180,16 @@ func (d Dir) collect(ctx context.Context, project string, keep int, bound int64,
 	}
 	heldP := map[string]bool{}
 	for _, p := range leasedP {
-		heldP[p.Manifest] = true
+		heldP[p.Manifest], w.projects[p.Manifest] = true, true // marked below
 	}
 	dropProject := func(pp ProjectPointer) error {
+		// A reader may have leased it since: re-read the leases right before the delete.
+		if err := w.refreshReaders(ctx); err != nil {
+			return err
+		}
+		if w.projects[pp.Manifest] {
+			return nil
+		}
 		// One already gone (removed by hand, or by a collection of another process) counts as removed.
 		if err := os.Remove(filepath.Join(d.projectDir(project), strconv.Itoa(pp.Number)+".ptr")); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("removing project pointer: %w", err)
@@ -199,6 +218,7 @@ func (d Dir) collect(ctx context.Context, project string, keep int, bound int64,
 			unlisted = append(unlisted, err)
 			continue
 		}
+		w.projects[pp.Manifest] = true
 		if err != nil {
 			return res, fmt.Errorf("retained project manifest %d: %w", pp.Number, err)
 		}
@@ -308,9 +328,15 @@ func (d Dir) collect(ctx context.Context, project string, keep int, bound int64,
 		if err != nil || e.IsDir() {
 			return err
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		a, err := ParseAddr(e.Name())
 		if err != nil {
 			return fmt.Errorf("%s in the blob directory: %w", path, err)
+		}
+		if d.Sweeping != nil {
+			d.Sweeping(res.Kept+res.Blobs, res.Blobs)
 		}
 		info, err := e.Info()
 		if errors.Is(err, fs.ErrNotExist) {
@@ -320,21 +346,29 @@ func (d Dir) collect(ctx context.Context, project string, keep int, bound int64,
 		if err != nil {
 			return err
 		}
-		if !w.live[a] {
-			if gcBeforeDelete != nil {
-				gcBeforeDelete(a)
-			}
-			// A writer may have pinned it, or a reader leased a generation holding it, since the mark.
-			if err := w.refresh(ctx); err != nil {
-				return err
-			}
-		}
 		if w.live[a] {
 			res.Kept++
 			return nil
 		}
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("deleting blob %s: %w", a, err)
+		if gcBeforeDelete != nil {
+			gcBeforeDelete(a)
+		}
+		// A writer may have pinned it, or a reader leased a generation holding it, since the mark.
+		deleted, err := w.unlessLive(ctx, a, func() error {
+			if gcDeleting != nil {
+				gcDeleting(a)
+			}
+			if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("deleting blob %s: %w", a, err)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		if !deleted {
+			res.Kept++
+			return nil
 		}
 		res.Blobs++
 		res.Bytes += info.Size()
@@ -346,21 +380,87 @@ func (d Dir) collect(ctx context.Context, project string, keep int, bound int64,
 	if err != nil {
 		return res, err
 	}
-	// A writer may have pinned a manifest whose records it is writing since the last read.
-	if err := w.refresh(ctx); err != nil {
-		return res, err
-	}
-	return res, d.sweepRecords(ctx, project, w.marked, w.live)
+	return res, d.sweepRecords(ctx, project, w)
 }
 
-// leaseWatch is what a collection keeps: the live blobs, the generations marked (by manifest address), and the
-// read offsets of the writer leases, so leases are re-read before each delete reading only what was appended.
+// leaseWatch is what a collection keeps: the live blobs, the generations marked (by manifest address), and how far
+// each writer's pins were read, so leases are re-read before each delete reading only what was added.
 type leaseWatch struct {
-	d       Dir
-	project string
-	live    map[Addr]bool
-	marked  map[string]bool  // manifest addresses of the generations whose blobs are in live
-	off     map[string]int64 // writer lease path → bytes of it read
+	d        Dir // without the collecting writer's pins: what is read for a mark is not pinned
+	pins     *Pins
+	own      int // how many of the collecting writer's pins were read
+	pinsRead int // the reads of one of them
+	project  string
+	live     map[Addr]bool
+	marked   map[string]bool  // manifest addresses of the generations whose blobs are in live
+	projects map[string]bool  // manifest addresses of the project manifests in live
+	off      map[string]int64 // writer lease path → bytes of it read, for every lease last found held
+	gate     *os.File         // the project's pins gate (gateName)
+	writers  int64            // the writer leases counted in the gate when it was last read
+}
+
+// watchLeases starts a collection's watch: it knows the writers there are, and none of their pins yet.
+func (d Dir) watchLeases(project string) (*leaseWatch, error) {
+	w := &leaseWatch{d: d, pins: d.Pins, project: project, live: map[Addr]bool{}, marked: map[string]bool{},
+		projects: map[string]bool{}, off: map[string]int64{}}
+	w.d.Pins = nil
+	gate, err := d.openGate(project)
+	if err != nil {
+		return nil, err
+	}
+	w.gate = gate
+	if w.writers, err = w.counted(); err != nil {
+		return nil, errors.Join(err, gate.Close())
+	}
+	paths, err := w.writerLeases()
+	if err != nil {
+		return nil, errors.Join(err, gate.Close())
+	}
+	for _, p := range paths {
+		w.off[p] = 0
+	}
+	return w, nil
+}
+
+// counted is how many writer leases of the project were ever opened.
+func (w *leaseWatch) counted() (int64, error) {
+	info, err := w.gate.Stat()
+	if err != nil {
+		return 0, fmt.Errorf("reading the pins gate: %w", err)
+	}
+	return info.Size(), nil
+}
+
+// writerLeases are the paths of the other writers' leases.
+func (w *leaseWatch) writerLeases() ([]string, error) {
+	entries, err := os.ReadDir(w.d.leaseDir(w.project))
+	if err != nil {
+		return nil, fmt.Errorf("listing writer leases: %w", err)
+	}
+	var out []string
+	for _, e := range entries {
+		path := filepath.Join(w.d.leaseDir(w.project), e.Name())
+		if strings.HasSuffix(e.Name(), ".pins") && (w.pins == nil || w.pins.f.Name() != path) {
+			out = append(out, path)
+		}
+	}
+	return out, nil
+}
+
+// unlessLive calls del when, by the leases re-read now, nothing holds blob a, and reports whether it did. No writer
+// pins a blob and looks for it meanwhile.
+func (w *leaseWatch) unlessLive(ctx context.Context, a Addr, del func() error) (deleted bool, err error) {
+	if err := closeGate(w.gate); err != nil {
+		return false, fmt.Errorf("closing the pins gate: %w", err)
+	}
+	defer func() { err = errors.Join(err, unlockLease(w.gate)) }()
+	if err := w.refresh(ctx); err != nil {
+		return false, err
+	}
+	if w.live[a] {
+		return false, nil
+	}
+	return true, del()
 }
 
 // leasedNow are the manifests of the generations under a live reader lease.
@@ -376,58 +476,144 @@ func (w *leaseWatch) leasedNow() (map[string]bool, error) {
 	return out, nil
 }
 
-// refreshReaders marks every generation a live reader lease names that is not marked yet (by the lease's pointer:
-// its pointer file may be gone by now).
+// refreshReaders marks every generation and project manifest a live reader lease names that is not marked yet (by the
+// lease's pointer: its pointer file may be gone by now).
 func (w *leaseWatch) refreshReaders(ctx context.Context) error {
 	ps, err := w.d.liveReaders(w.project)
 	if err != nil {
 		return err
 	}
 	for _, p := range ps {
-		if w.marked[p.Manifest] {
-			continue
-		}
-		if err := w.d.mark(ctx, p, w.live, true); err != nil {
+		if err := w.markGeneration(ctx, p); err != nil {
 			return err
 		}
-		w.marked[p.Manifest] = true
+	}
+	pps, err := w.d.liveProjectReaders(w.project)
+	if err != nil {
+		return err
+	}
+	for _, pp := range pps {
+		if w.projects[pp.Manifest] {
+			continue
+		}
+		if err := w.markProject(ctx, pp); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-// refresh re-reads the reader leases and what every writer lease appended since it was last read.
+// markGeneration marks generation p unless it is marked.
+func (w *leaseWatch) markGeneration(ctx context.Context, p Pointer) error {
+	if w.marked[p.Manifest] {
+		return nil
+	}
+	if err := w.d.mark(ctx, p, w.live, true); err != nil {
+		return err
+	}
+	w.marked[p.Manifest] = true
+	return nil
+}
+
+// refresh re-reads the reader leases and what every writer lease added since it was last read. A writer that has gone
+// since may have published: then the pointers are listed again (markNew).
 func (w *leaseWatch) refresh(ctx context.Context) error {
 	if err := w.refreshReaders(ctx); err != nil {
 		return err
 	}
-	if w.d.Pins != nil {
-		w.d.Pins.mu.Lock()
-		for a := range w.d.Pins.seen {
+	if w.pins != nil {
+		added, n := w.pins.since(w.own)
+		for _, a := range added {
 			w.live[a] = true
+			w.pinsRead++
 		}
-		w.d.Pins.mu.Unlock()
+		w.own = n
 	}
-	entries, err := os.ReadDir(w.d.leaseDir(w.project))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
+	// The count before the leases: the lease of a writer counted is there, or the writer has gone.
+	writers, err := w.counted()
 	if err != nil {
-		return fmt.Errorf("listing writer leases: %w", err)
+		return err
 	}
-	for _, e := range entries {
-		if !strings.HasSuffix(e.Name(), ".pins") {
-			continue
-		}
-		path := filepath.Join(w.d.leaseDir(w.project), e.Name())
-		if w.d.Pins != nil && w.d.Pins.f.Name() == path {
-			continue
-		}
-		off, err := readLeaseFrom(path, w.off[path], w.live)
+	paths, err := w.writerLeases()
+	if err != nil {
+		return err
+	}
+	gone := writers != w.writers
+	held := make(map[string]int64, len(paths))
+	for _, path := range paths {
+		off, live, err := readLeaseFrom(path, w.off[path], w.live)
 		if err != nil {
 			return err
 		}
-		w.off[path] = off
+		if live {
+			held[path] = off
+		}
 	}
+	for path := range w.off {
+		if _, ok := held[path]; !ok {
+			gone = true
+		}
+	}
+	if gone {
+		if err := w.markNew(ctx); err != nil {
+			return err
+		}
+	}
+	w.off, w.writers = held, writers
+	return nil
+}
+
+// markNew marks every generation and project manifest published since the collection listed them: once retention has
+// dropped what it drops, a pointer that is there and not marked is a new one.
+func (w *leaseWatch) markNew(ctx context.Context) error {
+	repos, err := os.ReadDir(filepath.Join(w.d.Root, w.project, "gen"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("listing repositories: %w", err)
+	}
+	for _, r := range repos {
+		ps, err := w.d.Pointers(ctx, w.project, r.Name())
+		if err != nil {
+			return err
+		}
+		for _, p := range ps {
+			if err := w.markGeneration(ctx, p); err != nil {
+				return err
+			}
+		}
+	}
+	pps, err := w.d.ProjectPointers(ctx, w.project)
+	if err != nil {
+		return err
+	}
+	for _, pp := range pps {
+		if w.projects[pp.Manifest] {
+			continue
+		}
+		if err := w.markProject(ctx, pp); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// markProject marks project manifest pp and every generation it names.
+func (w *leaseWatch) markProject(ctx context.Context, pp ProjectPointer) (err error) {
+	pr, err := w.d.openProjectForMark(ctx, pp)
+	if err != nil {
+		return fmt.Errorf("project manifest %d, new or read by somebody: %w", pp.Number, err)
+	}
+	defer func() { err = errors.Join(err, pr.Close()) }()
+	pa, err := ParseAddr(pp.Manifest)
+	if err != nil {
+		return err
+	}
+	w.live[pa] = true
+	for r := range pr.Manifest.Repos.Repository {
+		if err := w.markGeneration(ctx, pr.GenerationPointer(r)); err != nil {
+			return err
+		}
+	}
+	w.projects[pp.Manifest] = true
 	return nil
 }
 

@@ -1,0 +1,8 @@
+# rule 250: A setting has the effect it promises, on every way through the code.
+# kind: graph   (what a setting promises is said in words; the graph shows what it decides)
+# names: Config is the usual end of the name of the type that holds the settings; Rebalance.Enabled is of s3-orchestrator
+# limits: unused: a setting without readers has no effect. decides: the calls with an effect, sorted by whether a condition on the setting stands before them; those under "none" run whatever it says, and "incomplete" is not decided.
+# limits: A setting that hands on a value (a size, an address) decides nothing by a condition: ask cohorts(along: Origins) for it.
+{ settings: fields(of: "Config", in: ".") { total complete rows(first: 500) { name place readers { total complete rows(first: 10) { place owner { name } } } } }
+  decides: ops(effect: [Store, File, Network, ProcExec], op: [Call]) { total complete
+    cohorts(along: Guards, target: {field: "RebalanceConfig.Enabled"}) { key count exact rows(first: 50) { place name reached path } } } }

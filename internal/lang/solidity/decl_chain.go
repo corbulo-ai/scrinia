@@ -31,8 +31,8 @@ func (p *plan) hasContractBase(k ckey) bool {
 // invocationName is a modifier invocation's name as written (a dotted path).
 func (w *walker) invocationName(n treesitter.Node) string {
 	var segs []string
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && w.kind(c) == "identifier" {
+	for _, c := range n.NamedChildren() {
+		if w.kind(c) == "identifier" {
 			segs = append(segs, w.text(c))
 		}
 	}
@@ -50,8 +50,7 @@ func (p *plan) invocations(w *walker, f int, contract string, n treesitter.Node)
 			written[b] = true
 		}
 	}
-	for i := range n.NamedChildCount() {
-		c, _ := n.NamedChild(i)
+	for _, c := range n.NamedChildren() {
 		if w.kind(c) != "modifier_invocation" {
 			continue
 		}
@@ -102,8 +101,7 @@ func (dw *declWriter) chain(d model.DeclIx, n treesitter.Node, mods []treesitter
 
 // isArgs are the inheritance specifiers of contract n that write arguments (is B(a, b)), each with its base.
 func (p *plan) isArgs(w *walker, f int, n treesitter.Node) (specs []treesitter.Node, refs []typeRef) {
-	for i := range n.NamedChildCount() {
-		s, _ := n.NamedChild(i)
+	for _, s := range n.NamedChildren() {
 		if w.kind(s) != "inheritance_specifier" {
 			continue
 		}
@@ -112,8 +110,8 @@ func (p *plan) isArgs(w *walker, f int, n treesitter.Node) (specs []treesitter.N
 			continue
 		}
 		has := false
-		for j := range s.NamedChildCount() {
-			if c, _ := s.NamedChild(j); w.kind(c) == "call_argument" {
+		for _, c := range s.NamedChildren() {
+			if w.kind(c) == "call_argument" {
 				has = true
 			}
 		}
@@ -155,8 +153,8 @@ func (dw *declWriter) basesMethod(n treesitter.Node, sc scope) {
 	bs := make([]baseArgs, len(specs))
 	for k, spec := range specs {
 		bs[k].ref = refs[k]
-		for j := range spec.NamedChildCount() {
-			if c, _ := spec.NamedChild(j); dw.w.kind(c) == "call_argument" {
+		for _, c := range spec.NamedChildren() {
+			if dw.w.kind(c) == "call_argument" {
 				bs[k].args = append(bs[k].args, arg{n: c})
 			}
 		}

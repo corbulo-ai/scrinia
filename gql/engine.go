@@ -70,9 +70,10 @@ type Config struct {
 	Session  *Session
 	Module   string // a module path prefix left out of the names shown ("github.com/x/y/")
 	Checkout string // the repository checkout source lines are read from; "" shows none
-	// Bound is the document's time bound, from the moment Run starts: a field still unanswered when it is reached is
-	// answered null with an error naming its path and the bound (code "stopped"), and the fields answered before it
-	// are returned. 0: no bound of the document's own (the caller's context still ends it, as a fault).
+	// Bound is the document's time bound, from the moment Run starts. A list whose rows are being answered when it is
+	// reached holds the rows that are whole, is not complete, and has an error (code "stopped") that names the row the rest
+	// follow after; any other field still unanswered is null with such an error. The fields answered before it are returned,
+	// and of several fields of the document none takes the time of all (stopped.go). 0: no bound of the document's own (the caller's context still ends it, as a fault).
 	Bound time.Duration
 	// AnswerBytes is the most bytes the document's answer may hold as it is built (estimated per object and field,
 	// exec.go heldBytes): a list page reached past it ends at the rows answered (at least one), with an error naming
@@ -99,6 +100,10 @@ type Config struct {
 	// Hints adds to the answer what the asker can change in the document to be told more (hints.go): in Text as lines after it, in JSON
 	// under extensions.hints.
 	Hints bool
+	// RefuseAbsent refuses a question about a language or a directory that this graph does not have, with what it has (not_here.go). Its
+	// answer is else an empty list that is complete, and reads as code that has nothing of what was asked. It is for documents that
+	// somebody wrote for this repository. One that is asked of every repository, whatever it has, is answered with the empty list.
+	RefuseAbsent bool
 	// Request is what a client sent beside the document: the operation it asks and its variables' values. nil: the document holds one operation and
 	// is sent without values.
 	Request *Request
@@ -129,21 +134,29 @@ func (c Config) reader() (query.Reader, error) {
 type Engine struct {
 	// unreadRouteFiles are the files whose routes no rule reads (unreadRoutes), found at the first ask; nil before it
 	unreadRouteFiles []string
-	cfg              Config
-	schema           *ast.Schema
-	rn               *runner
-	sess             *Session
-	format           Format
-	src              map[string][]string
-	views            map[string]view
-	starters         *functionStarters // startersByFunction
-	parent           int               // rows shown by the top list being executed: nested lists share a budget across them
+	// checksUnread is what unreadChecks found; nil before the first list of routes
+	checksUnread map[string][]string
+	cfg          Config
+	schema       *ast.Schema
+	rn           *runner
+	sess         *Session
+	format       Format
+	src          map[string][]string
+	views        map[string]view
+	starters     *functionStarters          // startersByFunction
+	typeMembers  map[string]map[string]bool // membersOf, by the type
+	callsByName  map[string][]*query.Node   // openCallsOf, by the name called and whether test code is read
+	comingTo     map[string][]string        // calledBack, by what is asked: the functions that come to it
+	parent       int                        // rows shown by the top list being executed: nested lists share a budget across them
 }
 
-// view is what a text answer shows of a list: its first row shown and how many, and the key it was grouped by.
+// view is what a text answer shows of a list: its first row shown and how many, and the key it was grouped by with how many groups there are,
+// 0 where it was grouped more than once: the text then can't tell which of them it shows.
 type view struct {
 	start, shown int
 	groupBy      string
+	groups       int
+	gonePast     bool // then was asked with intoPassed: false
 }
 
 // Run answers the document. A document that does not validate answers the validator's messages and ErrInvalid; a
@@ -228,7 +241,9 @@ func (e *Engine) run(ctx context.Context, op *ast.OperationDefinition, f Format)
 	}
 	var told []string
 	if cfg.Hints {
-		told = e.hints(op, res)
+		if told, err = e.hints(ctx, op, res); err != nil {
+			return "", err
+		}
 	}
 	if f == JSON {
 		return writeJSON(res, x.errs, told)
@@ -267,10 +282,10 @@ func (e *Engine) selection(ss ast.SelectionSet, def *ast.Definition) []*ast.Fiel
 	return fs
 }
 
-const pageDefaults = "answer total complete gaps { kind reason at place read }"
+const pageDefaults = "answer total places complete gaps { kind reason at place read }"
 
 var textDefaults = map[string]string{
-	"Op":         "place op open source",
+	"Op":         "place way { number of } op open source",
 	"Function":   "name place source",
 	"Condition":  "place kind when source",
 	"Origin":     "kind inputs at { place op source }",
@@ -282,7 +297,7 @@ var textDefaults = map[string]string{
 	"Cohort":     "key count answer",
 	"Verdict":    "answer result witness gaps { kind reason at place read }",
 	// an ambiguous name answers its candidates, whether or not the agent selected them
-	"FunctionResult": "candidates { name place source }",
+	"FunctionResult": "candidates { name place source } nearest",
 }
 
 // defaultFields builds the fields of spec ("a b { c d }") as selections on def. A field def does not declare is not

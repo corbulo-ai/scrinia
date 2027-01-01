@@ -1,0 +1,10 @@
+# rule 119: A number that may only rise never falls or starts again (sequence, nonce, version, cursor).
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that a number raised with Add is not set or swapped later in the same function. A reset in another function is in resets, to be read: a counter that is emptied on purpose is there too. Add with a negative number is not seen.
+# limits: A sequence in a field or a column: use the recipes field-writes and column and look for a writer that does not add to the old value. generated lists the numbers the database gives.
+# checked: on one repository, no Broken and no Safe if: 4 Safe, 3 Not finished.
+{ raised: ops(callee: ["sync/atomic.Int64.Add", "sync/atomic.Int32.Add", "sync/atomic.Uint64.Add", "sync/atomic.Uint32.Add"], match: Exact, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    never_set_back: then(callee: ["sync/atomic.Int64.Store", "sync/atomic.Int64.Swap", "sync/atomic.Int32.Store", "sync/atomic.Int32.Swap", "sync/atomic.Uint64.Store", "sync/atomic.Uint64.Swap", "sync/atomic.Uint32.Store", "sync/atomic.Uint32.Swap"], match: Exact, claim: SomePath, same: Subject) { result witness } } }
+  resets: ops(callee: ["sync/atomic.Int64.Store", "sync/atomic.Int64.Swap", "sync/atomic.Int32.Store", "sync/atomic.Int32.Swap", "sync/atomic.Uint64.Store", "sync/atomic.Uint64.Swap"], match: Exact, op: [Call]) { total complete rows(first: 100) { place owner { name } } }
+  generated: storeFields { total complete rows(first: 500) { qualifiedName type flags } } }

@@ -1,0 +1,47 @@
+Java, a program with something of each kind of state. After MAP a line names the kinds and the candidates that it holds,
+after MISSED those the graph does not show there, both written from the program.
+Group: State
+-- migrations/001_jobs.sql --
+CREATE TABLE jobs (id bigint PRIMARY KEY, state text NOT NULL); -- MAP table jobs
+-- src/main/java/m/Main.java --
+package m;
+
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class Main { // MAP changing-type Main
+    enum Phase { IDLE, BUSY } // MAP variable IDLE behind; variable BUSY behind
+
+    private static Main shared; // MAP variable shared
+    private Phase state = Phase.IDLE; // MAP status state
+    private boolean done; // MAP status done
+    private int runs; // MAP counter runs
+    private final int[] slots = new int[3]; // MAP cache slots
+    private final Map<String, Integer> seen = new HashMap<>(); // MISSED cache seen
+
+    static Main get() {
+        if (shared == null) {
+            shared = new Main();
+        }
+        return shared;
+    }
+
+    public static void main(String[] args) throws IOException {
+        get().step(args[0]);
+    }
+
+    private void step(String name) throws IOException { // MISSED clock step
+        state = Phase.BUSY;
+        runs++;
+        slots[0] = slots[1];
+        seen.put(name, 1);
+        done = System.currentTimeMillis() > 3;
+        if (!done) {
+            state = Phase.IDLE;
+        }
+        FileInputStream f = new FileInputStream(name); // MISSED opened FileInputStream
+        f.close();
+    }
+}

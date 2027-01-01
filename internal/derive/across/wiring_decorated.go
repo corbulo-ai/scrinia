@@ -80,15 +80,13 @@ func (a *fn) constStrings(x model.Operand) ([]string, bool) {
 func (a *fn) decoratedItem(i int, it wiringItem, open model.Reason) wiringItem {
 	o := &a.b.Ops
 	apply := -1
-	for c, k := range o.Kind {
+	for _, c := range a.appliedAt(i) {
 		a.w.Add(1)
-		if k == model.OpCall && a.live[c] && o.A[c] == model.Operand(i) {
-			if apply >= 0 {
-				apply = -2 // applied twice: no one declaration
-				break
-			}
-			apply = c
+		if apply >= 0 {
+			apply = -2 // applied twice: no one declaration
+			break
 		}
+		apply = c
 	}
 	if apply < 0 || o.Extra[apply].N == 0 {
 		if open == model.ReasonInvalid {
@@ -100,6 +98,35 @@ func (a *fn) decoratedItem(i int, it wiringItem, open model.Reason) wiringItem {
 	it.decorated, it.apply, it.handler = true, apply, 3 // the applying call's argument 0
 	it.compl, it.reason, it.callable = a.itemCompleteness(i, it.routerSlot, apply, it.handler, open)
 	return it
+}
+
+// decoratedMethod is the method value v, what a decorator is applied to, is: the method, or what the decorators nearer to it made of
+// it, which is the method where they return nothing.
+func (a *fn) decoratedMethod(v model.Operand) (model.Operand, bool) {
+	found := model.NoOperand
+	seen := map[model.Operand]bool{}
+	for todo := []model.Operand{v}; len(todo) > 0; {
+		x := todo[0]
+		todo = todo[1:]
+		a.w.Add(1)
+		if !a.valid(x) || seen[x] {
+			continue
+		}
+		seen[x] = true
+		switch k := a.b.Ops.Kind[x]; {
+		case k == model.OpFuncRef && found != model.NoOperand && found != x:
+			return model.NoOperand, false
+		case k == model.OpFuncRef:
+			found = x
+		case k == model.OpMerge:
+			ex := a.extra(int(x))
+			for j := 1; j < len(ex); j += 2 { // pairs: the block, the value
+				a.w.Add(1)
+				todo = append(todo, ex[j])
+			}
+		}
+	}
+	return found, found != model.NoOperand
 }
 
 // decoratedUses adds the items of a decorator's middleware at call op i (catalog.UseDecorated: NestJS's @UseGuards):
@@ -114,8 +141,8 @@ func (a *fn) decoratedUses(i int, it wiringItem, wr catalog.Wiring, open model.R
 		args := a.extra(apply)
 		switch {
 		case a.valid(a.tc39Metadata(apply, "method")):
-			if a.valid(args[0]) && o.Kind[args[0]] == model.OpFuncRef {
-				it.typ = a.callableOf(uint32(args[0]))
+			if f, ok := a.decoratedMethod(args[0]); ok {
+				it.typ = a.callableOf(uint32(f))
 			}
 		case a.valid(a.tc39Metadata(apply, "class")) || len(args) == 1:
 			if s, ok := a.classSym(args[0]); ok {

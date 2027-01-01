@@ -116,7 +116,8 @@ func (l *linker) ifaceMethods(pkg, typ string) []ifaceMethod {
 }
 
 // interfaceNodes are the nodes of interface d's methods, keyed with view (ifaceNodeKey): its implementers joined
-// over its methods' postings, each node marked called and taken as partReader.status says.
+// over its methods' postings and the functions written to a method (memberValue), each node marked called and taken as
+// partReader.status says.
 func (pr *partReader) interfaceNodes(d declared, view []unitID, compl model.Completeness, reason model.Reason, work *int64) ([]builtNode, []implementer, model.Reason, error) {
 	runs := make([]postingRun, len(d.methods))
 	called, taken := make([]bool, len(d.methods)), make([]bool, len(d.methods))
@@ -129,5 +130,39 @@ func (pr *partReader) interfaceNodes(d declared, view []unitID, compl model.Comp
 			return nil, nil, 0, err
 		}
 	}
-	return ifaceSet(d.pkg, d.typ, view, d.methods, runs, compl, reason, called, taken, work)
+	nodes, impls, why, err := ifaceSet(d.pkg, d.typ, view, d.methods, runs, compl, reason, called, taken, work)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	for k := range nodes {
+		if err := pr.addMemberValues(&nodes[k], d, work); err != nil {
+			return nil, nil, 0, err
+		}
+	}
+	return nodes, impls, why, nil
+}
+
+// addMemberValues adds to node n, of a method of interface d, the functions written to that method as candidates. A part of
+// the postings that is absent opens the node, as an absent run does (ifaceSet).
+func (pr *partReader) addMemberValues(n *builtNode, d declared, work *int64) error {
+	r, err := pr.run(memberValueKey(d.pkg, d.typ, n.ref.name))
+	if err != nil {
+		return err
+	}
+	if r.absent != model.ReasonInvalid {
+		n.ref.compl, n.ref.reason = model.CompletenessOpen, model.ReasonInternalFailure
+		return nil
+	}
+	cs := candSet{}
+	for _, c := range n.cands {
+		cs.add(c)
+	}
+	for _, x := range r.refs() {
+		*work++
+		if c, ok := postingCand(x.p, x.i, 0); ok && !slices.ContainsFunc(cs.out, func(h nodeCand) bool { return h.id == c.id && h.key == c.key }) {
+			cs.add(c)
+		}
+	}
+	n.cands = cs.out
+	return nil
 }

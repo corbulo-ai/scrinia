@@ -92,8 +92,9 @@ func summaryPass(ctx context.Context, exec *run.Executor, srcs []summarySource, 
 	for i, j := range jobs {
 		name := "library summary " + j.c.Pkg + "." + j.c.Recv + "." + j.c.Name + " [" + j.c.Config + "]"
 		cost := int64(0)
-		// a summariser that reads one summary at a time under its own lock (TypeScript's, the kit's) states no
-		// bytes: what its summaries read is the run's shared reading, held by whichever unit holds the lock
+		// a summariser that makes one summary at a time under its own lock (TypeScript's, the kit's) states no source
+		// bytes: what its summaries read is the run's shared reading, held by whichever unit holds the lock. TypeScript's
+		// reads files before it takes the lock, and states their parse (LibrarySummaryHeap)
 		if b, ok := j.s.(lang.LibrarySummaryBytes); ok {
 			n, err := b.SummaryBytes(j.c, rules)
 			if err != nil {
@@ -101,6 +102,10 @@ func summaryPass(ctx context.Context, exec *run.Executor, srcs []summarySource, 
 			}
 			cost = capacity.SummaryCost(n)
 			charged += cost
+		}
+		if h, ok := j.s.(lang.LibrarySummaryHeap); ok {
+			n := h.SummaryHeap(j.c)
+			cost, charged = cost+n, charged+n
 		}
 		lb := j.c.Library
 		specs[i] = run.Spec{

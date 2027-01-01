@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/catalog"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/link"
@@ -23,8 +24,8 @@ import (
 // narrowing only removes candidates and an override row is no call, so the first round's closed caller sets stay
 // closed in the second.
 func linkAll(ctx context.Context, exec *run.Executor, recs []store.Unit, rd store.Reader, cat *catalog.Catalog,
-	fileMods map[model.LanguageID]bool, routes catalog.UnitFileRoutes, failed *failureLog) (*store.LinkResult, []run.CoverageLine, error) {
-	in := link.Input{Units: recs, Reader: rd, Catalog: cat, FileModules: fileMods, Routes: routes}
+	fileMods map[model.LanguageID]bool, routes catalog.UnitFileRoutes, lim *capacity.Limits, failed *failureLog) (*store.LinkResult, []run.CoverageLine, error) {
+	in := link.Input{Units: recs, Reader: rd, Catalog: cat, FileModules: fileMods, Routes: routes, Limits: lim}
 	sst, err := link.ScanStep(in)
 	if err != nil {
 		return nil, nil, err

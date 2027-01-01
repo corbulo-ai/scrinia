@@ -37,6 +37,7 @@ func (gr *Graph) constantRows(ctx context.Context, rows *[]row) error {
 	gr.typeKinds, gr.typeByKey, gr.fileImports = map[uint32]model.TypeDeclKind{}, map[string]uint32{}, map[uint32][]string{}
 	gr.importsUnrecorded, gr.importTargets, gr.expansionsStated = map[uint32]bool{}, nil, map[uint32]bool{}
 	gr.discardsStated = map[uint32]bool{}
+	gr.printsUnstated = map[uint32]bool{}
 	gr.stateEffects, gr.effectOf, gr.abstractType = map[uint32]model.StateEffect{}, map[model.KeyHash]model.StateEffect{}, map[uint32]bool{}
 	gr.effectLangs, gr.constructorOf = map[model.LanguageID]bool{}, map[uint32]uint32{}
 	gr.unseen, gr.basesOf = nil, map[string]basedType{}
@@ -74,6 +75,9 @@ func (gr *Graph) constantRows(ctx context.Context, rows *[]row) error {
 	for r := range ft.Path {
 		u := ft.Unit[r]
 		if u == model.NoIndex || !declared[[2]uint32{u, ft.File[r]}] {
+			if err := gr.noteUndeclared(ctx, r); err != nil {
+				return err
+			}
 			continue // no declaration of it is published (a file whose translation failed, or one declaring nothing)
 		}
 		f, err := gr.g.Fragment(ctx, store.FileRow{Path: ft.Strings.At(ft.Path[r]), Unit: u, Part: ft.Part[r], Key: ft.File[r]})
@@ -86,6 +90,12 @@ func (gr *Graph) constantRows(ctx context.Context, rows *[]row) error {
 		}
 		gr.typeDecls(u, pkg, f, rows, &uses, under)
 		if o := gr.g.Manifest.Units.Origin; int(u) >= len(o) || o[u] != model.CodeOriginLibrary {
+			if gr.ownGoFile(r) {
+				gr.ownIfaces.noteInterfaces(pkg, f)
+			}
+			if ft.Class[r] != model.CodeClassVendored {
+				gr.ownTypes.noteTypes(ft.Lang[r], pkg, f)
+			}
 			gr.declVisibility(u, f) // a repository unit's: a library's declarations are named by its own rules
 			gr.declEffects(u, f)
 			gr.holdConstructors(u, f)
@@ -97,6 +107,9 @@ func (gr *Graph) constantRows(ctx context.Context, rows *[]row) error {
 		gr.holdBuildCond(uint32(r), f)
 		if f.Header.Expansions == model.DeclaredExpansionsStated {
 			gr.expansionsStated[uint32(r)] = true // expansions.go
+		}
+		if f.Header.Semantics&model.UnitPrintsStated == 0 {
+			gr.printsUnstated[uint32(r)] = true // printed.go
 		}
 		if f.Header.Discards == model.DeclaredDiscardsStated {
 			gr.discardsStated[uint32(r)] = true // discards.go

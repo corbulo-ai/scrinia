@@ -1,5 +1,6 @@
 # Which requests reach this code, and what stands in front of it?
 # words: route http api endpoint handler middleware auth authentication authorization reach attack surface entry exposed
-# read: `middleware` are the repository's own functions before the handler. The library's are not listed: `middlewareOpen`.
-{ routes { total complete rows(first: 200) { method path place handler { name place } middleware { name place } middlewareComplete middlewareOpen } }
+# read: `front` is what certainly runs before the handler. `refuses` true: it can end the request, at the lines of `where`: read them, a check of a size is no check of who asks. False: it only looks on, as a logger does. Null: not known. A route has no check only where no row refuses (true or null) and `middlewareComplete` is true: else `middlewareOpen` names what may stand there (one behind a condition, one that is not read), with its place. Compare routes: what one lacks and its sisters have.
+# read: a route with no `handler` may be served by a library: a library's call on the path of its `handlerOrigins`, or in their gaps, made it. No list of operations has what that code does (its io.ReadAll): read it in the library.
+{ routes { total complete rows(first: 200) { method path place handler { name place } front { function { name } library place refuses where } middlewareComplete middlewareOpen } }
   function(name: "store.Remove") { function { reachable { result witness gaps { reason place read } } routes { total complete rows { method path } } } } }

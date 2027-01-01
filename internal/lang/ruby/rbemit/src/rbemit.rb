@@ -68,7 +68,7 @@ def node(n, known)
 end
 
 $stdout.binmode
-$stdin.each_line(chomp: true) do |path|
+$stdin.each_line("\0", chomp: true) do |path|
   break if path.empty?
   doc = { "path" => path }
   begin

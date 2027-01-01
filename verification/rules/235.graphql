@@ -1,0 +1,7 @@
+# rule 235: A comparison compares two different things, not a value with itself.
+# kind: graph
+# (it needs no path: the graph says of each comparison whether both sides are one value)
+# names: none
+# limits: A row of same with sameOperands true is a breach, but x != x is the usual test for NaN. Two calls that give the same, or two reads with a write between, are not found.
+# limits: Comparisons made by a call (Equal, strings.EqualFold, assertEquals) are not rows.
+{ same: ops(operator: ["Eq", "Ne", "Lt", "Le", "Gt", "Ge", "LooseEq", "LooseNe", "Is", "Sub", "Xor"], op: [Operator]) { total complete rows(first: 2000) { place sub sameOperands owner { name } source } } }

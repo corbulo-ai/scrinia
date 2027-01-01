@@ -1,0 +1,6 @@
+# rule 29: A secret is sent only to the host it is meant for.
+# kind: proof
+# names: none of a repository; the field list is of usual names for secrets (a part of the name is enough) and can be changed
+# limits: It proves the stronger "the secret is not sent at all": where one is sent on purpose, the place comes out Safe if or Broken and the host has to be read there. A client of a library that the graph does not label Network (an LDAP client) is not seen, so Safe is not proof for it. Secrets under other names, in local variables or read from the environment are no rows.
+{ secrets: ops(op: [FieldRead, GlobalRead], field: ["Secret", "secret", "Password", "password", "PrivateKey", "ApiKey", "APIKey", "AccessToken"]) { total complete rows(first: 1000) { id place access { path }
+    never_sent: then(effect: [Network, Publish], same: Result, claim: SomePath) { result witness } } } }

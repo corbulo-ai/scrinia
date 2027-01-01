@@ -1,0 +1,35 @@
+{
+  "title": "State variable of a contract, or event",
+  "asked": [
+    "A contract never",
+    "Each variable of",
+    "What a contract"
+  ],
+  "languages": ["Solidity"],
+  "lists": ["variables", "events"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "byList": {
+    "variables": {"each": "fields.rows", "functions": ["writers.rows.owner"]}
+  },
+  "counts": {
+    "changes": { "members": {"variables": "writers.rows"}, "but": [
+      {"field": "owner.kind", "in": ["Constructor", "PackageInit", "InitFunc"]}
+    ] }
+  },
+  "order": {"text": "first those that most functions change", "by": [{"count": "changes", "distinct": ["owner.place"]}]},
+  "behind": [
+    {"text": "nothing seen here writes it after the contract is made", "count": "changes", "distinct": ["owner.place"], "fewer": 1, "lists": ["variables"]}
+  ],
+  "excluded": [
+    {"reason": "the type is no contract", "field": "of.storage", "is": "null", "lists": ["variables"]}
+  ],
+  "unknown": [
+    {"text": "all that writes it", "field": "writers.complete", "is": "false", "lists": ["variables"]}
+  ],
+  "search": [
+    "Variables that are kept at a place that is computed: constants whose name ends in POSITION or SLOT, and the assembly that reads them.",
+    "The order of the variables in the old and the new version of a contract that is replaced behind a proxy."
+  ]
+}

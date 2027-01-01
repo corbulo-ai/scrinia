@@ -1,0 +1,232 @@
+What a function divides by, as each of its callers passes it. The result stands on the line of the division.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "os"
+
+func main() {
+	given()
+	tested(os.Getpid())
+	twice(os.Getpid())
+	passed(os.Getpid())
+	changed(os.Getpid())
+	divided(os.Getpid())
+	between(os.Getpid(), os.Getpid())
+	dividedLater(os.Getpid())
+	rounds(os.Getpid())
+	itself()
+	objects(&box{n: os.Getpid()})
+	kinds()
+}
+
+// A literal, and what nobody tested.
+func given() {
+	literal(7, 2)
+	zero(7, 0)
+	unknown(7, os.Getpid())
+}
+
+func literal(x, n int) int { return x / n } // = Safe
+func zero(x, n int) int    { return x / n } // = Broken
+func unknown(x, n int) int { return x / n } // = Gap
+
+// A test in the caller: before the call, after it, and on another way.
+func tested(n int) {
+	if n != 0 {
+		before(7, n)
+	}
+	after(7, n)
+	if n == 0 {
+		return
+	}
+	if n > 100 {
+		println(n)
+	} else {
+		other(7, n)
+	}
+	if n < 5 {
+		println(n)
+	}
+	small(7, n-1)
+}
+
+func before(x, n int) int { return x / n } // = Safe
+func after(x, n int) int  { return x / n } // = Gap
+func other(x, n int) int  { return x / n } // = Safe
+func small(x, n int) int  { return x / n } // = Gap
+
+// Two calls in one caller, and two callers.
+func twice(n int) {
+	bothGood(7, 1)
+	bothGood(7, 2)
+	oneBad(7, 1)
+	oneBad(7, 0)
+	if n > 0 {
+		here(7, n)
+	}
+	there(n)
+	one(7)
+	two(7)
+}
+
+func bothGood(x, n int) int { return x / n } // = Safe
+func oneBad(x, n int) int   { return x / n } // = Broken
+func here(x, n int) int     { return x / n } // = Gap
+func there(n int)           { here(8, n) }
+func one(x int)             { shared(x, 3) }
+func two(x int)             { shared(x, 0) }
+func shared(x, n int) int   { return x / n } // = Broken
+
+// A parameter that is passed on, over two functions and over three, and two ways that meet again in one caller.
+func passed(n int) {
+	first(7, 4)
+	badFirst(7, 0)
+	if n != 0 {
+		top(n)
+	}
+	loose(n)
+}
+
+func first(x, n int) int     { return second(x, n) }
+func second(x, n int) int    { return third(x, n) }
+func third(x, n int) int     { return x / n } // = Safe
+func badFirst(x, n int) int  { return badSecond(x, n) }
+func badSecond(x, n int) int { return badThird(x, n) }
+func badThird(x, n int) int  { return x / n } // = Broken
+func top(n int)              { left(n); right(n) }
+func left(n int)             { bottom(7, n) }
+func right(n int)            { bottom(8, n) }
+func bottom(x, n int) int    { return x / n } // = Safe
+func loose(n int)            { looseLeft(n); looseRight(n) }
+func looseLeft(n int)        { looseBottom(7, 3) }
+func looseRight(n int)       { looseBottom(8, n) }
+func looseBottom(x, n int) int { return x / n } // = Gap
+
+// The caller changes the value first, or the function that divides does.
+func changed(n int) {
+	if n > 0 && n < 100 {
+		more(7, n+1)
+		less(7, n-1)
+		m := n
+		m--
+		kept(7, m, n)
+	}
+	guards(7, n)
+	guards(7, 0)
+	moves(7, 5)
+	movesBad(7, 5)
+}
+
+func more(x, n int) int    { return x / n } // = Safe
+func less(x, n int) int    { return x / n } // = Gap
+func kept(x, m, n int) int { return x/n + m } // = Safe
+func guards(x, n int) int {
+	if n == 0 {
+		return 0
+	}
+	return x / n // = Safe
+}
+func moves(x, n int) int {
+	n = n - 4
+	return x / n // = Safe
+}
+func movesBad(x, n int) int {
+	n = n - 5
+	return x / n // = Broken
+}
+
+// The caller divides by the same value: before the call it is not 0 there, after it that says nothing.
+func divided(n int) {
+	println(7 / n) // = Gap
+	past(8, n)
+}
+
+func past(x, n int) int { return x / n } // = Safe
+
+// The division stands between two calls, the later one behind a test.
+func between(n, c int) {
+	middle(8, 1)
+	println(7 / n) // = Gap
+	if c > 3 {
+		middle(9, n)
+	}
+}
+
+func middle(x, n int) int { return x / n } // = Safe
+
+func dividedLater(n int) {
+	early(8, n)
+	println(7 / n) // = Gap
+}
+
+func early(x, n int) int { return x / n } // = Gap
+
+// A call in a loop, and functions that call themselves.
+func rounds(n int) {
+	for i := 0; i < 10; i++ {
+		inLoop(7, i)
+		inLoopGood(7, i+1)
+		same(7, 3)
+	}
+}
+
+func itself() {
+	down(7, 5)
+	downBad(7, 0)
+	ping(7, 5)
+}
+
+func inLoop(x, n int) int     { return x / n } // = Gap
+func inLoopGood(x, n int) int { return x / n } // = Gap
+func same(x, n int) int       { return x / n } // = Safe
+func down(x, n int) int {
+	if n == 10 {
+		return 0
+	}
+	return x/n + down(x, n-1) // = Gap
+}
+func downBad(x, n int) int {
+	if n == 10 {
+		return 0
+	}
+	return x/n + downBad(x, n-1) // = Broken
+}
+func ping(x, n int) int { return pong(x, n-1) }
+func pong(x, n int) int {
+	if n > 100 {
+		return ping(x, n)
+	}
+	return x / n // = Gap
+}
+
+// A field that both read may be another in between.
+type box struct{ n int }
+
+func objects(b *box) {
+	if b.n != 0 {
+		value(7, b.n)
+		field(7, b)
+		again(7, b.n)
+	}
+}
+
+func field(x int, b *box) int { return x / b.n } // = Gap
+func value(x, n int) int      { return x / n } // = Safe
+func again(x, n int) int      { return x / n } // = Gap
+
+// Numbers of other types.
+func kinds() {
+	narrow(7, 3)
+	narrow(7, uint8(os.Getpid()))
+	cut(7, 256)
+	if n := os.Getpid(); n > 0 {
+		cut(7, n)
+	}
+}
+
+func narrow(x, n uint8) uint8 { return x / n } // = Gap
+func cut(x, n int) uint8      { return uint8(x) / uint8(n) } // = Broken

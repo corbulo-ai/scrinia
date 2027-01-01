@@ -33,6 +33,8 @@ type unitAbsence struct {
 	// places: for a file with places the parser did not understand (unparsedParts), the first and last line of each:
 	// the rest of the file is read, and what is declared there is not known. nil for every other absence
 	places [][2]uint32
+	// declares: what those places name of the repository's is stated elsewhere, so they hide declarations alone
+	declares bool
 }
 
 // gap is the absence as an answer states it, at its node.
@@ -40,6 +42,9 @@ func (a unitAbsence) gap() ResBreak {
 	b := ResBreak{At: a.node, Kind: "absent", Reason: a.reason, Detail: a.detail, Paths: 1, Far: a.node, NoneStored: true}
 	if !whole(a) {
 		b.Kind = "not_modelled"
+	}
+	for _, p := range a.places {
+		b.LinesLost += int(p[1]-p[0]) + 1
 	}
 	return b
 }
@@ -392,6 +397,9 @@ func (gr *Graph) absentInScope(w *NodePred) func(unitAbsence) bool {
 			return false
 		}
 		for _, a := range place {
+			if t.Class[row] == model.CodeClassInvalid && (a.Attr.Name == "fileClass" || a.Attr.Name == "ownCode") {
+				continue // a file that was not read (unreadFiles): what kind of code it holds is not known
+			}
 			if ok, u := gr.evalAttr(a, gr.fileBase+row, nil); !ok || u != nil {
 				return u != nil // not decided on the file: kept
 			}

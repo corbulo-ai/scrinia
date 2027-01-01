@@ -1,0 +1,9 @@
+# rule 28: Keys and passwords are not in the code, not guessable, and not chosen by a request.
+# kind: proof
+# names: the callee list has library names of Go and JavaScript that take a key; one of them has to exist in the repository, and others can be added
+# limits: The proof covers "not guessable" and "not chosen by a request" (sources are request inputs and weak random numbers). "Not in the code" is only answered by the graph: in keys, a row of kind Literal under the position that callRoles names. The literal may be a part of the way and not the key itself. Only known library calls are found.
+{ chosen: ops(callRole: [source], op: [Call]) { total complete rows(first: 1000) { id place callee { name } callRoles { kind }
+    never_a_key: then(callee: ["hmac.New", "Token.SignedString", "aes.NewCipher", "jsonwebtoken.sign", "crypto.createHmac"], same: Result, claim: SomePath) { result witness } } }
+  keys: ops(callRole: [credential], op: [Call]) { total complete rows(first: 1000) { place callee { name } callRoles { kind arguments }
+    first: origins(argument: 0) { total complete rows { kind inputs at { place literal } } }
+    second: origins(argument: 1) { total complete rows { kind inputs at { place literal } } } } } }

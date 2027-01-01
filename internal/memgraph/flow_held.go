@@ -23,6 +23,7 @@ type flowHeld struct {
 	site   map[uint32]int
 	arg    map[flowArgKey]int
 	absent model.Reason
+	fields *fieldCalls // the calls through a field by the values they run (field_calls.go)
 }
 
 // flowArgKey is an argument row's call node, callee and parameter position (model.NoIndex: the receiver).
@@ -56,7 +57,7 @@ func (gr *Graph) holdFlow(rec *model.ValueFlowRecord) error {
 		}
 		return gr.fns[fn].value(uint32(op)), true
 	}
-	h := flowHeld{rec: rec, site: make(map[uint32]int, len(rec.SiteFn)), arg: make(map[flowArgKey]int, len(rec.ArgFn))}
+	h := flowHeld{rec: rec, fields: &fieldCalls{}, site: make(map[uint32]int, len(rec.SiteFn)), arg: make(map[flowArgKey]int, len(rec.ArgFn))}
 	for i := range rec.SiteFn {
 		if k := rec.SiteKind[i]; k != model.ValueSiteCall && k != model.ValueSiteDispatch && k != model.ValueSiteRange {
 			continue // a channel op, a library call invoking a value: no callee query is asked of them
@@ -112,6 +113,11 @@ func (r *run) flowAnswer(n uint32, e entryKey) (a *SubAnswer, byEntry bool) {
 	// a question of production code reads what production code runs: a creation in test code (a test's closure, a
 	// test's fake) is no value of a call in production code, as a step into test code is left out (leftOut)
 	prod := r.candidateCode() == ProductionCode && !gr.testCode(n)
+	// a function that requires more arguments than the call passes is none that it runs (mayCall), as it is none where the
+	// callers are read (reach_flow.go, field_calls.go)
+	fits, unfit := func(mv uint32) bool {
+		return rec.SiteKind[i] != model.ValueSiteCall || gr.mayCall(mv, n, rec.SiteWhy[i] == model.ReasonInvalid)
+	}, false
 	members := func(set uint32) {
 		if set == model.NoIndex {
 			return
@@ -120,7 +126,11 @@ func (r *run) flowAnswer(n uint32, e entryKey) (a *SubAnswer, byEntry bool) {
 		for j := sp.Off; j < sp.Off+sp.N; j++ {
 			fn, op := rec.MemberFn[j], rec.MemberOp[j]
 			if int(fn) < len(gr.fns) && gr.fns[fn] != nil {
-				if mv := gr.fns[fn].value(uint32(op)); !prod || !gr.testCode(mv) {
+				if mv := gr.fns[fn].value(uint32(op)); prod && gr.testCode(mv) {
+					continue
+				} else if !fits(mv) {
+					unfit = true
+				} else {
 					a.Made[mv] = true
 				}
 			}
@@ -146,8 +156,15 @@ func (r *run) flowAnswer(n uint32, e entryKey) (a *SubAnswer, byEntry bool) {
 	if rec.SiteKind[i] != model.ValueSiteDispatch && e != rootEntry && r.entered(n, e) {
 		if made, ewhy, ok := r.flowByEntry(n, e, 0); ok {
 			for _, mv := range made {
+				if !fits(mv) {
+					unfit = true
+					continue
+				}
 				a.Made[mv] = true
 				gr.creationTargets(mv, func(t uint32, _ bool) { a.Named[t] = true })
+			}
+			if ewhy == model.ReasonInvalid && unfit && len(a.Made) == 0 {
+				ewhy = model.ReasonUncheckedType // what is known to come here does not fit the call: something else does
 			}
 			if ewhy != model.ReasonInvalid {
 				// an entering site passes a value the record leaves open: what this entry's sites pass is the
@@ -175,6 +192,9 @@ func (r *run) flowAnswer(n uint32, e entryKey) (a *SubAnswer, byEntry bool) {
 		default:
 			a.Named[t] = true
 		}
+	}
+	if why == model.ReasonInvalid && unfit && len(a.Made) == 0 {
+		why = model.ReasonUncheckedType
 	}
 	if why != model.ReasonInvalid {
 		// an open set's known members are some of what the call runs: a question steps them as Open edges, and the

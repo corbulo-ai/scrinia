@@ -77,7 +77,7 @@ func (t *unitTrans) closureFactsOf(ords map[ast.Node]uint32, nodes ...ast.Node) 
 	}
 	var frames []litFrame // the literals whose bodies enclose the node, innermost last
 	var stack []ast.Node  // the nodes enclosing the node, the node last
-	in := func(v types.Object, lit *ast.FuncLit) bool { return v.Pos() >= lit.Pos() && v.Pos() < lit.End() }
+	in := func(v types.Object, lit *ast.FuncLit) bool { return v.Pos() >= lit.Pos() && v.Pos() < t.end(lit) }
 	// end merges the innermost literal's captures and writes into its parent's.
 	end := func() {
 		fr := frames[len(frames)-1]

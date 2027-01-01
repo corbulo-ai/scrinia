@@ -9,11 +9,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/corbulo-ai/scrinia/gql/recipes"
+	"github.com/corbulo-ai/scrinia/internal/local"
 )
 
 // TestDocumentedQuestions: every question the documentation shows is answered on the examples it is said to run on, and so is every recipe.
 func TestDocumentedQuestions(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	root := filepath.Join("..", "..")
 	api, web := filepath.Join(root, "examples", "shop-api"), filepath.Join(root, "examples", "shop-web")
 	for _, args := range [][]string{with("index", api), with("index", "-as", "shop", api, web)} {

@@ -86,11 +86,11 @@ func (d Dir) Records(_ context.Context, project string, manifest Addr) (_ []stri
 	return out, nil
 }
 
-// sweepRecords deletes the named records of every generation retention did not keep (kept: the manifest addresses
-// of the generations kept or leased): a record goes with its generation. The pointers are listed again first, so
-// the records of a generation published since the collection marked are kept, and so are the records of a manifest
-// a live writer pins (live): a publication between its manifest and its pointer.
-func (d Dir) sweepRecords(ctx context.Context, project string, kept map[string]bool, live map[Addr]bool) error {
+// sweepRecords deletes the named records of every generation retention did not keep (those w has not
+// marked): a record goes with its generation. The pointers are listed again first, so the records of a generation
+// published since the collection marked are kept, and so are the records of a manifest a live writer pins (w.live,
+// re-read before each delete): a publication between its manifest and its pointer.
+func (d Dir) sweepRecords(ctx context.Context, project string, w *leaseWatch) error {
 	root := filepath.Join(d.Root, project, "record")
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -114,15 +114,14 @@ func (d Dir) sweepRecords(ctx context.Context, project string, kept map[string]b
 		}
 	}
 	for _, e := range entries {
-		if kept[e.Name()] || named[e.Name()] {
+		if w.marked[e.Name()] || named[e.Name()] {
 			continue
 		}
-		if a, err := ParseAddr(e.Name()); err != nil {
+		a, err := ParseAddr(e.Name())
+		if err != nil {
 			return fmt.Errorf("%s in the record directory: %w", e.Name(), err)
-		} else if live[a] {
-			continue
 		}
-		if err := os.RemoveAll(filepath.Join(root, e.Name())); err != nil {
+		if _, err := w.unlessLive(ctx, a, func() error { return os.RemoveAll(filepath.Join(root, e.Name())) }); err != nil {
 			return fmt.Errorf("deleting the records of %s: %w", e.Name(), err)
 		}
 	}

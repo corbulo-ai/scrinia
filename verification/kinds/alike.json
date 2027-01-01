@@ -1,0 +1,34 @@
+{
+  "title": "Group of look-alikes, interface, constant written twice",
+  "asked": [
+    "What the other",
+    "Two ways to",
+    "Every implementation keeps",
+    "A number or name"
+  ],
+  "lists": ["interfaces", "groups", "constants"],
+  "named": "name",
+  "file": "place",
+  "byList": {
+    "interfaces": {"place": "place"},
+    "groups": {"named": "functions.rows.name", "placeElse": "functions.rows.place", "functions": ["functions.rows"]},
+    "constants": {"place": "place"}
+  },
+  "counts": {
+    "members": { "members": {"interfaces": "subtypes.rows", "groups": "functions.rows"} }
+  },
+  "order": {"text": "first those with the most members", "by": [{"count": "members", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "nothing or one thing seen here keeps the interface", "count": "members", "distinct": ["place"], "fewer": 2, "lists": ["interfaces"]},
+    {"text": "functions with the same parameters and results, and nothing more that is alike", "field": "basis", "in": ["ReceiverSignature", "DirSignature", "ReceiverArity", "DirArity"], "lists": ["groups"]},
+    {"text": "a constant: ask it by its name for the places where its value is written again", "field": "value", "is": "given", "lists": ["constants"]},
+    {"text": "a constant whose value is not known", "field": "value", "is": "null", "lists": ["constants"]}
+  ],
+  "unknown": [
+    {"text": "all that keeps it", "field": "subtypes.complete", "is": "false", "lists": ["interfaces"]}
+  ],
+  "search": [
+    "Functions that do the same thing in two ways: for one and for many, for the page and for the program, old and new.",
+    "A number or a name that is written in several places and has to stay the same."
+  ]
+}

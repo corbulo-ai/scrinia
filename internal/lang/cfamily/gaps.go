@@ -1,6 +1,7 @@
 package cfamily
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/corbulo-ai/scrinia/internal/kit/ctree"
@@ -16,14 +17,15 @@ import (
 // cannot tell an error the absent declarations cause from any other, so in such a unit every error is recorded as
 // a use of what the absent header would have declared.
 type gaps struct {
-	errs    map[Error]bool      // each error, and whether a unit with every include present reported it
-	absent  map[Absent]bool     // each include directive no unit found the file of
-	lacking map[string]bool     // the units with an absent include
-	byFile  map[string][]uint32 // per file, its errors' offsets in order (set by place)
+	errs    map[Error]bool        // each error, and whether a unit with every include present reported it
+	unread  map[declKey]Swallowed // each text that holds a function no unit read as one, by its file and place
+	absent  map[Absent]bool       // each include directive no unit found the file of
+	lacking map[string]bool       // the units with an absent include
+	byFile  map[string][]uint32   // per file, its errors' offsets in order (set by place)
 }
 
 func newGaps() *gaps {
-	return &gaps{errs: map[Error]bool{}, absent: map[Absent]bool{}, lacking: map[string]bool{}}
+	return &gaps{errs: map[Error]bool{}, unread: map[declKey]Swallowed{}, absent: map[Absent]bool{}, lacking: map[string]bool{}}
 }
 
 // add records one unit's errors and absent includes. An include a file outside the checkout wrote is recorded at
@@ -35,6 +37,11 @@ func (g *gaps) add(unit string, u *unitDoc) {
 		}
 		g.absent[a] = true
 		g.lacking[unit] = true
+	}
+	for _, t := range u.Swallowed {
+		if at := (declKey{file: t.File, start: t.Text.S}); g.unread[at].Text == nil {
+			g.unread[at] = t
+		}
 	}
 	whole := len(u.Absent) == 0
 	for _, e := range u.Errors {
@@ -88,6 +95,10 @@ func (g *gaps) place(p *program) {
 		if d.Body == nil {
 			return
 		}
+		if d.Parts {
+			g.why(file, d.S, d.E, placed) // the body states each error in its place
+			return
+		}
 		if d.Open = g.why(file, d.S, d.E, placed); d.Open == 0 && (d.Invalid || d.BadRef) {
 			d.Open = g.unit(unit)
 		}
@@ -119,6 +130,17 @@ func (g *gaps) place(p *program) {
 			}
 			record(e.File, e.S, e.S, RowInvalidDecl, why)
 		}
+	}
+	for at, t := range g.unread {
+		if slices.ContainsFunc(p.decls, func(d *Decl) bool {
+			return d.File == t.File && d.Decl == "Function" && d.Body != nil && d.S < t.Text.E && t.Text.S < d.E
+		}) {
+			delete(g.unread, at) // another unit read it
+			continue
+		}
+		// what it declares is not known; what it names is stated where it stands (program.translate)
+		f := p.file(t.File)
+		f.Opaque = append(f.Opaque, ctree.FileOpaque{Site: Site(t.Text), Row: RowLost, Reason: model.ReasonParseRecovery, Open: model.LayerDecl})
 	}
 	for _, a := range sortedAbsent(g.absent) {
 		record(a.File, a.S, a.E, RowAbsentInclude, model.ReasonMissingDependency)

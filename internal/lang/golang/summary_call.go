@@ -36,7 +36,7 @@ func (w *walk) call(c *ast.CallExpr) error {
 		callee := lang.CalleeName{Pkg: "builtin", Name: w.builtin(c)}
 		if es := w.sm.rules.RulesOf(callee, ""); len(es) > 0 {
 			w.stop(callee)
-			w.applyRule(c, calleeText(callee), nil, es, nil, c.Args)
+			w.applyRule(c, calleeText(callee), callee.Name, nil, es, nil, c.Args)
 		}
 		return nil
 	default:
@@ -209,7 +209,7 @@ func (w *walk) static(c *ast.CallExpr, f *types.Func, recv ast.Expr, args []ast.
 			return nil
 		}
 		w.stop(callee)
-		w.applyRule(c, name, sig, es, recv, args)
+		w.applyRule(c, name, f.Name(), sig, es, recv, args)
 		if std && follow && !stated {
 			w.opened(model.ReasonStdUnruled, name+": its rules state no values")
 		}

@@ -1,0 +1,8 @@
+# rule 169: A reader of a file sees the old or the new content, never half of it.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks that a file written in place is put under its name by a rename afterwards. New files that nobody reads yet, logs and temporary files come out as Broken too.
+# limits: that the written name is the one renamed, and that the content is synced before (rule 80), is not asked. Files opened with os.OpenFile are not rows, readers that take a lock are not known.
+# checked: on one repository, 3 Broken read: 2 real, 0 false, 1 unclear.
+{ written: ops(callee: ["os.WriteFile", "os.Create"], match: Exact, op: [Call]) { total complete rows(first: 300) { id place owner { name }
+    must_put_in_place: then(callee: ["os.Rename", "os.Link"], match: Exact, claim: EveryPath) { result witness } } } }

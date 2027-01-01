@@ -32,8 +32,8 @@ func isCfgSelect(path string) bool {
 func cfgSelectArms(n treesitter.Node, src []byte, kind func(treesitter.Node) string) ([]cfgArm, bool) {
 	var tt treesitter.Node
 	found := false
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && kind(c) == "token_tree" {
+	for _, c := range n.NamedChildren() {
+		if kind(c) == "token_tree" {
 			tt, found = c, true
 		}
 	}
@@ -44,11 +44,7 @@ func cfgSelectArms(n treesitter.Node, src []byte, kind func(treesitter.Node) str
 	var prev []*cond
 	predStart := -1
 	arrow := -1
-	for i := range tt.ChildCount() {
-		c, ok := tt.Child(i)
-		if !ok {
-			continue
-		}
+	for i, c := range tt.Children() {
 		text := string(src[c.Start():c.End()])
 		switch {
 		case i == 0 || i == tt.ChildCount()-1 && !c.IsNamed():

@@ -28,8 +28,8 @@ func (w *walker) countDecl(n treesitter.Node, top string) {
 			w.h.Pending[row]++
 		}
 	}
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && !c.IsError() && !c.IsMissing() && !w.bodyCounted(n, c, top) {
+	for _, c := range n.NamedChildren() {
+		if !c.IsError() && !c.IsMissing() && !w.bodyCounted(n, c, top) {
 			w.countDecl(c, top)
 		}
 	}
@@ -62,8 +62,7 @@ func (w *walker) bodyCounted(parent, c treesitter.Node, top string) bool {
 // types.
 func (w *walker) contract(n treesitter.Node, d topDecl) {
 	c := contractFact{Kind: d.Kind, Name: d.Name, Line: d.Line}
-	for i := range n.NamedChildCount() {
-		x, _ := n.NamedChild(i)
+	for _, x := range n.NamedChildren() {
 		switch w.kind(x) {
 		case "inheritance_specifier":
 			if a, ok := x.Field(w.f.ancestor); ok {
@@ -75,8 +74,8 @@ func (w *walker) contract(n treesitter.Node, d topDecl) {
 				c.Bases = append(c.Bases, t.name)
 			}
 		case "layout_specifier":
-			for j := range x.NamedChildCount() {
-				if e, ok := x.NamedChild(j); ok && w.kind(e) == "expression" {
+			for _, e := range x.NamedChildren() {
+				if w.kind(e) == "expression" {
 					c.Layout = strings.Join(strings.Fields(w.text(e)), " ")
 				}
 			}
@@ -84,8 +83,7 @@ func (w *walker) contract(n treesitter.Node, d topDecl) {
 	}
 	body, ok := n.Field(w.f.body)
 	if ok {
-		for i := range body.NamedChildCount() {
-			m, _ := body.NamedChild(i)
+		for _, m := range body.NamedChildren() {
 			switch w.kind(m) {
 			case "state_variable_declaration":
 				c.Vars = append(c.Vars, w.stateVar(m))
@@ -129,8 +127,7 @@ func (w *walker) stateVar(n treesitter.Node) varFact {
 	if init && w.hasToken(n, "constant") {
 		v.Value = w.integerValue(val)
 	}
-	for i := range n.NamedChildCount() {
-		c, _ := n.NamedChild(i)
+	for _, c := range n.NamedChildren() {
 		switch w.kind(c) {
 		case "immutable":
 			v.Space = spaceNone
@@ -176,8 +173,7 @@ func (w *walker) typeFact(n treesitter.Node, owner string, d topDecl) {
 	switch d.Kind {
 	case declStruct:
 		if body, ok := n.Field(w.f.body); ok {
-			for i := range body.NamedChildCount() {
-				m, _ := body.NamedChild(i)
+			for _, m := range body.NamedChildren() {
 				if w.kind(m) != "struct_member" {
 					continue
 				}
@@ -198,8 +194,8 @@ func (w *walker) typeFact(n treesitter.Node, owner string, d topDecl) {
 		}
 	case declEnum:
 		if body, ok := n.Field(w.f.body); ok {
-			for i := range body.NamedChildCount() {
-				if m, ok := body.NamedChild(i); ok && w.kind(m) == "enum_value" {
+			for _, m := range body.NamedChildren() {
+				if w.kind(m) == "enum_value" {
 					t.Count++
 					t.Fields = append(t.Fields, fieldFact{Name: w.text(m)})
 				}
@@ -207,8 +203,7 @@ func (w *walker) typeFact(n treesitter.Node, owner string, d topDecl) {
 		}
 	case declError, declEvent:
 		t.Anonymous = w.hasToken(n, "anonymous")
-		for i := range n.NamedChildCount() {
-			m, _ := n.NamedChild(i)
+		for _, m := range n.NamedChildren() {
 			if k := w.kind(m); k != "error_parameter" && k != "event_parameter" {
 				continue
 			}
@@ -226,8 +221,8 @@ func (w *walker) typeFact(n treesitter.Node, owner string, d topDecl) {
 			t.Fields = append(t.Fields, f)
 		}
 	case declValueType:
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok && w.kind(c) == "primitive_type" {
+		for _, c := range n.NamedChildren() {
+			if w.kind(c) == "primitive_type" {
 				t.Under = elementaryName(w.text(c))
 			}
 		}

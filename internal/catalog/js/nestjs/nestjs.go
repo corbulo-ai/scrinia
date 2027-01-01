@@ -88,7 +88,7 @@ func entries() []c.Entry {
 func appEntries() []c.Entry {
 	global := func(name string) c.Entry {
 		return c.Rule(c.M(common, "INestApplication", name), s.Sig(1).Variadic().Alias(s.Self).
-			Wire(c.Wiring{Kind: c.WireUse, Handler: s.P(s.A0), Rest: true}).Entry())
+			Wire(c.Wiring{Kind: c.WireUse, Handler: s.P(s.A0), Rest: true, Scope: c.UseAll}).Entry())
 	}
 	return []c.Entry{
 		// @nestjs/core 7.0.5's root exports NestFactory only; its class NestFactoryStatic is the nest-factory entry's

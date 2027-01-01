@@ -5,8 +5,10 @@ import (
 
 	"github.com/corbulo-ai/scrinia/gql/callertest"
 	"github.com/corbulo-ai/scrinia/held"
+	"github.com/corbulo-ai/scrinia/internal/comments"
 	"github.com/corbulo-ai/scrinia/internal/localchain/published"
 	"github.com/corbulo-ai/scrinia/internal/shellline"
+	"github.com/corbulo-ai/scrinia/internal/textcalls"
 	"github.com/corbulo-ai/scrinia/internal/withheld"
 )
 
@@ -18,7 +20,9 @@ func CodeSources() map[string]fs.FS {
 	out["gql"] = ownSource
 	out["internal/localchain/published"] = published.CodeSource()
 	out["gql/callertest"] = callertest.CodeSource()
+	out["internal/comments"] = comments.CodeSource()
 	out["internal/shellline"] = shellline.CodeSource()
+	out["internal/textcalls"] = textcalls.CodeSource()
 	out["internal/withheld"] = withheld.CodeSource()
 	return out
 }

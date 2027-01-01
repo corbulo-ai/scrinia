@@ -1,0 +1,26 @@
+{
+  "title": "Job, consumer of messages, command",
+  "asked": [
+    "Work done for",
+    "\"Done\" is reported",
+    "Two runs of",
+    "The same message",
+    "A message is",
+    "Messages are handled",
+    "A message that",
+    "One bad item"
+  ],
+  "lists": ["entries"],
+  "named": "handler.name",
+  "place": "place",
+  "file": "place",
+  "functions": ["handler"],
+  "order": {"text": "first those whose function has the most ways through it", "by": [{"number": "handler.complexity"}]},
+  "unknown": [
+    {"text": "which function it runs", "field": "handler", "is": "null"}
+  ],
+  "search": [
+    "The function that is handed to the one that registers a job, a task or a handler of messages.",
+    "By name: Celery tasks and periodic tasks in Python, listeners and scheduled methods in Java, workers and queues in TypeScript, cron lines in the files that deploy the program."
+  ]
+}

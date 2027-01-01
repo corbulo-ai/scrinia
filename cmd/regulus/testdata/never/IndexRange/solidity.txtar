@@ -1,0 +1,32 @@
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/A.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract A {
+    uint256[] kept;
+
+    function stored(uint256 i) external view returns (uint256) {
+        return kept[i]; // = Gap
+    }
+
+    function tested(uint256 i) external view returns (uint256) {
+        if (i < kept.length) {
+            return kept[i];
+        }
+        return 0;
+    }
+
+    function passed(uint256[] memory a, uint256 i) external pure returns (uint256) {
+        return a[i]; // = Gap
+    }
+
+    function array(uint256[3] memory a, uint256 i) external pure returns (uint256) {
+        if (i < 3) {
+            return a[i]; // = Safe
+        }
+        return a[i]; // = Gap
+    }
+}

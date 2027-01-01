@@ -31,10 +31,19 @@ func (t *textOrigin) statement(v uint32) (model.EffectAccess, bool) {
 }
 
 // openMode is the direction of the open flags or mode v is: an integer literal's flag set (model.OpenFlagsAccess), a
-// string literal's mode (model.OpenModeAccess).
+// string literal's mode (model.OpenModeAccess). Of flags put together where they are given (C's O_WRONLY | O_CREAT), one that opens for
+// writing decides, whatever the others are.
 func (t *textOrigin) openMode(v uint32) (model.EffectAccess, bool) {
 	b := t.a.b
 	return t.each(v, func(u uint32) (model.EffectAccess, bool) {
+		if b.Ops.Kind[u] == model.OpOperator && model.OperatorKind(b.Ops.Sub[u]) == model.OperatorOr {
+			x, _ := t.openMode(uint32(b.Ops.A[u]))
+			y, _ := t.openMode(uint32(b.Ops.B[u]))
+			if x == model.AccessWrite || y == model.AccessWrite {
+				return model.AccessWrite, true
+			}
+			return x, x == y && x == model.AccessRead
+		}
 		if b.Ops.Kind[u] != model.OpLiteral {
 			return model.AccessInvalid, false
 		}

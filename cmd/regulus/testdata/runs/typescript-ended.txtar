@@ -1,0 +1,25 @@
+-- package.json --
+{"name": "m", "version": "1.0.0", "private": true, "type": "module", "main": "main.ts"}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022", "module": "esnext"}}
+-- node_modules/.prisma/client/package.json --
+{"name": ".prisma/client", "version": "5.0.0", "types": "index.d.ts"}
+-- node_modules/.prisma/client/index.d.ts --
+export class PrismaClient {
+  constructor();
+  $transaction<R>(fn: (tx: PrismaClient) => Promise<R>): Promise<R>;
+  $executeRaw(query: string): Promise<number>;
+}
+-- main.ts --
+import { PrismaClient } from ".prisma/client";
+
+async function saves(db: PrismaClient, k: number): Promise<number> {
+  return await db.$transaction(async (tx) => { // = Safe
+    if (k > 3) {
+      throw new Error("more than 3");
+    }
+    return await tx.$executeRaw("delete from t");
+  });
+}
+
+void saves(new PrismaClient(), 4);

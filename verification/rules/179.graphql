@@ -1,0 +1,9 @@
+# rule 179: After a lost connection everything is as before: signed in again, nothing missed, nothing registered twice.
+# kind: proof
+# names: none of a repository; the callees are of the NATS client for Go
+# limits: asks one part, "nothing registered twice": after a connection to NATS is made, no second one is made on the way before the first is closed. A loop that tries again after a failed connect has nothing to close and comes out as Broken: read the witness.
+# limits: being signed in again and what was missed meanwhile are only listed: no row for ReconnectHandler under `handlers` means that nobody does anything when the connection comes back (the client itself subscribes again). Other clients (websocket, Redis, AMQP) need their own names.
+{ connected: ops(callee: ["nats.go.Connect", "nats.go.Options.Connect"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name } loops { region }
+    never_connected_twice: then(callee: ["nats.go.Connect", "nats.go.Options.Connect"], match: EndsWith, claim: SomePath, before: {callee: ["nats.go.Conn.Close", "nats.go.Conn.Drain"], match: EndsWith}) { result witness gaps { reason place } } } }
+  handlers: ops(callee: ["nats.go.ReconnectHandler", "nats.go.DisconnectErrHandler", "nats.go.ClosedHandler", "nats.go.MaxReconnects", "nats.go.RetryOnFailedConnect"], match: EndsWith) { total complete rows(first: 100) { place callee { name } owner { name } } }
+  subscribed: ops(callee: ["nats.go.Conn.Subscribe", "nats.go.Conn.QueueSubscribe"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { place owner { name } loops { region } } } }

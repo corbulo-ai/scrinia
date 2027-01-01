@@ -166,6 +166,8 @@ type fnInfo struct {
 	off          [len(localKinds)]uint32 // first node per local kind
 	params       map[uint32]uint32       // position → OpParam op
 	positions    []uint32                // the positions of params, ascending
+	named        map[string]uint32       // a parameter that a keyword argument alone binds (model.ParamKeywordOnly) → the op that gives it its value
+	gathers      bool                    // a parameter holds the arguments that no other takes, and no position binds it (Python's *args, **kwargs)
 	recv         uint32                  // the receiver's OpParam op; model.NoIndex when none
 	rest         uint32                  // the rest parameter's position (model.ParamRest); model.NoIndex when none
 	passed       []passedCell            // per KindLibPassed node (local index) its (call, operand, pass)
@@ -192,6 +194,9 @@ type fnInfo struct {
 	rows     *attrRows
 	// copiedArgs are the arguments a library call's result is a copy of, by call op (copied), made once on first use
 	copiedOnce sync.Once
+	// ways are the ops that stand for a piece of source beside others (copied_ops.go), made once on first use
+	waysOnce   sync.Once
+	ways       map[uint32]opWay
 	copiedArgs map[uint32][]uint32
 	// typeKeyCol is per type of the body its key (held_n2.go typeKeys), made once on first use (typeKeysOnce)
 	typeKeysOnce sync.Once
@@ -322,6 +327,8 @@ type Graph struct {
 	reachCreation map[uint32]uint32
 	// openReach marks the callables an unseen caller may reach (reachrun.go openReach), from the held reach record
 	openReach []bool
+	// openLoaded is openReach with what code that loads a file from outside may reach too (holdLoaded)
+	openLoaded []bool
 	// openTest marks the callables a test may reach through code the index does not see (openReach, tests only)
 	openTest []bool
 	// fwdBelow is the below run's part the forward memory follow reads (forward_held.go)
@@ -346,12 +353,16 @@ type Graph struct {
 	published map[uint32]string
 	// overloads are the names of the callables whose name others of their type share (model.LinkNames.Overload)
 	overloads      map[uint32]overload
+	layered        []layeredCall   // the calls of the layers over the store that the reader named (persist_layer.go)
+	standard       map[uint32]bool // the external callables that a language or its standard library declares (model.LinkNames.Tier)
 	constants      map[uint32]bool // the package constants' nodes (constants.go), each: whether outside code may name it
 	storageFacts                   // variables.go
 	signatureFacts                 // signatures.go
 	// typeKinds are the repository's type declaration nodes and their kinds; typeByKey the node of each type's
 	// symbol key (noType where two declarations share it): typedecls.go
 	typeKinds map[uint32]model.TypeDeclKind
+	// apart is whether two struct types can share no memory (types_apart.go), by their keys
+	apart typePairs
 	// unseen are the types that have members from bases that are no code of the repository's own (unseen_members.go)
 	unseen []unseenType
 	// basesOf are the declared bases of the types of such files' languages, by package and name
@@ -441,6 +452,14 @@ type Graph struct {
 	// (held_async.go): its declaration's DeclSynthetic flag, or a package's or module's initialiser scope
 	// (CallablePackageInit); false for any other node
 	synthetic []bool
+	// madeByIndex are the call-layer nodes of the repository callables no program runs (model.FileFragment.MadeByIndex): a list of
+	// functions leaves them out.
+	madeByIndex map[uint32]bool
+	// calledUnseen are the methods that a library or the language calls, as their declarations state it (library_calls.go)
+	calledUnseen map[uint32]model.DeclFlags
+	// taken are the constructors of the classes that are read as a value (class_values.go)
+	taken     map[uint32]bool
+	takenOnce sync.Once
 	// initOrdered are the units that state the order of their initialisers (model.InitOrder): each variable's runs after
 	// those of the variables it names, itself or through the functions it names, and before any importer's
 	initOrdered map[uint32]bool
@@ -448,6 +467,10 @@ type Graph struct {
 	// runsAtInit), made on the first question that needs it
 	initRuns []bool
 	initOnce sync.Once
+	// outsideNames are the names of the types outside the repository (outside_types.go), made on the first question that
+	// shows one
+	outsideNames map[model.KeyHash]string
+	outsideOnce  sync.Once
 	// anonymous is, per call-layer node, whether a repository callable with a body has no declared name (held_async.go):
 	// its declaration's name is NoStr — a function value written inline that no binding, key or export names — yes or
 	// no as the yesNo vocabulary numbers them, 0 for any other node
@@ -474,6 +497,8 @@ type Graph struct {
 	externalOf map[uint32]uint32
 	// inputOf are the input sources a value holds (held_input.go inputSources)
 	inputOf map[uint32][]model.InputSource
+	// boundKeys are the names under which parameters are bound to parts of a request, where the program states them (held_input.go)
+	boundKeys map[uint32]string
 	// writtenOf are the sources of what a library call writes from outside the program (held_input.go
 	// writtenSources)
 	writtenOf map[uint32][]model.InputSource
@@ -507,6 +532,9 @@ type Graph struct {
 	// candNoBody is, per dispatch node, the implementer type keys of its repository candidates without a body (a
 	// method promoted from an embedded interface field): no call-layer callable, held_types.go
 	candNoBody map[uint32][]model.KeyHash
+	// candFromElsewhere are the dispatch nodes with such a candidate whose method is promoted from another interface than the node's: it
+	// runs what implements that one. Promoted from the node's own, it runs one of the node's other candidates.
+	candFromElsewhere map[uint32]bool
 	// candAbsent is, per dispatch node, its repository candidates in a unit whose link facts are absent (a unit that
 	// failed alone): the call layer holds no callable for them, held_types.go
 	candAbsent map[uint32][]absentCand
@@ -540,8 +568,12 @@ type Graph struct {
 	kept    keptLanes       // the lanes questions keep for later ones (kept.go)
 	// placeTexts are the places of the nodes breaks were counted at, by the node (placeText)
 	placeTexts sync.Map
-	made       keptMade   // what readers made once of the whole graph (reader.Kept)
-	keyIdx     keyIndexes // the key indexes of keyed starts (start_keys.go)
+	// unparsedNaming are the unparsed places by what decides which can name a node (unparsedOf)
+	unparsedNaming sync.Map
+	// shown are the nodes that answers showed last (placed_nodes.go)
+	shown  placedNodes
+	made   keptMade   // what readers made once of the whole graph (reader.Kept)
+	keyIdx keyIndexes // the key indexes of keyed starts (start_keys.go)
 	// sim is the generation's held similarity layer (similarity.go); its zero value when the generation has none
 	sim simHeld
 	// ext are the call layer's external nodes by their kind and key: the call layer keeps one node per external
@@ -559,6 +591,25 @@ type Graph struct {
 	absentUnits []unitAbsence
 	// hiddenUnits are the units holding a file whose declarations are not all known (model.HierarchyHidden)
 	hiddenUnits []uint32
+	ownIfaces   ownInterfaces
+	back        calledBack  // what code outside could run on what it is handed (called_back.go)
+	ownTypes    ownDeclared // the types of its own in languages where they are named as bases (own_declared.go)
+	// closedHere are the dispatch nodes that holdOwnInterfaces closed, which link counts as open
+	closedHere map[uint32]bool
+	// behindLibrary is, per method of a library interface behind which a type of the program with that method may stand, what the gap of its
+	// calls says (behind_library.go)
+	behindLibrary map[uint32]string
+	// behind is, per method of a library's interface, what of the program may run in its place (noteBehind); the others are what it is made from,
+	// until openRuledInterfaces is done
+	behind      map[uint32]*behindMethod
+	turns       *turns
+	turnMethods map[string]uint32
+	turnsAsked  map[string]map[string]bool
+	// printed is, per call that prints or encodes what it is given, which methods of the program that runs, and of what it is not known (printed.go)
+	printed map[uint32]*printed
+	// calledByLibrary is, per method that a library may call on a value it is handed, what the gap of its callers says (handed.go)
+	calledByLibrary map[uint32]string
+	printsUnstated  map[uint32]bool // by file row: it does not say what its calls print (model.UnitPrintsStated)
 	// gapFns are the callables whose body holds a place the parser did not understand, and hiddenCode every file with a place
 	// that may hide code, outside the bodies and in them (unparsedParts, unparsedBodies)
 	gapFns     []uint32
@@ -612,7 +663,9 @@ type Graph struct {
 	// netHeld are the origins answers the network run's phases share while held (HoldNetworkOrigins); nil: none
 	netHeld *netOrigins
 	// entryRoles: the runner roles the entry table's registrations give callables, by key, made once (rolesOnce)
-	entryRoles map[model.KeyHash][]model.CallableRole
+	entryRoles    map[model.KeyHash][]model.CallableRole
+	functionsKept map[model.KeyHash][]uint32 // a module global → the function its only write keeps there (functionKept), read once
+	functionsOnce sync.Once
 	// testRoles: per (unit, callable row) the roles of its aggregate TestShapes rows (RoleNone left out), in row
 	// order, made once with entryRoles (rolesOnce)
 	testRoles map[[2]uint32][]model.CallableRole

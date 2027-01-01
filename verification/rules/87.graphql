@@ -1,0 +1,8 @@
+# rule 87: A number or text turned into a value of a fixed set is really one of the set.
+# kind: proof
+# names: none; type tells which rows are of a fixed set, narrow the list with in:.
+# limits: It asks that the converted value is compared with something afterwards. A test before the conversion, or in a function called with it (IsValid), comes out Broken or Safe if. A conversion to a type that is no fixed set (a name, an address) is a row too.
+# limits: Text only; for numbers put basic: ["Int", "Uint"], where each change of width is a row as well.
+# limits: "Safe if ... what is ended here is what was begun at the place that is looked at" means: something is compared, but it is not shown to be this value. Read such a row as not shown.
+{ converted: ops(op: [Convert], operator: ["Value"], basic: ["String"]) { total complete rows(first: 200) { id place type owner { name }
+    must_known: then(op: [Operator], claim: EveryPath, same: Result) { result witness } } } }

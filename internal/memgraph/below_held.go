@@ -1,8 +1,11 @@
 package memgraph
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -25,6 +28,7 @@ type belowHeld struct {
 	// another record is held. Questions running concurrently share them (recomputed per call decision, 12% of
 	// a sync run).
 	writers *sync.Map
+	owners  *sync.Map // ownersFrom's answers, held as writers is
 	// defUse are the record's def-use edges by held memory node (defuse.go)
 	defUse *defUseHeld
 	// memo is the bytes writers and the key sets' memo (keyDAG.reach) hold, charged with the lifetime caches
@@ -85,7 +89,7 @@ func (gr *Graph) HoldBelow(rec *model.BelowRecord) error {
 		}
 	}
 	gr.below.rec = rec
-	gr.below.writers = &sync.Map{}
+	gr.below.writers, gr.below.owners = &sync.Map{}, &sync.Map{}
 	gr.below.defUse = gr.holdDefUse(rec)
 	return nil
 }
@@ -119,23 +123,66 @@ func (gr *Graph) belowHolds(t, k uint32) bool {
 	return gr.below.keys.holds(r.Set[t], row)
 }
 
-// holdersBelow are the call-layer nodes below call value site whose sets hold key node k: the follow descends from
-// the site's targets over call rows that are no spawn, only into nodes whose set holds k, so it pays only for the
-// paths that lead to a writer of k.
-func (gr *Graph) holdersBelow(site, k uint32) map[uint32]bool {
-	seen := map[uint32]bool{}
-	var stack []uint32
-	enter := func(t uint32) {
-		if !seen[t] && gr.belowHolds(t, k) {
-			seen[t] = true
-			stack = append(stack, t)
+// writersOwnersBelow are the callables below call value site that write key node k: the union of its targets' (ownersFrom).
+func (gr *Graph) writersOwnersBelow(site, k uint32) map[uint32]bool {
+	below := map[uint32]bool{}
+	code := gr.codeAt(site)
+	gr.callTargets(site, func(t uint32) {
+		if gr.belowHolds(t, k) {
+			for _, o := range gr.ownersFrom(t, k, code) {
+				below[o] = true
+			}
+		}
+	})
+	return below
+}
+
+// belowFrom names ownersFrom's answer.
+type belowFrom struct {
+	target, key uint32
+	code        Code
+}
+
+// ownersFrom are the callables that write key node k among call-layer node t, whose set holds k, and what runs below it for
+// code: the follow descends over call rows that are no spawn, only into nodes whose set holds k, so it pays only for the
+// paths that lead to a writer of k. Held per target while the record is: most calls share their target with another, and
+// one's follow stops at each callee whose answer is known.
+func (gr *Graph) ownersFrom(t, k uint32, code Code) []uint32 {
+	c := gr.below.owners
+	known := func(t uint32) ([]uint32, bool) {
+		if c == nil {
+			return nil, false
+		}
+		v, ok := c.Load(belowFrom{t, k, code})
+		if !ok {
+			return nil, false
+		}
+		return v.([]uint32), true
+	}
+	if os, ok := known(t); ok {
+		return os
+	}
+	rows := gr.keyWriterRows(k)
+	seen, stack, owners := map[uint32]bool{t: true}, []uint32{t}, map[uint32]bool{}
+	enter := func(x uint32) {
+		if !seen[x] && gr.belowHolds(x, k) {
+			seen[x] = true
+			stack = append(stack, x)
 		}
 	}
-	gr.callTargets(site, enter)
-	code := gr.codeAt(site)
 	for len(stack) > 0 {
 		x := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
+		if os, ok := known(x); ok {
+			for _, o := range os {
+				owners[o] = true
+			}
+			continue
+		}
+		gr.prof.Count("callables below a call followed for a key's writers", 1)
+		if i, _ := slices.BinarySearchFunc(rows, x, func(kw keyWriter, g uint32) int { return cmp.Compare(kw.owner, g) }); i < len(rows) && rows[i].owner == x {
+			owners[x] = true
+		}
 		gr.callRows(&gr.Fwd, x, code, func(e uint32) {
 			if gr.Fwd.Aux[e]&model.AuxSpawn == 0 {
 				enter(gr.Fwd.To[e])
@@ -143,7 +190,13 @@ func (gr *Graph) holdersBelow(site, k uint32) map[uint32]bool {
 		})
 		gr.valueCalled(x, enter)
 	}
-	return seen
+	out := slices.Sorted(maps.Keys(owners))
+	if c != nil {
+		if _, loaded := c.LoadOrStore(belowFrom{t, k, code}, out); !loaded {
+			gr.below.memoGrew(gr, ownersEntryBytes+4*int64(cap(out)))
+		}
+	}
+	return out
 }
 
 // callTargets visits the call-layer nodes call value site names: its call rows, and for a call through a function

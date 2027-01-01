@@ -1,0 +1,8 @@
+# rule 57: Missing, zero, empty and false are kept apart where they mean different things.
+# kind: proof
+# names: none; the callees are of the Go library and fiber, add those of another framework
+# limits: It shows that a value which is the empty text when it is missing is compared before the function ends. That missing and empty are then treated apart is not shown: these calls cannot tell them apart, os.LookupEnv and a map read with ok can.
+# limits: A value that is only handed on comes out Not finished or Broken. Zero and false in fields, JSON and tables are not asked.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ empty_when_missing: ops(callee: ["os.Getenv", "net/http.Header.Get", "net/url.Values.Get", "net/http.Request.FormValue", "fiber/v2.Ctx.Get", "fiber/v2.Ctx.Query"], match: EndsWith, op: [Call]) { total complete rows(first: 300) { id place callee { name } owner { name }
+    must_be_tested: then(op: [Operator], claim: EveryPath, same: Result) { result witness } } } }

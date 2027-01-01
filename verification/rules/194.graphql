@@ -1,0 +1,8 @@
+# rule 194: A failure is recognised for what it is ("not there" is not "could not ask").
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that after a look at a file nothing is created before it was asked which failure it was (errors.Is, os.IsNotExist). A creation that has nothing to do with that file counts too.
+# limits: Only files. The same for a row in a table (sql.ErrNoRows), a key in a store or a 404 needs the names of those calls.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ looked: ops(callee: ["os.Stat", "os.Lstat", "os.Open", "os.ReadFile"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_created_unasked: then(callee: ["os.Create", "os.Mkdir", "os.MkdirAll", "os.WriteFile", "os.OpenFile"], match: Exact, claim: SomePath, before: {callee: ["errors.Is", "os.IsNotExist"], match: Exact}) { result witness } } } }

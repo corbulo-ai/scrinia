@@ -1,0 +1,10 @@
+# rule 180: Messages are handled in the order they were sent, where the order matters.
+# kind: proof
+# names: none
+# limits: asks that handling a received message starts nothing that runs beside it, which would lose the order. Where the order does not matter a Broken row is no fault.
+# limits: that the queue or the senders keep the order is not asked, nor several consumers of one queue. A consumer is only known where the library has a rule in the graph; a range loop over a channel is not a row.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ consumers: functions(entry: Consumer) { total complete rows(first: 200) { name place
+    never_beside: then(effect: [Spawn], claim: SomePath) { result witness } } }
+  received: ops(op: [ChanRecv]) { total complete rows(first: 200) { id place
+    never_beside: then(effect: [Spawn], claim: SomePath) { result witness } } } }

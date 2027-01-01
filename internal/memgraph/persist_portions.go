@@ -28,6 +28,8 @@ type persistCallable struct {
 	Others   []model.OpIx       `json:"others,omitempty"`
 	Chains   bool               `json:"chains,omitempty"`    // a call runs a statement built by a chain (EffectBuildRun)
 	KeyValue bool               `json:"key_value,omitempty"` // a call of a key-value store (EffectStore, deriving no key space)
+	// Documents: a call of a document store (EffectDocuments)
+	Documents bool `json:"documents,omitempty"`
 }
 
 // portionStoreCall is a storeCall as a portion holds it.
@@ -47,6 +49,7 @@ type persistOwn struct {
 	others map[uint32][]model.OpIx
 	chains map[uint32]bool
 	kv     map[uint32]bool
+	docs   map[uint32]bool
 	work   int64 // the steps of the portions made by this run
 }
 
@@ -73,7 +76,9 @@ func (gr *Graph) persistPortionOf(callables []uint32) ([]byte, error) {
 			_, derive := roleAt(rs, model.EffectTable)
 			pc.KeyValue = pc.KeyValue || st && !derive
 		}
-		if len(pc.Calls) == 0 && len(pc.Others) == 0 && !pc.Chains && !pc.KeyValue {
+		does, _ := documentCalls(f)
+		pc.Documents = len(does) > 0
+		if len(pc.Calls) == 0 && len(pc.Others) == 0 && !pc.Chains && !pc.KeyValue && !pc.Documents {
 			continue
 		}
 		p.Callables = append(p.Callables, pc)
@@ -84,7 +89,7 @@ func (gr *Graph) persistPortionOf(callables []uint32) ([]byte, error) {
 // persistPortions settles every build unit's portion and merges them by the held nodes, what it merged charged to
 // held as each portion is read (the decoded portion's tables, which the merged ones keep, and their entries).
 func (gr *Graph) persistPortions(ctx context.Context, held *runCharge) (*persistOwn, error) {
-	own := &persistOwn{calls: map[uint32][]storeCall{}, others: map[uint32][]model.OpIx{}, chains: map[uint32]bool{}, kv: map[uint32]bool{}}
+	own := &persistOwn{calls: map[uint32][]storeCall{}, others: map[uint32][]model.OpIx{}, chains: map[uint32]bool{}, kv: map[uint32]bool{}, docs: map[uint32]bool{}}
 	keep := func(f *fnInfo) bool { return !f.absent }
 	err := gr.unitPortions(ctx, "persist", keep, gr.persistPortionOf, func(_ uint32, b []byte, ran bool, at func(model.KeyHash) (uint32, bool)) error {
 		var p persistPortion
@@ -109,7 +114,7 @@ func (gr *Graph) persistPortions(ctx context.Context, held *runCharge) (*persist
 				}
 				own.calls[c] = append(own.calls[c], sc)
 			}
-			own.others[c], own.chains[c], own.kv[c] = pc.Others, pc.Chains, pc.KeyValue
+			own.others[c], own.chains[c], own.kv[c], own.docs[c] = pc.Others, pc.Chains, pc.KeyValue, pc.Documents
 		}
 		return nil
 	})

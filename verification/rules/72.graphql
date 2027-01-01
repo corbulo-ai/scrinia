@@ -1,0 +1,9 @@
+# rule 72: A write touches only the rows it is meant for, never all of them.
+# kind: graph
+# (the statement itself says it, not a path: a row with every: true has no key and no condition and breaks the rule unless it is meant so)
+# names: none
+# limits: Which rows are meant is not in the code: an update by the wrong column, or without the tenant, has every: false. Read its Key and Filter fields.
+# limits: Statements built at run time are not read (unread lists them); a condition that is dropped when a value is empty is among those.
+{ collections { total complete rows(first: 300) { name accesses(mode: [Update, Delete]) { total complete rows(first: 100) { place owner { name } storeOpen
+    storeTouches { collection { name } mode every implied builtText } storeUses { field { qualifiedName } role keyOp value } } } } }
+  unread: storeCallsUnread { total complete rows(first: 200) { place storeOpen owner { name } } } }

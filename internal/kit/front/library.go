@@ -47,6 +47,22 @@ type Libraries interface {
 	LibraryEcosystem() string
 }
 
+// PerRun is a language whose compiler reads the run's libraries itself (javac's class path): its hooks are made for each run, and
+// LibraryKey, which a run calls before it compiles a file, says to them which libraries those are.
+type PerRun interface {
+	Libraries
+	ForRun() Hooks
+}
+
+// PlansByManifests is a language whose manifests say which libraries the program uses, whatever its files import: none is compiled for
+// the plan.
+type PlansByManifests interface {
+	Libraries
+	PlannedByManifests(r *LibraryRun) ([]lang.PlannedLibrary, error)
+	// LibraryEcosystems are the ecosystems of what it names, where they are more than LibraryEcosystem.
+	LibraryEcosystems() []string
+}
+
 // LibrarySummaries is a language on the kit that reads the code of the library callables its repository code uses: the summary pass reads each through the neutral op summariser (lang.OpSummarizer).
 type LibrarySummaries interface {
 	Libraries
@@ -146,6 +162,9 @@ func NewLibraries(h Hooks) (*LibraryLanguage, error) {
 func (l *LibraryLanguage) WithLibraries(libs *lang.Libraries) lang.Language {
 	c := *l.Language
 	c.libs = libs
+	if p, ok := c.h.(PerRun); ok {
+		c.h = p.ForRun()
+	}
 	return &LibraryLanguage{Language: &c}
 }
 
@@ -250,6 +269,9 @@ func (s *librarySteps) PlannedLibraries(ctx context.Context) ([]lang.PlannedLibr
 	if s.src == nil {
 		return nil, fmt.Errorf("%s: libraries planned before the resolve step", s.l.h.Name())
 	}
+	if m, ok := lh.(PlansByManifests); ok {
+		return m.PlannedByManifests(s.libraryRun(s.src, nil))
+	}
 	outs, err := s.emit(ctx, nil, s.src, nil)
 	if err != nil {
 		return nil, err
@@ -268,6 +290,9 @@ func (s *librarySteps) PlannedLibraries(ctx context.Context) ([]lang.PlannedLibr
 
 // LibraryEcosystems is the language's one (lang.LibraryPlanner).
 func (s *librarySteps) LibraryEcosystems() []string {
+	if m, ok := s.l.h.(PlansByManifests); ok {
+		return m.LibraryEcosystems()
+	}
 	return []string{s.l.h.(Libraries).LibraryEcosystem()}
 }
 

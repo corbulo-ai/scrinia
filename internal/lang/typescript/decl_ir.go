@@ -23,6 +23,7 @@ const (
 	tyVoid                     // an assertion function's result (asserts x …)
 	tyHeritage                 // a class's base: the class an extends clause (typeNode) names, with its type arguments
 	tyAccessor                 // an accessor field: its getter's result, else its setter's parameter
+	tyNew                      // the class that the new expression typeNode makes an instance of
 	tySynthCtor                // a synthesised constructor: func(), a derived class's (typeNode its heritage) func(...?)
 )
 

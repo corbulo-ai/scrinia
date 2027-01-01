@@ -1,0 +1,9 @@
+# rule 126: What is announced as done, ready, closed or paid (a flag, a status, an event, a reply) is already true and stored, and is taken back if it fails.
+# kind: proof
+# names: none of a repository; the replies are named as net/http and gin name them. Put in the repository's own marks of success (setStatus, MarkDone, Complete).
+# limits: asks the order only: once the head of the reply is sent, nothing is stored in a database or file, and no error is sent as a second reply. The status that is sent is not looked at, so a reply that itself says "failed" is a row too.
+# limits: a status kept in a table or a field, and taking it back after a failure, are not asked.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ announced: ops(callee: ["ResponseWriter.WriteHeader"], match: EndsWith, op: [Call, OpaqueCall]) { total complete rows(first: 200) { id place owner { name }
+    never_stored_after: then(effect: [Store, File], claim: SomePath) { result witness gaps { reason place } }
+    never_error_after: then(callee: ["http.Error"], match: EndsWith, claim: SomePath) { result witness } } } }

@@ -27,7 +27,9 @@ type trail struct {
 // end read there may be none of its own. One trajectory per start: the follow is not grouped by start-end, which
 // builds every start's trajectory to every end it reaches, each with its members — on tokio-rs/bytes'
 // tests/test_buf.rs (876 tests, every one reaching thousands of ends through Buf's dispatch) past 24 GiB.
-func (e *Engine) trails(ctx context.Context, base recipe, q map[string]any, end string, shown []*query.Node) (map[string]trail, error) {
+//
+// places: whether the places are read; without them only the ends are asked, which costs far less where many starts reach one.
+func (e *Engine) trails(ctx context.Context, base recipe, q map[string]any, end string, shown []*query.Node, places bool) (map[string]trail, error) {
 	pq := maps.Clone(q)
 	delete(pq, "startArgument") // the shown rows are already the arguments
 	pq["trajectories"] = query.GroupNearestOf + end
@@ -42,6 +44,8 @@ func (e *Engine) trails(ctx context.Context, base recipe, q map[string]any, end 
 		return nil, err
 	}
 	st.In = stopIn(base) // a stopAt narrowing names its answers, the steps before
+	st.EndsOnly = !places
+	st.GroupsOnly = true // each start's trajectory and its end are read, not the ways of all
 	s, err := e.rn.run(ctx, base.then(st))
 	if err != nil {
 		return nil, err

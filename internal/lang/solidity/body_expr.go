@@ -266,8 +266,8 @@ func (x *bx) compound(n treesitter.Node) model.ValIx {
 	l, _ := n.Field(x.fl.left)
 	r, _ := n.Field(x.fl.right)
 	op := ""
-	for i := range n.ChildCount() {
-		if c, _ := n.Child(i); !c.IsNamed() {
+	for _, c := range n.Children() {
+		if !c.IsNamed() {
 			if _, ok := compoundOps[x.w.kind(c)]; ok {
 				op = x.w.kind(c)
 			}

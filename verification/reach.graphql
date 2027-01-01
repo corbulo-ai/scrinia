@@ -1,0 +1,50 @@
+# Who reaches each function, and what it does: what the map puts its places in order by.
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query functions($after: String, $in: String) {
+  functions(in: $in) { total complete gaps { kind } rows(first: 20000, after: $after) { name place kind language endLine entry complexity exits(kind: [Panic]) { total } } }
+}
+
+# A function that is made in another, or handed on by it, is run by it or for it.
+query calls($after: String, $in: String) {
+  ops(in: $in, op: [Call, OpaqueCall, Closure]) {
+    total complete gaps { kind }
+    rows(first: 20000, after: $after) { op place mode effect owner { name place } callee { name place } callbacks { function { name place } } }
+  }
+}
+
+query entries($after: String, $in: String) {
+  entries(in: $in) { total complete gaps { kind } rows(first: 20000, after: $after) { kind place handler { name place } } }
+}
+
+query connections($after: String, $in: String, $calls: [String!]) {
+  ops(in: $in, op: [Call, OpaqueCall], callee: $calls, match: EndsWith) {
+    total complete gaps { kind }
+    rows(first: 20000, after: $after) { owner { name place } }
+  }
+}
+
+query tests($after: String, $in: String) {
+  conditions(in: $in) { total complete gaps { kind } rows(first: 20000, after: $after) { place } }
+}
+
+query stops($after: String, $in: String) {
+  ops(in: $in, noReturn: [ProcessExit]) { total complete gaps { kind } rows(first: 20000, after: $after) { owner { name place } } }
+}
+
+query catches($after: String, $in: String) {
+  ops(in: $in, op: [Recover]) { total complete gaps { kind } rows(first: 20000, after: $after) { owner { name place } } }
+}
+
+query effects($after: String, $in: String, $effects: [Effect!]) {
+  ops(in: $in, op: [Call, OpaqueCall], effect: $effects) {
+    total complete gaps { kind }
+    rows(first: 20000, after: $after) { effect writes reads owner { name place } callee { name } }
+  }
+}
+
+query changes($after: String, $in: String) {
+  ops(in: $in, op: [FieldWrite, GlobalWrite, ElemWrite, Invalidate]) {
+    total complete gaps { kind }
+    rows(first: 20000, after: $after) { op owner { name place } field { name } access { root { op } } }
+  }
+}

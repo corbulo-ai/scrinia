@@ -1,0 +1,55 @@
+-- src/Main.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract Main {
+    uint256 public total;
+
+    function literal(uint256 x, uint256 n) internal pure returns (uint256) {
+        return x / n; // = Safe
+    }
+
+    function zero(uint256 x, uint256 n) internal pure returns (uint256) {
+        return x / n; // = Broken
+    }
+
+    function open(uint256 x, uint256 n) internal pure returns (uint256) {
+        return x / n; // = Gap
+    }
+
+    function tested(uint256 x, uint256 n) internal pure returns (uint256) {
+        return x / n; // = Safe
+    }
+
+    function required(uint256 x, uint256 n) internal pure returns (uint256) {
+        return x / n; // = Safe
+    }
+
+    function second(uint256 x, uint256 n) internal pure returns (uint256) {
+        return x / n; // = Safe
+    }
+
+    function first(uint256 x, uint256 n) internal pure returns (uint256) {
+        return second(x, n);
+    }
+
+    function stored(uint256 x) internal view returns (uint256) {
+        return x / total; // = Gap
+    }
+
+    function given(uint256 x, uint256 n) public pure returns (uint256) {
+        return x / n; // = Gap, with no outside caller Safe
+    }
+
+    function all(uint256 n) external view returns (uint256) {
+        uint256 out = literal(7, 2) + zero(7, 0) + open(7, n) + first(7, 3) + given(7, 1);
+        if (n > 0) {
+            out += tested(7, n);
+        }
+        if (total > 0) {
+            out += stored(7);
+        }
+        require(n > 1);
+        return out + required(7, n - 1);
+    }
+}

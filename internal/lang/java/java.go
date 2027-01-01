@@ -37,17 +37,25 @@ const Release = javaemit.Major
 
 // Language is Java on the kit: the front.Hooks the kit runs.
 type Language struct {
-	em *javaemit.Emitter
-	t  *table
+	em   *javaemit.Emitter
+	t    *table
+	libs *libraries // of the run that the hooks are made for (ForRun)
+	// annotations are the annotations that register what they are on (Annotation), annotationsDigest what the code version has of them
+	annotations       annotationTable
+	annotationsDigest string
 }
 
-// New is Java run by emitter em.
-func New(em *javaemit.Emitter) (*front.Language, error) {
+// New is Java run by emitter em, registers what a framework reads of a program's classes.
+func New(em *javaemit.Emitter, registers Registers) (*front.LibraryLanguage, error) {
 	t, err := newTable()
 	if err != nil {
 		return nil, err
 	}
-	return front.New(&Language{em: em, t: t})
+	as, digest, err := newAnnotationTable(registers)
+	if err != nil {
+		return nil, err
+	}
+	return front.NewLibraries(&Language{em: em, t: t, annotations: as, annotationsDigest: digest})
 }
 
 // ID is Java's identity.
@@ -66,7 +74,13 @@ func (*Language) Package() string { return Package }
 func (*Language) BlockingIO() bool { return true }
 
 // Code is Java's code version (codeversion: the code its units run, codePackages).
-func (*Language) Code() ([32]byte, error) { return codeversion.OfPackages(codePackages...) }
+func (l *Language) Code() ([32]byte, error) {
+	v, err := codeversion.OfPackages(codePackages...)
+	if err != nil {
+		return v, err
+	}
+	return codeversion.Salted(v, l.annotationsDigest), nil
+}
 
 // Emitter is the emitter's and the JDK's identity.
 func (l *Language) Emitter() []byte { return l.em.Identity[:] }
@@ -135,7 +149,9 @@ func testSourceSet(p string) bool {
 }
 
 // Trees reads every file's output into its checked tree (trees.go).
-func (*Language) Trees(outs []front.Output) ([]*ctree.File, error) { return readUnit(outs) }
+func (l *Language) Trees(outs []front.Output) ([]*ctree.File, error) {
+	return readUnit(outs, l.annotations)
+}
 
 // BatchMemory is the emitter process's measured resident bytes over n files and context files (javaemit.Memory).
 func (*Language) BatchMemory(n, others int) int64 { return javaemit.Memory(n, others) }
@@ -166,6 +182,7 @@ func (l *Language) EmitBatch(ctx context.Context, dir string, unit, paths []stri
 	if err != nil {
 		return err
 	}
+	classes, _ := l.classPath()
 	for len(paths) > 0 {
 		k := lay.program[paths[0]]
 		n := 1
@@ -182,7 +199,7 @@ func (l *Language) EmitBatch(ctx context.Context, dir string, unit, paths []stri
 				others = append(others, p)
 			}
 		}
-		b := javaemit.Batch{Root: dir, Files: paths[:n], Context: others, SourcePath: lay.sourcePath[k], Declared: lay.declared[k],
+		b := javaemit.Batch{Root: dir, Files: paths[:n], Context: others, SourcePath: lay.sourcePath[k], Declared: lay.declared[k], ClassPath: classes,
 			Release: Release, Kinds: l.t.kinds, Memory: mem}
 		err := l.em.Run(ctx, b, func(o javaemit.Output) error {
 			rej, err := rejected(o.Bytes)

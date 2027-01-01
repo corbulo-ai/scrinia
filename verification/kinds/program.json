@@ -1,0 +1,39 @@
+{
+  "title": "Program as it is run",
+  "asked": [
+    "Several copies of",
+    "Two runs of",
+    "On shutdown the",
+    "The old and",
+    "A start that",
+    "A program gets",
+    "Every place that",
+    "The program's own",
+    "A container does",
+    "Loading a package"
+  ],
+  "lists": ["programs", "mains", "loaded"],
+  "named": "name",
+  "place": "place",
+  "byList": {
+    "programs": {"file": "place"},
+    "mains": {"isFunction": true},
+    "loaded": {"isFunction": true}
+  },
+  "counts": {
+    "run": { "members": {"programs": ""} },
+    "acts": { "members": {"mains": "ops.rows", "loaded": "ops.rows"} }
+  },
+  "order": {"text": "first what the files say to run, then the functions that act the most on what is outside", "by": [{"count": "run", "distinct": ["place"]}, {"count": "acts", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "it only builds, and another stage takes what it made", "field": "final", "is": "false", "lists": ["programs"]},
+    {"text": "runs when its package is loaded, and nothing seen in it acts on anything outside", "field": "ops.rows", "is": "empty", "lists": ["loaded"]}
+  ],
+  "excluded": [
+    {"reason": "a workflow", "field": "part", "in": ["Job", "Action"], "lists": ["programs"]}
+  ],
+  "search": [
+    "Every place that starts the program: files of a cluster, scripts, service files, the documentation; with the user it runs as, its limits, the order of the start and the signal that ends it.",
+    "What two copies of the program do at the same time, and the old and the new version beside each other."
+  ]
+}

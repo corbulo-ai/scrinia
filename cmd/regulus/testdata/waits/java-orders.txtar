@@ -1,0 +1,29 @@
+Two threads take two monitors in opposite orders. What they run is written where they start, with an object of the function around it. The class cannot be extended, so that it is known which method a call runs. The graph leaves open who else runs a lambda, and so whether a third thread comes to wait behind the two.
+-- Main.java --
+public final class Main {
+    private final Object first = new Object();
+    private final Object second = new Object();
+    private int n;
+
+    public static void main(String[] args) {
+        Main m = new Main();
+        new Thread(() -> m.up()).start();
+        new Thread(() -> m.down()).start();
+    }
+
+    void up() {
+        synchronized (first) { // = Safe if: whether two functions run at the same time on one object
+            synchronized (second) { // = Broken
+                n++;
+            }
+        }
+    }
+
+    void down() {
+        synchronized (second) { // = Safe if: whether two functions run at the same time on one object
+            synchronized (first) { // = Broken
+                n--;
+            }
+        }
+    }
+}

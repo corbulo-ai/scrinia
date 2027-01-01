@@ -57,7 +57,7 @@ func (gr *Graph) place(ctx context.Context, n uint32) (query.Node, error) {
 	if n == gr.genNode {
 		return gr.genShown.get(func() (query.Node, error) { return gr.placeNode(ctx, n) })
 	}
-	return gr.placeNode(ctx, n)
+	return gr.shown.get(gr, n, func() (query.Node, error) { return gr.placeNode(ctx, n) })
 }
 
 // genShownOnce is the generation node's Section node, made by the first placing that succeeds, and its attributes
@@ -179,6 +179,8 @@ func (gr *Graph) placed(ctx context.Context, n uint32) (query.Node, error) {
 					}
 					nd.Name = pkg + "." + name
 				}
+			} else if name, ok := gr.outsideTypes()[d.Key]; ok {
+				nd.Name = name
 			}
 		}
 		return nd, nil
@@ -224,6 +226,9 @@ func (gr *Graph) placed(ctx context.Context, n uint32) (query.Node, error) {
 		nd.Name = fmt.Sprintf("%s.%s:%d %s#%d", pkg, name, line, f.b.Ops.Kind[i], i)
 		if nd.Attrs, err = gr.opAttrs(ctx, nd.Attrs, f, c, i); err != nil {
 			return nd, err
+		}
+		if way, ok := gr.wayText(f, i); ok {
+			nd.Attrs = append(nd.Attrs, query.Attr{Name: "way", Value: way})
 		}
 	case KindMemory:
 		mk, ref, pk, _ := gr.MemNode(n)
@@ -464,7 +469,17 @@ func (gr *Graph) membersSection(ctx context.Context, res *Result) (*query.Sectio
 	for _, f := range res.Frontier {
 		keep[f.At] = true
 	}
-	return gr.section(ctx, res, func(n uint32) bool { return keep[n] })
+	own := *res
+	own.untagged = true
+	return gr.section(ctx, &own, func(n uint32) bool { return keep[n] })
+}
+
+// groupsSection is result res as a query.Section for its groups alone (query.Written GroupsOnly): its starts, the nodes
+// where its breaks and frontier stand, and members.
+func (gr *Graph) groupsSection(ctx context.Context, res *Result, members map[uint32]bool) (*query.Section, error) {
+	own := *res
+	own.Edges, own.untagged = nil, true
+	return gr.section(ctx, &own, func(n uint32) bool { return members[n] })
 }
 
 // section is Section over the nodes keep holds (nil: every node): a path node, an edge and an end are kept where
@@ -472,14 +487,14 @@ func (gr *Graph) membersSection(ctx context.Context, res *Result) (*query.Sectio
 func (gr *Graph) section(ctx context.Context, res *Result, keep func(uint32) bool) (*query.Section, error) {
 	o := gr.obs
 	if o == nil {
-		s, err := gr.placeAnswer(ctx, res, keep)
+		s, err := gr.placeAnswer(ctx, res, keep, gr.place)
 		if err == nil {
 			err = gr.tagStarts(ctx, res, s)
 		}
 		return s, err
 	}
 	start := o.now()
-	s, err := gr.placeAnswer(ctx, res, keep)
+	s, err := gr.placeAnswer(ctx, res, keep, gr.place)
 	if err == nil {
 		err = gr.tagStarts(ctx, res, s)
 	}
@@ -542,6 +557,11 @@ func (gr *Graph) completeSection(ctx context.Context, res *Result) (*query.Secti
 		if err := add(b.Far); err != nil {
 			return nil, err
 		}
+		detail, err := gr.unruledText(ctx, b)
+		if err != nil {
+			return nil, err
+		}
+		b.Detail = detail
 		s.Breaks = append(s.Breaks, gr.sectionBreak(b))
 	}
 	for _, n := range nodes {
@@ -583,6 +603,27 @@ func (gr *Graph) shownBreaks(ctx context.Context, res *Result) ([]ResBreak, erro
 	return shown, nil
 }
 
+// unruledText is break b's detail, with the writes that may have changed what its read reads since the function was
+// called (ResBreak.Unruled).
+func (gr *Graph) unruledText(ctx context.Context, b ResBreak) (string, error) {
+	if b.Unruled.n == 0 {
+		return b.Detail, nil
+	}
+	read, err := gr.placeText(ctx, b.Read)
+	if err != nil {
+		return "", err
+	}
+	first, err := gr.placeText(ctx, b.Unruled.first)
+	if err != nil {
+		return "", err
+	}
+	writes := "1 write that may change it is not followed: "
+	if b.Unruled.n > 1 {
+		writes = strconv.Itoa(b.Unruled.n) + " writes that may change it are not followed, the first at "
+	}
+	return "what is read at " + read + " is followed as it was when the function was called; " + writes + first, nil
+}
+
 // placeText is the file and line node n stands at, "" for none, read once for the graph's life.
 func (gr *Graph) placeText(ctx context.Context, n uint32) (string, error) {
 	if at, ok := gr.placeTexts.Load(n); ok {
@@ -618,8 +659,8 @@ func (res *Result) pathEdges() []ResEdge {
 	return res.Edges
 }
 
-// placeAnswer is section's answer, built: every node placed and every edge, break and frontier written.
-func (gr *Graph) placeAnswer(ctx context.Context, res *Result, keep func(uint32) bool) (*query.Section, error) {
+// placeAnswer is section's answer, built: every node placed (place) and every edge, break and frontier written.
+func (gr *Graph) placeAnswer(ctx context.Context, res *Result, keep func(uint32) bool, place func(context.Context, uint32) (query.Node, error)) (*query.Section, error) {
 	kept := func(n uint32) bool { return keep == nil || keep(n) }
 	d := res.Desc
 	s := gr.sectionHead(res)
@@ -633,7 +674,7 @@ func (gr *Graph) placeAnswer(ctx context.Context, res *Result, keep func(uint32)
 					return "", err
 				}
 			}
-			nd, err := gr.place(ctx, n)
+			nd, err := place(ctx, n)
 			if err != nil {
 				return "", err
 			}
@@ -736,6 +777,11 @@ func (gr *Graph) placeAnswer(ctx context.Context, res *Result, keep func(uint32)
 				return nil, err
 			}
 		}
+		detail, err := gr.unruledText(ctx, b)
+		if err != nil {
+			return nil, err
+		}
+		b.Detail = detail
 		s.Breaks = append(s.Breaks, gr.sectionBreak(b))
 	}
 	for _, f := range res.Frontier {

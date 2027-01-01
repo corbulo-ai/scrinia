@@ -1,0 +1,182 @@
+-- main.py --
+import os
+import sys
+
+
+def literal(x, n):
+    return x // n  # = Safe
+
+
+def zero(x, n):
+    return x % n  # = Broken
+
+
+def unknown(x, n):
+    return x / n  # = Gap
+
+
+def tested(x, n):
+    return x / n  # = Safe
+
+
+def compared(x, n):
+    return x / n  # = Safe
+
+
+def later(x, n):
+    return x / n  # = Gap
+
+
+def two_calls(x, n):
+    return x / n  # = Broken
+
+
+def first(x, n):
+    return second(x, n)
+
+
+def second(x, n):
+    return third(x, n)
+
+
+def third(x, n):
+    return x / n  # = Broken
+
+
+def good_first(x, n):
+    return good_second(x, n)
+
+
+def good_second(x, n):
+    return x / n  # = Safe
+
+
+def itself(x, n):
+    if n > 5:
+        return 0
+    return x / n + itself(x, n + 1)  # = Gap
+
+
+def itself_bad(x, n):
+    if n > 5:
+        return 0
+    return x / n + itself_bad(x, n + 1)  # = Broken
+
+
+def guarded(x, n):
+    if n == 0:
+        return 0
+    return x / n  # = Safe
+
+
+def moved(x, n):
+    n = n - 4
+    return x / n  # = Gap
+
+
+class Total:
+    def __init__(self):
+        self.n = 0
+
+
+def field(x, total):
+    return x / total.n  # = Gap
+
+
+def of_text(x, n):
+    return x / n  # = Safe
+
+
+def length(x, items):
+    return x / len(items)  # = Gap
+
+
+def truth(x, items):
+    if items:
+        return x / len(items)  # = Gap
+    return 0
+
+
+def of_test(x, n):
+    return x / n  # = Safe
+
+
+# What the caller divided by the same value is not taken over to the function: a value of any kind may answer otherwise.
+def divided(x, n):
+    return x / n  # = Gap
+
+
+def bad():
+    two_calls(7, 1)
+    two_calls(7, 0)
+    first(7, 0)
+    itself_bad(7, 0)
+
+
+class Span:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, kind, error, trace):
+        return False
+
+
+# Whether the first block fails is not known, and what the callers of the caller pass is asked all the same.
+def in_span(x, n):
+    return x / n  # = Safe
+
+
+def spans(items, n):
+    with Span():
+        items.sort()
+    with Span():
+        in_span(7, n)
+
+
+# How many parameters a list fills is not known.
+def filled(x, n):
+    return x / n  # = Gap
+
+
+def main():
+    bad()
+    spans(sys.argv, 5)
+    filled(*sys.argv, 3)
+    n = os.getpid()
+    literal(7, 2)
+    zero(7, 0)
+    unknown(7, n)
+    if n:
+        tested(7, n)
+    if n > 0:
+        compared(7, n)
+    later(7, n)
+    if not n:
+        return
+    good_first(7, 3)
+    itself(7, 1)
+    guarded(7, n)
+    guarded(7, 0)
+    moved(7, 5)
+    total = Total()
+    if total.n:
+        field(7, total)
+    of_text(7, "0")
+    items = sys.argv
+    if items:
+        length(7, items)
+    truth(7, items)
+    of_test(7, 1)
+    k = os.getppid()
+    print(7 / k)  # = Gap
+    divided(7, k)
+
+
+if __name__ == "__main__":
+    main()
+-- test_main.py --
+from main import of_test
+
+
+def test_of_test():
+    of_test(7, 0)

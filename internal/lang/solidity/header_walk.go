@@ -68,9 +68,8 @@ func (l *Language) readHeader(ctx context.Context, content []byte) (h *header, e
 	w.t = tr
 	w.h.Rows[rSourceFile]++
 	root := tr.Root()
-	for i := range root.ChildCount() {
-		c, ok := root.Child(i)
-		if !ok || !c.IsNamed() || c.IsError() || c.IsMissing() {
+	for _, c := range root.Children() {
+		if !c.IsNamed() || c.IsError() || c.IsMissing() {
 			continue
 		}
 		w.unit(c)
@@ -138,8 +137,8 @@ func (w *walker) unit(n treesitter.Node) {
 			d.Kind = declAbstract
 		}
 		if d.Kind == declFunction {
-			for i := range n.NamedChildCount() {
-				if c, ok := n.NamedChild(i); ok && w.kind(c) == "parameter" {
+			for _, c := range n.NamedChildren() {
+				if w.kind(c) == "parameter" {
 					d.Params++
 				}
 			}
@@ -162,8 +161,8 @@ func (w *walker) unit(n treesitter.Node) {
 
 // hasToken reports an anonymous child token of n.
 func (w *walker) hasToken(n treesitter.Node, tok string) bool {
-	for i := range n.ChildCount() {
-		if c, ok := n.Child(i); ok && !c.IsNamed() && w.kind(c) == tok {
+	for _, c := range n.Children() {
+		if !c.IsNamed() && w.kind(c) == tok {
 			return true
 		}
 	}
@@ -173,21 +172,13 @@ func (w *walker) hasToken(n treesitter.Node, tok string) bool {
 // pragma reads `pragma solidity <range>;` or `pragma <name> <value>;`.
 func (w *walker) pragma(n treesitter.Node) {
 	p := pragmaFact{Start: n.Start(), End: n.End(), Line: w.line(n.Start())}
-	for i := range n.NamedChildCount() {
-		c, ok := n.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, c := range n.NamedChildren() {
 		switch w.kind(c) {
 		case "solidity_pragma_token":
 			p.Key = "solidity"
 			p.Value = strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(w.text(c)), "solidity")), " ")
 		case "any_pragma_token":
-			for j := range c.NamedChildCount() {
-				x, ok := c.NamedChild(j)
-				if !ok {
-					continue
-				}
+			for _, x := range c.NamedChildren() {
 				switch w.kind(x) {
 				case "identifier":
 					p.Key = w.text(x)

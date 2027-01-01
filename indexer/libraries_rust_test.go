@@ -2,6 +2,7 @@ package indexer_test
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -69,4 +70,23 @@ func TestPlanLibraries_rust(t *testing.T) {
 	hold(t, held, "crates.io", "serde_json", "1.0.140", strings.Repeat("0", 64), map[string]string{"Cargo.toml": "[package]\nname = \"serde_json\"\nversion = \"1.0.140\"\n"})
 	rand8.Held = true
 	require.Equal(t, []libfetch.Planned{git, rand8, rand9, sj}, plan(), "rand 0.8.5 held; serde_json held with another hash is not")
+}
+
+// TestPlanLibraries_rustRaisedVersion: a release raised the versions of the workspace's crates and did not write
+// Cargo.lock, which still names them at the version before. Cargo builds with the library versions of that lock, and so
+// does the plan.
+func TestPlanLibraries_rustRaisedVersion(t *testing.T) {
+	files := maps.Clone(rustWorkspace)
+	for _, p := range []string{"app/Cargo.toml", "tool/Cargo.toml", "util/Cargo.toml"} {
+		files[p] = strings.Replace(files[p], "version = \"0.1.0\"", "version = \"0.2.0\"", 1)
+	}
+	plan := func(files map[string]string) []libfetch.Planned {
+		got, exit, err := indexer.PlanLibraries(context.Background(), config(t, files, "c1"), indexer.WalkSource(), &recorder{})
+		require.NoError(t, err)
+		require.Equal(t, indexer.ExitClean, exit)
+		return got
+	}
+	want := plan(rustWorkspace)
+	require.Len(t, want, 4)
+	require.Equal(t, want, plan(files))
 }

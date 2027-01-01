@@ -45,5 +45,10 @@ func (*Language) Profile() model.Profile {
 		// "The standard type hierarchy", Strings: a string is a sequence of Unicode code points, 0 to 0x10FFFF: one
 		// character is one code point, which 16 bits do not hold
 		CharacterWidth: model.CharacterWidthBits32,
+		// "Naming and binding": names refer to objects, and a name is bound again only by a binding operation on it; no
+		// value refers to a name
+		VariableAddress: model.VariableAddressNever,
+		// Python reference 3.3: an operation is supported by an object that has the method, whatever its class
+		Subtypes: model.SubtypesByShape,
 	}
 }

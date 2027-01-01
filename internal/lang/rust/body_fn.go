@@ -51,13 +51,13 @@ func (x *bx) translate() (*model.Body, error) {
 		if !ok {
 			return nil, errNoNode(tk.start)
 		}
-		if i := x.lastExpr(body, false); i >= 0 {
-			if c, ok := body.NamedChild(i); ok {
-				if x.w.kind(c) == "expression_statement" {
-					c, _ = c.NamedChild(0)
-				}
-				x.expectAt(c, x.result) // the tail is the returned value
+		children := body.NamedChildren()
+		if i := x.lastExpr(children, false); i >= 0 {
+			c := children[i]
+			if x.w.kind(c) == "expression_statement" {
+				c, _ = c.NamedChild(0)
 			}
+			x.expectAt(c, x.result) // the tail is the returned value
 		}
 		x.ret(body, x.blockValue(body, x.result))
 	}
@@ -156,8 +156,8 @@ func (x *bx) closure(n treesitter.Node, want *rt) model.ValIx {
 	var ft *rt // a closure's function type: its parameters' types and its body's (an async block's value is a future)
 	if x.w.kind(n) == "async_block" {
 		body = n // the grammar gives an async block's block no field: it is the block child
-		for i := range n.NamedChildCount() {
-			if ch, ok := n.NamedChild(i); ok && x.w.kind(ch) == "block" {
+		for _, ch := range n.NamedChildren() {
+			if x.w.kind(ch) == "block" {
 				body = ch
 			}
 		}
@@ -216,9 +216,8 @@ func (x *bx) closureParams(n treesitter.Node, sig *rt) []*rt {
 	}
 	var types []*rt
 	pos := 0
-	for i := range ps.NamedChildCount() {
-		c, ok := ps.NamedChild(i)
-		if !ok || c.IsError() {
+	for _, c := range ps.NamedChildren() {
+		if c.IsError() {
 			continue
 		}
 		pat, t := c, (*rt)(nil)

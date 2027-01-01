@@ -92,8 +92,8 @@ func (c *fragCache) parse(frag, text string) bool {
 			return false
 		}
 		n := 0
-		for i := range block.NamedChildCount() {
-			if ch, ok := block.NamedChild(i); ok && ch.Start() < end {
+		for _, ch := range block.NamedChildren() {
+			if ch.Start() < end {
 				switch kind(ch) {
 				case "line_comment", "block_comment", "empty_statement", "attribute_item":
 				default:
@@ -141,11 +141,7 @@ var fragItemKinds = map[string]bool{"const_item": true, "macro_definition": true
 // a brace call takes no `;`, the others need theirs). An attribute after the item is not part of it.
 func oneItem(root treesitter.Node, kind func(treesitter.Node) string, src string) bool {
 	n := 0
-	for i := range root.NamedChildCount() {
-		ch, ok := root.NamedChild(i)
-		if !ok {
-			return false
-		}
+	for _, ch := range root.NamedChildren() {
 		switch k := kind(ch); {
 		case k == "line_comment" || k == "block_comment":
 		case k == "attribute_item":
@@ -183,9 +179,8 @@ func findSpan(n treesitter.Node, start, end uint32) *treesitter.Node {
 	if n.Start() == start && n.End() == end {
 		return &n
 	}
-	for i := range n.NamedChildCount() {
-		c, ok := n.NamedChild(i)
-		if !ok || c.Start() > start || c.End() < end {
+	for _, c := range n.NamedChildren() {
+		if c.Start() > start || c.End() < end {
 			continue
 		}
 		if r := findSpan(c, start, end); r != nil {

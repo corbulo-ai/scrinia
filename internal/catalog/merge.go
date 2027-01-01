@@ -216,7 +216,8 @@ func (c *Catalog) resolve(callee Callee) error {
 		{"exit", func(e *Entry) bool { return e.Exit != model.LeaveInvalid }, func(e *Entry) { e.Exit = model.LeaveInvalid }},
 		{"catches", func(e *Entry) bool { return e.Catches }, func(e *Entry) { e.Catches = false }},
 		{"access", func(e *Entry) bool { return len(e.Access) > 0 }, func(e *Entry) { e.Access = nil }},
-		{"module paths", func(e *Entry) bool { return len(e.ModulePaths) > 0 }, func(e *Entry) { e.ModulePaths = nil }}} {
+		{"module paths", func(e *Entry) bool { return len(e.ModulePaths) > 0 }, func(e *Entry) { e.ModulePaths = nil }},
+		{"fields it puts", func(e *Entry) bool { return len(e.Puts) > 0 }, func(e *Entry) { e.Puts = nil }}} {
 		if err := c.keepOne(callee, es, kind.name, kind.has, kind.drop); err != nil {
 			return err
 		}
@@ -298,10 +299,13 @@ type entryContent struct {
 	Roles         []OperandRole `json:",omitempty"`
 	RolesComplete bool          `json:",omitempty"`
 	RolesVariadic bool          `json:",omitempty"`
+	Beside        bool          `json:",omitempty"`
 	Contract      bool          `json:",omitempty"`
 	Access        []Access      `json:",omitempty"`
 	TextLabels    []TextLabel   `json:",omitempty"`
+	Where         *LabelsWhere  `json:",omitempty"`
 	ModulePaths   []Endpoint    `json:",omitempty"`
+	Puts          []Put         `json:",omitempty"`
 	// Language is the language whose code calls the callee (the package's, or the entry's own): a language's effect
 	// coverage reads it
 	Language model.LanguageID `json:",omitempty"`
@@ -315,9 +319,10 @@ var entryUnread = []string{"Callee", "Source"}
 func contentOf(e *Entry) entryContent {
 	return entryContent{Pkg: e.pkg.ID, Summary: e.Summary, Labels: e.Labels, Events: e.Events, Wiring: e.Wiring,
 		ResultTypes: e.ResultTypes, Exit: e.Exit, Catches: e.Catches, Basis: e.Basis, Module: e.Module, Versions: versionsOrNil(e.Versions),
-		Roles: e.Roles, RolesComplete: e.RolesComplete, RolesVariadic: e.RolesVariadic, Contract: e.Contract, Access: e.Access,
+		Roles: e.Roles, RolesComplete: e.RolesComplete, RolesVariadic: e.RolesVariadic, Beside: e.Beside, Contract: e.Contract, Access: e.Access,
 		TextLabels:  e.TextLabels,
-		ModulePaths: e.ModulePaths, Language: entryLanguage(e)}
+		Where:       e.Where,
+		ModulePaths: e.ModulePaths, Puts: e.Puts, Language: entryLanguage(e)}
 }
 
 // entryLanguage is the language whose code calls entry e's callee: its own, else its package's.

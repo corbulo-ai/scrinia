@@ -1,0 +1,11 @@
+# rule 62: When a program is started, text from outside is only an argument, never part of the command, an option or the environment.
+# kind: proof
+# (only for a command line run through a shell: the tool asks of it that it comes from nothing outside the program, notFrom, named shell_command in the result. For which program is started, for the arguments and for the environment the graph answers: `reached` in program or second breaks the rule or has to be read)
+# names: none; os/exec.Cmd.Env is of the Go library
+# limits: "sh -c" with a text as argument is a started program and no shell_command, so it is only in the lists. The lists look at arguments 0 and 1, not at later ones, and do not tell an option ("-x") from another argument.
+# limits: the graph refuses `second` for all rows where one row has a single argument; then ask it of the calls that have two.
+# limits: `incomplete` in the lists is not "none"; prove says "not checked" of each of their rows, which is expected.
+{ starts: ops(callRole: [sink], effect: [ProcExec], op: [Call]) { total complete rows(first: 1000) { id place callRoles { kind arguments } }
+    program: cohorts(along: Origins, argument: 0, target: {input: true, threat: [remote]}) { key count exact rows(first: 100) { place name reached path } }
+    second: cohorts(along: Origins, argument: 1, target: {input: true, threat: [remote]}) { key count exact rows(first: 100) { place name reached path } } }
+  environment: fields(named: "os/exec.Cmd.Env") { total complete rows(first: 5) { name writers { total complete rows(first: 200) { place owner { name } } } } } }

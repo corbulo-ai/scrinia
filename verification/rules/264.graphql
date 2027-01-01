@@ -1,0 +1,9 @@
+# rule 264: Every value a setting can be given is one the code accepts, a wrong one is refused when it is set, and somebody reads the setting.
+# kind: proof
+# names: LoadConfig, any name with "alidate" in it, and Config as the end of the type that holds the settings, are of s3-orchestrator and grlx
+# limits: the proof: on every way after the settings are read they are checked; a way on which the reading itself failed counts too and may come out as Broken, and so does a function that only reads and leaves the check to a later one (seen in init functions). That the check covers each setting and each value is not proved.
+# limits: nobody_reads: a setting with 0 readers and a complete list is read by nobody.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ loaded: ops(callee: ["LoadConfig"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_be_checked: then(callee: ["alidate"], match: Contains, claim: EveryPath) { result witness } } }
+  nobody_reads: fields(of: "Config", in: ".") { total complete rows(first: 1000) { name place readers { total complete } } } }

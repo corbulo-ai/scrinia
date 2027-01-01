@@ -1,0 +1,36 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query types($after: String, $in: String) {
+  types(in: $in, kind: [Struct, Class]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) {
+      name place
+      fields {
+        total complete
+        rows(first: 10000) {
+          name place
+          writers { total complete rows(first: 10000) { op field { place } operands { op { op } } access { root { op } } owner { kind ...function } } }
+        }
+      }
+    }
+  }
+}
+
+query handed($name: String = "", $in: String = "") {
+  type: types(named: $name, match: Exact, in: $in) {
+    total complete
+    rows(first: 10000) {
+      name place kind
+      inherits { total complete rows(first: 10000) { name place } }
+      fields {
+        total complete
+        rows(first: 10000) {
+          name place readOnly
+          writers { total complete rows(first: 10000) { place heldLocks { objects { name } } owner { name place } } }
+        }
+      }
+      usedByFunctions { total complete rows(first: 10000) { name place } }
+    }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

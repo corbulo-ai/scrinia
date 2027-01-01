@@ -14,6 +14,8 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/codeversion"
@@ -46,14 +48,15 @@ type Language struct {
 
 // New is Ruby run by interpreter rb.
 func New(rb rbemit.Interpreter) (*front.Language, error) {
-	l, err := newLanguage(rb)
+	l, err := Hooks(rb)
 	if err != nil {
 		return nil, err
 	}
 	return front.New(l)
 }
 
-func newLanguage(rb rbemit.Interpreter) (*Language, error) {
+// Hooks is what the kit runs of Ruby (New), for a test that changes a part of it.
+func Hooks(rb rbemit.Interpreter) (*Language, error) {
 	t, err := newTable()
 	if err != nil {
 		return nil, err
@@ -143,13 +146,28 @@ func (*Language) EntryRuns(role model.CallableRole) model.EntryRuns {
 // Classify is the file's class: a test by the runners' rules (RSpec's *_spec.rb, Minitest's and Rails' *_test.rb
 // and test_*.rb, and every file under a spec/ or test/ directory: their helpers and factories), every other file
 // source.
-func (*Language) Classify(p string, _ []byte) (lang.Classification, error) {
+func (*Language) Classify(p string, content []byte) (lang.Classification, error) {
 	class := model.CodeClassSource
-	if isTestFile(p) {
+	if isTestFile(p) && !loadedCode(p, content) {
 		class = model.CodeClassTest
 	}
 	return lang.Classification{Class: class, Role: lang.RoleSource}, nil
 }
+
+// loadedCode reports a file that only its name or a folder's makes a test, under app/ or lib/, where the code lies that a
+// program loads, with nothing in it that a runner runs: lib/api/hooks/trigger_test.rb, the endpoint that sends a hook on
+// trial, and app/services/integrations/test/group_service.rb, the service behind it. A spec/ or test/ that app/ or lib/ lies
+// in is the project's or a gem's folder of tests, and everything in it is one.
+func loadedCode(p string, content []byte) bool {
+	dirs := strings.Split(path.Dir(p), "/")
+	loaded := slices.IndexFunc(dirs, func(d string) bool { return d == "app" || d == "lib" })
+	tests := slices.IndexFunc(dirs, func(d string) bool { return d == "spec" || d == "test" })
+	return content != nil && loaded >= 0 && (tests < 0 || loaded < tests) && !runnable.Match(content)
+}
+
+// runnable is what every test file of RSpec, Minitest and test-unit holds: a group or an example, a test case's class or a
+// test's method, or the runner it loads.
+var runnable = regexp.MustCompile(`(?m)\b(RSpec|Minitest|Test::Unit)\b|class\s+[A-Za-z:]+\s*<\s*[A-Za-z:]*TestCase\b|^\s*(describe|context|feature|it|specify|test)\b[ (]+["':A-Z]|^\s*def test_|require(_relative)?[ (]+["'].*(spec|test)_helper`)
 
 func isTestFile(p string) bool {
 	base := path.Base(p)
@@ -163,6 +181,9 @@ func isTestFile(p string) bool {
 	}
 	return false
 }
+
+// Decode reads one file's document (front.Decoder).
+func (*Language) Decode(b []byte) any { return decodeTree(b) }
 
 // Trees reads every file's document and translates the program (program.go).
 func (l *Language) Trees(outs []front.Output) ([]*ctree.File, error) {

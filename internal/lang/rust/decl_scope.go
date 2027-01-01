@@ -28,9 +28,8 @@ func (fw *fragWriter) items(n treesitter.Node, mod string, c *cond, inline int32
 	var out []emitter
 	var notes []treesitter.Node
 	fw.w.markGates(n)
-	for i := range n.ChildCount() {
-		x, ok := n.Child(i)
-		if !ok || !x.IsNamed() || x.IsError() || x.IsMissing() {
+	for _, x := range n.Children() {
+		if !x.IsNamed() || x.IsError() || x.IsMissing() {
 			continue
 		}
 		if m, ok := semiMacro(x, fw.w.kind); ok {
@@ -86,8 +85,8 @@ func (fw *fragWriter) isDoc(n treesitter.Node, marker string) bool {
 	if k != "line_comment" && k != "block_comment" {
 		return false
 	}
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && fw.w.kind(c) == marker {
+	for _, c := range n.NamedChildren() {
+		if fw.w.kind(c) == marker {
 			return true
 		}
 	}
@@ -96,8 +95,8 @@ func (fw *fragWriter) isDoc(n treesitter.Node, marker string) bool {
 
 // docText is a doc comment's text: its doc_comment content without the one space after the marker and the line end.
 func (fw *fragWriter) docText(n treesitter.Node) string {
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && fw.w.kind(c) == "doc_comment" {
+	for _, c := range n.NamedChildren() {
+		if fw.w.kind(c) == "doc_comment" {
 			t := strings.TrimRight(fw.w.text(c), "\r\n")
 			return strings.TrimPrefix(t, " ")
 		}
@@ -160,9 +159,8 @@ var bodyItemKinds = map[string]entryKind{"function_item": eFn, "static_item": eS
 func (w *walker) addBodyItems(n treesitter.Node, at map[uint32]string, seen map[string]int) {
 	var walk func(p treesitter.Node)
 	walk = func(p treesitter.Node) {
-		for i := range p.NamedChildCount() {
-			c, ok := p.NamedChild(i)
-			if !ok || c.IsError() || c.IsMissing() {
+		for _, c := range p.NamedChildren() {
+			if c.IsError() || c.IsMissing() {
 				continue
 			}
 			k := w.kind(c)

@@ -199,6 +199,52 @@ type Verdict struct {
 	// Way is the path the verdict's first witness names: the nodes on it from the start to its end, each once, in the
 	// order it passes them. Nil where no witness decided the verdict, or which way it goes is not known.
 	Way []string `json:"-"`
+	// IfReturns is the verdict under AssumeCallsReturn, which Assumed names the calls of, where that decides an unresolved
+	// one; nil where it does not, or the asker assumed it.
+	IfReturns *Verdict `json:"ifReturns,omitempty"`
+	// Here is what an unresolved claim is as far as this repository goes, where nothing but a type of a module that imports it
+	// leaves it open: OtherModules are the types at which such a module could change it. "" where anything else does.
+	Here         string   `json:"here,omitempty"`
+	OtherModules []string `json:"otherModules,omitempty"`
+}
+
+// HereGroup is the group of a claim's starts (GroupVerdict) whose verdict is outcome in this repository alone (Verdict.Here).
+func HereGroup(outcome string) string { return outcome + "_here" }
+
+// Whole decides claim c, which answer s leaves unresolved, by the whole of it: no path came to an end of the claim, and at each break that is
+// no premise it is known all the same that none does. Either the paths went into all that can run there (Break.Followed, and with outside,
+// where the asker takes code outside to return, Break.RestOutside), or only a type of another module could change it (Break.OtherModules):
+// modules are those types then, and the claim is decided for this repository alone. outcome is "" where the answer does not decide it.
+func Whole(c Claim, s *Section, premise func(Break) bool, outside bool) (outcome string, modules []string, err error) {
+	end, err := ClaimEnd(c)
+	if err != nil {
+		return "", nil, err
+	}
+	if len(s.Frontier) > 0 || endNamed(s, end) {
+		return "", nil, nil
+	}
+	for _, b := range s.Breaks {
+		switch {
+		case premise(b) || b.Followed || outside && b.RestOutside:
+		case len(b.OtherModules) > 0:
+			modules = append(modules, b.OtherModules...)
+		default:
+			return "", nil, nil
+		}
+	}
+	slices.Sort(modules)
+	outcome = Refuted
+	if c == ClaimEveryPath {
+		outcome = Holds
+	}
+	return outcome, slices.Compact(modules), nil
+}
+
+// endNamed reports whether a path of answer s came to an end named end, over a break or not.
+func endNamed(s *Section, end string) bool {
+	return slices.ContainsFunc(s.Nodes, func(n Node) bool {
+		return n.Kind != NodeGroup && slices.Contains(n.Attrs, Attr{Name: "end", Value: end})
+	})
 }
 
 // AssumedAt is one assumption a verdict rests on: the node (a call) it was taken at, and which.
@@ -226,8 +272,10 @@ func StartAssumed(starts []string, b Break) bool {
 
 // OutsideOnly reports a break about its own node's call that runs only code outside the repository: a no_rule break
 // (no rule and no held body: the call names no callee it can follow), or an open_dispatch break whose every candidate
-// is the dispatch node itself (none is a stored callee; a call through a function value names repository functions
-// that may run: no).
+// is the dispatch node itself or a function of a library (none is a stored callee; a call through a function value names
+// repository functions that may run: no). An open_dispatch break with nothing stored past its node is none: it says that the call may run the
+// function the question asks, or another one, which the call returning does not decide. A no_rule break is one either way:
+// what is not known of such a call, its effects too, is what the asker takes on.
 func OutsideOnly(b Break) bool {
 	if b.FarKey != b.At {
 		return false
@@ -236,7 +284,7 @@ func OutsideOnly(b Break) bool {
 	case "no_rule":
 		return true
 	case "open_dispatch":
-		return !slices.ContainsFunc(b.Candidates, func(c Edge) bool { return c.Kind != DispatchNode })
+		return b.Far != FarNoneStored && !slices.ContainsFunc(b.Candidates, func(c Edge) bool { return c.Kind != DispatchNode && !c.Outside })
 	}
 	return false
 }
@@ -253,13 +301,23 @@ const (
 	// AssumeOutsideReturns: a call on a path that runs only code outside the repository (OutsideOnly) returns
 	// normally: the path goes on after it. Every break it is taken at is listed on the verdict (Verdict.Assumed).
 	AssumeOutsideReturns Assumption = "OutsideReturns"
+	// AssumeCallsReturn: AssumeOutsideReturns, and for a claim that some path reaches a target also every other call on
+	// that path whose callee is not known (OwnCall) returns normally. What it runs does not matter there: whatever it
+	// is, the path goes on after it. A claim about every path, and that no path reaches a target, rest on what such a
+	// call runs: for them it is AssumeOutsideReturns alone.
+	AssumeCallsReturn Assumption = "CallsReturn"
 	// AssumedStart: the call a path question starts at runs only code outside the repository through an open dispatch
 	// (StartAssumed) and returns normally: never stated by the asker, always listed on the verdict it is taken for.
 	AssumedStart Assumption = "Start"
 )
 
 // Valid reports an assumption an asker may state.
-func (a Assumption) Valid() bool { return a == AssumeOutsideReturns }
+func (a Assumption) Valid() bool { return a == AssumeOutsideReturns || a == AssumeCallsReturn }
+
+// OwnCall reports a break about what its own node's call runs: no rule says it, or its callee is not known.
+func OwnCall(b Break) bool {
+	return b.FarKey == b.At && (b.Kind == "no_rule" || b.Kind == "open_dispatch")
+}
 
 // Decide is the verdict of claim c on path answer s, whose trajectory groups by end are groups (end node id → its
 // group ids) and in which the ends named by the claim that a path reached crossing no break are clean (end node ids).
@@ -290,12 +348,7 @@ func Decide(c Claim, s *Section, groups map[string][]string, clean []string, pre
 		reasons = append(reasons, "frontier at "+f.At)
 	}
 	whole := len(reasons) == 0
-	named := false
-	for _, nd := range s.Nodes {
-		if nd.Kind != NodeGroup && slices.Contains(nd.Attrs, Attr{Name: "end", Value: end}) {
-			named = true
-		}
-	}
+	named := endNamed(s, end)
 	for _, id := range clean {
 		v.Witness = append(v.Witness, groups[id]...)
 	}

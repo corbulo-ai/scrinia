@@ -89,11 +89,12 @@ func (gr *Graph) useLifeUnit(next unitCharge) {
 // callables) is added at its element size. TestHeldGraph_lifetimeCachesCharged holds the whole charge within
 // requireChargeNearLive's band of the live heap the caches add.
 const (
-	callersEntryBytes0     = 57  // a callable's caller sites: its at map entry and callersOf record, without its sites
-	bindsEntryBytes0       = 368 // a call's bound callees: its sites map entry, siteBinds record and its own small map
-	bindsOwnerBytes        = 24  // each callable a call binds: its list's allocation
-	keyWritersEntryBytes   = 141 // a key's writer rows: its sync.Map entry (read and dirty maps, boxed key and value)
-	dispatchAuxEntryBytes0 = 66  // a callable's dispatched rows' aux bits: its aux map entry and slice header, without its nodes
+	callersEntryBytes0     = 57                       // a callable's caller sites: its at map entry and callersOf record, without its sites
+	bindsEntryBytes0       = 368                      // a call's bound callees: its sites map entry, siteBinds record and its own small map
+	bindsOwnerBytes        = 24                       // each callable a call binds: its list's allocation
+	keyWritersEntryBytes   = 141                      // a key's writer rows: its sync.Map entry (read and dirty maps, boxed key and value)
+	ownersEntryBytes       = keyWritersEntryBytes + 8 // a call target's writers of a key: as keyWritersEntryBytes, its key 8 bytes more
+	dispatchAuxEntryBytes0 = 66                       // a callable's dispatched rows' aux bits: its aux map entry and slice header, without its nodes
 	// each node of it: a dispatchAuxAt is 12 bytes, allocated in size classes of 16 bytes or less per element
 	dispatchAuxAtBytes = 16
 )

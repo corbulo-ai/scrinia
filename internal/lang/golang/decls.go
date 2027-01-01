@@ -38,7 +38,7 @@ type declTrans struct {
 var directiveLine = regexp.MustCompile(`^//[a-z0-9]+:[a-z0-9]`)
 
 func (d *declTrans) site(n ast.Node) model.Site {
-	return model.Site{Start: uint32(d.t.offset(n.Pos())), End: uint32(d.t.offset(n.End()))}
+	return model.Site{Start: uint32(d.t.offset(n.Pos())), End: uint32(d.t.offset(d.t.end(n)))}
 }
 
 func (d *declTrans) prov() model.Provenance {
@@ -177,7 +177,7 @@ func (t *unitTrans) newDeclTrans(fi int, f *ast.File) (*declTrans, error) {
 	if err != nil {
 		return nil, err
 	}
-	h := model.FileHeader{Lang: ID, Semantics: model.UnitImportsStated | model.UnitSettableStated | model.UnitPlainKeys, Access: model.DeclaredAccessStated, Values: model.DeclaredValuesStated, Signatures: model.DeclaredSignaturesStated, Expansions: model.DeclaredExpansionsStated, Discards: model.DeclaredDiscardsStated, Class: lf.Class, Size: size, NonBlank: lang.NonBlankLines(content), Content: lf.Content, Cond: model.NoCond}
+	h := model.FileHeader{Lang: ID, Semantics: model.UnitImportsStated | model.UnitSettableStated | model.UnitPlainKeys | model.UnitTurnsStated | model.UnitPrintsStated, Access: model.DeclaredAccessStated, Values: model.DeclaredValuesStated, Signatures: model.DeclaredSignaturesStated, Expansions: model.DeclaredExpansionsStated, Discards: model.DeclaredDiscardsStated, Class: lf.Class, Size: size, NonBlank: lang.NonBlankLines(content), Content: lf.Content, Cond: model.NoCond}
 	d := &declTrans{t: t, f: f, fb: translate.NewFile(h, lang.LineStarts(content)), st: newStats(), path: lf.Path,
 		base: path.Base(lf.Path), docs: map[*ast.CommentGroup]bool{},
 		outside: !t.internal() && lf.Class != model.CodeClassTest}
@@ -212,6 +212,42 @@ func (t *unitTrans) typeDeclKey(tn *types.TypeName) (key model.KeyHash, ok bool,
 	return key, false, nil
 }
 
+// syntaxGap states that what is declared at s is not known.
+func (d *declTrans) syntaxGap(s model.Site) {
+	d.fb.AddOpaque(model.OpaqueSpec{Kind: model.OpaqueSyntaxGap, Reason: model.ReasonParseRecovery,
+		Construct: model.ConstructID{Lang: ID, Row: rD14}, Open: model.LayerDecl, Site: s, Sym: model.NoSym})
+	d.st.Rows[rD14]++
+}
+
+// brokenDecls states a gap for each syntax error of the file outside a BadDecl: from it to the next declaration that
+// was read, or the file's end. The parser gives most broken declarations as sound ones (func ) { is a function named _,
+// a missing brace a longer body) and passes over what follows them, whole functions too.
+func (d *declTrans) brokenDecls() {
+	to := 0 // the end of the last gap
+	for _, at := range d.t.broken[d.path] {
+		if at < to {
+			continue
+		}
+		end, bad := len(d.t.content[d.path]), false
+		for _, decl := range d.f.Decls {
+			from := d.t.offset(decl.Pos())
+			if _, ok := decl.(*ast.BadDecl); ok && from <= at && at < d.t.offset(d.t.end(decl)) {
+				bad = true
+				break
+			}
+			if from > at {
+				end = from
+				break
+			}
+		}
+		if bad {
+			continue
+		}
+		to = end
+		d.syntaxGap(model.Site{Start: uint32(at), End: uint32(end)})
+	}
+}
+
 // translateFile builds one file's declaration fragment and its init scope body (a sub-unit's work).
 func (t *unitTrans) translateFile(fi int, f *ast.File, bodyInputs map[string][32]byte, shapes map[*ast.FuncDecl]*bodyShape) ([]byte, error) {
 	d, err := t.newDeclTrans(fi, f)
@@ -238,11 +274,10 @@ func (t *unitTrans) translateFile(fi int, f *ast.File, bodyInputs map[string][32
 			// the parser skips to the next import, const, type or var keyword (go/parser parseDecl), so the
 			// skipped text may hold functions and methods: the package's method sets are not all known (link
 			// hiddenDecls)
-			d.fb.AddOpaque(model.OpaqueSpec{Kind: model.OpaqueSyntaxGap, Reason: model.ReasonParseRecovery,
-				Construct: model.ConstructID{Lang: ID, Row: rD14}, Open: model.LayerDecl, Site: d.site(x), Sym: model.NoSym})
-			d.st.Rows[rD14]++
+			d.syntaxGap(d.site(x))
 		}
 	}
+	d.brokenDecls()
 	var bodies []lang.NamedBody
 	initRow := uint32(0)
 	if len(vars) > 0 && t.inits {
@@ -250,7 +285,7 @@ func (t *unitTrans) translateFile(fi int, f *ast.File, bodyInputs map[string][32
 			Type: model.NoType, Cond: model.NoCond, Value: model.NoLit, Target: model.NoSym, Flags: model.DeclHasBody}, "", d.base, 0)
 		var src []byte
 		for _, v := range vars {
-			src = append(src, t.content[d.path][t.offset(v.Pos()):t.offset(v.End())]...)
+			src = append(src, t.content[d.path][t.offset(v.Pos()):t.offset(t.end(v))]...)
 		}
 		rows, err := lang.Offset32(len(d.fb.Fragment().Callables.Decl))
 		if err != nil {

@@ -1,0 +1,9 @@
+# rule 210: The test comes before the use.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that after a text was turned into a number or into fields, no element or field is used before something was compared. Any comparison counts, not only one of the error, and the use may be of something else.
+# limits: Uses without any test before them are under unguarded; that a test of the same value stands behind its use is not asked.
+# checked: on two repositories, no Broken and no Safe if: all results Safe.
+{ read_in: ops(callee: ["encoding/json.Unmarshal", "strconv.Atoi", "strconv.ParseInt", "strconv.ParseUint"], match: Exact, op: [Call]) { total complete rows(first: 300) { id place callee { name } owner { name }
+    never_used_before_the_test: then(op: [FieldRead, ElemRead, ElemWrite, Slice], claim: SomePath, before: {op: [Operator]}) { result witness } } }
+  unguarded: ops(mayPanic: [IndexRange, SliceRange], unguardedBy: Bounds) { total complete rows(first: 200) { place source owner { name } } } }

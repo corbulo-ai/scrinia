@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/mod/sumdb/dirhash"
 
+	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/libfetch"
 )
 
@@ -74,6 +75,9 @@ func (r *fakeRegistry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
 		return
 	}
+	if strings.HasPrefix(req.URL.Path, "/simple/") {
+		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
+	}
 	_, _ = w.Write(b)
 }
 
@@ -95,7 +99,7 @@ func wiping(t *testing.T) (dir string, r *fakeRegistry) {
 	was := public
 	public = serversAt(srv.URL)
 	t.Cleanup(func() { public = was })
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	t.Setenv("GOPROXY", "https://proxy.golang.org,direct")
 	t.Setenv("GOPRIVATE", "")
 	t.Setenv("GONOPROXY", "")
@@ -132,7 +136,7 @@ func TestIndex_libraries(t *testing.T) {
 
 	_, errs, code = scrinia(t, "remove", dir)
 	require.Zero(t, code, errs)
-	left, err := filepath.Glob(filepath.Join(os.Getenv(envHome), "libraries", "*"))
+	left, err := filepath.Glob(filepath.Join(os.Getenv(local.EnvHome), "libraries", "*"))
 	require.NoError(t, err)
 	require.Empty(t, left)
 }
@@ -155,7 +159,7 @@ func TestIndex_librariesNotFetched(t *testing.T) {
 			c.set(t, r)
 			_, errs, code := scrinia(t, with("index", dir)...)
 			require.Zero(t, code, errs)
-			logs, err := filepath.Glob(filepath.Join(os.Getenv(envHome), "runs", "*", "*", "libraries.txt"))
+			logs, err := filepath.Glob(filepath.Join(os.Getenv(local.EnvHome), "runs", "*", "*", "libraries.txt"))
 			require.NoError(t, err)
 			for _, l := range logs {
 				b, err := os.ReadFile(l)

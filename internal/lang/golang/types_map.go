@@ -2,6 +2,7 @@ package golang
 
 import (
 	"go/types"
+	"sync"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/translate"
@@ -59,11 +60,29 @@ func noMembers(x *types.Named) model.TypeFlags {
 // to it, are empty (types.NewMethodSet: promoted methods included), and below which no value may have one: every
 // field, element, key and pointee type, at any depth, is a basic type or a composite of them, or a named type of
 // the same kind (fmt and encoding/json call the methods of the values below what they are handed).
-func noMethods(x *types.Named) model.TypeFlags {
-	if !methodless(x, map[types.Type]bool{}) {
-		return 0
+func (m *methodSets) noMethods(x *types.Named) model.TypeFlags {
+	if none, ok := m.none.Load(x); ok {
+		return none.(model.TypeFlags)
 	}
-	return model.TypeNoMethods
+	none := model.TypeFlags(0)
+	if methodsProbe != nil {
+		methodsProbe(x)
+	}
+	if methodless(x, map[types.Type]bool{}) {
+		none = model.TypeNoMethods
+	}
+	m.none.Store(x, none)
+	return none
+}
+
+// methodsProbe, when set (tests only), is called with every type noMethods looks through.
+var methodsProbe func(x *types.Named)
+
+// methodSets keeps what noMethods found of a unit's named types: a body names a type once per value of it, and a
+// method set takes as long to make as the type has methods (an application type with thousands of them, named in each).
+// Bodies translate concurrently.
+type methodSets struct {
+	none sync.Map // *types.Named → its model.TypeFlags (noMethods)
 }
 
 // methodless reports whether no value of typ, nor any value below it, may have a method (seen: the types on the
@@ -139,7 +158,7 @@ func (u *unitTrans) mapType(t translate.Tables, expand bool, typ types.Type) mod
 			return t.Type(spec)
 		}
 		spec.Kind, spec.Sym = model.TypeNamed, t.Sym(u.typeSym(x.Obj()))
-		spec.Flags |= noNil(x) | noMembers(x) | noMethods(x)
+		spec.Flags |= noNil(x) | noMembers(x) | u.methods.noMethods(x)
 		if x.Obj().Pkg() == nil && x.Obj().Name() == "error" {
 			spec.Flags |= model.TypeError
 		}
@@ -303,4 +322,52 @@ func under(t types.Type) types.Type {
 		return nil
 	}
 	return types.Unalias(t).Underlying()
+}
+
+// signatureOf is the signature of a value of type t that can be called, or nil. A value of a type parameter can be where every type that its
+// constraint allows is a function of one signature (the constraint's core type): f in func use[F func(int) error](f F) { f(1) }.
+func signatureOf(t types.Type) *types.Signature {
+	if t == nil {
+		return nil
+	}
+	p, ok := types.Unalias(t).(*types.TypeParam)
+	if !ok {
+		s, _ := under(t).(*types.Signature)
+		return s
+	}
+	return signatureIn(p.Constraint(), map[types.Type]bool{})
+}
+
+// signatureIn is the one signature of the types that constraint t allows, or nil.
+func signatureIn(t types.Type, seen map[types.Type]bool) *types.Signature {
+	if seen[t] {
+		return nil
+	}
+	seen[t] = true
+	i, ok := under(t).(*types.Interface)
+	if !ok {
+		s, _ := under(t).(*types.Signature)
+		return s
+	}
+	var one *types.Signature
+	for e := range i.EmbeddedTypes() {
+		of := e
+		if u, ok := types.Unalias(of).(*types.Union); ok {
+			for k := range u.Len() {
+				s := signatureIn(u.Term(k).Type(), seen)
+				if s == nil || one != nil && !types.Identical(one, s) {
+					return nil
+				}
+				one = s
+			}
+			continue
+		}
+		if s := signatureIn(of, seen); s != nil { // another part of the constraint narrows it: comparable, methods
+			if one != nil && !types.Identical(one, s) {
+				return nil
+			}
+			one = s
+		}
+	}
+	return one
 }

@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/corbulo-ai/scrinia/internal/graphaccess"
+	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/query"
 )
 
@@ -55,6 +56,9 @@ func (gr *Graph) runOnce(ctx context.Context, d *Desc, starts []uint32, code Cod
 	return gr.observed(ctx, d, func(live *liveCounters) (*Result, error) {
 		r := gr.newRun(d)
 		r.live, r.mask, r.ctx, r.share = live, mk, ctx, share
+		if d.routes() {
+			r.fuse = &routesWork
+		}
 		r.res.TestCode = code == WithTestCode
 		if len(starts) == 0 {
 			// the start predicate is tested through the run: it reads the attributes decoded when tested and records
@@ -203,7 +207,7 @@ func (r *run) atStart(f fact) bool {
 
 func (r *run) loop(ctx context.Context) (*Result, error) {
 	r.ctx = ctx
-	for len(r.queue) > 0 {
+	for len(r.queue) > 0 || r.retold() || r.takeLast() {
 		if r.res.Expanded&1023 == 0 {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -211,8 +215,21 @@ func (r *run) loop(ctx context.Context) (*Result, error) {
 			if err := r.charge(); err != nil {
 				return nil, err
 			}
+			if r.fuse != nil {
+				if n := r.scanSteps() - r.last.from; n > r.fuse.Value {
+					if r.tabulating() {
+						return nil, &capacity.FuseError{Limit: r.fuse.ID, At: n, Max: r.fuse.Value}
+					}
+					r.stopped = true
+					r.pastWork()
+					break
+				}
+			}
 		}
 		f := r.queue[0]
+		if r.pastNearest(f) {
+			break
+		}
 		r.queue = r.queue[1:]
 		r.res.Expanded++
 		r.expanding, r.chained = f.node, false
@@ -222,6 +239,7 @@ func (r *run) loop(ctx context.Context) (*Result, error) {
 			return nil, r.err
 		}
 		if r.stopsAt(f) || r.pastStarts() || r.broke() || r.arrivedAll() {
+			r.stopped = true
 			r.outside = append(r.outside, r.queue...) // not expanded: the answer's frontier (Desc.StopUnlessEnds, StopPastStarts, StopAtBreak, Sinks)
 			r.queue = nil
 		}
@@ -232,6 +250,27 @@ func (r *run) loop(ctx context.Context) (*Result, error) {
 		return nil, err
 	}
 	return r.res, nil
+}
+
+// routesWork is the work the routes question may take.
+var routesWork = capacity.Limit{ID: capacity.RoutesWork, Value: capacity.Constant(capacity.RoutesWork)}
+
+// detailPastWork is the detail of the break where a question ended at its work and not at its last fact.
+const detailPastWork = "where the routers go was followed for as long as this question may take, and not to the end: a path in front of " +
+	"a route, or a route of a router mounted elsewhere, may be missing"
+
+// pastWork ends the question at the work it may take (fuse): what it found stands, and each start breaks there, so that no answer of it
+// is complete. What was left to expand is no frontier: each of its facts would hold the calls it was entered by, all of them, to go on
+// from, and going on would end here again.
+func (r *run) pastWork() {
+	if r.last.begun != nil {
+		r.pastLast()
+		return
+	}
+	for _, s := range r.res.Starts {
+		r.brkKey("work", ResBreak{At: s, Kind: "absent", Reason: model.ReasonBudget, Detail: detailPastWork})
+	}
+	r.queue = nil
 }
 
 // meter is the charge of a share's sub-query tabulations as they grow (NewChargedSubShare): every tabulation run of the
@@ -360,6 +399,9 @@ func (r *run) propagate(e entryKey, n uint32, lane uint8, read uint32) {
 // not expanded; its fact is the frontier a continuation resumes from (a stop by the question's own scope is
 // no break: nothing is missing past it, the question chose not to go on).
 func (r *run) step(e entryKey, n uint32, lane uint8, read uint32) {
+	if m := r.memo; m != nil {
+		defer m.resume(m.pause())
+	}
 	r.reach(e, n, lane, read, r.tabulating() || (r.inScope(n) && !r.halting && r.admits(n) && !r.barred(n)))
 }
 
@@ -429,6 +471,9 @@ func (r *run) reach(e entryKey, n uint32, lane uint8, read uint32, expand bool) 
 	if r.routes != nil {
 		r.routes.at = r.routes.cur
 	}
+	if r.keepLast(f) {
+		return
+	}
 	r.queue = append(r.queue, f)
 }
 
@@ -444,14 +489,20 @@ func (r *run) expand(f fact) {
 		l.cur, l.entry = l.ids[factKey{f.entry, f.node, f.lane, f.read, f.obj}], e
 		l.at, l.edge = l.cur, query.NoRoute
 	}
+	if r.again(f) {
+		return
+	}
+	scanned := r.res.Scanned
+	defer func() { r.recorded(f, scanned) }()
 	steps := 0
 	r.factObj, r.factRead, r.factEntry, r.factNow = f.obj, f.read, f.entry, f
 	defer func() { r.factObj, r.factRead, r.factEntry, r.factNow = noObj, noRead, rootEntry, fact{} }()
 	passed := r.passed(f.read, n) // a write to another object: only the step past it is taken
 	atVariable := r.atVariable(f.read, n)
+	r.memo.begin(n)
 	for i := range d.Rules {
 		ru := &d.Rules[i]
-		if passed && ru.Object != ObjectPast || atVariable && ru.Fam != FamCellWrites || !in(ru.InLanes, f.lane) || !ru.Context.holds(e) || !r.holds(&ru.From, n) {
+		if passed && ru.Object != ObjectPast || atVariable && ru.Fam != FamCellWrites || !in(ru.InLanes, f.lane) || !ru.Context.holds(e) || !r.holdsAt(i, &ru.From, n) {
 			continue
 		}
 		r.meetsUnparsed(ru, f)
@@ -500,6 +551,7 @@ func (r *run) expand(f fact) {
 			}
 			r.candidateGap(n, m, a, k)
 			if ru.Label == Pop && d.MatchSites && e != rootEntry {
+				r.entryAsked()
 				// a Pop under an entry enters its summary, and leaves only through the sites that entered it: the
 				// same arrival a later entry's replay of the summary takes (pops)
 				pa := popAt{node: n, lane: f.lane, read: f.read, obj: f.obj, state: r.routeState()}
@@ -565,7 +617,7 @@ func (r *run) expand(f fact) {
 	}
 	for i := range d.Ends {
 		er := &d.Ends[i]
-		if !er.LibraryInput && (!er.Alone || steps == 0) && (!er.Whole || gr.wholeValue(f.read)) && (!er.UnlessBuilt || gr.memberMade(f.read, n) == madeNone) && (!er.MemberZero || gr.memberMade(f.read, n) == madeZero) && in(er.InLanes, f.lane) && er.Context.holds(e) && r.holds(&er.When, n) {
+		if !er.LibraryInput && (!er.Alone || steps == 0) && (!er.Whole || gr.wholeValue(f.read)) && (!er.UnlessBuilt || gr.memberMade(f.read, n) == madeNone) && (!er.MemberZero || gr.memberMade(f.read, n) == madeZero) && (!er.Reference || !pathNames(gr.memberPath(f.read), derefMember)) && in(er.InLanes, f.lane) && er.Context.holds(e) && r.holdsAt(len(d.Rules)+i, &er.When, n) {
 			if at, ok := r.endNode(f, er); ok {
 				if er.Past && r.atStart(f) {
 					// at a start itself: not an end of the answer; the run's record keeps it, so a source whose own

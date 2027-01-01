@@ -1,0 +1,46 @@
+rows: 97 101 103 109
+why: a type alias written with object types declares their members, as an interface does: its properties are fields and
+     its methods interface methods, each named on the alias, of the declared type. In an intersection those of every
+     object type written in it, in order, a name once (the first); what a term only names (Named) is that type's own and
+     is not declared again. A generic alias declares its members with its type parameters in their types. An object type
+     inside a member's type has no name, so its members are declared nowhere. A union and a mapped type declare no member: which
+     members a value has is not one list, or needs evaluation (a gap); the mapped type keeps its unresolved record.
+-- a.ts --
+interface Named { n: string }
+type One = { readonly a: number; b?(x: string): void; c: { inner: string } };
+type Both = Named & { d: One } & ({ e: string; d: string });
+type Gen<T> = { item: T };
+type Either = { f: string } | { g: string };
+type Mapped = { [K in keyof Named]: Named[K] };
+-- want decls a.ts --
+file a.ts package a.ts class Source cond - dialect 1
+d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
+d1 TypeDecl.Interface Named : interface{n string} [TypeOnly] (Syntax, Exact)
+d2 Field.Named n recv Named : string parent d1 order 0 [Exported] (Syntax, Exact)
+d3 TypeDecl.Alias One : interface{readonly a float64; b? func(string) void; c interface{inner string}} [TypeOnly] (Syntax, Exact)
+d4 Field.Named a recv One : float64 parent d3 order 0 [Exported ReadOnly] (Syntax, Exact)
+d5 Callable.InterfaceMethod b recv One : func(string) void parent d3 [Exported] (Syntax, Exact)
+d6 Field.Named c recv One : interface{inner string} parent d3 order 1 [Exported] (Syntax, Exact)
+d7 TypeDecl.Alias Both : a.ts.Named & interface{d a.ts.One} & interface{e string; d string} [TypeOnly] (Syntax, Exact)
+d8 Field.Named d recv Both : a.ts.One parent d7 order 0 [Exported] (Syntax, Exact)
+d9 Field.Named e recv Both : string parent d7 order 1 [Exported] (Syntax, Exact)
+d10 TypeDecl.Alias Gen : interface{item T} [Generic TypeOnly] (Syntax, Exact)
+d11 TypeParam T parent d10 order 0 (Syntax, Exact)
+d12 Field.Named item recv Gen : T parent d10 order 0 [Exported] (Syntax, Exact)
+d13 TypeDecl.Alias Either : interface{f string} | interface{g string} [TypeOnly] (Syntax, Exact)
+d14 TypeDecl.Alias Mapped : ? [TypeOnly] (Syntax, Exact)
+unresolved Type { [K in keyof Named]: Named[K] } MissingType
+visibility d1 Private
+visibility d2 Public
+visibility d3 Private
+visibility d4 Public
+visibility d5 Public
+visibility d6 Public
+visibility d7 Private
+visibility d8 Public
+visibility d9 Public
+visibility d10 Private
+visibility d12 Public
+visibility d13 Private
+visibility d14 Private
+callable d0 role Init

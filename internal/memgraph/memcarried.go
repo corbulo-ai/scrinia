@@ -19,6 +19,8 @@ type carriedObjects struct {
 	held map[uint32]bool
 	// inElements are the held ones reached through an element of a collection
 	inElements map[uint32]bool
+	// stray are the ones given to a statement that is not modelled: it may store them anywhere
+	stray map[uint32]bool
 	// handed are, per object, the operands it is given as by a route other than a member write, a package variable's
 	// write or a member copy: a call's, a closure's
 	handed map[uint32][]handedTo
@@ -67,6 +69,10 @@ type madeObjects struct {
 // detailHeldMember is the detail of the break at the exit of a function that leaves the value in an object another holds.
 const detailHeldMember = "the value is left in a member of an object another object holds: a caller's read through that object is not followed"
 
+// detailHeldStray is the detail of the break at the exit of a function that gave the collection the value is in to a
+// statement that is not modelled.
+const detailHeldStray = "the collection the value is in is given to a statement that is not modelled: where it puts it is not followed"
+
 // detailMembersCopied is the detail of the break at a member copy of the object the value is in.
 const detailMembersCopied = "the members of the object holding the value are copied into another object: a read of the copy is not followed"
 
@@ -82,7 +88,10 @@ const detailElementCandidate = "a collection's elements are followed together: t
 func (r *run) heldOn(f *fnInfo, n, id uint32, c cellKey, os []uint32) []leaving {
 	carried := r.gr.carriedOf(f)
 	if elementsCell(c) {
-		os = slices.DeleteFunc(slices.Clone(os), func(o uint32) bool { return r.inDeclared(f, o) })
+		os = slices.DeleteFunc(slices.Clone(os), func(o uint32) bool { return r.inDeclared(f, o) && r.elemsStored(f, n) })
+	}
+	if elementsCell(c) && slices.ContainsFunc(os, func(o uint32) bool { return carried.stray[o] }) {
+		r.forwardBreak(n, id, model.ReasonUnsupportedConstruct, detailHeldStray)
 	}
 	if !slices.ContainsFunc(os, func(o uint32) bool { return carried.held[o] }) {
 		return nil
@@ -92,6 +101,14 @@ func (r *run) heldOn(f *fnInfo, n, id uint32, c cellKey, os []uint32) []leaving 
 		r.forwardBreak(n, id, model.ReasonNotBuilt, detailHeldMember)
 	}
 	return out
+}
+
+// elemsStored reports whether the state at memory node n of f is a store's into the elements of a declaration, by a
+// stored row (FamElemsWrite): what is stored there is then followed from the declaration's elements. A collection made
+// first and put into the field after has no such row for what was put into it.
+func (r *run) elemsStored(f *fnInfo, n uint32) bool {
+	mk := f.keys[n-f.off[2]]
+	return mk.kind == model.MemDef && len(r.gr.elemsTo(f.value(mk.ref))) > 0
 }
 
 // inDeclared reports whether object o of f is one a declared field holds, wherever f reads or stores it: a collection's
@@ -204,14 +221,14 @@ func (gr *Graph) carriedWrite(n uint32) bool {
 func (gr *Graph) carriedOf(f *fnInfo) *carriedObjects {
 	f.carriedOnce.Do(func() {
 		f.carried = carriedIn(gr, f)
-		gr.lifeGrew(int64(len(f.carried.held)+len(f.carried.replaced)+len(f.carried.kept)+len(f.carried.inElements)+2*len(f.carried.handed)+len(f.carried.assigned)+4*len(f.carried.copies)) * carriedEntryBytes)
+		gr.lifeGrew(int64(len(f.carried.held)+len(f.carried.replaced)+len(f.carried.kept)+len(f.carried.inElements)+len(f.carried.stray)+2*len(f.carried.handed)+len(f.carried.assigned)+4*len(f.carried.copies)) * carriedEntryBytes)
 	})
 	return f.carried
 }
 
 func carriedIn(gr *Graph, f *fnInfo) *carriedObjects {
 	x, b := f.x, f.b
-	c := &carriedObjects{held: map[uint32]bool{}, replaced: map[uint32]bool{}, from: map[uint32][]int{}, kept: map[uint32]bool{}, unnamed: map[uint32]bool{}, inElements: map[uint32]bool{}, handed: map[uint32][]handedTo{}, assigned: map[model.SetID]int{}}
+	c := &carriedObjects{held: map[uint32]bool{}, replaced: map[uint32]bool{}, from: map[uint32][]int{}, kept: map[uint32]bool{}, unnamed: map[uint32]bool{}, inElements: map[uint32]bool{}, stray: map[uint32]bool{}, handed: map[uint32][]handedTo{}, assigned: map[model.SetID]int{}}
 	var given map[uint32][]uint32 // a local → the values it is given, made on first need
 	var made map[uint32]uint32    // an op → the object it makes, likewise
 	members := func(s model.SetID, ok bool) []uint32 {
@@ -256,6 +273,15 @@ func carriedIn(gr *Graph, f *fnInfo) *carriedObjects {
 					c.unnamed[call] = true
 				}
 			}
+			continue
+		}
+		if k == model.OpOpaqueStmt {
+			prepare()
+			model.ValueOperands(b, i, func(v model.OpIx, _ uint32) {
+				for _, o := range madeAt(f, uint32(v), given, made).objs {
+					c.stray[o] = true
+				}
+			})
 			continue
 		}
 		if k == model.OpCopyMembers {

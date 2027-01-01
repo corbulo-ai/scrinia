@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
@@ -737,7 +739,7 @@ func TabulationMismatches(ctx context.Context, gr *Graph, name string, lim *capa
 		for i, s := range group {
 			sets[i] = []uint32{s}
 		}
-		answers, _, _, err := gr.wholeTab(ctx, d, sets, func(ResBreak) bool { return true })
+		answers, _, _, err := gr.wholeTab(ctx, d, sets, func(ResBreak) bool { return true }, nil)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -779,4 +781,119 @@ func TabulationMismatches(ctx context.Context, gr *Graph, name string, lim *capa
 		differ("relation", s, alone[s], slices.Compact(got[s]))
 	}
 	return mismatches, rows, nil
+}
+
+// ReadFromStart is what a per-start in predicate reads of answer a for its start i, asked of reader rd.
+func ReadFromStart(ctx context.Context, rd query.Reader, a *query.Section, i int) (*query.Section, error) {
+	r, ok := rd.(*reader)
+	if !ok {
+		return nil, fmt.Errorf("a reader of kind %T", rd)
+	}
+	own, err := r.answerOf(ctx, a, i)
+	if err != nil {
+		return nil, err
+	}
+	return newStartsAnswer(own).from(own.Query.Starts[0]), nil
+}
+
+// UsesFuse sets the steps the wiring run's router uses may take (RouterUsesWork) until restore; negative: none.
+func UsesFuse(n int64) (restore func()) {
+	usesFuse = n
+	return func() { usesFuse = 0 }
+}
+
+// WrapsFuse sets the steps the wiring run's middleware chains may take (WrapsWork) until restore; negative: none.
+func WrapsFuse(n int64) (restore func()) {
+	wrapsFuse = n
+	return func() { wrapsFuse = 0 }
+}
+
+// RoutesWork sets the steps the routes question may take until restore.
+func RoutesWork(n int64) (restore func()) {
+	was := routesWork.Value
+	routesWork.Value = n
+	return func() { routesWork.Value = was }
+}
+
+// UnparsedNaming asks of every node which unparsed places can name it, with what other nodes left in the memo (unparsedNaming), then
+// alone. It returns the nodes where the two differ, how many nodes have a place, and how many questions the memo holds.
+func UnparsedNaming(gr *Graph) (differ []uint32, named, held int) {
+	shared := make([][2][]unitAbsence, len(gr.Kinds))
+	for n := range gr.Kinds {
+		shared[n] = [2][]unitAbsence{gr.unparsedOf(uint32(n), false), gr.unparsedOf(uint32(n), true)}
+	}
+	gr.unparsedNaming.Range(func(any, any) bool { held++; return true })
+	same := func(a, b unitAbsence) bool { return a.node == b.node && a.detail == b.detail }
+	for n := range gr.Kinds {
+		for i, tests := range []bool{false, true} {
+			gr.unparsedNaming.Clear()
+			alone := gr.unparsedOf(uint32(n), tests)
+			if len(alone) > 0 {
+				named++
+			}
+			if !slices.EqualFunc(shared[n][i], alone, same) {
+				differ = append(differ, uint32(n))
+			}
+		}
+	}
+	return differ, named, held
+}
+
+// PlacedNodes shows every node of the graph anew, then three times through the kept ones (placedNodes) with what a reader may do to a
+// node it was given in between: which nodes were not shown the same, and how many are kept.
+func (gr *Graph) PlacedNodes(ctx context.Context) (other []uint32, kept int, err error) {
+	for round := range 3 {
+		for n := range uint32(len(gr.Kinds)) {
+			want, err := gr.placeNode(ctx, n)
+			if err != nil {
+				continue // a node of no kind is shown nowhere
+			}
+			got, err := gr.place(ctx, n)
+			if err != nil {
+				return nil, 0, err
+			}
+			if !reflect.DeepEqual(want, got) {
+				other = append(other, n)
+			}
+			if gr.Kinds[n] != KindGeneration { // one node for all, which nobody changes in place
+				got.Attrs = append(got.Attrs, query.Attr{Name: "end", Value: strconv.Itoa(round)})
+				slices.Reverse(got.Attrs)
+			}
+		}
+	}
+	for i := range gr.shown.slots {
+		if gr.shown.slots[i].Load() != nil {
+			kept++
+		}
+	}
+	return other, kept, nil
+}
+
+// OtherModulesOfDeclared are the interfaces that a gap at each call of a mere declaration names, and how many such calls there are.
+func OtherModulesOfDeclared(gr *Graph) (named []string, calls int) {
+	for n, k := range gr.Kinds {
+		if k != KindValue {
+			continue
+		}
+		declared := false
+		gr.Fwd.Edges(uint32(n), graphaccess.FamLink, func(e uint32) {
+			declared = declared || callKinds[gr.Fwd.Kind[e]] && gr.Kinds[gr.Fwd.To[e]] != KindCallable
+		})
+		if declared {
+			calls++
+			named = append(named, gr.otherModules(ResBreak{At: uint32(n), Kind: "no_rule", Reason: model.ReasonOutsideCode})...)
+		}
+	}
+	return named, calls
+}
+
+// ClosedInterfaces are the interfaces of the repository whose calls run only what the repository has.
+func ClosedInterfaces(gr *Graph) (out []string) {
+	for x := range gr.closedHere {
+		if k := gr.ownInterface(x); !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
 }

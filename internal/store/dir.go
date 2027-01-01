@@ -29,6 +29,8 @@ import (
 type Dir struct {
 	Root string
 	Pins *Pins // when set, every blob this writer puts or reuses is pinned against a concurrent sweep
+	// Sweeping, when set, is told after each blob a collection looks at how many it has looked at and deleted so far.
+	Sweeping func(looked, deleted int)
 }
 
 func (d Dir) blobPath(project string, a Addr) string {
@@ -84,17 +86,15 @@ func (d Dir) Has(_ context.Context, project string, a Addr) (ok bool, err error)
 	defer func() { err = run.FromSource(run.SourceStore, err) }() // the store's error (storeSource)
 	// Pin before looking: a sweep that runs between the look and a later pin could take the blob away
 	// A pin of an absent blob only keeps nothing.
-	if err := d.Pins.pin(a); err != nil {
-		return false, err
-	}
-	_, err = os.Stat(d.blobPath(project, a))
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("checking blob %s: %w", a, err)
-	}
-	return true, nil
+	err = d.Pins.pinAndLook(a, func() error {
+		_, err := os.Stat(d.blobPath(project, a))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("checking blob %s: %w", a, err)
+		}
+		ok = err == nil
+		return nil
+	})
+	return ok && err == nil, err
 }
 
 // Put stores the blob through a synced temporary file and a rename; its bytes must hash to a.

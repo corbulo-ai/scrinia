@@ -26,8 +26,11 @@ type fragWriter struct {
 	// recorded are the type nodes whose unresolved record is written (a type mapped twice, as an interface's
 	// member and as its field's declared type, is recorded once).
 	recorded map[nid]bool
-	roles    map[int]callableRole // the callables' roles (nil when writing a type surface)
-	library  *libPackage          // the file's library package (nil for a file of the repository)
+	// evaluates: types are written for a body's typing, which reads what a declaration only records as in need of evaluation
+	evaluates bool
+	roles     map[int]callableRole // the callables' roles (nil when writing a type surface)
+	library   *libPackage          // the file's library package (nil for a file of the repository)
+	env       *tenv                // the declarations in reach (nil: what a library calls is not stated)
 }
 
 // declFlags are declaration d's flags as stored. No body of a library file is imported: its declarations lose
@@ -82,7 +85,7 @@ func moduleOf(file string, fc fact, o outcome) string {
 
 // fileFragment writes file f's fragment.
 func (p *plan) fileFragment(u *unit, f int, m *mod, sc *surfaces, content []byte, keys map[int][32]byte, roles map[int]callableRole,
-	calls []decorCall) ([]byte, error) {
+	calls []decorCall, env *tenv) ([]byte, error) {
 	file, h := p.files[f], p.headers[f]
 	size, err := lang.Offset32(len(content))
 	if err != nil {
@@ -95,7 +98,7 @@ func (p *plan) fileFragment(u *unit, f int, m *mod, sc *surfaces, content []byte
 	fb := translate.NewFile(model.FileHeader{Lang: ID, Dialect: h.Dialect, Semantics: model.UnitUndefined | model.UnitUntypedElems | model.UnitReferenceObjects | model.UnitNamedMembers | model.UnitArityCalls | model.UnitInheritedMembers | model.UnitImportsStated | model.UnitEventLoop, Access: model.DeclaredAccessStated, Values: model.DeclaredValuesStated, Signatures: sigs, Expansions: model.DeclaredExpansionsStated, Class: file.Class, Size: size,
 		NonBlank: lang.NonBlankLines(content), Content: file.Content, Cond: model.NoCond}, lang.LineStarts(content))
 	fb.SetPath(file.Path, file.Path)
-	w := &fragWriter{p: p, u: u, m: m, sc: sc, fb: fb, t: fb, roles: roles, library: p.libPkg[f], docs: p.writesDocs(f)}
+	w := &fragWriter{p: p, u: u, m: m, sc: sc, fb: fb, t: fb, roles: roles, library: p.libPkg[f], docs: p.writesDocs(f), env: env}
 	reported := map[int]bool{}
 	for i := range m.decls {
 		w.decl(i, reported)
@@ -109,10 +112,10 @@ func (p *plan) fileFragment(u *unit, f int, m *mod, sc *surfaces, content []byte
 	}
 	for _, g := range h.Gaps {
 		open := model.LayerControl | model.LayerValue | model.LayerCall
-		if namesAny(m.s.src[g.Start:g.End]) {
+		if text := m.s.src[g.Start:g.End]; namesAny(text) || breaksOff(text) {
 			// an ERROR node: text the parser skipped, where nothing declares (header_walk), may hold a class
 			// declaration, so the file's declarations are not all known (link hiddenDecls); a missing token
-			// skips no text, and text without a name declares nothing
+			// skips no text, and text without a name declares nothing, unless it ends what is declared around it
 			open |= model.LayerDecl
 		}
 		fb.AddOpaque(model.OpaqueSpec{Kind: model.OpaqueSyntaxGap, Reason: model.ReasonParseRecovery,
@@ -169,6 +172,10 @@ func (w *fragWriter) decl(i int, reported map[int]bool) {
 	}
 	if w.roles[i].outside {
 		ds.Flags |= model.DeclOutside
+	}
+	ds.Flags |= w.calledUnseen(d)
+	if w.roles[i].unimported && !w.roles[i].outside && d.kind == model.DeclCallable && d.body != noNode {
+		ds.Flags |= model.DeclUnimportedExport
 	}
 	x := w.fb.AddDecl(ds)
 	if d.vis != model.VisibilityInvalid {
@@ -230,9 +237,22 @@ func (w *fragWriter) declType(i int) model.TypeIx {
 			t.Members = []model.MemberSpec{w.member(model.MemberParam, "", w.undeclared(), 0)}
 		}
 		return w.t.Type(t)
+	case tyNew:
+		return w.newType(d.typeNode)
 	case tyNone:
 	}
 	return model.NoType
+}
+
+// newType is the class that new expression n makes an instance of, where its name is one (NoType: it is a value's).
+func (w *fragWriter) newType(n nid) model.TypeIx {
+	sym, _, out := w.refSym(w.m.s.unwrapParens(w.m.s.child(n, "constructor")), spValue)
+	if out != exExact || sym.Kind != model.SymType {
+		return model.NoType
+	}
+	t := spec(model.TypeNamed)
+	t.Sym = w.t.Sym(sym)
+	return w.t.Type(t)
 }
 
 // accessorType is an accessor field's declared type: its getter's result, else its setter's parameter.
@@ -330,6 +350,12 @@ func dotted(s *syntax, n nid) ([]nid, bool) {
 		return append(parts, p), ok && s.k(p) == "property_identifier"
 	}
 	return nil, false
+}
+
+// breaksOff reports whether text the parser skipped opens or closes something: the members of a class behind it are then read as statements
+// that follow the class. The braces of an escape in a template type (\u{…}) do not.
+func breaksOff(text []byte) bool {
+	return bytes.ContainsAny(text, "(){}") && !bytes.ContainsRune(text, '\\')
 }
 
 // namesAny reports whether text the parser skipped holds a letter, a digit, _ or $: text without one (a stray }, an

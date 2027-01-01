@@ -79,6 +79,9 @@ func (ti typeImporter) convert(fr *tfrag, t model.TypeIx, sub tsubst, done map[m
 // write is convert's writing of type t, its parts converted first.
 func (ti typeImporter) write(fr *tfrag, t model.TypeIx, sub tsubst, done map[model.TypeIx]model.TypeIx) model.TypeIx {
 	ts := &fr.f.Types
+	if ts.Kind[t] == model.TypeUnresolved && ts.Elem[t] != model.NoType && ti.value != nil {
+		return ti.convert(fr, ts.Elem[t], sub, done) // a mapped type with the members of another (mappedType)
+	}
 	sp := spec(ts.Kind[t])
 	sp.Basic, sp.Bits, sp.Flags, sp.Len = ts.Basic[t], ts.Bits[t], ts.Flags[t], ts.Len[t]
 	if ts.Sym[t] != model.NoSym {

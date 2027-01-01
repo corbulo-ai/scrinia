@@ -32,11 +32,16 @@ func (sc *surfaces) valueMembers(m *mod) []string {
 			out = append(out, d.name)
 		}
 	}
+	for _, x := range m.nsExports {
+		if x.ns == ns {
+			out = append(out, x.e.name)
+		}
+	}
 	return out
 }
 
 // valueMember resolves name as a member of the namespace module m's export = names.
-func (sc *surfaces) valueMember(m *mod, name string) (exportTarget, bool) {
+func (sc *surfaces) valueMember(m *mod, name string, set map[resolveKey]bool) (exportTarget, bool) {
 	ns := sc.valueNamespace(m)
 	if ns == "" {
 		return exportTarget{}, false
@@ -44,6 +49,11 @@ func (sc *surfaces) valueMember(m *mod, name string) (exportTarget, bool) {
 	for i := range m.decls {
 		if d := &m.decls[i]; d.name == name && sc.isValueMember(m, d, ns) {
 			return sc.declTarget(m, i, false), true
+		}
+	}
+	for _, x := range m.nsExports {
+		if x.ns == ns && x.e.name == name {
+			return sc.entry(m, x.e, set), true
 		}
 	}
 	return exportTarget{}, false

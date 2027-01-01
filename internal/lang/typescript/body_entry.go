@@ -213,7 +213,7 @@ func (f *fn) callableBody() {
 	s := f.s
 	if f.kind == model.CallablePackageInit {
 		f.row(rProgram)
-		f.stmts(s.children(f.node))
+		f.stmts(s.statements(f.node))
 		return
 	}
 	f.kindRow(f.node)
@@ -227,5 +227,5 @@ func (f *fn) callableBody() {
 		return
 	}
 	f.row(rStatementBlock)
-	f.stmts(s.children(body))
+	f.stmts(s.statements(body))
 }

@@ -1,0 +1,9 @@
+# rule 186: Time limits that depend on each other fit together: the inner one ends before the outer one, with all its tries, and a heartbeat comes before the listener gives up.
+# kind: proof
+# names: none; the callees are of Go's context package
+# limits: It shows that after one time limit no second one is set on the same way, in called functions too. Where it is Broken, limits gives the seconds of each: the inner one has to be the smaller, and a reader compares them.
+# limits: The number of tries, heartbeats and limits of servers and proxies are not in it. That the second limit is made from the first is not asked.
+# checked: on one repository, no Broken and no Safe if: 1 Safe, 2 Not finished.
+{ set: ops(callee: ["context.WithTimeout", "context.WithDeadline"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name } length: origins(argument: 1) { complete rows { kind at { place literal } } }
+    never_a_second_limit: then(callee: ["context.WithTimeout", "context.WithDeadline"], match: Exact, claim: SomePath) { result witness } } }
+  limits: ops(wait: [Limited, PartLimited]) { total complete rows(first: 200) { place owner { name } waitLimits { rows { part seconds setBy { place } } } } } }

@@ -92,6 +92,12 @@ type wiringHeld struct {
 	// made once on first use (listWritesOnce): questions asked concurrently share them
 	listWritesOnce sync.Once
 	listWrites     map[uint32]bool
+	// own are the routes registered in the form of a router of the program's own, by call (own_routes.go), made the same way
+	ownOnce  sync.Once
+	own      map[uint32]*ownRoute
+	served   []*servedFile          // file_routes.go
+	before   map[string]*servedFile // the files whose function may run before others (fronts.FilesBefore), by directory
+	unlisted map[uint32]bool        // the files of them no route is listed of
 	// inst are, per call value of an instance (wiring_inst_held.go), its rows in the record's instance columns
 	inst map[uint32][]uint32
 	// routesOnly: the record is held for its routes alone, on a load made before it was stored (HoldWiringRoutes):
@@ -329,7 +335,9 @@ func wiringOpenIn(w *model.WiringRecord, name string, c model.Completeness, why 
 	}
 	k := "open"
 	if kind != model.NoStr {
-		k = w.Strings.At(kind)
+		if k = w.Strings.At(kind); k == writtenOutside {
+			k = "accessor_set"
+		}
 	}
 	return &undecided{kind: k, reason: why, detail: name + " is open"}
 }

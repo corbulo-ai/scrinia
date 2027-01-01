@@ -1,0 +1,40 @@
+{
+  "title": "Setting",
+  "asked": [
+    "A missing, empty",
+    "A switch that",
+    "A setting has",
+    "A special value",
+    "Settings that are",
+    "All code that reads a setting",
+    "Every value a",
+    "A setting that",
+    "A setting given"
+  ],
+  "effects": ["EnvRead"],
+  "lists": ["read", "fields", "files", "changed"],
+  "named": "key",
+  "placeElse": "place",
+  "byList": {
+    "read": {"named": "arguments.op.literal", "functions": ["owner"]},
+    "fields": {"named": "field.name", "functions": ["owner"]}
+  },
+  "counts": {
+    "readers": { "members": {"read": "", "fields": ""} }
+  },
+  "order": {"text": "first those that are read at the most places", "by": [{"count": "readers", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "read inside a library", "field": "libraryFact", "is": "given", "lists": ["read", "fields"], "named": "callee.name"},
+    {"text": "the function that reads it is known, and by which name is not", "field": "arguments.op.literal", "only": [null], "lists": ["read"]},
+    {"text": "the function that reads it is known, and by which name is not", "field": "arguments", "is": "empty", "lists": ["read"]},
+    {"text": "nothing seen in the code reads it by this name", "throughout": true, "field": "place", "is": "given", "lists": ["files", "changed"]}
+  ],
+  "excluded": [
+    {"reason": "it looks for a program to run", "field": "effect", "in": ["ProcExec"], "lists": ["read"]},
+    {"reason": "it is not known which setting", "field": "key", "is": "null", "lists": ["files", "changed"]}
+  ],
+  "search": [
+    "The object that the program keeps its settings in, the function that fills it, and what loads it again while the program runs.",
+    "Settings kept in the store or changed on a page; names of settings that are put together."
+  ]
+}

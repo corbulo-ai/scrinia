@@ -1,0 +1,32 @@
+A function has a lock and calls another one, which waits for a worker that takes the same lock: neither goes on. What the wait is for is no lock, so this is not seen, and it is not called safe.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+var (
+	mu   sync.Mutex
+	work sync.WaitGroup
+	n    int
+)
+
+func main() {
+	work.Add(1)
+	go add()
+	mu.Lock() // = Not finished
+	finish()
+	mu.Unlock()
+}
+
+func finish() { work.Wait() }
+
+func add() {
+	defer work.Done()
+	mu.Lock() // = Not finished
+	n++
+	mu.Unlock()
+}

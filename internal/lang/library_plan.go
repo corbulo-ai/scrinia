@@ -87,6 +87,13 @@ type LibrarySummaryBytes interface {
 	SummaryBytes(c LibraryCallable, rules LibraryRules) (int64, error)
 }
 
+// LibrarySummaryHeap is implemented by a LibrarySummarizer that knows what else a callable's summary unit holds while it is
+// made: the parse of the file it reads.
+type LibrarySummaryHeap interface {
+	// SummaryHeap is the estimated bytes the unit of demanded callable c holds, besides what SummaryBytes states.
+	SummaryHeap(c LibraryCallable) int64
+}
+
 // LibraryPlan collects a resolve plan's library lookups: a front end records each as it looks it up, marks the ones
 // a repository file's import asked for (Direct), and answers PlannedLibraries with Sorted.
 type LibraryPlan struct {

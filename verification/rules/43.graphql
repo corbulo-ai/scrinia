@@ -1,0 +1,8 @@
+# rule 43: What is booked is what really moved: value received is measured, then booked or refused.
+# kind: proof
+# names: none of a repository; the callees are of ERC20 and SafeERC20. One of them has to exist in the repository.
+# limits: It asks that the balance is read after the tokens were pulled, on every way. It does not ask that the balance was read before too, nor that the difference is what is booked. Tokens known to move exactly the amount need no measuring and come out Broken all the same: a Broken row matters only for a token that somebody else chooses.
+# limits: An NFT (transferFrom of an id) is a row too. Calls outside the repository are taken to return. Solidity only; coins (msg.value) need no measuring.
+# checked: on one repository, no Broken; 0 Safe if read.
+{ received: ops(callee: ["transferFrom", "safeTransferFrom"], match: EndsWith, op: [Call], language: "Solidity") { total complete rows(first: 200) { id place owner { name }
+    must_be_measured: then(callee: ["balanceOf"], match: EndsWith, claim: EveryPath, assume: [OutsideReturns]) { result witness } } } }

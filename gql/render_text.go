@@ -66,8 +66,9 @@ func (e *Engine) writeText(op *ast.OperationDefinition, res *out, errs []gqlErro
 }
 
 type textWriter struct {
-	e *Engine
-	b strings.Builder
+	e    *Engine
+	b    strings.Builder
+	said map[string]bool // the gaps of the lists of uses written so far (newGaps)
 }
 
 func (w *textWriter) line(ind int, format string, args ...any) {
@@ -143,6 +144,12 @@ func label(o *out) (line string, shown map[string]bool) {
 			used["op"] = true
 		}
 	}
+	if v, ok := o.vals["way"]; ok && o.typ == "Op" {
+		if way, _ := v.(*out); way != nil {
+			s += fmt.Sprintf(" (way %s of %s)", str(way.vals["number"]), str(way.vals["of"]))
+		}
+		used["way"] = true
+	}
 	if v, ok := o.vals["open"]; ok {
 		if r := str(v); r != "" {
 			s += " (open: " + r + ")"
@@ -180,26 +187,17 @@ func (w *textWriter) value(key string, v any, ind int) {
 					w.line(ind+1, "via %s", x)
 				}
 			}
-			// every call the verdict assumed (its start's outside call, then's assume): never left out of the text,
-			// whatever was selected
-			assumed, _ := t.vals["assumed"].([]*out)
-			for _, a := range assumed {
-				callee := ""
-				if cs, ok := a.vals["callee"].([]string); ok {
-					callee = strings.Join(cs, ", ")
-				}
-				label := "assumed returns"
-				if k, _ := a.vals["kind"].(string); k == "Start" {
-					label = "assumed returns (the start's call)"
-				}
-				w.line(ind+1, "%s: %s %s", label, str(a.vals["place"]), callee)
+			w.assumedCalls(t, ind+1)
+			w.ifCallsReturn(t, ind+1)
+			if here := str(t.vals[hereUnasked]); here != "" {
+				w.line(ind+1, "%s", here)
 			}
 			gaps, _ := t.vals["gaps"].([]*out)
 			for _, g := range gaps[:min(3, len(gaps))] {
 				w.line(ind+1, "gap: %s", gapLine(g))
 			}
 			if len(gaps) > 3 {
-				w.line(ind+1, "+%d more gaps", len(gaps)-3)
+				w.line(ind+1, "+%d more gaps: ask gaps { reason place read } with -json for all", len(gaps)-3)
 			}
 		default:
 			lab, used := label(t)
@@ -300,17 +298,18 @@ func gapLine(g *out) string {
 
 func (w *textWriter) overview(o *out) {
 	w.line(0, "overview of %s", str(o.vals["repository"]))
-	if n, ok := o.vals["functions"]; ok {
-		var ls []string
-		langs, _ := o.vals["languages"].([]*out)
-		for _, g := range langs {
-			ls = append(ls, fmt.Sprintf("%s %s", str(g.vals["key"]), str(g.vals["count"])))
-		}
-		s := fmt.Sprintf("functions: %s", str(n))
-		if len(ls) > 0 {
-			s += " (" + strings.Join(ls, ", ") + ")"
-		}
-		w.line(1, "%s", s)
+	var languages []string
+	langs, _ := o.vals["languages"].([]*out)
+	for _, g := range langs {
+		languages = append(languages, fmt.Sprintf("%s %s", str(g.vals["key"]), str(g.vals["count"])))
+	}
+	switch n, ok := o.vals["functions"]; {
+	case ok && len(languages) > 0:
+		w.line(1, "functions: %s (%s)", str(n), strings.Join(languages, ", "))
+	case ok:
+		w.line(1, "functions: %s", str(n))
+	case len(languages) > 0:
+		w.line(1, "functions by language: %s", strings.Join(languages, ", "))
 	}
 	if c, ok := o.vals["complete"].(bool); ok && !c {
 		// an answer the numbers come from crosses a gap: each count is a lower bound, never left unsaid
@@ -399,6 +398,9 @@ func (w *textWriter) functionResult(call string, o *out) {
 	w.line(0, "%s → %d candidates (name one by its place)", call, len(cands))
 	for _, c := range cands {
 		w.line(1, "- %s  %s    | %s", str(c.vals["name"]), str(c.vals["place"]), str(c.vals["source"]))
+	}
+	if near, _ := o.vals["nearest"].([]string); len(near) > 0 {
+		w.line(1, "near: %s", strings.Join(near, ", "))
 	}
 }
 

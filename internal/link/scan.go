@@ -6,36 +6,49 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/run"
 	"github.com/corbulo-ai/scrinia/internal/store"
 )
 
-// allBodies maps every part of unit u and returns all its callables' bodies and fragments, and the release function.
-func allBodies(ctx context.Context, ru run.Unit, rd store.Reader, u *store.Unit) ([]*fn, []*partView, func() error, error) {
+// allBodies maps every part of unit u and returns all its callables' bodies and fragments, and the release function. The
+// parts are read side by side: a program that is one unit (Ruby's) has all its code in them, and nothing else runs beside
+// it. Their width is the run's; they hold what the unit is charged already (unitCost: its parts' bytes), so each costs
+// nothing more.
+func allBodies(ctx context.Context, ru run.Unit, in Input, u *store.Unit) ([]*fn, []*partView, func() error, error) {
 	names := callableNames(&u.Rec)
 	var fns []*fn
 	var parts []*partView
-	var releases []func() error
+	releases := make([]func() error, len(u.Rec.Parts.Addr)) // each part's, once it is read
 	release := func() error {
 		var errs []error
 		for _, r := range releases {
-			errs = append(errs, r())
+			if r != nil {
+				errs = append(errs, r())
+			}
 		}
 		return errors.Join(errs...)
 	}
-	for k, a := range u.Rec.Parts.Addr {
-		b, rel, err := rd.Read(ctx, ru, fmt.Sprintf("%s#%d", u.Name, k), u.Rec.Parts.Key[k], a)
+	read := func(ctx context.Context, k int) (*partView, error) {
+		b, rel, err := in.Reader.Read(ctx, ru, fmt.Sprintf("%s#%d", u.Name, k), u.Rec.Parts.Key[k], u.Rec.Parts.Addr[k])
 		if err != nil {
-			return nil, nil, nil, errors.Join(err, release())
+			return nil, err
 		}
-		releases = append(releases, rel)
-		pv, err := viewPart(b, uint32(k), names)
-		if err != nil {
-			return nil, nil, nil, errors.Join(err, release())
-		}
+		releases[k] = rel
+		return viewPart(b, uint32(k), names)
+	}
+	add := func(_ int, pv *partView) error {
 		parts = append(parts, pv)
 		fns = append(fns, pv.bodies...)
+		return nil
+	}
+	units := make([]capacity.Unit, len(releases))
+	for k := range units {
+		units[k].Name = fmt.Sprintf("%s#%d", u.Name, k)
+	}
+	if err := capacity.Ordered(ctx, in.Limits, capacity.ResolveMemory, "body parts", units, nil, read, add); err != nil {
+		return nil, nil, nil, errors.Join(err, release())
 	}
 	return fns, parts, release, nil
 }
@@ -46,8 +59,8 @@ var testRunnerRoles = map[model.CallableRole]bool{model.RoleTestEntry: true, mod
 
 // scanUnit builds unit u's link scan: its exports, callables, values taken, and what its hops name. own are the
 // module paths it declares under (modules).
-func scanUnit(ctx context.Context, ru run.Unit, rd store.Reader, u *store.Unit, own map[string]bool) ([]byte, error) {
-	fns, parts, release, err := allBodies(ctx, ru, rd, u)
+func scanUnit(ctx context.Context, ru run.Unit, inp Input, u *store.Unit, own map[string]bool) ([]byte, error) {
+	fns, parts, release, err := allBodies(ctx, ru, inp, u)
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +411,7 @@ func scanUnit(ctx context.Context, ru run.Unit, rd store.Reader, u *store.Unit, 
 	if err != nil {
 		return nil, err
 	}
-	a, _, err := putBlob(ctx, rd, data)
+	a, _, err := putBlob(ctx, inp.Reader, data)
 	if err != nil {
 		return nil, err
 	}

@@ -49,8 +49,7 @@ func (dw *declWriter) contract(n treesitter.Node) {
 	dw.upgradeAttributes(d, n, kind == declContract || kind == declAbstract)
 	sc := scope{parent: d, key: memberKey(top, name, ds.Ord), recv: name, contract: name, kind: kind, deployable: kind == declContract}
 	var bases []treesitter.Node
-	for i := range n.NamedChildCount() {
-		x, _ := n.NamedChild(i)
+	for _, x := range n.NamedChildren() {
 		switch dw.w.kind(x) {
 		case "layout_specifier":
 			dw.storageBase(d, ckey{dw.f, name})
@@ -82,8 +81,7 @@ func (dw *declWriter) contract(n treesitter.Node) {
 	first := len(dw.tasks)
 	body, ok := n.Field(dw.w.f.body)
 	if ok {
-		for i := range body.NamedChildCount() {
-			m, _ := body.NamedChild(i)
+		for _, m := range body.NamedChildren() {
 			dw.member(m, sc)
 		}
 	}
@@ -104,8 +102,8 @@ func (dw *declWriter) baseType(path string) model.TypeIx {
 
 // visibilityOf is a declaration's written visibility ("" when none is written).
 func (dw *declWriter) visibilityOf(n treesitter.Node) string {
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && dw.w.kind(c) == "visibility" {
+	for _, c := range n.NamedChildren() {
+		if dw.w.kind(c) == "visibility" {
 			return strings.TrimSpace(dw.w.text(c))
 		}
 	}
@@ -114,8 +112,8 @@ func (dw *declWriter) visibilityOf(n treesitter.Node) string {
 
 // immutable reports whether state variable declaration n is immutable.
 func (dw *declWriter) immutable(n treesitter.Node) bool {
-	for i := range n.NamedChildCount() {
-		if c, _ := n.NamedChild(i); dw.w.kind(c) == "immutable" {
+	for _, c := range n.NamedChildren() {
+		if dw.w.kind(c) == "immutable" {
 			return true
 		}
 	}

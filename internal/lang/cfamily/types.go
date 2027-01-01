@@ -14,6 +14,8 @@ func (c *Ctx) Type(t *Type) *ctree.TypeRef {
 		return nil
 	}
 	switch {
+	case t.Guess:
+		return ctree.Unknown(model.ReasonMissingType)
 	case t.Class == "Pointer" || t.Class == "LValueReference" || t.Class == "RValueReference":
 		return ctree.PointerTo(c.Type(t.Elem))
 	case t.Class == "ConstantArray" || t.Class == "IncompleteArray" || t.Class == "VariableArray":

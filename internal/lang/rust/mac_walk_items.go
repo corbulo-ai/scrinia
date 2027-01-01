@@ -203,8 +203,8 @@ func typeTurbofishes(root treesitter.Node, src []byte) []uint32 {
 	var walk func(n treesitter.Node)
 	walk = func(n treesitter.Node) {
 		inner := false
-		for i := range n.ChildCount() {
-			if c, ok := n.Child(i); ok && c.HasError() {
+		for _, c := range n.Children() {
+			if c.HasError() {
 				inner = true
 				walk(c)
 			}

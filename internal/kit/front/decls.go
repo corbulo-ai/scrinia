@@ -205,6 +205,9 @@ func (dw *declWriter) typeDecl(t *ctree.Type) error {
 	if t.Outside && !t.Final {
 		ds.Flags |= model.DeclOutside
 	}
+	if t.MixesIn {
+		ds.Flags |= model.DeclMixesIn
+	}
 	if t.NominalMembers {
 		ds.Flags |= model.DeclNominalMembers
 	}
@@ -216,13 +219,19 @@ func (dw *declWriter) typeDecl(t *ctree.Type) error {
 	if len(t.Decorators) > 0 {
 		dw.decor = append(dw.decor, decorated{target: d, decs: t.Decorators})
 	}
+	orders := map[model.BaseKind]uint32{} // per kind of base
 	for i, b := range t.Bases {
-		bs, err := dw.spec(model.DeclBase, uint8(model.BaseExtends), "", t.Name+"^", d, b.Site)
+		kind := model.BaseExtends
+		if b.Before {
+			kind = model.BasePrepends
+		}
+		bs, err := dw.spec(model.DeclBase, uint8(kind), "", t.Name+"^", d, b.Site)
 		if err != nil {
 			return err
 		}
 		bs.Key = model.StableKey{Package: dw.pkg, Receiver: t.Name + "^", Ordinal: uint32(i)}.Hash()
-		bs.Recv, bs.Order = model.NoStr, uint32(i) // precedence as written (C3 reads them so: Python, C++)
+		bs.Recv, bs.Order = model.NoStr, orders[kind] // precedence as written (C3 reads them so: Python, C++)
+		orders[kind]++
 		bs.Type = lower.TypeOf(dw.fb, dw.pkg, ctree.Record(b.Pkg, b.Name, dw.l.recordValues()))
 		dw.fb.AddDecl(bs)
 	}
@@ -242,6 +251,9 @@ func (dw *declWriter) typeDecl(t *ctree.Type) error {
 		fs.Type, fs.Order, fs.Flags = lower.TypeOf(dw.fb, dw.pkg, f.Type), uint32(i), model.DeclExported
 		if f.NotImported {
 			fs.Flags |= model.DeclBodyNotImported
+		}
+		if f.Outside {
+			fs.Flags |= model.DeclOutside
 		}
 		if f.NamedUnseen {
 			fs.Flags |= model.DeclNamedUnseen

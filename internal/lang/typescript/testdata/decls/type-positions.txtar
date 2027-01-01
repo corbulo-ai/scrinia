@@ -54,7 +54,8 @@ d15 TypeDecl.Alias Fn : func(m.ts.P, float64, ...string) void [TypeOnly] (Syntax
 d16 TypeDecl.Alias Ctor : interface{new func(string) m.ts.P} [TypeOnly] (Syntax, Exact)
 d17 TypeDecl.Alias Arr : []m.ts.P | []m.ts.P | readonly []float64 [TypeOnly] (Syntax, Exact)
 d18 TypeDecl.Alias I : m.ts.P & interface{extra bigint} [TypeOnly] (Syntax, Exact)
-d19 Variable.Global x : symbol (Syntax, Exact)
+d19 Field.Named extra recv I : bigint parent d18 order 0 [Exported] (Syntax, Exact)
+d20 Variable.Global x : symbol (Syntax, Exact)
 unresolved Type typeof x MissingType
 unresolved Type keyof P MissingType
 unresolved Type `id-${string}` MissingType
@@ -79,5 +80,6 @@ visibility d15 Private
 visibility d16 Private
 visibility d17 Private
 visibility d18 Private
-visibility d19 Private
+visibility d19 Public
+visibility d20 Private
 callable d0 role Init

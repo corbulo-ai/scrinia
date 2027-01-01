@@ -204,7 +204,7 @@ var (
 		"Creation": model.AuxCreation, "Address": model.AuxAddress, "Contained": model.AuxContained,
 		"ThroughPointer": model.AuxThroughPointer, "Bound": model.AuxBound, "Iterate": model.AuxIterate, "Yield": model.AuxYield,
 		"Part": model.AuxPart, "PartCall": model.AuxPartCall, "VersionAssumed": model.AuxVersionAssumed, "Implicit": model.AuxImplicit, "EveryMember": model.AuxEveryMember,
-		"Narrowed": model.AuxNarrowed}
+		"Narrowed": model.AuxNarrowed, "OwnLibrary": model.AuxOwnLibrary}
 	linkFamilies = []model.EdgeFamily{model.FamilyValue, model.FamilyCall, model.FamilyType, model.FamilyWiring, model.FamilyContain}
 	valueCall    = []model.EdgeFamily{model.FamilyValue, model.FamilyCall}
 )
@@ -253,8 +253,8 @@ var familyDecls = map[graphaccess.Family]famDecl{
 		SlotMeans: "the call site", Compl: true, Binds: true, Flag: true}, // Flag: a dispatch candidate's model.CandidateReach
 	FamArg: {Fanout: PerSite, Pairs: []pair{{KindValue, KindValue}}, EdgeFamilies: valueCall, AuxBits: argBits, Slot: true, SlotMeans: "the call site",
 		Compl: true, Binds: true, Flag: true}, // Flag: a dispatch candidate's model.CandidateReach
-	FamLibFlow: {Fanout: PerNode, Pairs: []pair{{KindValue, KindValue}}, Slot: true, SlotMeans: "the result slot", SlotInAnswer: true, Compl: true, PartInAnswer: true,
-		AuxBits: map[string]uint32{"Placed": auxPlaced, "Template": auxTemplate}, AuxData: "the source's place in the text the call composes"},
+	FamLibFlow: {Fanout: PerNode, Pairs: []pair{{KindValue, KindValue}, {KindValue, KindMemory}}, Slot: true, SlotMeans: "the result slot", SlotInAnswer: true, Compl: true, PartInAnswer: true,
+		AuxBits: map[string]uint32{"Placed": auxPlaced, "Template": auxTemplate, "MemberOpen": auxMemberOpen}, AuxData: "the source's place in the text the call composes"},
 	FamMemValue:     {Fanout: PerNode, Pairs: []pair{{KindValue, KindMemory}, {KindLibPassed, KindMemory}}, EdgeFamilies: []model.EdgeFamily{model.FamilyValue}},
 	FamPackValue:    {Fanout: PerNode, Pairs: []pair{{KindValue, KindMemory}}, EdgeFamilies: []model.EdgeFamily{model.FamilyValue}},
 	FamElemsCopy:    {Fanout: PerNode, Pairs: []pair{{KindMemory, KindMemory}}, EdgeFamilies: []model.EdgeFamily{model.FamilyValue}},
@@ -412,7 +412,7 @@ var endNames = map[string]string{
 
 // breakKinds are the fixed list: shape_unknown is made by similarity.go, alias_unknown by alias.go and
 // no_such_argument by reader.go withShort.
-var breakKinds = map[string]bool{"no_rule": true, "open_dispatch": true, "not_modelled": true, "open_caller_set": true,
+var breakKinds = map[string]bool{"no_rule": true, "store_call_not_read": true, "open_dispatch": true, "not_modelled": true, "open_caller_set": true,
 	"accessor_set": true, "absent": true, "cell": true, "state_at_call": true, "write_source": true, "dynamic_name": true,
 	"no_stored_hop": true, "shape_unknown": true, AliasBreakKind: true, NoSuchArgumentBreak: true}
 

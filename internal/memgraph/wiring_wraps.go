@@ -2,7 +2,9 @@ package memgraph
 
 import (
 	"cmp"
+	"context"
 	"fmt"
+	"github.com/corbulo-ai/scrinia/internal/catalog/fronts"
 	"slices"
 	"strings"
 
@@ -26,12 +28,17 @@ import (
 // The chain runs the outermost router first; at one router the middleware of its making, then its Uses in
 // registration order; a route's own middleware last.
 //
-// A row says about its member and place, nothing more: it is Exact when the item is on a router of the route's
-// lineage that is found and the item's place against the route's (or against the group made from the router) is
-// stored. It is Open, its Form naming why, when the item's place is not stored (order_not_stored: parallel branches,
-// a function run by several calls none of which orders it), or when an outer router of the lineage is one of several
-// (router_open: a router mounted twice). A route registered through a function called with several routers has the
-// chain of each router, the rows of router k (the k-th maker of its on-router rows) marked "branch k".
+//   - a Use of scope Earlier (a layer) is in front of the routes registered before it on its router, and on the routers
+//     mounted there before it; the one added last runs first;
+//   - a Use under a path is in front of the routes its path covers alone.
+//
+// An Exact row is certain: whenever the route is served, the item stands in front of it. The item is on a router every
+// request to the route comes through, no path of the program registers the route without it, and its path covers the
+// route's. A row is Open, its Form naming why, when the item may stand in front and may not: it is behind a condition, or its
+// place is not stored (order_not_stored), a router of the lineage is one of several (router_open: a router mounted twice,
+// one mount without the item), or whether its path covers the route's is not known (path_open). The chain then names the
+// item and why (chainOpen). A route registered through a function called with several routers has the chain of each
+// router, the rows of router k (the k-th maker of its on-router rows) marked "branch k".
 //
 // Where no router of the route (or of a router it is made from) is found, or a decorator's middleware is applied to a
 // declaration not known, which Uses are in front of the route is not known: no row names one (a row per Use of the
@@ -45,6 +52,7 @@ const FamWrappedBy graphaccess.Family = 59
 const (
 	wrapOrderNotStored = 1 // the item's place against the route's is not stored
 	wrapRouterOpen     = 2 // the route's router, or an outer one it is made from, is not fully known
+	wrapPathOpen       = 3 // whether the path of the item covers the route's is not known
 	wrapReasonMask     = 0xff
 	wrapBranchShift    = 8
 )
@@ -54,8 +62,8 @@ func init() {
 	familyNames[FamWrappedBy] = "wrapped-by"
 	familyDecls[FamWrappedBy] = famDecl{Fanout: PerSite, Pairs: []pair{{KindWiring, KindWiring}}, Slot: true, SlotInAnswer: true, Compl: true,
 		SlotMeans:   "the middleware's place in the chain a request runs through, the first 0",
-		AuxData:     "why the row is not Exact (the low byte: order_not_stored, router_open) and, above it, the router of a route made on several the row's chain is of (branch k, 1 on)",
-		AuxValues:   map[string]uint32{"order_not_stored": wrapOrderNotStored, "router_open": wrapRouterOpen},
+		AuxData:     "why the row is not Exact (the low byte: order_not_stored, router_open, path_open) and, above it, the router of a route made on several the row's chain is of (branch k, 1 on)",
+		AuxValues:   map[string]uint32{"order_not_stored": wrapOrderNotStored, "router_open": wrapRouterOpen, "path_open": wrapPathOpen},
 		AuxInAnswer: wrapForm}
 }
 
@@ -70,6 +78,8 @@ func wrapForm(_ model.EdgeKind, aux uint32) string {
 		parts = append(parts, "order_not_stored")
 	case wrapRouterOpen:
 		parts = append(parts, "router_open")
+	case wrapPathOpen:
+		parts = append(parts, "path_open")
 	}
 	return strings.Join(parts, " ")
 }
@@ -96,15 +106,56 @@ type wrapper struct {
 	gr      *Graph
 	w       *model.WiringRecord
 	node    []uint32            // each record item's wiring node
+	item    map[uint32]uint32   // and back
 	runners map[uint32][]uint32 // a callable → the Pass item nodes at the calls running it
 	orders  map[uint32]*fnOrder // a callable → the order of its items
-	usesOn  map[uint32][]uint32 // a maker reference → its Use items of scope Later or All
-	made    map[callKey][]uint32
-	own     map[callKey][]uint32
-	decor   map[model.KeyHash][]uint32 // a declaration → the decorator middleware items applied to it (UseScopeDecorated)
+	usesOn  map[uint32][]uint32 // a maker reference → its Use items of scope Later, All or Earlier
+	// unreadOn are the items of scope Unread on each maker reference, unread those on a router not known, by framework
+	unreadOn map[uint32][]uint32
+	unread   map[model.FrameworkID][]uint32
+	// here are the items of scope Here by what they are written in: a route, router or mount item, or a route's handler; loose
+	// those in neither, by framework
+	here           map[uint32][]uint32
+	unsure         map[uint32]bool // the items of those that stand there on some ways alone
+	hereIn         map[uint32][]uint32
+	loose          map[model.FrameworkID][]uint32
+	verdicts       map[refuseKey]verdict
+	raisers        map[uint32]*raiser // by function (raiserOf)
+	quiet          map[uint32]bool    // the functions that no raise leaves (raisesWithout)
+	until          int64              // the count of Stats.WrapWork at which the phase ends (capacity.WrapsWork)
+	over           bool               // it did
+	writes         map[string][]written
+	changed        map[string][]written // the calls that change one
+	around         map[uint32][]written // a class → the decorators around it (classWrapped)
+	decorated      map[uint32][]written // a class → the calls that made the decorators on it
+	lists          map[string]madeList
+	modules        map[uint32]*appModule
+	namedLast      map[string][]string
+	app            *appRules
+	chainOf        map[string]*ruleChain // by the function that configures it
+	roots          []appRoot
+	classKey       map[model.KeyHash]uint32
+	typeLast       map[string][]string // the last part of a name → the names of typeEnds that end in it
+	tokens         map[string][]tokenUse
+	globalWrites   map[string][]written
+	typeEnds       map[string]string // the end of a type's full name → the name
+	typeIdent      map[uint32]string // a type's node → its full name
+	libraryClasses map[DeclKey]string
+	named          map[string]uint32
+	fronts         map[uint32][]front    // per route
+	byType         map[callKey]bool      // the calls of an item of scope Params
+	place          func(n uint32) string // where wiring node n is, for a chain's reasons
+	made           map[callKey][]uint32
+	own            map[callKey][]uint32
+	withs          map[callKey][]uint32       // the With items of one call
+	decor          map[model.KeyHash][]uint32 // a declaration → the decorator middleware items applied to it (UseScopeDecorated)
 	// the frameworks with a decorator middleware item applied to a declaration not known: the chain of each of their
 	// routes is Open (decorator_open)
-	decorOpen map[model.FrameworkID]bool
+	decorOpen map[model.FrameworkID][]uint32
+	passed    map[callKey][]uint32 // the items written in a call of a function that gives them to a registration (putPassed)
+	pass      *passing
+	returns   map[*fnInfo]*returns // what each function read returns (returnedClosures)
+	returning []*fnInfo            // those that are being read, the outermost first
 }
 
 // row is record item x's AcrossWiring and row (ok false: its callable has no across facts).
@@ -114,11 +165,18 @@ func (c *wrapper) row(x uint32) (*model.AcrossWiring, uint32, bool) { return wir
 // item x is wiring node node[x] of this graph (the wiring run's, which holds every item), and stores them in w's Wrap
 // and Chain columns; intern puts a chain's reason into w's strings. The registration order across functions is read
 // from the graph's FamOrderEntry rows.
-func (gr *Graph) wrapRecord(w *model.WiringRecord, node []uint32, intern func(string) model.StrIx) {
-	c := &wrapper{gr: gr, w: w, node: node, runners: map[uint32][]uint32{}, orders: map[uint32]*fnOrder{}, usesOn: map[uint32][]uint32{},
+func (gr *Graph) wrapRecord(ctx context.Context, w *model.WiringRecord, node []uint32, work int64, intern func(string) model.StrIx) error {
+	var placeErr error
+	c := &wrapper{chainOf: map[string]*ruleChain{}, unsure: map[uint32]bool{}, tokens: map[string][]tokenUse{}, withs: map[callKey][]uint32{}, lists: map[string]madeList{}, verdicts: map[refuseKey]verdict{}, raisers: map[uint32]*raiser{}, quiet: map[uint32]bool{}, until: gr.Stats.WrapWork.Load() + work, fronts: map[uint32][]front{}, byType: map[callKey]bool{}, here: map[uint32][]uint32{}, hereIn: map[uint32][]uint32{}, loose: map[model.FrameworkID][]uint32{}, unreadOn: map[uint32][]uint32{}, unread: map[model.FrameworkID][]uint32{}, place: func(n uint32) string {
+		at, err := gr.placeText(ctx, n)
+		placeErr = cmpErr(placeErr, err)
+		return at
+	}, gr: gr, w: w, node: node, runners: map[uint32][]uint32{}, orders: map[uint32]*fnOrder{}, usesOn: map[uint32][]uint32{},
 		made: map[callKey][]uint32{}, own: map[callKey][]uint32{}, decor: map[model.KeyHash][]uint32{},
-		decorOpen: map[model.FrameworkID]bool{}}
-	for _, n := range node {
+		decorOpen: map[model.FrameworkID][]uint32{}, passed: map[callKey][]uint32{}, pass: newPassing(gr)}
+	c.item = make(map[uint32]uint32, len(node))
+	for x, n := range node {
+		c.item[n] = uint32(x)
 		fn := gr.Owner[n]
 		gr.Fwd.Edges(n, FamOrderEntry, func(e uint32) {
 			if p := gr.Fwd.To[e]; !slices.Contains(c.runners[fn], p) {
@@ -137,12 +195,16 @@ func (gr *Graph) wrapRecord(w *model.WiringRecord, node []uint32, intern func(st
 			continue
 		}
 		aw, i, ok := c.row(uint32(x))
+		if ok && aw.Kind[i] == model.ItemWith {
+			k := callKey{w.Fn[x], aw.Op[i]}
+			c.withs[k] = append(c.withs[k], uint32(x))
+		}
 		if !ok || aw.Kind[i] != model.ItemUse {
 			continue
 		}
 		key := callKey{w.Fn[x], aw.Op[i]}
 		switch aw.Scope[i] {
-		case model.UseScopeLater, model.UseScopeAll:
+		case model.UseScopeLater, model.UseScopeAll, model.UseScopeEarlier:
 			for _, m := range w.OnTo[w.On[x].Off : w.On[x].Off+w.On[x].N] {
 				c.usesOn[m] = append(c.usesOn[m], uint32(x))
 			}
@@ -152,22 +214,47 @@ func (gr *Graph) wrapRecord(w *model.WiringRecord, node []uint32, intern func(st
 			c.own[key] = append(c.own[key], uint32(x))
 		case model.UseScopeDecorated:
 			if aw.Type[i] == (model.KeyHash{}) {
-				c.decorOpen[aw.Framework[i]] = true
+				c.decorOpen[aw.Framework[i]] = append(c.decorOpen[aw.Framework[i]], uint32(x))
 			} else {
 				c.decor[aw.Type[i]] = append(c.decor[aw.Type[i]], uint32(x))
 			}
-		case model.UseScopeInvalid, model.UseScopeEarlier:
+		case model.UseScopeUnread:
+			if w.On[x].N == 0 || w.OnCompl[x] == model.CompletenessOpen {
+				c.unread[aw.Framework[i]] = append(c.unread[aw.Framework[i]], uint32(x))
+			}
+			for _, m := range w.OnTo[w.On[x].Off : w.On[x].Off+w.On[x].N] {
+				c.unreadOn[m] = append(c.unreadOn[m], uint32(x))
+			}
+		case model.UseScopeParams:
+			c.byType[key] = true
+		case model.UseScopeHere:
+			c.putHere(uint32(x))
+		case model.UseScopeInvalid:
 		}
 	}
+	var unread int64
 	for x := range w.Fn {
 		w.Wrap = append(w.Wrap, model.Span{Off: uint32(len(w.WrapTo))})
 		w.Chain = append(w.Chain, model.Span{Off: uint32(len(w.ChainKeys))})
 		w.ChainCompl = append(w.ChainCompl, model.CompletenessInvalid)
 		aw, i, ok := c.row(uint32(x))
 		if !ok || aw.Entry[i] != model.EntryHTTPRoute || aw.Kind[i] != model.ItemRoute && aw.Kind[i] != model.ItemServe {
+			w.Front = append(w.Front, model.Span{Off: uint32(len(w.FrontFn))})
 			continue
 		}
-		items, facts := c.chain(uint32(x))
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		items, facts := [][]wrapped(nil), &chainFacts{}
+		if !c.spent() {
+			items, facts = c.chain(uint32(x))
+		}
+		if c.spent() { // of a route that was begun nothing is told either: what is missing of it is not known
+			items, facts = nil, &chainFacts{}
+			facts.add(model.CompletenessOpen, c.place(c.node[x])+": what runs in front of this route was not worked out: the step that does it reached the most work it may take (WrapsWork)")
+			delete(c.fronts, uint32(x))
+			unread++
+		}
 		if aw.Kind[i] == model.ItemRoute {
 			// a Serve is no route: the routers it serves are its own answer (its handler), already a gap of the
 			// question where it is open; a chain's reasons are a route's
@@ -177,6 +264,19 @@ func (gr *Graph) wrapRecord(w *model.WiringRecord, node []uint32, intern func(st
 			}
 			w.Chain[x].N = uint32(len(w.ChainKeys)) - w.Chain[x].Off
 		}
+		w.Front = append(w.Front, model.Span{Off: uint32(len(w.FrontFn))})
+		if aw.Kind[i] == model.ItemRoute {
+			for _, r := range c.fronts[uint32(x)] {
+				name := model.NoStr
+				if r.name != "" {
+					name = intern(r.name)
+				}
+				w.FrontFn, w.FrontName = append(w.FrontFn, r.fn), append(w.FrontName, name)
+				w.FrontAt, w.FrontRefuse = append(w.FrontAt, intern(r.at)), append(w.FrontRefuse, r.v.refuses)
+				w.FrontHow = append(w.FrontHow, intern(strings.Join(r.v.at, ", ")))
+			}
+		}
+		w.Front[x].N = uint32(len(w.FrontFn)) - w.Front[x].Off
 		for _, branch := range items {
 			for rank, u := range branch {
 				w.WrapTo, w.WrapSlot = append(w.WrapTo, u.x), append(w.WrapSlot, uint32(rank))
@@ -185,6 +285,16 @@ func (gr *Graph) wrapRecord(w *model.WiringRecord, node []uint32, intern func(st
 		}
 		w.Wrap[x].N = uint32(len(w.WrapTo)) - w.Wrap[x].Off
 	}
+	if unread > 0 {
+		gr.prof.Count("routes whose middleware was not worked out", unread)
+	}
+	return placeErr
+}
+
+// spent reports whether the phase took the most work it may: what is asked from then on is answered at once, as not known.
+func (c *wrapper) spent() bool {
+	c.over = c.over || c.gr.Stats.WrapWork.Load() >= c.until
+	return c.over
 }
 
 // wrapRows appends the held wiring record's FamWrappedBy rows whose route and middleware items this load holds, and
@@ -216,6 +326,9 @@ func (gr *Graph) wrapRows(rows []row) []row {
 			for _, k := range w.ChainKeys[w.Chain[x].Off : w.Chain[x].Off+w.Chain[x].N] {
 				f.keys = append(f.keys, w.Strings.At(k))
 			}
+			if len(w.Front) != len(w.Fn) {
+				f.add(model.CompletenessOpen, wrapNotStored) // stored before the front was: which of them refuse is not stated
+			}
 			gr.wiring.chains[uint32(x)] = f
 		}
 		for k := w.Wrap[x].Off; k < w.Wrap[x].Off+w.Wrap[x].N; k++ {
@@ -232,15 +345,22 @@ func (gr *Graph) wrapRows(rows []row) []row {
 // rows were (an old generation, read as stored): which middleware wraps it is not stated.
 var wrapNotStored = "absent " + model.ReasonNotBuilt.String()
 
-// level is one router on a route's lineage: the router item that made it, the item whose registration order its Uses
-// must precede (the route for its own router; for an outer router, the item that made the inner one), and how
-// completely the lineage is known down to it.
+// level is one router on a route's lineage: the router item that made it, the items whose registration order its Uses
+// are held against (the route for its own router; for an outer router, each item that puts an inner one under it), the
+// routers it is under, and how completely the lineage is known down to it.
 type level struct {
-	maker  uint32
-	anchor uint32 // a wiring node
-	depth  int
-	compl  model.Completeness
-	reason model.Reason
+	maker   uint32
+	anchors []uint32 // wiring nodes
+	outer   []uint32 // maker references
+	depth   int
+	compl   model.Completeness
+	reason  model.Reason
+	always  bool // every request to the route comes through it
+	// passed are the items in the lists that the calls of a function of the program mounting the router here give the mount;
+	// passedOpen: not on every way to the router
+	passed     []uint32
+	passedOpen bool
+	apart      bool // some way from the route to it goes through an application mounted whole (fronts.Framework.Apart)
 }
 
 // worse is the less complete of two completenesses, the first reason kept: Exact, ClosedSet, Open in that order.
@@ -283,8 +403,34 @@ func (c *wrapper) chain(x uint32) ([][]wrapped, *chainFacts) {
 	}
 	if len(starts) > 1 {
 		facts.add(model.CompletenessClosedSet, "several_routers")
+		c.onEveryBranch(out, facts)
 	}
 	return out, facts
+}
+
+// onEveryBranch makes the rows of an item that is not certain on each of the route's routers Open: a request comes through one.
+func (c *wrapper) onEveryBranch(branches [][]wrapped, facts *chainFacts) {
+	on := map[uint32]int{}
+	for _, items := range branches {
+		for _, u := range items {
+			if u.compl == model.CompletenessExact {
+				on[u.x]++
+			}
+		}
+	}
+	for _, items := range branches {
+		for i, u := range items {
+			if u.compl == model.CompletenessExact && on[u.x] < len(branches) {
+				items[i].compl, items[i].reason, items[i].aux = model.CompletenessOpen, model.ReasonNotBuilt, u.aux&^wrapReasonMask|wrapRouterOpen
+				c.uncertain(facts, u.x, "in front on one of the routers the route is on, not on all")
+			}
+		}
+	}
+}
+
+// uncertain states on the chain that item u may stand in front of the route and may not, and why.
+func (c *wrapper) uncertain(facts *chainFacts, u uint32, why string) {
+	facts.add(model.CompletenessOpen, c.place(c.node[u])+": "+why)
 }
 
 // lineage is the chain of route item x on the router start (none: the routers its on-router rows name, which are
@@ -292,22 +438,24 @@ func (c *wrapper) chain(x uint32) ([][]wrapped, *chainFacts) {
 func (c *wrapper) lineage(x uint32, start []uint32, several bool, facts *chainFacts) []wrapped {
 	w, gr := c.w, c.gr
 	route := c.node[x]
-	var levels []level
-	seen := map[uint32]bool{}
-	var queue []level
+	byMaker := map[uint32]*level{}
+	var levels []*level
+	var queue []*level
 	// push puts the routers makers of record item (the item they are the routers of) onto the lineage. A router found
 	// is a router the item is on: the rows of its Uses are exact. That the on-router answer is also open (an exported
 	// function's parameter, a call with no rule on the way) says that the item may be on other routers too, which no
 	// row states: it is a reason of the chain (chainFacts). With no router found, which Uses are in front is not known:
 	// no row, the chain Open (router_unknown).
-	push := func(makers []uint32, item, anchor uint32, depth int, compl model.Completeness, reason model.Reason) {
+	push := func(makers []uint32, item, anchor uint32, inner *level, depth int, compl model.Completeness, reason model.Reason) {
 		own := w.OnCompl[item]
 		if own == model.CompletenessOpen {
 			key := "on_router_open"
 			if w.OnKind[item] != model.NoStr {
 				key = w.Strings.At(w.OnKind[item])
 			}
-			facts.add(model.CompletenessOpen, key+" "+w.OnReason[item].String())
+			if key != writtenOutside { // what code importing the repository may do is no reason of the program's own chain
+				facts.add(model.CompletenessOpen, key+" "+w.OnReason[item].String())
+			}
 			if len(makers) == 0 {
 				facts.add(model.CompletenessOpen, "router_unknown "+model.ReasonNotBuilt.String())
 			}
@@ -318,20 +466,37 @@ func (c *wrapper) lineage(x uint32, start []uint32, several bool, facts *chainFa
 		}
 		known, why := worse(compl, own, reason, model.ReasonInvalid)
 		for _, m := range makers {
-			if !seen[m] {
-				seen[m] = true
-				queue = append(queue, level{m, anchor, depth, known, why})
+			if inner != nil && !slices.Contains(inner.outer, m) {
+				inner.outer = append(inner.outer, m)
+			}
+			lv := byMaker[m]
+			if lv == nil {
+				lv = &level{maker: m, depth: depth, compl: known, reason: why, apart: inner != nil && inner.apart}
+				byMaker[m] = lv
+				queue = append(queue, lv)
+			}
+			if !slices.Contains(lv.anchors, anchor) {
+				lv.anchors = append(lv.anchors, anchor)
 			}
 		}
 	}
-	pushOn := func(item, anchor uint32, depth int, compl model.Completeness, reason model.Reason) {
+	pushOn := func(item, anchor uint32, inner *level, depth int, compl model.Completeness, reason model.Reason) {
 		sp := w.On[item]
-		push(w.OnTo[sp.Off:sp.Off+sp.N], item, anchor, depth, compl, reason)
+		push(w.OnTo[sp.Off:sp.Off+sp.N], item, anchor, inner, depth, compl, reason)
 	}
-	if len(start) == 0 {
-		pushOn(x, route, 0, model.CompletenessExact, model.ReasonInvalid) // a Serve's routers are the ones its handler is
-	} else {
-		push(start, x, route, 0, model.CompletenessExact, model.ReasonInvalid)
+	routeRow, at, _ := c.row(x)
+	c.noteOptions(x, facts)
+	switch {
+	case len(start) > 0:
+		push(start, x, route, nil, 0, model.CompletenessExact, model.ReasonInvalid)
+	case heldRoute(routeRow, at) && w.OnCompl[x] == model.CompletenessInvalid:
+		// the object the call returns holds the route: it is on the router a later registration puts that object on
+		push([]uint32{x}, x, route, nil, 0, model.CompletenessExact, model.ReasonInvalid)
+		if w.Mounts[x].N == 0 {
+			facts.add(model.CompletenessOpen, c.place(route)+": which router the route is put on is not read; what that one runs in front is not listed")
+		}
+	default:
+		pushOn(x, route, nil, 0, model.CompletenessExact, model.ReasonInvalid) // a Serve's routers are the ones its handler is
 	}
 	for len(queue) > 0 {
 		lv := queue[0]
@@ -343,14 +508,39 @@ func (c *wrapper) lineage(x uint32, start []uint32, several bool, facts *chainFa
 			continue
 		}
 		c.noteNowhere(m, facts)
-		pushOn(m, c.node[m], lv.depth+1, lv.compl, lv.reason)
+		if !lv.apart {
+			c.noteOptions(m, facts)
+		}
+		if m != x {
+			pushOn(m, c.node[m], lv, lv.depth+1, lv.compl, lv.reason)
+		}
 		for _, mount := range w.MountBy[w.Mounts[m].Off : w.Mounts[m].Off+w.Mounts[m].N] {
-			if c.node[mount] != model.NoIndex {
-				pushOn(mount, c.node[mount], lv.depth+1, lv.compl, lv.reason)
+			if c.node[mount] == model.NoIndex {
+				continue
 			}
+			if !lv.apart && !c.mountsWhole(mount) {
+				if us, sure := c.passedOptions(mount, m, facts); len(us) > 0 {
+					lv.passed, lv.passedOpen = append(lv.passed, us...), lv.passedOpen || !sure
+				}
+			}
+			if row, i, ok := c.row(mount); ok && w.OnCompl[mount] == model.CompletenessInvalid && row.SubKind[i] != model.WiringSubNone && mount != m {
+				// a mount that is on no router and makes one: Mount("/x", routes=[…]), include(…), an application given its list
+				push([]uint32{mount}, mount, c.node[mount], lv, lv.depth+1, lv.compl, lv.reason)
+				continue
+			}
+			if c.pass.mayMount(w, mount) {
+				facts.add(model.CompletenessOpen, c.place(c.node[mount])+": it may put the route's router on another: which router it is given is not known")
+			}
+			was := lv.apart
+			lv.apart = lv.apart || c.mountsWhole(mount)
+			pushOn(mount, c.node[mount], lv, lv.depth+1, lv.compl, lv.reason)
+			lv.apart = was
 		}
 	}
-	slices.SortStableFunc(levels, func(a, b level) int { return b.depth - a.depth })
+	for _, lv := range levels {
+		lv.always = c.throughAlways(lv.maker, levels, byMaker)
+	}
+	slices.SortStableFunc(levels, func(a, b *level) int { return b.depth - a.depth })
 	var out []wrapped
 	have := map[uint32]bool{}
 	add := func(u wrapped) {
@@ -360,10 +550,34 @@ func (c *wrapper) lineage(x uint32, start []uint32, several bool, facts *chainFa
 		}
 	}
 	for _, lv := range levels {
-		for _, u := range c.levelItems(lv) {
+		for _, u := range c.levelItems(x, lv, facts) {
 			add(u)
 		}
+		for _, u := range c.unreadOn[lv.maker] {
+			c.noteUnread(u, facts)
+		}
 	}
+	for _, u := range c.writtenHere(c.here[x], facts) {
+		add(exactWrap(u))
+	}
+	for _, h := range c.handlersOf(x) {
+		for _, u := range c.writtenHere(c.hereIn[h], facts) {
+			add(exactWrap(u))
+		}
+	}
+	for _, h := range c.copiedFrom(x) {
+		for _, u := range c.writtenHere(c.hereIn[h.fn], facts) {
+			if h.sure {
+				add(exactWrap(u))
+			} else {
+				c.uncertain(facts, u, "in front only where what is around the handler takes over its parameters, which is not known")
+			}
+		}
+	}
+	if us := c.loose[routeRow.Framework[at]]; len(us) > 0 {
+		c.uncertain(facts, us[0], fmt.Sprintf("written outside of any route (%d such): which routes it is in front of is not read", len(us)))
+	}
+	c.noteAllUnread(c.unread[routeRow.Framework[at]], facts)
 	aw, i, _ := c.row(x)
 	for _, u := range c.own[callKey{w.Fn[x], aw.Op[i]}] {
 		add(exactWrap(u))
@@ -378,10 +592,92 @@ func (c *wrapper) lineage(x uint32, start []uint32, several bool, facts *chainFa
 			add(exactWrap(u))
 		}
 	}
-	if c.decorOpen[aw.Framework[i]] {
+	for _, u := range out {
+		// an element that names no function: what runs in its place is in no row
+		if uw, k, ok := c.row(u.x); ok && uw.Compl[k] == model.CompletenessOpen && uw.Callable[k] == (model.KeyHash{}) && uw.Reason[k] == model.ReasonDynamicName {
+			facts.add(model.CompletenessOpen, "element_open "+uw.Reason[k].String())
+		}
+	}
+	c.addFronts(x, c.frontOf(x, out, facts))
+	if c.byType[callKey{w.Fn[x], aw.Op[i]}] {
+		c.noteExtractors(x, facts)
+	}
+	if us := c.decorOpen[aw.Framework[i]]; len(us) > 0 {
+		for _, u := range us {
+			c.uncertain(facts, u, "a decorator that puts something in front is made here; which routes it is applied to is not read")
+		}
 		facts.add(model.CompletenessOpen, "decorator_open "+model.ReasonNotBuilt.String())
 	}
 	return out
+}
+
+// mountsWhole reports whether registration item m puts an application below its router (fronts.Framework.Apart).
+func (c *wrapper) mountsWhole(m uint32) bool {
+	aw, i, ok := c.row(m)
+	if !ok {
+		return false
+	}
+	apart := fronts.Of(aw.Framework[i]).Apart
+	f, op := c.opOfItem(m)
+	return len(apart) > 0 && slices.Contains(apart, lastName(f.b, calledSym(f.b, op)))
+}
+
+// noteUnread states on the chain's facts that item u, a call of scope Unread, puts something in front of routes it does not name.
+func (c *wrapper) noteUnread(u uint32, facts *chainFacts) {
+	aw, i, ok := c.row(u)
+	if !ok || aw.RawPath[i] == model.NoStr {
+		return
+	}
+	c.uncertain(facts, u, c.gr.fns[c.w.Fn[u]].x.Strings.At(aw.RawPath[i]))
+}
+
+// noteAllUnread is noteUnread of each of us, those of one reason together: a program has one for each of its plugins.
+func (c *wrapper) noteAllUnread(us []uint32, facts *chainFacts) {
+	places := map[string][]string{}
+	var whys []string
+	for _, u := range us {
+		aw, i, ok := c.row(u)
+		if !ok || aw.RawPath[i] == model.NoStr {
+			continue
+		}
+		why := c.gr.fns[c.w.Fn[u]].x.Strings.At(aw.RawPath[i])
+		if len(places[why]) == 0 {
+			whys = append(whys, why)
+		}
+		if at := c.place(c.node[u]); !slices.Contains(places[why], at) {
+			places[why] = append(places[why], at)
+		}
+	}
+	for _, why := range whys {
+		facts.add(model.CompletenessOpen, strings.Join(places[why], ", ")+": "+why)
+	}
+}
+
+// throughAlways reports whether every way from the route's routers (depth 0) to a router nothing is around comes through maker m.
+func (c *wrapper) throughAlways(m uint32, levels []*level, byMaker map[uint32]*level) bool {
+	seen := map[uint32]bool{}
+	var queue []*level
+	for _, lv := range levels {
+		if lv.depth == 0 {
+			queue = append(queue, lv)
+		}
+	}
+	for len(queue) > 0 {
+		lv := queue[0]
+		queue = queue[1:]
+		c.gr.Stats.WrapWork.Add(1)
+		if lv.maker == m || seen[lv.maker] {
+			continue
+		}
+		seen[lv.maker] = true
+		if len(lv.outer) == 0 || int(lv.maker) < len(c.w.Served) && c.w.Served[lv.maker] == 1 {
+			return false
+		}
+		for _, o := range lv.outer {
+			queue = append(queue, byMaker[o])
+		}
+	}
+	return true
 }
 
 // noteNowhere states on the chain's facts why more middleware may be registered on router maker m by code the index
@@ -395,52 +691,114 @@ func (c *wrapper) noteNowhere(m uint32, facts *chainFacts) {
 	if w.NowhereKind[m] != model.NoStr {
 		key = w.Strings.At(w.NowhereKind[m])
 	}
-	facts.add(model.CompletenessOpen, key+" "+w.NowhereReason[m].String())
+	if key != writtenOutside {
+		facts.add(model.CompletenessOpen, key+" "+w.NowhereReason[m].String())
+	}
 }
 
-// levelItems are the items one router of a lineage puts in front of the route, in the order they run.
-func (c *wrapper) levelItems(lv level) []wrapped {
+// levelItems are the items one router of route x's lineage puts in front of it, in the order they run; one that may stand there and may
+// not is Open and named in facts.
+func (c *wrapper) levelItems(x uint32, lv *level, facts *chainFacts) []wrapped {
 	w := c.w
-	var out []wrapped
 	at := func(u uint32) wrapped {
 		it := wrapped{x: u, compl: lv.compl, reason: lv.reason}
-		if lv.compl != model.CompletenessExact {
+		if !lv.always {
+			it.compl, it.reason = model.CompletenessOpen, model.ReasonNotBuilt
+			c.uncertain(facts, u, "in front where the route's router is mounted there; it is also reached another way")
+		}
+		if it.compl != model.CompletenessExact {
 			it.aux = wrapRouterOpen
 		}
 		return it
 	}
+	open := func(u uint32, aux uint32, why string) wrapped {
+		c.uncertain(facts, u, why)
+		return wrapped{u, model.CompletenessOpen, model.ReasonNotBuilt, aux}
+	}
+	var out, later, layers []wrapped
 	if int(lv.maker) < len(w.Fn) && c.node[lv.maker] != model.NoIndex {
 		aw, i, _ := c.row(lv.maker)
 		for _, u := range c.made[callKey{w.Fn[lv.maker], aw.Op[i]}] {
 			out = append(out, at(u))
 		}
-		if aw.Kind[i] == model.ItemWith {
-			out = append(out, at(lv.maker))
+		if aw.Kind[i] == model.ItemWith { // With(a, b) is an item for each
+			for _, u := range c.withs[callKey{w.Fn[lv.maker], aw.Op[i]}] {
+				out = append(out, at(u))
+			}
+		}
+		for _, u := range c.writtenHere(c.here[lv.maker], facts) {
+			if lv.maker != x && lv.apart {
+				if len(lv.anchors) > 1 {
+					c.uncertain(facts, u, "in front where the route's router is included there; it may be mounted as an application of its own")
+				}
+				continue
+			}
+			if lv.maker != x {
+				out = append(out, at(u))
+			}
 		}
 	}
-	var later []wrapped
-	for _, u := range c.usesOn[lv.maker] {
-		aw, i, _ := c.row(u)
-		if aw.Scope[i] == model.UseScopeAll {
-			later = append(later, at(u))
+	for _, r := range lv.anchors { // written in the mount that puts the inner router here
+		y, ok := c.item[r]
+		if !ok || y == x || y == lv.maker {
 			continue
 		}
-		switch before, decided := c.before(c.node[u], lv.anchor); {
-		case decided && before:
-			later = append(later, at(u))
-		case !decided:
-			later = append(later, wrapped{u, model.CompletenessOpen, model.ReasonNotBuilt, wrapOrderNotStored})
+		for _, u := range c.writtenHere(c.here[y], facts) {
+			if len(lv.anchors) > 1 {
+				out = append(out, open(u, wrapRouterOpen, "in front where the route's router is mounted there; it is also reached another way"))
+			} else {
+				out = append(out, at(u))
+			}
 		}
 	}
-	slices.SortStableFunc(later, func(a, b wrapped) int {
-		na, nb := c.node[a.x], c.node[b.x]
-		if before, decided := c.before(na, nb); decided {
-			if before {
-				return -1
-			}
-			return 1
+	for _, u := range c.writtenHere(lv.passed, facts) {
+		if lv.passedOpen {
+			out = append(out, open(u, wrapRouterOpen, "in front where the route's router is mounted there; it is also reached another way"))
+		} else {
+			out = append(out, at(u))
 		}
-		return int(na) - int(nb)
-	})
-	return append(out, later...)
+	}
+	for _, u := range c.usesOn[lv.maker] {
+		aw, i, _ := c.row(u)
+		covers, known := c.covers(u, x)
+		if known && !covers {
+			continue
+		}
+		in, sure := c.stands(aw.Scope[i], c.node[u], lv.anchors)
+		if !in {
+			continue
+		}
+		it := wrapped{}
+		switch {
+		case !known:
+			it = open(u, wrapPathOpen, "in front of the routes under its path; whether that covers this route is not known")
+		case !sure:
+			it = open(u, wrapOrderNotStored, c.onlyUnder(u, "in front only when it is registered before the route on the way taken: it is behind a condition, or its order is not known"))
+			if aw.Scope[i] != model.UseScopeLater {
+				facts.keys[len(facts.keys)-1] = c.place(c.node[u]) + ": " + c.onlyUnder(u, "in front only when it is registered: it is behind a condition, or its order is not known")
+			}
+		default:
+			it = at(u)
+		}
+		if aw.Scope[i] == model.UseScopeEarlier {
+			layers = append(layers, it)
+		} else {
+			later = append(later, it)
+		}
+	}
+	order := func(items []wrapped, first int) {
+		slices.SortStableFunc(items, func(a, b wrapped) int {
+			na, nb := c.node[a.x], c.node[b.x]
+			if before, decided := c.before(na, nb); decided {
+				if before {
+					return -first
+				}
+				return first
+			}
+			return first * (int(na) - int(nb))
+		})
+	}
+	order(later, 1)
+	order(layers, -1) // each layer is around what is there: the last one added runs first
+	return append(append(out, layers...), later...)
 }

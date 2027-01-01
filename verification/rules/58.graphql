@@ -1,0 +1,8 @@
+# rule 58: A value exactly at a limit falls on the intended side, in the same way wherever that limit is tested.
+# kind: graph
+# (on which side the value exactly at a limit has to fall is not in the code, so it is no must or never; the graph lists every comparison with a limit and how it is written)
+# names: none
+# limits: The same limit tested with > in one place and >= in another has to be found by a reader: sort the rows by what they test (source, field) and compare operator and when.
+# limits: Limits in SQL, in a schema (max length) and in settings of a server are not rows.
+{ limits: conditions(operator: ["Lt", "Le", "Gt", "Ge"]) { total complete rows(first: 1000) { place operator literal source tests { op field { name } } branch { owner { name } } } }
+  alike: similarities(basis: [ShapeCondition]) { total complete rows(first: 100) { key count ops { total rows(first: 20) { place source } } } } }

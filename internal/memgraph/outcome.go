@@ -67,8 +67,8 @@ func (gr *Graph) outcome(ctx context.Context, res *Result) (outcome string, assu
 	if _, err := gr.carryIn(s, d, add); err != nil {
 		return "", false, err
 	}
-	premise := gr.premise(res)
-	clean, ran, err := gr.cleanEnds(ctx, res, s, mk, end, premise)
+	premise := gr.premise(res, d.Assume)
+	clean, ran, err := gr.cleanEnds(ctx, res, s, mk, end, gr.passed(res, d.Assume))
 	if err != nil {
 		return "", false, err
 	}
@@ -78,11 +78,14 @@ func (gr *Graph) outcome(ctx context.Context, res *Result) (outcome string, assu
 		id := gr.NodeID(n)
 		ends[id] = []string{id}
 	}
-	v, err := query.Decide(d.Claim, s, ends, clean, premise)
+	v, err := gr.decide(d.Claim, s, ends, clean, premise, d.Assume)
 	if err != nil {
 		return "", false, err
 	}
-	assumed := gr.assumedAt(res, s)
+	if v.Here != "" && d.Here {
+		return query.HereGroup(v.Here), true, nil
+	}
+	assumed := gr.assumedAt(res, s, d.Assume, len(clean) > 0)
 	switch {
 	case v.Outcome == query.Unresolved || len(assumed) == 0:
 		return v.Outcome, len(assumed) > 0, nil

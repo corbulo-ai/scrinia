@@ -34,5 +34,9 @@ func (Dialect) Profile() model.Profile {
 		// C11 §6.5.3.2: any number of pointers hold one object's address (§6.5 ¶7 limits the types an object is
 		// read through, never how many names reach it)
 		Aliasing: model.AliasingFree,
+		// C11 §6.5.3.2: the unary & operator gives the address of its operand
+		VariableAddress: model.VariableAddressTaken,
+		// C17 6.2.7: two types are compatible only where they are the same or declared alike; no type derives from another
+		Subtypes: model.SubtypesDeclared,
 	}
 }

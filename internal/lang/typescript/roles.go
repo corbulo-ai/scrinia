@@ -3,14 +3,30 @@ package typescript
 import (
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/lang/npm"
+	"github.com/corbulo-ai/scrinia/internal/model"
 )
 
 // allNames marks a module every export of which is reachable from outside the repository.
 const allNames = "*"
+
+// remoteDirective stands at the top of a module or of a function's body (React's server functions): a request from outside calls each function that
+// the module exports, or that one, with arguments of its own. Whoever calls it in the program says nothing of these.
+const remoteDirective = "use server"
+
+// remote reports whether every function that the module exports is called by a request.
+func (h *header) remote() bool {
+	for _, d := range h.Directives {
+		if d.Name == "prologue" && d.Value == remoteDirective {
+			return true
+		}
+	}
+	return false
+}
 
 // scriptTag and scriptAttr read an HTML page's module scripts (the page is read as text, never rendered).
 var (
@@ -24,9 +40,10 @@ var (
 // nest-cli.json sourceRoot/entryFile; a published package's main and exports name library modules, not a program's
 // entry (entryTarget.program). A published package's (named, not private) main and exports modules expose
 // their exports to the outside world; the names they re-export reach the declaring modules through the
-// headers' re-export facts.
+// headers' re-export facts. So do those of the modules whose functions a request calls (remoteDirective), kept apart: they expose these functions, and
+// no type of their package.
 func (p *plan) findEntries() {
-	p.mainFile, p.outside = map[int]bool{}, map[int]map[string]bool{}
+	p.mainFile, p.outside, p.requested = map[int]bool{}, map[int]map[string]bool{}, map[int]map[string]bool{}
 	var seeds []int
 	for _, pp := range sortedKeys(p.m.pkgs) {
 		pk := p.m.pkgs[pp]
@@ -75,7 +92,55 @@ func (p *plan) findEntries() {
 			}
 		}
 	}
-	p.reach(seeds)
+	p.reach(seeds, p.outside)
+	var remote []int
+	for f, h := range p.headers {
+		if h != nil && h.remote() {
+			remote = append(remote, f)
+		}
+	}
+	p.reach(remote, p.requested)
+}
+
+// findUnimported finds what files export that only code outside the repository can load: all exports of a file that no other file of the
+// repository imports, loads or re-exports under any configuration, and what such a file passes on of others (export … from). Tests count: what only a test imports, a test calls. A test file itself is its runner's, and a library's file is not ours.
+func (p *plan) findUnimported() {
+	named := map[int]bool{}
+	for ci := range p.res {
+		for f, outs := range p.res[ci] {
+			for k, o := range outs {
+				if p.headers[f] != nil && k < len(p.headers[f].Facts) && typesAlone(p.headers[f].Facts[k]) {
+					continue // it loads nothing
+				}
+				for _, a := range o.alts {
+					if t, ok := p.byPath[a.path]; ok && t != f {
+						named[t] = true
+					}
+				}
+			}
+		}
+	}
+	p.unimported = map[int]map[string]bool{}
+	var seeds []int
+	for f, h := range p.headers {
+		if h == nil || named[f] || p.isLibrary(f) || isDeclarationFile(p.files[f].Path) || p.files[f].Class == model.CodeClassTest {
+			continue
+		}
+		passes := slices.ContainsFunc(h.Facts, func(fc fact) bool { return fc.Form == formExport })
+		if len(h.Exports) > 0 || h.CJS || passes {
+			seeds = append(seeds, f)
+		}
+	}
+	p.reach(seeds, p.unimported)
+}
+
+// typesAlone reports whether import fact fc names types alone (import type { A }, import { type A }): the compiler takes it away, and the file
+// it names is not loaded for it.
+func typesAlone(fc fact) bool {
+	if fc.Form.typeOnly() {
+		return true
+	}
+	return fc.Form == formImport && len(fc.Bindings) > 0 && !slices.ContainsFunc(fc.Bindings, func(b binding) bool { return !b.TypeOnly })
 }
 
 // moduleScripts are the src of a page's <script type="module"> tags (a remote URL is no file of the checkout).
@@ -171,20 +236,20 @@ func (p *plan) entryFile(dir, target string) (int, bool) {
 	return 0, false
 }
 
-// reach marks the export names reachable from outside: every export of a seed, then through each module's
+// reach marks in out the export names reachable from outside: every export of a seed, then through each module's
 // re-exports (export … from, export * and local exports of imported bindings) the names of the modules they
 // name, under the configuration that publishes the module.
-func (p *plan) reach(seeds []int) {
+func (p *plan) reach(seeds []int, out map[int]map[string]bool) {
 	type item struct {
 		file int
 		name string
 	}
 	var queue []item
 	add := func(f int, name string) {
-		set := p.outside[f]
+		set := out[f]
 		if set == nil {
 			set = map[string]bool{}
-			p.outside[f] = set
+			out[f] = set
 		}
 		if set[name] || set[allNames] {
 			return
@@ -214,7 +279,7 @@ func (p *plan) reach(seeds []int) {
 			}
 		})
 	}
-	for _, set := range p.outside {
+	for _, set := range out {
 		if set[allNames] {
 			for n := range set {
 				if n != allNames {
@@ -257,10 +322,14 @@ func (p *plan) outsideText(f int) string {
 	for n := range p.outside[f] {
 		names = append(names, n)
 	}
+	for n := range p.unimported[f] {
+		names = append(names, "(unimported) "+n)
+	}
 	sort.Strings(names)
 	main := "-"
 	if p.mainFile[f] {
 		main = "main"
 	}
-	return main + " " + strings.Join(names, ",")
+	requested := sortedKeys(p.requested[f])
+	return main + " " + strings.Join(names, ",") + " " + strings.Join(requested, ",")
 }

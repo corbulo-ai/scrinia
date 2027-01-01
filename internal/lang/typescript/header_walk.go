@@ -57,28 +57,48 @@ func (e *noProgramError) Error() string {
 // readHeader parses content with the dialect's grammar and reads its header. A parse that fails (the runtime
 // refused the input, ctx ended, or the tree's root is an ERROR node) is an error: the unit's recorded failure.
 func (l *Language) readHeader(ctx context.Context, dialect model.DialectID, content []byte) (h *header, err error) {
+	tr, err := treesitter.Parse(ctx, l.grammars.of(dialect), content)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, tr.Close()) }()
+	return l.headerOf(tr, dialect, content)
+}
+
+// readBoth is the header and the syntax of content, of one parse (readHeader, parseSyntax).
+func (l *Language) readBoth(ctx context.Context, dialect model.DialectID, content []byte) (h *header, s *syntax, err error) {
+	tr, err := treesitter.Parse(ctx, l.grammars.of(dialect), content)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { err = errors.Join(err, tr.Close()) }()
+	if h, err = l.headerOf(tr, dialect, content); err != nil {
+		return nil, nil, err
+	}
+	s, err = l.syntaxOf(tr, dialect, content)
+	return h, s, err
+}
+
+// headerOf reads the header of tr, the tree of content (readHeader).
+func (l *Language) headerOf(tr *treesitter.Tree, dialect model.DialectID, content []byte) (*header, error) {
 	g := l.grammars.of(dialect)
 	f, err := resolveFields(g)
 	if err != nil {
 		return nil, fmt.Errorf("grammar %s: %w", g.Name(), err)
 	}
-	tr, err := treesitter.Parse(ctx, g, content)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { err = errors.Join(err, tr.Close()) }()
 	if tr.Root().IsError() {
 		// The parser recovered no program: the tree is one ERROR node over loose fragments (a file cut off inside
 		// a function, a long XML document), not a program with syntax gaps in it. Nothing binds or declares under
 		// an ERROR node, so nothing read from such a tree is a fact of the file: it fails here, alone, as input.
 		return nil, &noProgramError{language: languageNames[dialect], grammar: g.Name()}
 	}
-	h = &header{Dialect: dialect, Rows: map[uint16]int64{}, TreeBytes: tr.Memory().Retained, PeakBytes: tr.Memory().Peak}
+	h := &header{Dialect: dialect, Rows: map[uint16]int64{}, TreeBytes: tr.Memory().Retained, PeakBytes: tr.Memory().Peak}
 	w := &walker{t: tr, g: g, f: f, h: h, lines: lang.LineStarts(content), consumed: map[uint32]bool{}, gapStmt: map[uint32]string{}}
 	h.Rows[rProgram]++
 	w.top()
 	w.all()
 	w.ambients()
+	w.typeUses()
 	for _, gp := range tr.Gaps() {
 		missing := ""
 		if gp.Missing {
@@ -101,9 +121,8 @@ func (w *walker) line(off uint32) uint32 {
 
 // hasToken reports an anonymous child token with the given text.
 func (w *walker) hasToken(n treesitter.Node, text string) bool {
-	for i := range n.ChildCount() {
-		c, ok := n.Child(i)
-		if ok && !c.IsNamed() && w.text(c) == text {
+	for _, c := range n.Children() {
+		if !c.IsNamed() && w.text(c) == text {
 			return true
 		}
 	}
@@ -113,9 +132,8 @@ func (w *walker) hasToken(n treesitter.Node, text string) bool {
 // named returns n's named children that are not comments.
 func (w *walker) named(n treesitter.Node) []treesitter.Node {
 	var out []treesitter.Node
-	for i := range n.NamedChildCount() {
-		c, ok := n.NamedChild(i)
-		if ok && !c.IsExtra() {
+	for _, c := range n.NamedChildren() {
+		if !c.IsExtra() {
 			out = append(out, c)
 		}
 	}
@@ -126,11 +144,7 @@ func (w *walker) named(n treesitter.Node) []treesitter.Node {
 func (w *walker) top() {
 	root := w.t.Root()
 	leading, prologue := true, true
-	for i := range root.NamedChildCount() {
-		n, ok := root.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, n := range root.NamedChildren() {
 		switch k := w.kind(n); {
 		case k == "hash_bang_line":
 			w.directive(n, "hashbang", strings.TrimSpace(strings.TrimPrefix(w.text(n), "#!")), rHashBang)
@@ -260,48 +274,29 @@ func (w *walker) fact(f fact) {
 // all walks the whole tree once: dynamic imports and require calls anywhere, @ts-ignore comments, and the
 // innermost statement holding each syntax gap.
 func (w *walker) all() {
-	c := w.t.Walk(w.t.Root())
-	defer c.Close()
-	var stmts []string
-	var ends []uint32
+	pick := func(k string) bool {
+		return k == "comment" || k == "call_expression" || k == "jsx_element" || k == "jsx_self_closing_element"
+	}
+	statement := func(k string) bool { return strings.HasSuffix(k, "_statement") || strings.HasSuffix(k, "_declaration") }
 	jsx := false
-	for {
-		n := c.Node()
-		for len(ends) > 0 && n.Start() >= ends[len(ends)-1] && n.End() > ends[len(ends)-1] {
-			stmts, ends = stmts[:len(stmts)-1], ends[:len(ends)-1]
-		}
-		k := w.kind(n)
-		descend := true
-		switch {
+	for _, n := range w.t.Select(pick, statement) {
+		switch k := w.kind(n.Node); {
 		case n.IsError() || n.IsMissing():
-			stmt := "program"
-			if len(stmts) > 0 {
-				stmt = stmts[len(stmts)-1]
+			w.gapStmt[n.Start()] = "program"
+			if n.InScope {
+				w.gapStmt[n.Start()] = w.g.KindName(n.Scope)
 			}
-			w.gapStmt[n.Start()] = stmt
-			descend = false
 		case k == "comment":
 			for _, d := range []string{"@ts-ignore", "@ts-expect-error"} {
-				if strings.Contains(w.text(n), d) {
-					w.directive(n, strings.TrimPrefix(d, "@"), "", rComment)
+				if strings.Contains(w.text(n.Node), d) {
+					w.directive(n.Node, strings.TrimPrefix(d, "@"), "", rComment)
 				}
 			}
 		case k == "call_expression" && !n.HasError():
-			w.call(n)
+			w.call(n.Node)
 		case (k == "jsx_element" || k == "jsx_self_closing_element") && !jsx:
 			jsx = true
-			w.jsxRuntimeFact(n)
-		}
-		if strings.HasSuffix(k, "_statement") || strings.HasSuffix(k, "_declaration") {
-			stmts, ends = append(stmts, k), append(ends, n.End())
-		}
-		if descend && c.FirstChild() {
-			continue
-		}
-		for !c.NextSibling() {
-			if !c.Parent() {
-				return
-			}
+			w.jsxRuntimeFact(n.Node)
 		}
 	}
 }

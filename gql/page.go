@@ -1,8 +1,10 @@
 package gql
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -111,6 +113,47 @@ func place(n *query.Node) string {
 	return n.File + ":" + strconv.FormatUint(uint64(n.Line), 10)
 }
 
+// wayOf are, of an operation that one piece of source stands for beside others (a call in a finally has one for each way
+// into the block), its number, how many they are, and the first of them; "" where the source stands for it alone.
+func wayOf(n *query.Node) (number, of int, first string) {
+	if _, err := fmt.Sscanf(attr(n, "way"), "%d %d %s", &number, &of, &first); err != nil {
+		return 0, 0, ""
+	}
+	return number, of, first
+}
+
+// together puts the operations of p that one piece of source stands for one after another, where the first of them is,
+// and answers how many places in the source the rows stand at.
+func (p *page) together() int {
+	by := map[string][]*query.Node{}
+	for _, n := range p.rows {
+		if _, _, first := wayOf(n); first != "" {
+			by[first] = append(by[first], n)
+		}
+	}
+	if len(by) == 0 {
+		return len(p.rows)
+	}
+	places, rows := 0, make([]*query.Node, 0, len(p.rows))
+	for _, n := range p.rows {
+		_, _, first := wayOf(n)
+		if first == "" {
+			places, rows = places+1, append(rows, n)
+			continue
+		}
+		if ns := by[first]; ns != nil {
+			slices.SortFunc(ns, func(a, b *query.Node) int {
+				i, _, _ := wayOf(a)
+				j, _, _ := wayOf(b)
+				return i - j
+			})
+			places, rows, by[first] = places+1, append(rows, ns...), nil
+		}
+	}
+	p.rows = rows
+	return places
+}
+
 // rowFunc makes the object of one result row.
 type rowFunc func(n *query.Node, s *section) *obj
 
@@ -165,6 +208,9 @@ const (
 
 func (e *Engine) pageOf(p *page) *obj {
 	o := newObj(p.kind + "List")
+	if p.kind == "Op" {
+		o.vals["places"] = p.together()
+	}
 	o.page = p
 	o.vals["answer"] = p.id
 	o.vals["total"] = len(p.rows)
@@ -210,9 +256,9 @@ func (e *Engine) pageOf(p *page) *obj {
 		// the page shares with its siblings (a relations page's calls lists)
 		batch := p.callees
 		if batch == nil {
-			batch = &calleeBatch{}
+			batch = &calleeBatch{parts: e.inParts()}
 		}
-		hops := &hopBatch{} // the rows shown read their one-hop fields together (owner, captures, couldArrive)
+		hops := &hopBatch{parts: e.inParts()} // the rows shown read their one-hop fields together (owner, captures, couldArrive)
 		for _, n := range p.rows[start:end] {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -238,15 +284,37 @@ func (e *Engine) pageOf(p *page) *obj {
 	}
 	o.lazy["groups"] = func(ctx context.Context, c call) (any, error) {
 		by, _ := c.args["by"].(string)
+		all, err := e.groups(ctx, p, by)
+		if err != nil {
+			return nil, err
+		}
+		shown, _ := all.([]*obj)
+		first, err := intArg(c.args, "first", len(shown))
+		if err != nil {
+			return nil, err
+		}
+		if first < 0 {
+			return nil, refuse("groups: first %d is no number of groups", first)
+		}
 		v := e.views[p.id]
+		if v.groups = len(shown); v.groupBy != "" {
+			v.groups = 0
+		}
 		v.groupBy = by
 		e.views[p.id] = v
-		return e.groups(ctx, p, by)
+		return shown[:min(first, len(shown))], nil
 	}
 	o.lazy["cohorts"] = func(ctx context.Context, c call) (any, error) {
-		return e.cohorts(ctx, p, c.args)
+		return e.cohorts(ctx, p, c.args, c.asks)
 	}
-	o.lazy["then"] = func(ctx context.Context, c call) (any, error) { return e.thenAll(ctx, p, c.args) }
+	o.lazy["then"] = func(ctx context.Context, c call) (any, error) {
+		if into, ok := c.args["intoPassed"].(bool); ok && !into {
+			v := e.views[p.id]
+			v.gonePast = true
+			e.views[p.id] = v
+		}
+		return e.thenAll(ctx, p, c.args)
+	}
 	o.lazy["relations"] = func(ctx context.Context, _ call) (any, error) { return e.relations(ctx, p) }
 	return o
 }
@@ -355,8 +423,16 @@ func (e *Engine) gapsOf(r recipe, s *section) []*obj {
 			g.vals["place"] = nilIfEmpty(place(n))
 			g.vals["at"] = e.short(n.Name)
 		}
+		if b.Reason == "StubVersion" {
+			if n, ok := s.byID[b.FarKey]; ok && attr(n, query.AttrCalleeOtherVersion) != "" {
+				key := attr(n, query.AttrCalleeOtherVersion)
+				delete(g.vals, "read")
+				g.lazy["read"] = func(ctx context.Context, _ call) (any, error) { return e.otherVersionOf(ctx, key) }
+			}
+		}
 		out = append(out, g)
 	}
+	slices.SortStableFunc(out, func(a, b *obj) int { return cmp.Compare(b.gap.b.LinesLost, a.gap.b.LinesLost) })
 	return out
 }
 

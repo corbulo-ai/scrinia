@@ -1,0 +1,54 @@
+{
+  "title": "Field with a fixed set of values, or a flag",
+  "asked": [
+    "All code that reads a fixed",
+    "Code that reads",
+    "A number or text",
+    "A status, phase",
+    "No status is",
+    "Nothing more is",
+    "What is announced",
+    "A flag such",
+    "Every branch has"
+  ],
+  "lists": ["typed", "flags", "compared"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "functions": ["writers.rows.owner", "of.owner"],
+  "byList": {
+    "typed": {"each": "usedByFields.rows", "functions": ["writers.rows.owner"]},
+    "flags": {"each": "field", "placeElse": "of.place"},
+    "compared": {"each": "tests.field", "placeElse": "of.place"}
+  },
+  "counts": {
+    "changes": { "members": {"typed": "writers.rows", "flags": "writers.rows", "compared": "writers.rows"}, "but": [
+      {"field": "op", "notIn": ["FieldWrite", "ElemWrite", "GlobalWrite", "Invalidate"]},
+      {"field": "access", "is": "null", "with": {"field": "op", "in": ["FieldWrite", "ElemWrite"]}},
+      {"field": "access.root.op", "in": ["ConstructObject", "ConstructCollection"]},
+      {"field": "owner.kind", "in": ["Constructor", "PackageInit", "InitFunc"]},
+      {"field": "field.place", "notAs": "of.place", "with": {"field": "operands.op.op", "in": ["ConstructObject"]}}
+    ] }
+  },
+  "order": {"text": "first those that most functions change", "by": [{"count": "changes", "distinct": ["owner.place"]}]},
+  "behind": [
+    {"text": "it is not known which field or variable it is", "field": "place", "is": "null", "lists": ["flags", "compared"]},
+    {"text": "compared with a written value, and nothing seen here gives it one", "field": "writers.rows.operands.op.literal", "is": "empty", "lists": ["compared"]},
+    {"text": "nothing seen here changes it after it is made", "count": "changes", "distinct": ["owner.place"], "fewer": 1},
+    {"text": "given once, from elsewhere", "count": "changes", "distinct": ["place"], "fewer": 2, "with": {"field": "writers.rows.operands.op.literal", "is": "empty", "with": {"field": "writers.rows.operands.op.op", "notIn": ["Zero", "Merge", "Operator"]}}}
+  ],
+  "excluded": [
+    {"reason": "its type is built on something that is no fixed set", "field": "of.underlying", "notIn": [null, "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "byte", "rune", "string", "bool"], "lists": ["typed"]},
+    {"reason": "compared with no written value but 0, 1, -1 and the empty text", "field": "of.of.literal", "in": [null, "0", "1", "-1", ""], "lists": ["compared"]}
+  ],
+  "unknown": [
+    {"text": "which field or variable it is", "field": "place", "is": "null"},
+    {"text": "what writes it", "field": "writers.rows", "is": "empty"},
+    {"text": "all that writes it", "field": "writers.complete", "is": "false"}
+  ],
+  "search": [
+    "Every field, variable or column that holds a state, a phase, a kind or a yes or no, and the values it is given and compared with; sets that are written as plain text or numbers in several places.",
+    "A column with a list of allowed values stands under the tables.",
+    "By name: state, status, phase, stage, kind, type, mode, done, closed, started, paused, enabled; classes of the kind Enum in Python."
+  ]
+}

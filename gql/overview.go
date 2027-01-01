@@ -2,7 +2,9 @@ package gql
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/corbulo-ai/scrinia/internal/query"
 )
@@ -89,6 +91,7 @@ func (e *Engine) overview(ctx context.Context) (any, error) {
 		o.vals["formatVersion"], o.vals["modelVersion"] = g.Format, g.Model
 	}
 	o.lazy["effectCoverage"] = func(ctx context.Context, _ call) (any, error) { return e.overviewCoverage(ctx) }
+	o.lazy["otherVersions"] = func(ctx context.Context, _ call) (any, error) { return e.otherVersions(ctx) }
 	o.lazy["lists"] = func(ctx context.Context, _ call) (any, error) { return e.listCounts(ctx) }
 	o.lazy["languageProfile"] = func(ctx context.Context, _ call) (any, error) { return e.overviewProfile(ctx) }
 	langs, _, lsec, err := e.grouped(ctx, []string{"callable"}, prod(), "attr:language")
@@ -145,7 +148,12 @@ func (e *Engine) overview(ctx context.Context) (any, error) {
 	for _, s := range read {
 		complete = complete && s.Complete
 	}
-	o.vals["complete"] = complete
+	// what is not read of the functions is asked for its own sake: the counts are without it
+	unread := sync.OnceValues(func() (*obj, error) { return e.unreadFunctions(ctx, prod()) })
+	o.lazy["complete"] = func(context.Context, call) (any, error) {
+		gap, err := unread()
+		return complete && gap == nil, err
+	}
 	o.lazy["gaps"] = func(context.Context, call) (any, error) {
 		// each break once: the functions, their languages and their entry kinds read the one find, whose breaks
 		// every group of it states again
@@ -161,9 +169,36 @@ func (e *Engine) overview(ctx context.Context) (any, error) {
 			}
 			out = append(out, e.gaps(&section{Section: &fresh, byID: s.byID})...)
 		}
-		return out, nil
+		gap, err := unread()
+		if gap != nil {
+			out = append(out, gap)
+		}
+		return out, err
 	}
 	return o, nil
+}
+
+// unreadFunctions is the gap of the functions of w with a part that was not read for want of what it needs (a header, in
+// C and C++), nil for none: what they do there is in no count.
+func (e *Engine) unreadFunctions(ctx context.Context, w when) (*obj, error) {
+	w["has"] = []any{map[string]any{"family": "owns", "adj": "out",
+		"to": map[string]any{"kinds": []string{"value"}, "callsUnknown": []string{"MissingDependency"}}}}
+	f, err := findStep([]string{"callable"}, w)
+	if err != nil {
+		return nil, err
+	}
+	s, err := e.rn.run(ctx, recipe{f})
+	if err != nil {
+		return nil, err
+	}
+	n := len(s.Result)
+	if n == 0 {
+		return nil, nil
+	}
+	g := newObj("Gap")
+	g.vals["kind"], g.vals["reason"], g.vals["place"], g.vals["at"] = "not_modelled", "MissingDependency", nil, nil
+	g.vals["read"] = fmt.Sprintf("%d function%s with a part that was not read, as a header it needs was not found: their callees say where", n, plural(n))
+	return g, nil
 }
 
 // perKind counts the production operations carrying each value of attr: one find of the operations carrying any of

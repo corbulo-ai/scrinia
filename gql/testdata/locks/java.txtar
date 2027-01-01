@@ -1,0 +1,191 @@
+Several locks of one object and of the objects it holds, taken in one function: each has its own ways to its release.
+-- Main.java --
+import java.util.concurrent.locks.ReentrantLock;
+
+public class Main {
+    static class Inner {
+        final ReentrantLock mu = new ReentrantLock();
+        int n;
+    }
+
+    private final ReentrantLock mu = new ReentrantLock();
+    private final ReentrantLock second = new ReentrantLock();
+    private Inner inner = new Inner();
+    private int n;
+
+    boolean ensure() {
+        return n > 3;
+    }
+
+    int snapshot() {
+        mu.lock();
+        try {
+            if (ensure()) {
+                return 0;
+            }
+            int k = n;
+            if (inner != null) {
+                inner.mu.lock();
+                try {
+                    k += inner.n;
+                } finally {
+                    inner.mu.unlock();
+                }
+            }
+            return k;
+        } finally {
+            mu.unlock();
+        }
+    }
+
+    int leaves() {
+        mu.lock();
+        int k = n;
+        if (inner != null) {
+            inner.mu.lock();
+            k += inner.n;
+            inner.mu.unlock();
+        }
+        return k;
+    }
+
+    void crossed(boolean x) {
+        mu.lock();
+        second.lock();
+        if (x) {
+            second.unlock();
+            return;
+        }
+        second.unlock();
+    }
+
+    void often() {
+        mu.lock();
+        n++;
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+        second.lock();
+        n++;
+        second.unlock();
+    }
+
+    static ReentrantLock same(ReentrantLock m) {
+        return m;
+    }
+
+    void helped() {
+        ReentrantLock first = same(mu);
+        ReentrantLock other = same(second);
+        first.lock();
+        other.lock();
+        n++;
+        other.unlock();
+    }
+
+    void through() {
+        ReentrantLock first = mu;
+        ReentrantLock other = second;
+        first.lock();
+        other.lock();
+        same(first);
+        same(other).unlock();
+    }
+
+    static void turns(ReentrantLock first, ReentrantLock other) {
+        first.lock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+        other.lock();
+        other.unlock();
+    }
+
+    static void named(ReentrantLock first, ReentrantLock other) {
+        ReentrantLock a = same(first);
+        ReentrantLock b = same(other);
+        a.lock();
+        b.lock();
+        other.unlock();
+    }
+
+    static void give(ReentrantLock m) {
+        m.unlock();
+    }
+
+    void given() {
+        mu.lock();
+        second.lock();
+        give(second);
+    }
+
+    static void two(Main p, Main q) {
+        p.mu.lock();
+        q.mu.lock();
+        p.n += q.n;
+        q.mu.unlock();
+    }
+
+    public static void main(String[] args) {
+        Main b = new Main();
+        b.snapshot();
+        b.leaves();
+        b.crossed(args.length > 0);
+        b.often();
+        b.helped();
+        b.through();
+        turns(new ReentrantLock(), new ReentrantLock());
+        named(new ReentrantLock(), new ReentrantLock());
+        b.given();
+        two(b, new Main());
+    }
+}

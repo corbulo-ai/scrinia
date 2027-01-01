@@ -38,9 +38,7 @@ func (pr *partReader) nominalRequest(r *model.NodeRequests, q int, langs map[uni
 // (HierarchyHidden: an unexpanded macro, a syntax gap; nominalReader.openHidden), a fact of another unit that the
 // node's own reasons, when it has any, state first.
 func (pr *partReader) nominalNode(n nodeRef, super bool, cls, target model.KeyHash, langs map[unitID]model.LanguageID, work *int64) (builtNode, error) {
-	r := &nominalReader{pr: pr, work: work, rows: map[model.KeyHash][]hierPosting{}, lins: map[model.KeyHash][]model.KeyHash{},
-		linWhy: map[model.KeyHash]model.Reason{}, langs: langs}
-	return buildNominal(r, n, super, cls, target)
+	return buildNominal(pr.nominalReader(langs, work), n, super, cls, target)
 }
 
 // buildNominal is nominalNode over the rows r reads.
@@ -94,6 +92,7 @@ func buildNominal(r *nominalReader, n nodeRef, super bool, cls, target model.Key
 	// the subtree of cls: its instances and their completeness
 	subtree := []model.KeyHash{cls}
 	in := map[model.KeyHash]bool{cls: true}
+	mixed, instances := false, false // cls is a module of a language that mixes them in (DeclMixesIn); one of its types has instances
 	for k := 0; k < len(subtree); k++ {
 		c := subtree[k]
 		instance := true
@@ -106,6 +105,7 @@ func buildNominal(r *nominalReader, n nodeRef, super bool, cls, target model.Key
 				}
 				instance = instance && !x.noBody
 				impl = x.tkey
+				mixed = mixed || c == cls && x.order != 0 && x.noBody
 			case model.HierarchySub:
 				if x.reason != model.ReasonInvalid {
 					r.open(x.reason) // a subtype the language does not establish
@@ -115,12 +115,13 @@ func buildNominal(r *nominalReader, n nodeRef, super bool, cls, target model.Key
 					subtree = append(subtree, x.sub)
 				}
 			case model.HierarchyInvalid, model.HierarchyMethod, model.HierarchyOverride, model.HierarchyComputed, model.HierarchyBase,
-				model.HierarchyMember, model.HierarchySlot, model.HierarchyImpl, model.HierarchyHidden:
+				model.HierarchyMember, model.HierarchySlot, model.HierarchyImpl, model.HierarchyHidden, model.HierarchyBefore:
 			}
 		}
 		if !instance || library && c == cls { // a library type's own instances are outside code's (the node is Open)
 			continue
 		}
+		instances = true
 		switch m, ok := r.resolve(c, after, match); {
 		case ok && !m.noBody:
 			cs.add(nodeCand{id: m.id, key: m.sub, impl: impl})
@@ -128,6 +129,14 @@ func buildNominal(r *nominalReader, n nodeRef, super bool, cls, target model.Key
 			// an instance whose linearisation gives the slot's member without a body runs one the slot key does not
 			// tell (Java: a base's method of other erased parameters, implementing it through a bridge)
 			r.open(model.ReasonMissingType)
+		}
+	}
+	if mixed && !instances {
+		// no class of the program has the module: one that code outside mixes it into runs what the module's own order gives, unless it has
+		// a method of the name itself
+		if m, ok := r.resolve(cls, after, match); ok && !m.noBody {
+			cs.add(nodeCand{id: m.id, key: m.sub})
+			r.open(model.ReasonOutsideCode)
 		}
 	}
 	if !super && in[owner] {
@@ -153,15 +162,42 @@ func buildNominal(r *nominalReader, n nodeRef, super bool, cls, target model.Key
 	return finish()
 }
 
-// nominalReader reads hierarchy rows by key, each key once, charging work, and computes linearisations; the first
-// reason the answer is not all known is kept (why), the first read error stops it (err).
-type nominalReader struct {
-	pr     *partReader
-	work   *int64
+// nominalRead is what the nodes of one range read of the type hierarchy, once for all of them: a node is of one class, and the
+// classes of a program share their bases (every Rails model linearises the same hundred modules).
+type nominalRead struct {
 	rows   map[model.KeyHash][]hierPosting
 	absent map[model.KeyHash]model.Reason // per key read whose part is absent, the part's reason
-	lins   map[model.KeyHash][]model.KeyHash
-	linWhy map[model.KeyHash]model.Reason
+	lins   map[model.KeyHash]nominalLin
+}
+
+// nominalLin is a type's linearisation with what each node that uses it is opened by: the first reason of an absent part read
+// for it, and why its own bases leave it not all known.
+type nominalLin struct {
+	types       []model.KeyHash
+	absent, why model.Reason
+	// sure is, for a type whose bases are mixed in (DeclMixesIn), how many of the first types keep their place whatever the bases of those that
+	// aren't read: nothing is taken in before what is there already. 0 for any other, all of whose types are open for why
+	sure int
+}
+
+func newNominalRead() *nominalRead {
+	return &nominalRead{rows: map[model.KeyHash][]hierPosting{}, absent: map[model.KeyHash]model.Reason{}, lins: map[model.KeyHash]nominalLin{}}
+}
+
+// nominalReader is a reader for one answer over what pr's nominal readers read so far.
+func (pr *partReader) nominalReader(langs map[unitID]model.LanguageID, work *int64) *nominalReader {
+	if pr.nominal == nil {
+		pr.nominal = newNominalRead()
+	}
+	return &nominalReader{nominalRead: pr.nominal, pr: pr, work: work, langs: langs}
+}
+
+// nominalReader reads hierarchy rows by key for one node, charging the work of what was not read before, and computes
+// linearisations; the first reason the answer is not all known is kept (why), the first read error stops it (err).
+type nominalReader struct {
+	*nominalRead
+	pr     *partReader
+	work   *int64
 	langs  map[unitID]model.LanguageID // the generation's units' languages (unitLangs); nil: none known
 	why    model.Reason
 	hidden model.Reason // the first reason of a hidden unit that can name a type read (openHidden), ranked after why
@@ -259,9 +295,6 @@ func (r *nominalReader) at(k model.KeyHash) []hierPosting {
 	}
 	if absent != model.ReasonInvalid {
 		r.open(absent)
-		if r.absent == nil {
-			r.absent = map[model.KeyHash]model.Reason{}
-		}
 		r.absent[k] = absent
 	}
 	*r.work += int64(len(rs)) + 1
@@ -285,6 +318,7 @@ func (r *nominalReader) slot(y, match model.KeyHash) []hierPosting {
 // none.
 func (r *nominalReader) resolve(x, after, match model.KeyHash) (hierPosting, bool) {
 	lin := r.linearise(x)
+	beyond := func(i int) { r.beyond(x, i) }
 	start := 0
 	if after != (model.KeyHash{}) {
 		start = len(lin)
@@ -295,8 +329,12 @@ func (r *nominalReader) resolve(x, after, match model.KeyHash) (hierPosting, boo
 			}
 		}
 	}
-	for _, y := range lin[start:] {
-		switch ms := r.slot(y, match); {
+	for i, y := range lin[start:] {
+		ms := r.slot(y, match)
+		if len(ms) > 0 {
+			beyond(start + i)
+		}
+		switch {
 		case len(ms) > 1:
 			r.open(model.ReasonNotBuilt)
 			return hierPosting{}, false
@@ -304,29 +342,48 @@ func (r *nominalReader) resolve(x, after, match model.KeyHash) (hierPosting, boo
 			return ms[0], true
 		}
 	}
+	beyond(len(lin))
 	return hierPosting{}, false
 }
 
-// linearise is type x's linearisation, x first: C3 over its declared bases in their order (model.Linearise). A base
+// beyond opens the answer when type i of x's linearisation stands at or behind one whose own bases aren't known.
+func (r *nominalReader) beyond(x model.KeyHash, i int) {
+	if l := r.lins[x]; l.sure > 0 && i >= l.sure {
+		r.open(l.why)
+	}
+}
+
+// linearise is type x's linearisation, x first but for what stands before it (HierarchyBefore), by C3, or as they are mixed in (DeclMixesIn), over its declared bases in their order (model.Linearise). A base
 // whose bases are not known stands alone (its reason opens the answer); a cycle or bases C3 cannot merge open it
 // (TypeCheckError) and leave x alone.
 func (r *nominalReader) linearise(x model.KeyHash) []model.KeyHash {
 	if l, ok := r.lins[x]; ok {
-		if why := r.linWhy[x]; why != model.ReasonInvalid {
-			r.open(why)
+		if l.absent != model.ReasonInvalid {
+			r.open(l.absent)
 		}
-		return l
+		if l.why != model.ReasonInvalid && l.sure == 0 {
+			r.open(l.why)
+		}
+		return l.types
 	}
-	why := model.ReasonInvalid
+	why, absent := model.ReasonInvalid, model.ReasonInvalid
 	alone := map[model.KeyHash]bool{} // the bases whose own bases are not known
-	bases := func(k model.KeyHash) []model.KeyHash {
+	named := map[model.KeyHash]bool{} // the types whose last base is one that something names
+	lost := false                     // one that nothing names stands before others
+	of := func(k model.KeyHash, kind model.HierarchyKind) []model.KeyHash {
 		var rows []hierPosting
 		for _, b := range r.at(k) {
-			if b.kind == model.HierarchyBase {
+			if b.kind == kind {
 				rows = append(rows, b)
 			}
 		}
+		if absent == model.ReasonInvalid {
+			absent = r.absent[k]
+		}
 		sort.SliceStable(rows, func(i, j int) bool { return rows[i].order < rows[j].order })
+		if kind == model.HierarchyBase {
+			named[k] = len(rows) > 0 && rows[len(rows)-1].sub != model.KeyHash{}
+		}
 		var out []model.KeyHash
 		for _, b := range rows {
 			if b.reason != model.ReasonInvalid {
@@ -334,7 +391,8 @@ func (r *nominalReader) linearise(x model.KeyHash) []model.KeyHash {
 					why = b.reason
 				}
 				if b.sub == (model.KeyHash{}) {
-					continue // nothing names the base
+					lost = lost || kind == model.HierarchyBefore || b.order != rows[len(rows)-1].order // where it stands isn't told, but for a superclass
+					continue                                                                           // nothing names the base
 				}
 				alone[b.sub] = true
 			}
@@ -342,14 +400,32 @@ func (r *nominalReader) linearise(x model.KeyHash) []model.KeyHash {
 		}
 		return out
 	}
-	out, _, ok := model.Linearise(x, bases, func(k model.KeyHash) bool { return !alone[k] }, nil)
+	bases := func(k model.KeyHash) []model.KeyHash { return of(k, model.HierarchyBase) }
+	before := func(k model.KeyHash) []model.KeyHash { return of(k, model.HierarchyBefore) }
+	mixed := func(k model.KeyHash) (mixed, derived bool) { // asked once its bases are
+		for _, b := range r.at(k) {
+			if b.kind == model.HierarchyContract && b.sub == k {
+				return b.order != 0, !b.noBody && named[k]
+			}
+		}
+		return false, false
+	}
+	out, _, ok := model.LineariseIn(x, bases, before, mixed, func(k model.KeyHash) bool { return !alone[k] }, nil)
 	if !ok {
 		why, out = model.ReasonTypeCheckError, []model.KeyHash{x} // a cycle, or C3 cannot merge: the language refuses such a type
 	}
 	*r.work += int64(len(out))
-	if why != model.ReasonInvalid {
+	sure := 0
+	if in, _ := mixed(x); in && ok && !lost {
+		for sure < len(out) && !alone[out[sure]] {
+			sure++
+		}
+	}
+	if why != model.ReasonInvalid && sure == 0 {
 		r.open(why)
 	}
-	r.lins[x], r.linWhy[x] = out, why
+	if r.err == nil {
+		r.lins[x] = nominalLin{types: out, absent: absent, why: why, sure: sure}
+	}
 	return out
 }

@@ -90,7 +90,8 @@ func addDemand(b *store.Builder, uses map[libraryUse]bool) error {
 }
 
 // summarizer is the state the summaries of one run share: the entry surfaces and callable declarations of the
-// library units, and the run-time reading of library code. One summary is read at a time.
+// library units, and the run-time reading of library code. One summary is made at a time; the files they begin with are read
+// before (summary_reads.go).
 type summarizer struct {
 	mu       sync.Mutex
 	surfaces map[string]*surface           // library declaration modules' export surfaces, by path
@@ -223,13 +224,13 @@ func (s *steps) Summarize(ctx context.Context, c lang.LibraryCallable, rules lan
 	if z == nil {
 		return nil, fmt.Errorf("library summary of %s: the demand list was not read", c.Name)
 	}
+	if err := s.readFirst(ctx, z, c); err != nil {
+		return nil, err
+	}
 	z.mu.Lock()
 	defer z.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	if z.rt == nil {
-		z.rt = newRuntimeWorld(ctx, s.plan, z)
 	}
 	z.rt.ctx = ctx
 	ci := z.rt.configOf(c.Config)

@@ -1,8 +1,10 @@
 // Package libc is the catalogue of the C library (ISO C and POSIX) as C and C++ programs call it: functions with C
 // linkage, named under the C library package (lang/cfamily.LibC) by their names alone. It states what changes the
 // graph: the allocators' fresh results, the exits, the copies between the memory two pointers point at, the
-// environment reads, and POSIX threads' synchronisation: a mutex taken and given back, a thread started running its
-// function and joined.
+// environment reads, what the library does beyond the program — files (files, streams), programs started (programs),
+// the network (network), the machine, the clock and chance (surroundings) — the texts put together (textual), and POSIX
+// threads' synchronisation: a mutex taken and given back, a thread started running its function and joined. What none
+// of them states is told apart in package stdlib: a function that only computes, and one of which nothing is known.
 package libc
 
 import (
@@ -64,8 +66,10 @@ func entries() []c.Entry {
 		out = append(out, c.Rule(c.Fn(pkg, name), c.Entry{Labels: []model.LabelKind{model.LabelEnvRead}, Summary: s,
 			Wiring: []c.Wiring{{Kind: c.WireConfigEnv, Path: &a0, Handler: &r0}}, Source: "ISO C11 7.22.4.6; glibc secure_getenv(3)"}))
 	}
-	out = append(out, hooks()...)
-	return append(out, threads()...)
+	for _, es := range [][]c.Entry{files(), streams(), descriptors(), programs(), network(), surroundings(), textual(), hooks(), threads()} {
+		out = append(out, es...)
+	}
+	return out
 }
 
 // hooks are the registrations of a function the library calls later (a registered function is called): atexit

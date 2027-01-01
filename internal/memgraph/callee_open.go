@@ -50,6 +50,9 @@ func (gr *Graph) calleeOpenBreaks(c uint32) []ResBreak {
 			gr.Fwd.Edges(v, fam, func(e uint32) {
 				if (fam == graphaccess.FamLink && !callKinds[gr.Fwd.Kind[e]]) || callFlags(gr.Fwd.Kind[e], gr.Fwd.Aux[e])&model.AuxCreation != 0 ||
 					!gr.openCallRow(e) {
+					if gr.closedHere[gr.Fwd.To[e]] {
+						rows++ // link counts it as open
+					}
 					return
 				}
 				rows++

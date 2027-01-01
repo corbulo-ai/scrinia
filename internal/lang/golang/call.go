@@ -38,7 +38,7 @@ func (f *fn) call(c *ast.CallExpr, mode model.CallMode) model.ValIx {
 	if v, ok := f.unresolvedCall(c, fun, mode); ok {
 		return v
 	}
-	sig, _ := under(f.t.info.TypeOf(fun)).(*types.Signature)
+	sig := signatureOf(f.t.info.TypeOf(fun))
 	if sig == nil {
 		return f.opaqueCall(c, mode, model.ReasonTypeCheckError, translate.SymSpec{Kind: model.SymUnknown, Name: exprName(fun)},
 			model.UnresolvedCallee, exprName(fun), f.opaqueCallee(fun), "", syntaxOpen)
@@ -86,13 +86,18 @@ func (f *fn) call(c *ast.CallExpr, mode model.CallMode) model.ValIx {
 		f.row(rE21)
 	}
 	h := f.head(c, f.t.info.TypeOf(c))
+	if t, ok := f.callType(sig); ok {
+		h.Type = t
+	}
 	h.Panics = panics
 	if spread {
 		h.Flags |= model.OpSpread
 		f.row(rE21)
 	}
 	f.st.Calls[class]++
-	return f.b.Ops().Call(h, mode, callee, recv, args...)
+	v := f.b.Ops().Call(h, mode, callee, recv, args...)
+	f.printedCall(c, v)
+	return v
 }
 
 func (f *fn) isInstance(fun ast.Expr) bool {
@@ -248,13 +253,16 @@ func (f *fn) unresolvedCall(c *ast.CallExpr, fun ast.Expr, mode model.CallMode) 
 // opaqueCallee is the value of an opaque call's callee expression when it is evaluated rather than named (a call,
 // an index, a function literal: lnd's fn.FlatMapOption(func…)(auxLeaves) with fn/v2 not held): it runs before the
 // call, and a function literal inside it is a closure created there, so its ordinal has its body. The value is the
-// call's receiver operand, what the call is made on. A name (an identifier, a selector) evaluates nothing: NoOp.
+// call's receiver operand, what the call is made on. The name of a
+// function evaluates nothing: NoOp. That of a variable or a field does: a function that it holds is run there.
 func (f *fn) opaqueCallee(fun ast.Expr) model.ValIx {
-	switch unparen(fun).(type) {
+	switch x := unparen(fun).(type) {
 	case *ast.Ident, *ast.SelectorExpr:
-		return model.NoOp
+		if v, ok := f.t.info.Uses[nameIdent(x)].(*types.Var); !ok || v == nil {
+			return model.NoOp // the name of a function, or of nothing that is known
+		}
 	}
-	return f.expr(fun)
+	return f.expr(fun) // a variable or a field, whose type is not known: what it holds is called
 }
 
 // opaqueCall emits an opaque call (E20) and its unresolved record; module attributes it in the report.
@@ -309,6 +317,7 @@ func (f *fn) conversion(c *ast.CallExpr, to types.Type) model.ValIx {
 	v := f.expr(c.Args[0])
 	h := f.head(c, to)
 	k := convertKind(from, to)
+	f.interfaceTurn(from, to)
 	if k == model.ConvertSliceToArray || k == model.ConvertSliceToArrayPointer {
 		h.Panics = model.PanicSliceRange
 	}

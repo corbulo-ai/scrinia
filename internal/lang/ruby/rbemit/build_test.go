@@ -116,3 +116,20 @@ func TestRunReadsNoEnvironment(t *testing.T) {
 	}))
 	require.Equal(t, 1, n)
 }
+
+// TestRunReadsAnyName: a line break in a file's name is part of the name, and the batch's other files stand.
+func TestRunReadsAnyName(t *testing.T) {
+	in := realRuby(t)
+	root := t.TempDir()
+	files := []string{"a.rb", "x\nb.rb", "y\r.rb", "c.rb"}
+	for _, f := range files {
+		write(t, root, map[string]string{f: "1\n"})
+	}
+	var got []string
+	require.NoError(t, in.Run(context.Background(), root, types(t), files, func(p string, doc []byte) error {
+		require.Contains(t, string(doc), `"tree"`)
+		got = append(got, p)
+		return nil
+	}))
+	require.Equal(t, files, got)
+}

@@ -1,0 +1,14 @@
+# rule 244: Two objects that are equal have the same hash, do not change while they are keys, and are equal in the sort order too.
+# kind: proof
+# names: none; the method names are Java's, use __eq__, __hash__ and __lt__ for Python
+# limits: asks two parts: equals and hashCode do not hang on chance, time or anything outside, and equals writes nothing. That both read the same fields is only listed: compare the field lists of equals, hashCode and compareTo of a type.
+# limits: a type that has only one of the two methods is found by comparing the lists. Whether an object is changed while it is a key is not asked; classes with generated methods (records, Lombok) give no row.
+{ equal: functions(named: "*.equals") { total complete rows(first: 100) { name place
+    never_changing: then(effect: [RandomRead, TimeRead, File, Network, Store], claim: SomePath) { result witness }
+    never_written: then(op: [FieldWrite, ElemWrite], claim: SomePath) { result witness }
+    ops(op: [FieldRead]) { complete rows(first: 40) { field { name } } } } }
+  hash: functions(named: "*.hashCode") { total complete rows(first: 100) { name place
+    never_changing: then(effect: [RandomRead, TimeRead, File, Network, Store], claim: SomePath) { result witness }
+    ops(op: [FieldRead]) { complete rows(first: 40) { field { name } } } } }
+  order: functions(named: "*.compareTo") { total complete rows(first: 100) { name place
+    ops(op: [FieldRead]) { complete rows(first: 40) { field { name } } } } } }

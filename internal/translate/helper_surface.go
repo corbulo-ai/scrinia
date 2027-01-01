@@ -13,7 +13,7 @@ type Surface struct {
 func NewSurface() *Surface {
 	sb := model.NewSurfaceBuilder()
 	t := &tables{str: sb.String, addS: sb.AddSym, addT: sb.AddType, addL: sb.AddLit,
-		syms: map[SymSpec]model.SymIx{}, types: map[string]model.TypeIx{}, lits: map[string]model.LitIx{}}
+		syms: map[SymSpec]model.SymIx{}, types: map[string]model.TypeIx{}, lits: map[litKey]model.LitIx{}}
 	return &Surface{SurfaceBuilder: sb, t: t}
 }
 

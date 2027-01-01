@@ -42,6 +42,9 @@ func (p *plan) configHash(ci int) run.Key {
 	if p.lang.stubs != nil {
 		parts = append(parts, []byte(p.lang.stubs.a.Header.Digest)) // body typing reads any stub record's declarations
 	}
+	for _, sp := range p.m.schemas { // the calls of a database's client name its tables and columns
+		parts = append(parts, []byte(sp), p.m.content[sp])
+	}
 	for _, cp := range append([]string{c.path}, c.chain...) {
 		parts = append(parts, []byte(cp), p.m.content[cp])
 	}
@@ -137,6 +140,9 @@ func (p *plan) key(i int, deps []run.Result) (run.Key, error) {
 		return [32]byte{}, false
 	}
 	parts := append(p.prefix(i), []byte("unit"))
+	for _, path := range sortedKeys(ds) { // its bodies are typed by every module it depends on, imported or not (declarers)
+		parts = append(parts, []byte(path), ds[path].hash[:])
+	}
 	for _, f := range p.units[i].files {
 		k := p.fileKey(i, f, hash)
 		parts = append(parts, k[:], []byte(fmt.Sprint(p.owner[f] == p.units[i].config)))
@@ -179,7 +185,7 @@ func (p *plan) work(ctx context.Context, ru run.Unit, i int, src lang.Source, de
 		if p.isLibrary(f) {
 			content = wipe(content, p.libWipes[f]) // only the pieces the repository's code needs are parsed
 		}
-		m, err := p.lang.analyze(ctx, file.Path, f, p.headers[f], p.m.formatOf(file.Path), content, p.res[u.config][f])
+		m, err := p.lang.analyzeAs(ctx, file.Path, f, p.headers[f], p.m.formatOf(file.Path), content, p.res[u.config][f], p.isLibrary(f))
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -248,7 +254,7 @@ func (p *plan) work(ctx context.Context, ru run.Unit, i int, src lang.Source, de
 		if !own {
 			// a file another configuration publishes, which this one's program holds too: its importers here type their
 			// bodies by its declarations (its importers there read the publishing unit's)
-			if out, err := p.fileFragment(u, f, m, sc, contents[f], map[int][32]byte{}, map[int]callableRole{}, nil); err == nil {
+			if out, err := p.fileFragment(u, f, m, sc, contents[f], map[int][32]byte{}, map[int]callableRole{}, nil, nil); err == nil {
 				if err := types(file.Path, out); err != nil {
 					return nil, err
 				}
@@ -275,7 +281,7 @@ func (p *plan) work(ctx context.Context, ru run.Unit, i int, src lang.Source, de
 		roleCounts(roles, stats)
 		// A declaration fragment that fails to build fails the file's translate sub-unit below on the same inputs,
 		// where the failure is recorded; its declarations are then absent from env (lookups of them stay open).
-		if out, err := p.fileFragment(u, f, m, sc, contents[f], keys, roles, nil); err == nil {
+		if out, err := p.fileFragment(u, f, m, sc, contents[f], keys, roles, nil, nil); err == nil {
 			if err := types(file.Path, out); err != nil {
 				return nil, err
 			}
@@ -303,7 +309,7 @@ func (p *plan) work(ctx context.Context, ru run.Unit, i int, src lang.Source, de
 		// ops): the file's, and the declarations their typing reads
 		fk := p.fileKey(i, f, hash)
 		res, err := ru.Sub(id, run.KeyOf(fk[:], envHash[:]), func() ([]byte, error) {
-			return p.fileFragment(u, f, m, sc, contents[f], o.keys, o.roles, br.calls)
+			return p.fileFragment(u, f, m, sc, contents[f], o.keys, o.roles, br.calls, env)
 		})
 		if err != nil {
 			return nil, err

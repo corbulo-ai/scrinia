@@ -1,0 +1,47 @@
+A method has a monitor and waits for the result of work that another thread does, itself or in a method that it calls. That work takes the same monitor: neither goes on.
+-- Main.java --
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+public final class Main {
+    private final Object here = new Object();
+    private final Object called = new Object();
+    private int n;
+
+    public static void main(String[] args) throws Exception {
+        Main m = new Main();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        m.first(pool.submit(m::one));
+        m.second(pool.submit(m::two));
+        pool.shutdown();
+    }
+
+    void first(Future<?> f) throws Exception {
+        synchronized (here) { // = Not finished
+            f.get();
+        }
+    }
+
+    void second(Future<?> f) throws Exception {
+        synchronized (called) { // = Not finished
+            finish(f);
+        }
+    }
+
+    void finish(Future<?> f) throws Exception {
+        f.get();
+    }
+
+    void one() {
+        synchronized (here) { // = Not finished
+            n++;
+        }
+    }
+
+    void two() {
+        synchronized (called) { // = Not finished
+            n++;
+        }
+    }
+}

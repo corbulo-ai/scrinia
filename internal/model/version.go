@@ -5,7 +5,7 @@ package model
 // conformance.TestNoStoredVersionInKeys): a reader and a writer read a generation of any version by the names it
 // states (store.NamedFormat); the version is what the generation was written by, which a consumer compares with what
 // its question needs.
-const ModelVersion uint32 = 267
+const ModelVersion uint32 = 363
 
 // ExposureVersion is the first model version from which a stored ExposureNone or ExposureGiven (Origins.Before,
 // Returns.Before) may be believed. A writer before it did not count what a library's result or a box holds as given

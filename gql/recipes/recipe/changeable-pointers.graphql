@@ -1,0 +1,12 @@
+# Who can move a row to another owner, and what still counts on the old one? A project gets another group: what of its domains, keys, settings?
+# words: pointer pointers reference owner parent group project tenant account move moved transfer change changed stale domain hang job worker moves
+# next: for the first rows open `movers` and `setters`, then each `hanging` whose `unseenByMovers` is above 0: does what it was allowed still hold for the new owner? Is the right asked again, or was it asked once, before the move?
+# next: `from: Job` first. A job asks nobody, and may have been handed over before the move (`enqueuedBy`).
+# next: what the move should have taken along, by table: recipe `left-behind`.
+# read: each row is a column that says to whom a row belongs, `hanging` the pointers by which code comes to it. Yes: somebody is known to change it. Perhaps: only lines that set the name on an object of unknown kind. No: nobody is known to.
+# trap: this is a list to read, not one of faults. Most of what hangs on an owner is meant to move with it.
+# trap: a read that only fills a column of its own row (`self.group_id = project.group_id`), and one in a text for people, are harmless. The list doesn't tell them apart.
+# trap: references that the schema doesn't declare, and nested objects of an object mapper in TypeScript, are not followed.
+{ changeablePointers { total references followed rows(first: 20) { column changed
+  movers { place source } setters { place source } possibleMovers { place source } possibleLeftOut namesakes
+  hangingCount hanging(first: 20) { column from unseenByMovers enqueuedBy { place } reads(first: 2) { first { place source } second { place source } } } } } }

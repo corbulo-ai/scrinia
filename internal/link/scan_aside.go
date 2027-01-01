@@ -12,8 +12,8 @@ import (
 // unitBodies maps every part of unit u and returns its callables' bodies and fragments, and the release function.
 // The callables of a key two or more of them share are not among them (setAside): the unit's link names a callable
 // by its key, so none of them can be linked, and every other callable is.
-func unitBodies(ctx context.Context, ru run.Unit, rd store.Reader, u *store.Unit) ([]*fn, []*partView, func() error, error) {
-	fns, parts, release, err := allBodies(ctx, ru, rd, u)
+func unitBodies(ctx context.Context, ru run.Unit, in Input, u *store.Unit) ([]*fn, []*partView, func() error, error) {
+	fns, parts, release, err := allBodies(ctx, ru, in, u)
 	if err != nil {
 		return nil, nil, nil, err
 	}

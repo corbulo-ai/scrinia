@@ -71,7 +71,7 @@ func (s *steps) Resolve(ctx context.Context, files []lang.File, parsed []run.Res
 	if len(parsed) != len(files) {
 		return run.Step{}, fmt.Errorf("resolve: %d parse results for %d files", len(parsed), len(files))
 	}
-	p, err := newPlan(ctx, s.lang, files, parsed, src)
+	p, err := newPlan(ctx, s.lang, files, parsed, src, lim)
 	if err != nil {
 		return run.Step{}, err
 	}

@@ -3,22 +3,24 @@ package model
 // Body is one callable's translated body: the unit a translator emits per function and the store maps in place.
 // Every index inside it is a row of one of its own tables.
 type Body struct {
-	Locals      Locals      // local storage slots
-	Ops         Ops         // ops, contiguous per block
-	Operands    []Operand   // variable-length operands of ops and block exits
-	Blocks      Blocks      // blocks; 0 is the entry
-	Succs       Succs       // control successors of blocks
-	Regions     Regions     // structured control regions
-	CallArgs    CallArgs    // spread arguments of calls that are not the last operand
-	Syms        Syms        // references to declarations outside the body
-	Types       Types       // types used by the body
-	TypeMembers TypeMembers // members of those types
-	Lits        Lits        // literal constants
-	Strings     Strings     // string pool
-	Opaques     Opaques     // not-modeled records
-	Unresolveds Unresolveds // references that resolved to nothing
-	Expansions  Expansions  // the ops a macro's definition wrote
-	Discards    Discards    // the values the program discards by name
+	Locals         Locals         // local storage slots
+	Ops            Ops            // ops, contiguous per block
+	Operands       []Operand      // variable-length operands of ops and block exits
+	Blocks         Blocks         // blocks; 0 is the entry
+	Succs          Succs          // control successors of blocks
+	Regions        Regions        // structured control regions
+	CallArgs       CallArgs       // spread arguments of calls that are not the last operand
+	Syms           Syms           // references to declarations outside the body
+	Types          Types          // types used by the body
+	TypeMembers    TypeMembers    // members of those types
+	Lits           Lits           // literal constants
+	Strings        Strings        // string pool
+	Opaques        Opaques        // not-modeled records
+	Unresolveds    Unresolveds    // references that resolved to nothing
+	Expansions     Expansions     // the ops a macro's definition wrote
+	Discards       Discards       // the values the program discards by name
+	InterfaceTurns InterfaceTurns // the interfaces whose values become another interface's
+	Prints         Prints         // the methods that calls run of the values they print
 }
 
 // FileFragment is one file's translated declarations.

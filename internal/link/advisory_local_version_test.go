@@ -17,3 +17,10 @@ func TestIsHeld_LocalVersionIsNeverHeld(t *testing.T) {
 		})
 	}
 }
+
+// So is one that is an address, as a lock file may write it where a version stands: it names no directory, and nothing is held of it.
+func TestIsHeld_addressIsNeverHeld(t *testing.T) {
+	ok, err := isHeld(t.TempDir(), "eco", "odd", "https://codeload.example.com/someone/odd/tar.gz/0123456789abcdef")
+	require.NoError(t, err)
+	assert.False(t, ok)
+}

@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"sort"
+	"strings"
 )
 
 // node is one file in one configuration: a vertex of the import graph.
@@ -21,6 +22,15 @@ type unit struct {
 // referenced project that compiles it.
 func (p *plan) edges(n node) []node {
 	out, seen := p.importEdges(n)
+	add := func(w node) {
+		if !seen[w] && w != n {
+			seen[w] = true
+			out = append(out, w)
+		}
+	}
+	for _, w := range p.declarers(n) {
+		add(w)
+	}
 	// A library file's declarations name the declarations of the library files it imports (a class's base, a
 	// parameter's type, a re-exported interface), and typing a body against them reads those too: every library file
 	// reached through library files is a dependency, as the stub artifact's one index of every package it holds is.
@@ -30,25 +40,15 @@ func (p *plan) edges(n node) []node {
 		}
 		more, _ := p.importEdges(out[i])
 		for _, w := range more {
-			if p.isLibrary(w.file) && !seen[w] && w != n {
-				seen[w] = true
-				out = append(out, w)
+			if p.isLibrary(w.file) {
+				add(w)
 			}
-		}
-	}
-	for _, w := range p.declarers(n) {
-		if !seen[w] && w != n {
-			seen[w] = true
-			out = append(out, w)
 		}
 	}
 	// every file of a configuration sees its global types: a script declaring one is a
 	// dependency of every module, whose body typing merges its declarations; a script depends on no other script
 	for _, t := range p.globalTypeFiles(n.config, p.isScript(n.file)) {
-		if to := (node{n.config, t}); t != n.file && !seen[to] {
-			seen[to] = true
-			out = append(out, to)
-		}
+		add(node{n.config, t})
 	}
 	sort.Slice(out, func(i, j int) bool { return nodeLess(out[i], out[j]) })
 	return out
@@ -60,22 +60,154 @@ type exportOf struct {
 	name string
 }
 
-// declarers are the repository modules that declare the names n imports, where the module it names only passes them on
-// (reexports: a package's index.ts): typing a body by an imported class reads the class's own declaration.
+// declarers are the modules that declare what n's bodies are typed by though n does not name them: the repository modules
+// declaring the names n imports, where the module it names only passes them on (reexports: a package's index.ts), and
+// those declaring the types their signatures are written with, and those of these in turn. A handler typed by
+// endpoint(path, (ctx: { context: Context }) => …) reads ctx.context.store by Context's module and Store's.
 func (p *plan) declarers(n node) []node {
 	h := p.headers[n.file]
 	if h == nil || p.isLibrary(n.file) {
 		return nil
 	}
 	var out []node
+	found, seen := map[node]bool{}, map[exportOf]bool{}
+	var queue []exportOf // declarations by their name in their module
+	take := func(k int, name string) {
+		for _, to := range p.imported(n, k, name) {
+			for _, d := range p.declarersOf(to) {
+				if !found[d.at] {
+					found[d.at] = true
+					out = append(out, d.at)
+				}
+				if name != allNames && d.name != "" && !seen[d] {
+					seen[d] = true
+					queue = append(queue, d)
+				}
+			}
+		}
+	}
 	for k, fc := range h.Facts {
 		if fc.Form == formExport || fc.Form == formExportType {
 			continue // passed on: no body of n names it
 		}
 		for _, bd := range fc.Bindings {
-			for _, to := range p.imported(n, k, bd.Imported) {
-				out = append(out, p.declarersOf(to)...)
+			take(k, bd.Imported)
+		}
+	}
+	for _, u := range h.Types {
+		for _, name := range u.Names { // a name a declare global block declares is imported nowhere
+			for _, d := range p.globalNamed(n, name) {
+				if !found[d.at] {
+					found[d.at] = true
+					out = append(out, d.at)
+				}
+				if !seen[d] {
+					seen[d] = true
+					queue = append(queue, d)
+				}
 			}
+		}
+	}
+	for len(queue) > 0 {
+		e := queue[0]
+		queue = queue[1:]
+		for _, d := range p.namedTypes(e) {
+			if !found[d.at] {
+				found[d.at] = true
+				out = append(out, d.at)
+			}
+			if d.name != "" && !seen[d] {
+				seen[d] = true
+				queue = append(queue, d)
+			}
+		}
+	}
+	return out
+}
+
+// namedTypes are the declarations the types of declaration e's signature name, found once per declaration: the
+// module's own by their name, an imported one where it is declared, a library's by its file alone (no name: what a
+// library file reaches is its own, edges).
+func (p *plan) namedTypes(e exportOf) []exportOf {
+	if out, known := p.typeNames[e]; known {
+		return out
+	}
+	var out []exportOf
+	h := p.headers[e.at.file]
+	own := map[string]bool{}
+	for _, u := range h.Types {
+		own[u.Of] = true
+	}
+	for _, u := range h.Types {
+		if u.Of != e.name {
+			continue
+		}
+		for _, name := range u.Names {
+			first, rest, dotted := strings.Cut(name, ".")
+			if own[first] {
+				out = append(out, exportOf{e.at, first})
+				continue
+			}
+			if own[globalUse+first] {
+				out = append(out, exportOf{e.at, globalUse + first})
+				continue
+			}
+			out = append(out, p.globalNamed(e.at, name)...)
+			for k, fc := range h.Facts {
+				if fc.Form == formExport || fc.Form == formExportType || fc.Ambient {
+					continue
+				}
+				for _, bd := range fc.Bindings {
+					if bd.Local != first {
+						continue
+					}
+					imported := bd.Imported
+					if imported == "*" || imported == "module" {
+						if !dotted {
+							continue
+						}
+						imported, _, _ = strings.Cut(rest, ".")
+					}
+					for _, to := range p.imported(e.at, k, imported) {
+						out = append(out, p.declarersOf(to)...)
+					}
+					for _, a := range p.res[e.at.config][e.at.file][k].alts {
+						if to, ok := p.nodeOf(e.at.config, a.path); ok && p.isLibrary(to.file) {
+							out = append(out, exportOf{at: to})
+						}
+					}
+				}
+			}
+		}
+	}
+	p.typeNames[e] = out
+	return out
+}
+
+// globalNamed are the declarations in the declare global blocks of n's program of the type that name, written in n, names: none for
+// a name n declares or imports.
+func (p *plan) globalNamed(n node, name string) []exportOf {
+	first, _, _ := strings.Cut(name, ".")
+	if n.config >= len(p.ambient) || p.ambient[n.config] == nil || len(p.ambient[n.config].globals[first]) == 0 {
+		return nil
+	}
+	h := p.headers[n.file]
+	for _, u := range h.Types {
+		if u.Of == first {
+			return nil
+		}
+	}
+	for _, fc := range h.Facts {
+		for _, bd := range fc.Bindings {
+			if bd.Local == first {
+				return nil
+			}
+		}
+	}
+	var out []exportOf
+	for _, r := range p.ambient[n.config].globals[first] {
+		if t, ok := p.byPath[r.file]; ok && r.recv == "global" && t != n.file && p.headers[t] != nil {
+			out = append(out, exportOf{node{n.config, t}, globalUse + first})
 		}
 	}
 	return out
@@ -92,25 +224,38 @@ func (p *plan) imported(n node, k int, name string) []exportOf {
 	return out
 }
 
-// declarersOf are the modules e's re-exports lead to that list its name, e's own module included, found once per
-// export: a repository's index module is imported by many files.
-func (p *plan) declarersOf(e exportOf) []node {
+// declarersOf are the declarations e's re-exports lead to, each by its module, e's own included, and its name there, found
+// once per export: a repository's index module is imported by many files.
+func (p *plan) declarersOf(e exportOf) []exportOf {
 	if out, known := p.declared[e]; known {
 		return out
 	}
-	queue, seen, found := []exportOf{e}, map[exportOf]bool{e: true}, map[node]bool{}
-	var out []node
+	queue, seen, found := []exportOf{e}, map[exportOf]bool{e: true}, map[exportOf]bool{}
+	var out []exportOf
 	for len(queue) > 0 {
 		it := queue[0]
 		queue = queue[1:]
 		h := p.headers[it.at.file]
 		for _, x := range h.Exports {
-			if (it.name == allNames || x.Name == it.name) && !found[it.at] {
-				found[it.at] = true
-				out = append(out, it.at)
+			if it.name != allNames && x.Name != it.name {
+				continue
+			}
+			d := exportOf{it.at, x.Name}
+			if local, ok := strings.CutPrefix(x.Kind, "local:"); ok {
+				d.name = local
+			}
+			if !found[d] {
+				found[d] = true
+				out = append(out, d)
 			}
 		}
 		reexports(h, it.name, func(k int, name string) {
+			for _, a := range p.res[it.at.config][it.at.file][k].alts { // a library's, by its file alone, as in namedTypes
+				if to, ok := p.nodeOf(it.at.config, a.path); ok && p.isLibrary(to.file) && !found[exportOf{at: to}] {
+					found[exportOf{at: to}] = true
+					out = append(out, exportOf{at: to})
+				}
+			}
 			for _, to := range p.imported(it.at, k, name) {
 				if !seen[to] {
 					seen[to] = true
@@ -153,7 +298,8 @@ func (p *plan) importEdges(n node) (out []node, seen map[node]bool) {
 }
 
 // globalTypeFiles are the member files of configuration ci that declare a global (a script's top-level declarations,
-// tenv.globals: a declare global inside a module is reached by its module's imports), in file order: the global
+// tenv.globals: a declare global inside a module is a dependency of the files whose
+// signatures name what it declares, globalNamed), in file order: the global
 // dependencies of a module (none of a script), whose body typing reads the declaration a global's type names — a
 // global interface, or the namespace typing a global value (@types/jest's `declare const expect: jest.Expect`, the
 // script declaring both). A repository script that itself imports or references a file (a /// reference to a

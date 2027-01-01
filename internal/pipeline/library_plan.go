@@ -54,6 +54,7 @@ func PlanLibraries(ctx context.Context, exec *run.Executor, src discover.FileSou
 		if len(files) == 0 {
 			continue
 		}
+		files = append(files, census.Along(lg)...)
 		steps := lang.WithCheckoutLibraries(lg, lang.CheckoutLibraryFiles(lg, census.ThirdParty(lg.ID()), census.ToolVendored(lg.ID()))).Steps()
 		planner, ok := steps.(lang.LibraryPlanner)
 		if !ok {

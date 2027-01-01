@@ -1,0 +1,18 @@
+-- main.rb --
+def always(x)
+  n = 0
+  x / n # Broken MODEL Eq(0, 0)
+end
+
+def passed(x, n)
+  x / n # Gap MODEL Eq(n, 0)
+end
+
+def never(x, y, n)
+  if y > 3
+    return x / n if y < 2 # Gap MODEL Eq(n, 0) if Gt(y, 3) and Lt(y, 2)
+  end
+  0
+end
+
+puts always(1), passed(1, 2), never(1, 1, 1)

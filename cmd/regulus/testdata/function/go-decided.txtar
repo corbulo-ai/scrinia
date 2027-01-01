@@ -1,0 +1,69 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+func outside() int
+
+func always(x int) int {
+	n := 0
+	return x / n // Broken MODEL Eq(0, 0)
+}
+
+func onEveryWay(x, y int) int {
+	n := y
+	if y > 0 {
+		n = 0
+	}
+	if y < 0 {
+		n = 0
+	}
+	return x / (n * outside() * 0) // Broken MODEL Eq(MulWraps(MulWraps(Meet(Meet(y, Which(0, y)), Which(0, Meet(y, Which(0, y)))), Call@18), 0), 0)
+}
+
+func narrow(x int, wide int64) int {
+	wide = 1 << 32
+	return x / int(wide) // Broken MODEL Eq(ResizeWraps(4294967296), 0)
+}
+
+func fromTwo(x, y int, wide int64) int {
+	return x / int(wide<<32) // Broken MODEL Eq(ResizeWraps(ShlWraps(wide, 32)), 0)
+}
+
+func passed(x, n int) int {
+	return x / n // Gap MODEL Eq(n, 0)
+}
+
+func partly(x, n int) int {
+	if n > -3 {
+		return x / n // Gap MODEL Eq(n, 0) if Gt(n, -3)
+	}
+	return x / n // Safe MODEL Eq(n, 0) if not Gt(n, -3)
+}
+
+func never(x, y, n int) int {
+	if y > 3 {
+		if y < 2 {
+			return x / n // Safe MODEL Eq(n, 0) if Gt(y, 3) and Lt(y, 2)
+		}
+	}
+	return 0
+}
+
+func unknown(x int) int {
+	return x / outside() // Gap MODEL Eq(Call@51, 0)
+}
+
+func both(x, k int) int {
+	return x / (outside() + k) // Gap MODEL Eq(AddWraps(Call@55, k), 0)
+}
+
+func rounded(x, y int) int {
+	return x / (y % 3) // Gap MODEL Eq(Rem(y, 3), 0)
+}
+
+func main() {
+	println(always(1), onEveryWay(1, 1), narrow(1, 1), fromTwo(1, 1, 1), passed(1, 1), partly(1, 1), never(1, 1, 1), unknown(1), both(1, 1), rounded(1, 1))
+}

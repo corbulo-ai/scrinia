@@ -31,6 +31,7 @@ func (l *linker) call(f *fn, i int) {
 		return
 	}
 	l.fallback(f, i, aux)
+	l.calledTypeLabels(f, i)
 	l.outsideConstructs(f, i) // the function value may be library code's
 }
 
@@ -38,6 +39,9 @@ func (l *linker) call(f *fn, i int) {
 func (l *linker) direct(f *fn, i int, ref uint32, args []model.Operand, recv, aux uint32, kind model.EdgeKind) {
 	o := &f.body.Ops
 	s := f.tab.sym(model.SymIx(o.A[ref]))
+	if o.Kind[ref] == model.OpClosure {
+		s.recv = l.closureOwner(f) // a function called where it is written: (() => …)()
+	}
 	ruledIface := false // a ruled method of a library slice's interface: a library call, linked by its identity
 	if o.Kind[ref] == model.OpFuncRef {
 		switch form := model.FuncRefForm(o.Sub[ref]); {
@@ -51,7 +55,9 @@ func (l *linker) direct(f *fn, i int, ref uint32, args []model.Operand, recv, au
 				// the surfaces keeps the declaring interface's set, marked Open.
 				force := model.ReasonInvalid
 				if rt, ok := l.receiverIface(f, recv); ok {
-					t = rt
+					if l.ifaceMethodRow(rt, s) >= 0 || l.ifaceMethodRow(t, s) < 0 || l.libraryPackage(s.pkg) {
+						t = rt // else its language lists an interface's own methods only: the declaring interface's node
+					}
 				} else {
 					force = model.ReasonOpenDispatch
 					l.counts.Add(run.CountIfaceUnnamedReceiver, "", 1)
@@ -168,13 +174,17 @@ func (l *linker) callRows(f *fn, i int, ref uint32, refProv model.Provenance, ts
 		l.values(f, i, t, args, recv, aprov, areason)
 		if !t.repo && t.ext.kind != model.LinkUnitFailed {
 			// the rule's labels carry the call row's completeness, and so do the rows its callbacks and
-			// registrations state when the row is closed as a set: a rule applied at an assumed version is never exact
+			// registrations state when the row is closed as a set: a rule applied at an assumed version is never exact, but one
+			// of the language's own library, which does the same at any version of its major line
 			callee := t.callee(t.ext.path)
-			ruled := model.CompletenessExact
-			if prov.Compl == model.CompletenessClosedSet {
+			labels, ruled := prov.Compl, model.CompletenessExact
+			switch {
+			case prov.Compl == model.CompletenessClosedSet && assumed&model.AuxOwnLibrary != 0:
+				labels = model.CompletenessExact
+			case prov.Compl == model.CompletenessClosedSet:
 				ruled = model.CompletenessClosedSet
 			}
-			if l.library(f, i, callee, prov.Compl) {
+			if l.library(f, i, callee, labels) {
 				l.callbackMethods(f, i, callee, args, recv, ruled)
 				l.registeredMethods(f, i, callee, args, recv, ruled)
 			}
@@ -212,6 +222,9 @@ func (l *linker) iterate(f *fn, i int) {
 	callee := uint32(o.A[i])
 	if !o.IndirectCall(i) {
 		s := f.tab.sym(model.SymIx(o.A[callee]))
+		if o.Kind[callee] == model.OpClosure {
+			s.recv = l.closureOwner(f)
+		}
 		ts := l.lk.resolve(nil, s)
 		if len(ts) == 0 {
 			l.noDeclaration(f, i, callee, s, model.EdgeKStatic, aux)
@@ -247,7 +260,8 @@ func (l *linker) noDeclaration(f *fn, i int, ref uint32, s sym, kind model.EdgeK
 	l.add(edge{kind: kind, src: self(f, uint32(i)), dst: l.ref(t, 0), aux: aux, prov: open, reason: reason})
 }
 
-// targetRow is the provenance of a row to resolved target t, with the mark of a library callee whose rule is
+// targetRow is the provenance of a row to resolved target t, with the mark of a library callee read at another version: one
+// of the language's own library, or one whose rule is
 // applied at another version (AuxVersionAssumed, else 0): its declarations (the stub) or its rule set were read at
 // another version of the required major line than the one required, or the version required is not known (Versions). Such a row is closed as a set, never exact: the rule is a guess at the callee's version. A callee whose
 // rule sets are all of another major line, or several of whose sets hold the version, is a gap (StubVersion), as a
@@ -262,6 +276,11 @@ func (l *linker) targetRow(t target) (model.Provenance, model.Reason, uint32) {
 		switch {
 		case rs.Missing != nil:
 			return open, model.ReasonStubVersion, 0
+		case l.ownNear[t.ext.path]:
+			// A language keeps what its own library declares through a major line, name and type, and what it does: the
+			// function named runs, though no rule says what it does. Between Go 1.25.7 and 1.26.12 no exported function of a
+			// public package went or changed its type.
+			return closedSet, model.ReasonInvalid, model.AuxVersionAssumed | model.AuxOwnLibrary
 		case len(rs.Entries) > 0 && (l.stubNear[t.ext.path] || rs.Assumed != nil):
 			// another version of the required major line, or an unknown one: a callee the catalogue has a rule of is
 			// closed as a set and marked
@@ -371,11 +390,8 @@ func (l *linker) dispatchRow(f *fn, i, t int, s sym, aux uint32, force model.Rea
 	// The method's match key is the language's (the interface's own method row of the surface): implementers'
 	// methods match on it.
 	qual, sig, found := "", model.KeyHash{}, false
-	for m := r.Types.MethFirst[t]; m < r.Types.MethFirst[t]+r.Types.MethCount[t]; m++ {
-		if l.lk.str(r.Methods.Method[m]) == s.name && l.lk.str(r.Methods.Recv[m]) == s.recv {
-			qual, sig, found = l.lk.str(r.Methods.Name[m]), r.Methods.Sig[m], true
-			break
-		}
+	if m := l.ifaceMethodRow(t, s); m >= 0 {
+		qual, sig, found = l.lk.str(r.Methods.Name[m]), r.Methods.Sig[m], true
 	}
 	pkg, typ := l.lk.str(r.Types.Pkg[t]), l.lk.str(r.Types.Name[t])
 	if !found {
@@ -401,6 +417,18 @@ func (l *linker) dispatchRow(f *fn, i, t int, s sym, aux uint32, force model.Rea
 	n := nodeRef{kind: model.DispatchInterface, key: ifaceNodeKey(pkg, typ, qual, view), pkg: pkg, typ: typ, name: s.name, match: qual,
 		sig: sig, compl: compl, reason: reason}
 	l.add(edge{kind: kind, src: self(f, uint32(i)), dst: l.dispatchNode(n), aux: aux, prov: prov, reason: reason})
+}
+
+// ifaceMethodRow is the row of method s among the methods of interface type row t (-1: it lists none of that name and
+// declaring type).
+func (l *linker) ifaceMethodRow(t int, s sym) int {
+	r := l.lk.r
+	for m := r.Types.MethFirst[t]; m < r.Types.MethFirst[t]+r.Types.MethCount[t]; m++ {
+		if l.lk.str(r.Methods.Method[m]) == s.name && l.lk.str(r.Methods.Recv[m]) == s.recv {
+			return int(m)
+		}
+	}
+	return -1
 }
 
 // receiverIface is the named interface type of a call's receiver value, when the surfaces know it.

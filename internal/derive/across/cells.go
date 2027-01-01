@@ -88,7 +88,7 @@ func (a *fn) callbackStores(rows []libRow, lib *Library) {
 		a.w.Add(1)
 		r := &rows[n]
 		indexMember := r.pass == model.PassIndex && r.memberPart()
-		if !indexMember && !model.PartStore(r.end, r.flags) && (r.end != model.EndCallbackResult || r.flags&(model.LibToMemory|model.LibBelowResult) == 0) ||
+		if !indexMember && !model.PartStore(r.end, r.flags) && !wholeStore(r) && (r.end != model.EndCallbackResult || r.flags&(model.LibToMemory|model.LibBelowResult) == 0) ||
 			r.to == model.NoIndex {
 			continue
 		}
@@ -98,7 +98,8 @@ func (a *fn) callbackStores(rows []libRow, lib *Library) {
 		}
 		// only an invocation made exactly once before the call returns writes for certain, and only its result: what it
 		// raises is written only when it raises (LibRaised)
-		maybe := r.end == model.EndCallbackResult && (r.when != model.WhenNow || r.flags&model.LibRaised != 0) || r.candidate
+		maybe := r.end == model.EndCallbackResult && (r.when != model.WhenNow || r.flags&model.LibRaised != 0) || r.candidate ||
+			wholeStore(r) // how much of it, a copy's length for one, the rule does not say
 		x := access{op: uint32(i), write: true, at: uint32(i), slot: r.to, maybe: maybe}
 		var t model.TypeIx
 		if r.flags&model.LibToMemory != 0 || r.end == model.EndMemory {
@@ -190,6 +191,12 @@ func (a *fn) callbackStores(rows []libRow, lib *Library) {
 		}
 		a.libAcc[i] = append(a.libAcc[i], xs...)
 	}
+}
+
+// wholeStore reports whether row r puts a value of an operand into what an operand points at, in no cell
+// that is named: C's strcpy. One from outside the program is other code's (keeps.go).
+func wholeStore(r *libRow) bool {
+	return r.end == model.EndMemory && r.pass != model.PassExternal && r.to != model.NoIndex && r.member == "" && r.flags&(model.LibFieldPath|model.LibFieldFrom|model.LibPartElem|model.LibPartKey) == 0
 }
 
 // partStore writes, for callback result row r into the elements (LibPartElem) or the keys (LibPartKey) of the object

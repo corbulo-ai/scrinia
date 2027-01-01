@@ -1,0 +1,9 @@
+# rule 164: The result of an asynchronous call is awaited before it is used, and its failure is handled.
+# kind: proof
+# names: none; fetch is JavaScript's, the others are of Python's asyncio. Add the asynchronous functions of the repository: functions whose async is true, under own
+# limits: It shows that the result of the call is awaited on every way. A promise that is returned, or handed to another function that awaits it, may come out Broken or Safe if.
+# limits: That a failure of the awaited call is handled is not asked; a task started on purpose without waiting is rule 163.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ asynchronous: ops(callee: ["fetch", "asyncio.sleep", "asyncio.gather", "asyncio.wait_for", "asyncio.to_thread"], match: EndsWith, op: [Call, OpaqueCall]) { total complete rows(first: 300) { id place callee { name } owner { name } resultUsed
+    must_be_awaited: then(op: [Await], same: Result, claim: EveryPath) { result witness } } }
+  own: functions { total complete rows(first: 1000) { name place async } } }

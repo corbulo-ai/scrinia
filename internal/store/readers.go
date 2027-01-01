@@ -67,14 +67,11 @@ func (d Dir) takeLease(project, pattern string, v any) (*ReaderLease, error) {
 	if err := mkdirSynced(d.leaseDir(project)); err != nil {
 		return nil, fmt.Errorf("creating lease directory: %w", err)
 	}
-	f, err := os.CreateTemp(d.leaseDir(project), pattern)
+	f, err := newLease(d.leaseDir(project), pattern)
 	if err != nil {
-		return nil, fmt.Errorf("creating reader lease: %w", err)
+		return nil, fmt.Errorf("taking a reader lease: %w", err)
 	}
 	l := &ReaderLease{f: f}
-	if err := lockLease(f); err != nil {
-		return nil, errors.Join(fmt.Errorf("locking reader lease: %w", err), f.Close(), os.Remove(f.Name()))
-	}
 	b, err := json.Marshal(v)
 	if err == nil {
 		_, err = f.Write(append(b, '\n'))

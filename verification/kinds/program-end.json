@@ -1,0 +1,23 @@
+{
+  "title": "Place where the program can end, or where a crash is caught",
+  "asked": [
+    "No request, message",
+    "On shutdown the",
+    "After a failure that"
+  ],
+  "lists": ["exits", "caught"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"exits": "owner.callers.rows", "caught": "owner.callers.rows"} }
+  },
+  "order": {"text": "first those that most calls lead to", "by": [{"count": "callers", "distinct": ["place"]}]},
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "search": [
+    "What ends the process inside a library that is called with the wrong argument.",
+    "By name: exit, abort, panic, os.Exit, System.exit, process.exit, unwrap, expect."
+  ]
+}

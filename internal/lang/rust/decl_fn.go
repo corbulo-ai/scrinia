@@ -151,16 +151,11 @@ func (fw *fragWriter) callable(n treesitter.Node, cs callSpec, tc tctx) {
 // modifiers are a function's qualifiers (async, const, unsafe: "yes"; extern: its ABI, "C" when none is written).
 func (fw *fragWriter) modifiers(n treesitter.Node) map[string]string {
 	out := map[string]string{}
-	for i := range n.NamedChildCount() {
-		m, ok := n.NamedChild(i)
-		if !ok || fw.w.kind(m) != "function_modifiers" {
+	for _, m := range n.NamedChildren() {
+		if fw.w.kind(m) != "function_modifiers" {
 			continue
 		}
-		for j := range m.ChildCount() {
-			c, ok := m.Child(j)
-			if !ok {
-				continue
-			}
+		for _, c := range m.Children() {
 			switch t := fw.w.text(c); {
 			case !c.IsNamed() && (t == "async" || t == "const" || t == "unsafe" || t == "default"):
 				out[t] = "yes"
@@ -174,8 +169,8 @@ func (fw *fragWriter) modifiers(n treesitter.Node) map[string]string {
 
 // abi is an extern modifier's ABI string ("C" when none is written).
 func (fw *fragWriter) abi(n treesitter.Node) string {
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && fw.w.kind(c) == "string_literal" {
+	for _, c := range n.NamedChildren() {
+		if fw.w.kind(c) == "string_literal" {
 			if toks, err := tokenize(fw.w.text(c)); err == nil && len(toks) == 1 {
 				return toks[0].text
 			}
@@ -193,16 +188,15 @@ func (ty *typer) params(n treesitter.Node, tc tctx) []param {
 		return nil
 	}
 	var out []param
-	for i := range ps.NamedChildCount() {
-		c, ok := ps.NamedChild(i)
-		if !ok || c.IsError() || c.IsMissing() {
+	for _, c := range ps.NamedChildren() {
+		if c.IsError() || c.IsMissing() {
 			continue
 		}
 		switch fw.w.kind(c) {
 		case "self_parameter":
 			ref := false
-			for j := range c.ChildCount() {
-				if t, ok := c.Child(j); ok && !t.IsNamed() && fw.w.text(t) == "&" {
+			for _, t := range c.Children() {
+				if !t.IsNamed() && fw.w.text(t) == "&" {
 					ref = true
 				}
 			}
@@ -247,8 +241,8 @@ func (ty *typer) contains(n treesitter.Node, kind string) bool {
 	if ty.w.kind(n) == kind {
 		return true
 	}
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && ty.contains(c, kind) {
+	for _, c := range n.NamedChildren() {
+		if ty.contains(c, kind) {
 			return true
 		}
 	}
@@ -262,10 +256,8 @@ var controlKinds = map[string]bool{"if_expression": true, "match_expression": tr
 // nesting is the deepest stack of control structures written in a body (model.Callables.Nesting).
 func (fw *fragWriter) nesting(n treesitter.Node) uint32 {
 	var deepest uint32
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok {
-			deepest = max(deepest, fw.nesting(c))
-		}
+	for _, c := range n.NamedChildren() {
+		deepest = max(deepest, fw.nesting(c))
 	}
 	if controlKinds[fw.w.kind(n)] {
 		deepest++
@@ -326,8 +318,8 @@ func (fw *fragWriter) externType(c treesitter.Node, x externType, ic itemCtx, ab
 // own then the block's attributes and the block's ABI.
 func (fw *fragWriter) foreignItem(n treesitter.Node, ic itemCtx) {
 	abi := "C"
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && fw.w.kind(c) == "extern_modifier" {
+	for _, c := range n.NamedChildren() {
+		if fw.w.kind(c) == "extern_modifier" {
 			abi = fw.abi(c)
 		}
 	}
@@ -336,9 +328,9 @@ func (fw *fragWriter) foreignItem(n treesitter.Node, ic itemCtx) {
 		return
 	}
 	var notes []treesitter.Node
-	for i := range body.NamedChildCount() {
-		c, ok := body.NamedChild(i)
-		if !ok || c.IsMissing() {
+	children := body.NamedChildren()
+	for i, c := range children {
+		if c.IsMissing() {
 			continue
 		}
 		k := fw.w.kind(c)
@@ -349,7 +341,7 @@ func (fw *fragWriter) foreignItem(n treesitter.Node, ic itemCtx) {
 		if k == "line_comment" || k == "block_comment" || k == "empty_statement" {
 			continue // a plain comment between the items of an extern block; a `;` (an extern type's, read below)
 		}
-		ext, extType := fw.w.externTypeAt(body, i)
+		ext, extType := fw.w.externTypeAt(children, i)
 		if c.IsError() && !extType {
 			notes = nil
 			continue // a syntax gap (its opaque record is the fragment's)

@@ -1,0 +1,10 @@
+# rule 9: We choose the key, the issuer and the signature method; the message does not.
+# kind: proof
+# names: none of a repository; the callees are of go-oidc and jwt-go. One of them has to exist in the repository.
+# limits: The proof says that no request value picks the key, the issuer or the method within the function that reads it and what that calls; a value handed back to a caller is not followed. must_test_method only asks for some comparison or type test in the key function, not that it is of the method. A key id (kid) that picks among our own keys is not told apart from a free choice.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ message: ops(callRole: [source], op: [Call]) { total complete rows(first: 500) { id place callee { name }
+    never_chooses: then(callee: ["go-oidc.NewProvider", "go-oidc.NewRemoteKeySet", "go-oidc.NewVerifier", "jwt-go.GetSigningMethod", "jwt-go.ParseRSAPrivateKeyFromPEM"], same: Result, claim: SomePath) { result witness } } }
+  keyFunctions: functions(passedTo: ["jwt-go.ParseWithClaims", "jwt-go.Parse"]) { total complete rows(first: 100) { name place
+    must_test_method: then(op: [TypeAssert, Operator], claim: EveryPath) { result witness } } }
+  method: ops(callee: ["jwt-go.GetSigningMethod", "jwt-go.NewWithClaims"], op: [Call]) { total complete rows(first: 100) { place origins(argument: 0) { complete rows { kind inputs at { place literal } } } } } }

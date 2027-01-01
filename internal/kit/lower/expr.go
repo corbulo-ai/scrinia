@@ -142,7 +142,15 @@ func (l *lowerer) expr(e *ctree.Expr) model.ValIx {
 			return l.mapCollection(e)
 		}
 		h := l.Head(e)
-		coll := ops.ConstructCollection(h, model.CollectionArrayLiteral, model.NoOp, model.NoOp)
+		form := model.CollectionArrayLiteral
+		if e.Heap {
+			form = model.CollectionMakeSlice
+		}
+		length := model.NoOp
+		if e.Length != nil {
+			length, form = l.Expr(e.Length), model.CollectionMakeSlice
+		}
+		coll := ops.ConstructCollection(h, form, length, model.NoOp)
 		for i, a := range e.Args {
 			v := l.Expr(a)
 			idx := ops.Literal(model.OpHead{Site: l.site(a.Site), Prov: syn, Type: basic(l.b, model.BasicInt, 0), Flags: model.OpImplicit},
@@ -200,11 +208,14 @@ func (l *lowerer) expr(e *ctree.Expr) model.ValIx {
 // declaration and its owner's hierarchy state.
 func (l *lowerer) CallMethod(e *ctree.Expr, s ctree.Sym, recv model.ValIx, args ...model.ValIx) model.ValIx {
 	ops := l.b.Ops()
-	form := model.FuncRefMethod
+	form, prov := model.FuncRefMethod, resolved
 	if e.Static {
 		form = model.FuncRefMethodValue // the member bound to the receiver: never dispatched
 	}
-	fr := ops.FuncRef(model.OpHead{Site: l.site(e.Site), Prov: resolved, Type: l.callType(e, nil)}, form, l.sym(s), recv)
+	if e.Other != model.ReasonInvalid {
+		prov = model.ProvOpen(model.BasisResolved, e.Other)
+	}
+	fr := ops.FuncRef(model.OpHead{Site: l.site(e.Site), Prov: prov, Type: l.callType(e, nil)}, form, l.sym(s), recv)
 	return ops.Call(l.Head(e), model.CallPlain, fr, recv, args...)
 }
 

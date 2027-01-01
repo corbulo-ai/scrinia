@@ -1,0 +1,9 @@
+# rule 114: Two different things never get the same key, id or name, and one thing never gets two.
+# kind: graph
+# (uniqueness is a promise of the schema and of how a key is made, not of a path)
+# names: none
+# limits: A table with no field that has Key or Unique in constraints breaks the rule. Fields of one key made of several are not grouped: each shows Key.
+# limits: made lists where ids are drawn or hashed; joined lists where text is put together, which is unsafe as a key if two parts from outside meet without a mark between them ("a"+"bc" and "ab"+"c"). Both have to be read.
+{ tables: collections { total complete rows(first: 300) { name flags fields { complete rows(first: 100) { name constraints flags } } } }
+  made: ops(callee: ["uuid.New", "uuid.NewString", "crypto/rand.Read", "math/rand.Int63", "math/rand.Intn", "sha256.Sum256", "md5.Sum", "crc32.ChecksumIEEE", "fnv.New32a", "fnv.New64a"], op: [Call]) { total complete rows(first: 100) { place callee { name } owner { name } } }
+  joined: ops(op: [Operator], operator: ["Add"], basic: ["String"]) { total complete rows(first: 200) { place owner { name } } } }

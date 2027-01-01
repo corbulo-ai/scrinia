@@ -99,7 +99,7 @@ func (gr *Graph) evalNot(p *NodePred, n uint32, r *run, code Code, held declShap
 		return false, u
 	}
 	for i := range q.Attrs {
-		if q.Attrs[i].Attr.Name == reachedAttr && gr.Kinds[n] == KindCallable && gr.callerSetOpen(n) {
+		if q.Attrs[i].Attr.Name == reachedAttr && gr.Kinds[n] == KindCallable && (gr.callerSetOpen(n) || gr.onlyImporters(n)) {
 			return false, &undecided{kind: "open_caller_set", reason: gr.cl.Nodes.Reason[n],
 				detail: "reached is not decided: the caller set is not closed"}
 		}

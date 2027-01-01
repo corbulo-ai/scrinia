@@ -1,0 +1,74 @@
+TypeScript, a small service. The module's own code is the entry. After MAP a line says which kinds have a candidate there, written from
+the program; what the graph does not show is MISSED.
+Group: Ways in; Checks and secrets; At the same time; To and from outside; Side by side, and the end; Contracts; Settings, programs, delivery; The rest of the code
+In a file that takes no mark, or with no line: MAP package.json:1 library express behind
+-- package.json --
+{"name": "shop", "version": "1.0.0", "private": true, "type": "module", "main": "main.ts", "dependencies": {"express": "4.19.2"}}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022", "module": "esnext"}}
+-- main.ts --
+import { exec } from "node:child_process"; // MAP service-call ts; program ts
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import express, { Request, Response } from "express";
+
+const limit = 10; // MISSED alike limit
+
+interface Sized { // MAP alike Sized
+  size(): number;
+}
+
+class Box implements Sized {
+  constructor(private v: number) {} // MAP function constructor behind
+  size(): number { // MAP function size behind
+    return this.v;
+  }
+}
+
+class Bag implements Sized {
+  constructor(private v: number) {} // MAP function constructor behind
+  size(): number { // MAP alike size; function size behind
+    return this.v * limit;
+  }
+}
+
+async function finish(req: Request, res: Response): Promise<void> { // MAP service-call finish; message finish; file finish; bytes finish; built-text finish; copy finish; function finish
+  const body = JSON.parse(String(req.body));
+  if (!signed(body.sign, body.text)) {
+    res.status(403).end();
+    return;
+  }
+  const text = await readFile("notes/" + req.query.name, "utf8");
+  const saved = { ...body, ...req.query };
+  await fetch("http://example.com/" + saved.id);
+  exec("print " + saved.id); // MAP task finish
+  window.postMessage("done", "*");
+  res.send(text);
+}
+
+function signed(sign: string, text: string): boolean { // MAP check signed; signature signed; secret signed; function signed
+  const want = createHmac("sha256", process.env.KEY ?? "").update(text).digest("hex"); // MAP setting KEY
+  return timingSafeEqual(Buffer.from(sign), Buffer.from(want));
+}
+
+function token(): string { // MAP secret token; function token behind
+  return randomBytes(16).toString("hex");
+}
+
+function count(text: string): number { // MAP text-test count behind; program-end count; function count
+  if (text.startsWith("-")) {
+    process.exit(1);
+  }
+  return parseInt(text, 10);
+}
+
+function dead(s: Sized): number { // MAP function dead behind
+  return s.size();
+}
+
+setInterval(() => count("7"), 1000); // MAP task func1; function func1 behind
+
+const app = express();
+app.post("/finish", finish); // MAP route /finish
+app.listen(8080); // MAP route  serves a handler set elsewhere>
+console.log(token(), new Box(1).size(), new Bag(2).size());

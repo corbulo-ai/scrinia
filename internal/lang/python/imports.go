@@ -184,7 +184,35 @@ func (u *unit) resolveBases(m *module) {
 // ownSubscript reports a class that says itself what C[x] is (its own __class_getitem__).
 func (u *unit) ownSubscript(qn string) bool {
 	c := u.classes[qn]
-	return c == nil || c.defs["__class_getitem__"] > 0
+	return c == nil || c.defs["__class_getitem__"] > 0 && !subscriptIsItself(c.node)
+}
+
+// subscriptIsItself reports whether the __class_getitem__ of class statement s gives the class itself, whatever x is (return cls: the
+// form of a class that is generic for type checkers alone).
+func subscriptIsItself(s *Node) bool {
+	found := false
+	for _, d := range s.List("body") {
+		if d.C != "FunctionDef" || d.Str("name") != "__class_getitem__" {
+			continue
+		}
+		args := d.Node("args")
+		if found || args == nil || len(args.List("args")) == 0 {
+			return false
+		}
+		body := d.List("body")
+		if len(body) > 0 && body[0].C == "Expr" && body[0].Node("value") != nil && body[0].Node("value").C == "Constant" {
+			body = body[1:] // its documentation
+		}
+		if len(body) != 1 || body[0].C != "Return" {
+			return false
+		}
+		v := body[0].Node("value")
+		if v == nil || v.C != "Name" || v.Str("id") != args.List("args")[0].Str("arg") {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // resolveClassBases resolves the bases of the class of module m that statement s declares.

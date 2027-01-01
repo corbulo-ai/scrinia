@@ -1,4 +1,4 @@
-# The statement and expression node classes the parser produces, Python 3.10 to 3.13: the direct subclasses of ast.stmt and ast.expr, a third field the first version having the class (Python 3.10's in their order, later ones after them: a class's row number is its line; checked by TestClassListMatchesPython)
+# The statement and expression node classes the parser produces, Python 3.10 to 3.14: the direct subclasses of ast.stmt and ast.expr, a third field the first version having the class (Python 3.10's in their order, later ones after them: a class's row number is its line; checked by TestClassListMatchesPython)
 stmt FunctionDef
 stmt AsyncFunctionDef
 stmt ClassDef
@@ -54,3 +54,5 @@ expr Tuple
 expr Slice
 stmt TryStar 3.11
 stmt TypeAlias 3.12
+expr TemplateStr 3.14
+expr Interpolation 3.14

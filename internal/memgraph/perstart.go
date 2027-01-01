@@ -13,8 +13,10 @@ import (
 // A per-start in predicate (query.Written In): in {answer, per: "start"} names an earlier answer that
 // is a follow from the same starts as the question, in the same order, and tests each start's paths against what
 // that answer reaches from that start alone. A follow names no start on its facts, so the question is answered start
-// by start, as asking it from that start answers it: the answer from start i is bound to what the earlier answer
-// reaches from its own start i (startsAnswer), and the start is keyed by its own cohort. A question with a
+// by start, as asking it from that start answers it: the earlier question is asked from start i too (query.Written
+// EachStart), the answer from start i is bound to what it reaches (startsAnswer), and the start is keyed by its own
+// cohort. One answer of the earlier question from every start is refused: over its edges a start also reaches what only
+// the starts beside it do, where their ways pass one node (a helper two of them call). A question with a
 // per-start in states trajectories cohort: its answer is the starts grouped by key, smallest group first, each start
 // keyed once; a start keyed incomplete carries the breaks of its question.
 
@@ -115,7 +117,7 @@ func groupKeyOf(s *query.Section, g string) string {
 	return ""
 }
 
-// startsAnswer is an answer read once for what each of its starts reaches (from): its rows by the node they stand at.
+// startsAnswer is an answer read for what its start reaches (from): its rows by the node they stand at.
 type startsAnswer struct {
 	a                       *query.Section
 	nodes                   map[string]int
@@ -178,26 +180,71 @@ func inOrder[R any](rows []R, at []int) []R {
 	return out
 }
 
+// eachStart is the answer of question w, d as decoded, that is read start by start (query.Written EachStart): the
+// question, and its starts in the order asked.
+func (r *reader) eachStart(w query.Written, d *Desc, starts []uint32, short []shortCall) (*query.Section, error) {
+	switch {
+	case d.Ask == query.AskFind || d.Trajectories != "" || d.Claim != "" || len(perStartNames(d)) > 0 || w.Routes || w.MembersOnly || w.GroupsOnly:
+		return nil, query.Refuse(query.InvalidArguments, fmt.Errorf("query %s: a question asked start by start for another is a plain follow", d.Name))
+	}
+	for _, c := range short { // in the order asked: its own answer is the break at it (answerOf)
+		starts = slices.Insert(starts, c.start, c.call)
+	}
+	return &query.Section{Query: query.Query{Ask: d.Ask, Name: d.Name, Hash: d.Hash, Starts: r.gr.nodeIDs(starts),
+		Generation: r.gr.g.Pointer.Manifest, Each: &w}, Nodes: []query.Node{}, Edges: []query.Edge{}, Result: []string{},
+		Breaks: []query.Break{}, Frontier: []query.Frontier{}}, nil
+}
+
+// answerOf is what a per-start in predicate reads of earlier answer a for start i: a itself where it has one start, else
+// the answer of its question from that start alone, its nodes named and not placed (the predicate reads which they are).
+func (r *reader) answerOf(ctx context.Context, a *query.Section, i int) (*query.Section, error) {
+	if a.Query.Each == nil {
+		return a, nil
+	}
+	one := *a.Query.Each
+	one.Starts = one.Starts[i : i+1]
+	d, starts, short, err := r.prepare(ctx, one)
+	if err != nil {
+		return nil, err
+	}
+	if len(short) > 0 {
+		return r.withShort(ctx, one, d, short)
+	}
+	res, err := r.walk(ctx, d, starts, codeOf(one), 0)
+	if err != nil {
+		return nil, err
+	}
+	keepEnds(d, res)
+	return r.gr.placeAnswer(ctx, res, nil, func(_ context.Context, n uint32) (query.Node, error) {
+		return query.Node{ID: r.gr.NodeID(n), Kind: sectionKind[r.gr.Kinds[n]], Attrs: []query.Attr{}}, nil
+	})
+}
+
 // perStart answers w start by start (the per-start in predicates names bound to each start's own answer): start i's
 // run (name is the question's, for a refusal). as, when set, replaces the question's trajectories (a verdict question runs
 // each start grouped by end).
 func (r *reader) perStart(w query.Written, name string, names []string, as string) (func(context.Context, int) (*Result, error), error) {
 	for _, n := range names {
-		if got := len(w.In[n].Query.Starts); got != len(w.Starts) {
+		q := w.In[n].Query
+		if got := len(q.Starts); got != len(w.Starts) {
 			return nil, query.Refuse(query.InvalidArguments, fmt.Errorf("query %s: per-start answer %q has %d starts, "+
 				"the question %d: it is a follow from the same starts, in order", name, n, got, len(w.Starts)))
 		}
-	}
-	earlier := make(map[string]*startsAnswer, len(names))
-	for _, n := range names {
-		earlier[n] = newStartsAnswer(w.In[n])
+		if len(q.Starts) > 1 && q.Each == nil {
+			return nil, query.Refuse(query.InvalidArguments, fmt.Errorf("query %s: answer %q is one answer from %d starts, which "+
+				"does not tell what each of them reaches: ask it start by start (EachStart)", name, n, len(q.Starts)))
+		}
 	}
 	return func(ctx context.Context, i int) (*Result, error) {
 		one := w
 		one.Starts = []string{w.Starts[i]}
 		one.In = maps.Clone(w.In)
 		for _, n := range names {
-			one.In[n] = earlier[n].from(w.In[n].Query.Starts[i])
+			a, err := r.answerOf(ctx, w.In[n], i)
+			if err != nil {
+				return nil, fmt.Errorf("query %s: answer %q from start %d: %w", name, n, i, err)
+			}
+			one.In[n] = newStartsAnswer(a).from(a.Query.Starts[0])
 		}
 		di, starts, short, err := r.prepare(ctx, one)
 		if err != nil {

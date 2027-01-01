@@ -1,7 +1,9 @@
 # Which locks are taken while another is held, in the same function or in one it calls?
 # words: lock mutex deadlock nested order held concurrency rlock acquire
 # read: under Holds, each row's lock is held where the locks under `ends` are taken: all of them, in callees at any distance too.
-# next: read, for each Unresolved row, the places its `gaps` name: a lock taken there is one more.
+# read: under Unresolved, first the rows where `candidates` names the row's own function (the text says `may come back to this function`), or another one that takes this lock: it may wait for itself. `scrinia recipes self-lock` asks that alone.
+# read: a read lock taken twice also blocks, if a writer waits in between.
+# next: then the other places that the `gaps` name: a lock taken there is one more.
 # trap: `before` without `same: Subject` ends the way at the release of any lock, and misses most.
 # trap: `heldLocks` does not answer this: it is told only at reads and writes of shared data.
 # trap: a lock taken by a loop variable may be shown as taken again in the next round though it was released: read those.
@@ -9,4 +11,4 @@
 # trap: a library call that takes a lock and gives it back has both effects: without `without` it is taken for one that keeps it.
 { ops(effect: [LockAcquire], without: [LockRelease], op: [Call]) { total complete
     then(effect: [LockAcquire], claim: SomePath, before: {effect: [LockRelease], same: Subject}, assume: [OutsideReturns]) {
-      key count rows(first: 100) { place name ends gaps { reason place read } } } } }
+      key count rows(first: 100) { place name ends gaps { reason place read candidates { total rows(first: 200) { name place } } } } } } }

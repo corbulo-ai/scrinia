@@ -224,3 +224,49 @@ func TestEmitBatchesOutOfOrder(t *testing.T) {
 	require.ErrorContains(t, err, "out of the batch's order")
 	require.Nil(t, outs)
 }
+
+// decodingLang is a batched language that reads each output into its text (front.Decoder).
+type decodingLang struct {
+	batchLang
+	decode func(b []byte) any
+}
+
+func (d decodingLang) Decode(b []byte) any { return d.decode(b) }
+
+// TestEmitBatchesDecoder: a Decoder's outputs come decoded, without their bytes, the same and in path order at every width; a
+// rejected file's is not decoded, and a panic of the decoding is emit's error.
+func TestEmitBatchesDecoder(t *testing.T) {
+	const n = 96
+	var calls atomic.Int64
+	at := func(width int, decode func(b []byte) any) ([]Output, error) {
+		lim, err := capacity.Effective(1<<30, width)
+		require.NoError(t, err)
+		s := &steps{l: &Language{h: decodingLang{batchLang{least: 12, perFile: 1, emit: slowBatch(&calls)}, decode}}, lim: lim}
+		for i := range n {
+			s.files = append(s.files, lang.File{Path: fmt.Sprintf("f%03d.src", i)})
+		}
+		return s.emit(t.Context(), nil, fakeSource{}, nil)
+	}
+	text := func(b []byte) any { return "read " + string(b) }
+	one, err := at(1, text)
+	require.NoError(t, err)
+	require.Len(t, one, n)
+	for i, o := range one {
+		require.Equal(t, fmt.Sprintf("f%03d.src", i), o.Path)
+		if o.Err != nil {
+			require.Nil(t, o.Decoded)
+			continue
+		}
+		require.Equal(t, "read out of "+o.Path, o.Decoded)
+		require.Nil(t, o.Bytes)
+	}
+	for _, width := range []int{4, 16} {
+		more, err := at(width, text)
+		require.NoError(t, err)
+		require.Equal(t, one, more, "at width %d", width)
+	}
+	for _, width := range []int{1, 8} {
+		_, err := at(width, func([]byte) any { panic("decoder broke") })
+		require.ErrorContains(t, err, "decoder broke")
+	}
+}

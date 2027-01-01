@@ -1,0 +1,8 @@
+# rule 165: Everything sent between parts of the program is received, and nobody waits forever for a partner that has gone.
+# kind: proof
+# names: none
+# limits: asks that somebody receives from every channel that is made, on every way of its maker; it does not ask that every single value is received, nor that the other side is still there.
+# limits: a channel kept in a field or handed to a library (signal.Notify) is mostly Safe if. For one send, happensBefore(op: [ChanRecv]) and closer show the partner. Go only.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ made: ops(op: [ChanMake]) { total complete rows(first: 200) { id place size { is }
+    must_received: then(op: [ChanRecv, IterNext], same: Result, claim: EveryPath) { result witness } } } }

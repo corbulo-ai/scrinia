@@ -13,7 +13,8 @@ var generatedNames = []string{".pb.go", ".pb.gw.go", "_gen.go", ".gen.go", "_gen
 
 // Classify classifies a claimed file by the Go toolchain's rules (S1-7): ignored directories and files, the module
 // vendor tree, _test.go, the generated-code header, and build constraints requiring the tools or ignore tag.
-// Path conventions of older classifiers become hints.
+// A mock is test code under any name (header.Mock): product code never makes one, and what it answers says nothing of what
+// the interface it stands in for gives. Path conventions of older classifiers become hints.
 func (l *Language) Classify(p string, content []byte, tree lang.Tree) (lang.Classification, error) {
 	c := lang.Classification{Class: model.CodeClassSource, Role: lang.RoleSource}
 	base := path.Base(p)
@@ -46,7 +47,7 @@ func (l *Language) Classify(p string, content []byte, tree lang.Tree) (lang.Clas
 	switch {
 	case vendored:
 		c.Class = model.CodeClassVendored
-	case strings.HasSuffix(base, "_test.go"):
+	case strings.HasSuffix(base, "_test.go"), h.Mock:
 		c.Class = model.CodeClassTest
 	case h.Generated:
 		c.Class = model.CodeClassGenerated

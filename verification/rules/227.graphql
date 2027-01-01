@@ -1,0 +1,8 @@
+# rule 227: What the other functions of a group do (checks, calls, handling of failures), this one does too.
+# kind: proof
+# names: all are of an example (versity/versitygw) and must be replaced: AdminController. is the group, Ctx.Locals is what the others call. alike lists the groups of the repository to choose from.
+# limits: The document does not find out what the others do: choose the group and the call first (cohorts(along: Calls) of a list shows who lacks one). It proves that the call is made on every way, not that its result is handled the same. Functions of a group may differ on purpose.
+# checked: on one repository, no Broken and no Safe if: 5 results, all Safe.
+{ group: functions(named: "AdminController.", match: Contains, kind: Method) { total complete rows(first: 1000) { name place
+    must_do_as_the_others: then(callee: ["Ctx.Locals"], claim: EveryPath) { result witness } } }
+  alike: similarities(basis: [ReceiverSignature, Implementation]) { total complete rows(first: 1000) { key functions { total complete rows(first: 1000) { name place } } } } }

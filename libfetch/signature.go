@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/corbulo-ai/scrinia/internal/lang"
@@ -56,7 +57,10 @@ type npmKey struct {
 }
 
 // keyring is the signing keys of each registry a fetch asked, by key id; a registry's keys are fetched once.
-type keyring map[string]map[string]npmKey
+type keyring struct {
+	mu sync.Mutex // versions are fetched side by side: held while a registry's keys are asked for
+	of map[string]map[string]npmKey
+}
 
 // errNotPublished is a registry answering 404: it does not publish what was asked.
 var errNotPublished = errors.New("not published")
@@ -95,8 +99,10 @@ func into(dst any) func(*json.Decoder) error {
 }
 
 // keys are registry base's signing keys by id, fetched once per fetch.
-func (kr keyring) keys(ctx context.Context, c *http.Client, reg registries, base string) (map[string]npmKey, error) {
-	if ks, ok := kr[base]; ok {
+func (kr *keyring) keys(ctx context.Context, c *http.Client, reg registries, base string) (map[string]npmKey, error) {
+	kr.mu.Lock()
+	defer kr.mu.Unlock()
+	if ks, ok := kr.of[base]; ok {
 		return ks, nil
 	}
 	var doc struct {
@@ -116,7 +122,7 @@ func (kr keyring) keys(ctx context.Context, c *http.Client, reg registries, base
 	for _, k := range doc.Keys {
 		ks[k.KeyID] = k
 	}
-	kr[base] = ks
+	kr.of[base] = ks
 	return ks, nil
 }
 
@@ -124,7 +130,7 @@ func (kr keyring) keys(ctx context.Context, c *http.Client, reg registries, base
 func escapedName(name string) string { return strings.Replace(name, "/", "%2f", 1) }
 
 // attest returns the integrity it's registry signs for its version, verified (the rules above).
-func (kr keyring) attest(ctx context.Context, c *http.Client, reg registries, it item) (attestation, error) {
+func (kr *keyring) attest(ctx context.Context, c *http.Client, reg registries, it item) (attestation, error) {
 	base, err := reg.npmBase(it)
 	if err != nil {
 		return attestation{}, err

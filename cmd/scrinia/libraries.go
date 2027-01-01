@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -17,12 +18,17 @@ import (
 	"golang.org/x/mod/module"
 
 	"github.com/corbulo-ai/scrinia/indexer"
+	"github.com/corbulo-ai/scrinia/internal/local"
 	leases "github.com/corbulo-ai/scrinia/internal/run"
 	"github.com/corbulo-ai/scrinia/libfetch"
 )
 
 // archiveTimeout is the longest one request to a registry may take: the go command's largest module, 500 MB, at under 1 MB/s.
 const archiveTimeout = 10 * time.Minute
+
+// fetchedBeside is how many libraries are fetched side by side: half of what npm itself opens to its registry (its
+// maxsockets setting, 15). Most are small, and their time is the registry's answer.
+const fetchedBeside = 8
 
 // public are where library sources are asked for.
 var public = libfetch.Registries{
@@ -40,8 +46,8 @@ type libraries struct {
 }
 
 // openLibraries takes the library directory of index id: one run at a time adds to it and reads it.
-func openLibraries(h home, x index, log string, w io.Writer) (*libraries, error) {
-	at := h.dir("libraries", x.ID)
+func openLibraries(h local.Home, x local.Index, log string, w io.Writer) (*libraries, error) {
+	at := h.Dir("libraries", x.ID)
 	l := &libraries{dir: filepath.Join(at, "held"), log: log, w: w}
 	if err := os.MkdirAll(l.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("making the library directory: %w", err)
@@ -59,13 +65,19 @@ func openLibraries(h home, x index, log string, w io.Writer) (*libraries, error)
 // fetch holds the versions cfg's checkout imports, each checked against the hash its lock file states. A version held may name types of another: it plans again until nothing more is asked for. What cannot be held is
 // told and leaves calls into it open in the graph, as every call into a library that is not held; only a cancelled run, or a
 // directory that cannot be used, is an error.
-func (l *libraries) fetch(ctx context.Context, cfg *indexer.Config, src indexer.Source, from libfetch.Registries, bound int64) error {
-	private, note := goSettings(ctx, &from)
+func (l *libraries) fetch(ctx context.Context, cfg *indexer.Config, src indexer.Source, from libfetch.Registries, bound int64, offline bool) error {
+	private, note := func(*libfetch.Planned) string { return "" }, ""
+	if !offline {
+		private, note = goSettings(ctx, &from)
+	}
 	client := &http.Client{Timeout: archiveTimeout}
 	if git, err := exec.LookPath("git"); err == nil {
 		from.Git = git
 	}
 	if _, err := libfetch.RemoveUnfinished(l.dir); err != nil {
+		return fmt.Errorf("clearing the library directory: %w", err)
+	}
+	if err := libfetch.ForgetMaven(l.dir); err != nil {
 		return fmt.Errorf("clearing the library directory: %w", err)
 	}
 	var notes []string
@@ -75,8 +87,12 @@ func (l *libraries) fetch(ctx context.Context, cfg *indexer.Config, src indexer.
 	fmt.Fprintln(l.w, "  looking for the libraries it uses")
 	var planned []libfetch.Planned
 	var added map[string]bool // the ecosystems the round before added versions of; nil: every one is planned
+	if offline {
+		added = map[string]bool{"maven": true, "maven-pom": true} // read from this machine: no request is made
+	}
 	fetched, said := 0, false
 	failed := map[string]string{} // version → why it is not held
+	var refused map[string]string // the same of what the last plan says cannot be fetched: an earlier one knew less
 	for {
 		now, _, err := indexer.PlanLibrariesOf(ctx, *cfg, src, &progress{w: io.Discard}, added)
 		if err != nil {
@@ -93,18 +109,23 @@ func (l *libraries) fetch(ctx context.Context, cfg *indexer.Config, src indexer.
 		if err != nil {
 			return fmt.Errorf("listing the libraries: %w", err)
 		}
+		refused = map[string]string{}
 		for _, n := range list.NotFetchable {
-			failed[n.String()] = n.Why
+			refused[n.String()] = n.Why
 		}
 		if list.Fetches() == 0 {
 			break
 		}
 		if !said {
-			fmt.Fprintf(l.w, "  fetching the sources of %d libraries\n", list.Fetches())
+			if offline || onlyJava(now) {
+				fmt.Fprintln(l.w, "  taking its Java libraries from the folders of Maven and Gradle on this machine")
+			} else {
+				fmt.Fprintf(l.w, "  fetching the sources of %d libraries\n", list.Fetches())
+			}
 			said = true
 		}
 		results, err := libfetch.Fetch(ctx, libfetch.FetchRequest{Client: client, Registries: from,
-			Held: l.dir, Bound: bound, Now: time.Now}, list)
+			Held: l.dir, Bound: bound, Beside: fetchedBeside, Now: time.Now}, list)
 		if err != nil {
 			return fmt.Errorf("fetching the libraries: %w", err)
 		}
@@ -113,7 +134,9 @@ func (l *libraries) fetch(ctx context.Context, cfg *indexer.Config, src indexer.
 			switch r.Outcome {
 			case libfetch.Fetched:
 				added[r.Ecosystem] = true
-				fetched++
+				if r.Ecosystem != "maven-pom" && r.Ecosystem != "maven" { // those are taken from this machine
+					fetched++
+				}
 			case libfetch.Held:
 			default:
 				failed[r.String()] = r.Err.Error()
@@ -123,7 +146,13 @@ func (l *libraries) fetch(ctx context.Context, cfg *indexer.Config, src indexer.
 			break
 		}
 	}
-	return l.end(planned, failed, notes, fetched)
+	maps.Copy(failed, refused)
+	return l.end(planned, failed, notes, fetched, offline)
+}
+
+// onlyJava reports whether all libraries planned are Java's, which no server is asked for.
+func onlyJava(planned []libfetch.Planned) bool {
+	return !slices.ContainsFunc(planned, func(p libfetch.Planned) bool { return !strings.HasPrefix(p.Ecosystem, "maven") })
 }
 
 // again is the plan of a round: now, and of the ecosystems it did not plan again (all but added) what the last one had.
@@ -137,15 +166,17 @@ func again(now, last []libfetch.Planned, added map[string]bool) []libfetch.Plann
 }
 
 // end removes the versions no longer used and says what is held and what is not.
-func (l *libraries) end(planned []libfetch.Planned, failed map[string]string, notes []string, fetched int) error {
+func (l *libraries) end(planned []libfetch.Planned, failed map[string]string, notes []string, fetched int, offline bool) error {
 	var keep []libfetch.Dependency
 	for _, p := range planned {
 		if p.Version != "" {
 			keep = append(keep, p.Dependency)
 		}
 	}
-	if _, _, err := libfetch.Prune(l.dir, keep); err != nil {
-		return fmt.Errorf("removing the libraries no longer used: %w", err)
+	if !offline { // else the plan is of Java's alone
+		if _, _, err := libfetch.Prune(l.dir, keep); err != nil {
+			return fmt.Errorf("removing the libraries no longer used: %w", err)
+		}
 	}
 	held, err := libfetch.HeldVersions(l.dir)
 	if err != nil {
@@ -157,7 +188,22 @@ func (l *libraries) end(planned []libfetch.Planned, failed map[string]string, no
 	if len(held)+len(failed) == 0 {
 		return nil
 	}
-	fmt.Fprintf(l.w, "  %d libraries are read from their sources (%d fetched now)\n", len(held), fetched)
+	n, java := 0, 0
+	for _, d := range held {
+		switch d.Ecosystem {
+		case "maven-pom": // says what a Java library needs, and is none
+		case "maven":
+			java++
+		default:
+			n++
+		}
+	}
+	if java > 0 {
+		fmt.Fprintf(l.w, "  %d libraries are read from their class files (Java)\n", java)
+	}
+	if n > 0 || java == 0 {
+		fmt.Fprintf(l.w, "  %d libraries are read from their sources (%d fetched now)\n", n, fetched)
+	}
 	for d, why := range failed {
 		notes = append(notes, d+": "+why)
 	}
@@ -172,6 +218,27 @@ func (l *libraries) end(planned []libfetch.Planned, failed map[string]string, no
 		fmt.Fprintf(l.w, "  %d are not, and calls into them are open: %s says why\n", len(failed), l.log)
 	}
 	return nil
+}
+
+// mavenFolders are the folders Java libraries are read from: dir, or, with none named, those of this user's Maven and Gradle.
+func mavenFolders(dir string) ([]string, error) {
+	if dir != "" {
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			return nil, usage("-maven %s: no such folder", dir)
+		}
+		// the folder that has it in it, Maven's ~/.m2 or Gradle's ~/.gradle, is meant as the one in it: no library is found there
+		for _, in := range []string{"repository", filepath.Join("caches", "modules-2")} {
+			if st, err := os.Stat(filepath.Join(dir, in)); err == nil && st.IsDir() {
+				return []string{filepath.Join(dir, in)}, nil
+			}
+		}
+		return []string{dir}, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("finding the folder of Maven: %w", err)
+	}
+	return libfetch.MavenFolders(home), nil
 }
 
 // goSettings sets the Go module proxy of r as the user's go command has it, and returns what says why a version is private: its name is

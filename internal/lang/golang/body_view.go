@@ -81,19 +81,20 @@ func (t *unitTrans) declsByObject() map[types.Object]unitDecl {
 // underlying type and methods.
 func objectLine(obj types.Object) string {
 	q := func(p *types.Package) string { return p.Path() }
-	line := types.ObjectString(obj, q)
+	var line strings.Builder // a type may have thousands of methods
+	line.WriteString(types.ObjectString(obj, q))
 	if c, ok := obj.(*types.Const); ok {
-		line += " = " + c.Val().ExactString()
+		line.WriteString(" = " + c.Val().ExactString())
 	}
 	if tn, ok := obj.(*types.TypeName); ok {
-		line += " :: " + types.TypeString(tn.Type().Underlying(), q)
+		line.WriteString(" :: " + types.TypeString(tn.Type().Underlying(), q))
 		if n, ok := tn.Type().(*types.Named); ok {
 			for i := 0; i < n.NumMethods(); i++ {
-				line += " | " + types.ObjectString(n.Method(i), q)
+				line.WriteString(" | " + types.ObjectString(n.Method(i), q))
 			}
 		}
 	}
-	return line
+	return line.String()
 }
 
 // bodyView is function fd's view, as hashed lines in a stable order (each line's hash, sorted), and its shape (the
@@ -108,7 +109,7 @@ func (t *unitTrans) bodyView(fd *ast.FuncDecl) ([][]byte, *bodyShape) {
 			lines[string(d[:])] = true
 		}
 	}
-	inside := func(o types.Object) bool { return o.Pos() >= fd.Pos() && o.Pos() < fd.End() && o.Pkg() == t.pkg }
+	inside := func(o types.Object) bool { return o.Pos() >= fd.Pos() && o.Pos() < t.end(fd) && o.Pkg() == t.pkg }
 	reached := map[types.Type]bool{}
 	typ := func(x types.Type) { reachObjects(x, reached, root) }
 	shape := t.shapeOf(fd, func(n ast.Node) {
@@ -321,10 +322,10 @@ func (t *unitTrans) ownView(o types.Object) (lines []string, succ []types.Object
 				node = d.fd.Type // the signature, not the body
 				set[fmt.Sprintf("func %s %d", t.names[d.fd], t.ords[d.fd])] = true
 				if d.fd.Recv != nil {
-					set["recv "+string(t.content[path][t.offset(d.fd.Recv.Pos()):t.offset(d.fd.Recv.End())])] = true
+					set["recv "+string(t.content[path][t.offset(d.fd.Recv.Pos()):t.offset(t.end(d.fd.Recv))])] = true
 				}
 			}
-			src := t.content[path][t.offset(node.Pos()):t.offset(node.End())]
+			src := t.content[path][t.offset(node.Pos()):t.offset(t.end(node))]
 			set[fmt.Sprintf("decl %s %+v %s", path, t.p.headers[d.file].Facts, src)] = true
 		}
 	}
@@ -375,7 +376,9 @@ func (t *unitTrans) strongConnect(v types.Object) {
 		}
 		if _, visited := ds.index[w]; !visited {
 			t.strongConnect(w)
-			ds.low[v] = min(ds.low[v], ds.low[w])
+			if low, open := ds.low[w]; open { // none for a w whose component is complete: v is in no cycle with it
+				ds.low[v] = min(ds.low[v], low)
+			}
 		} else if ds.on[w] {
 			ds.low[v] = min(ds.low[v], ds.index[w])
 		}

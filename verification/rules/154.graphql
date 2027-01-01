@@ -1,0 +1,9 @@
+# rule 154: Several copies of the program running at once do not do the same work twice.
+# kind: proof
+# names: WithAdvisoryLock is the lock shared by all copies in s3-orchestrator; add the names of the repository (SetNX, a leader election)
+# limits: begins at timers of the Go library; a job started by a timer library, a queue or a cron job of the cluster is only listed (jobs, copies). A lock with the wrong key or one that runs out during the work is not seen.
+# limits: Work that every copy may do for itself (flushing its own counters) comes out as Broken or Not finished.
+{ timers: ops(callee: ["time.NewTicker", "time.Tick", "time.AfterFunc"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_work_out_of_turn: then(effect: [Store], claim: SomePath, before: {callee: ["WithAdvisoryLock", "TryLock", "SetNX"], match: EndsWith}) { result witness } } }
+  jobs: entries(kind: [Scheduled, Consumer]) { total complete rows(first: 200) { kind path place concurrent handler { name place } } }
+  copies: programs { total complete gaps { reason read } rows(first: 500) { name part place properties(of: [Copies, CopiesMin, CopiesMax, Replace, Schedule]) { property key value isDefault place } } } }

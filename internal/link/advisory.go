@@ -87,7 +87,7 @@ func isHeld(held, eco, module, version string) (bool, error) {
 	}
 	dir, err := lang.HeldDir(held, eco, module, version)
 	if err != nil {
-		return false, err
+		return false, nil // a version that names no directory (an address in its place) is held nowhere
 	}
 	_, ok, err := lang.HeldHash(dir)
 	return ok, err

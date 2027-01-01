@@ -1493,6 +1493,9 @@ func (fc *facts) verdict(n *node) {
 	for _, a := range n.children("assumed") {
 		v.assumed = append(v.assumed, fmt.Sprintf("%s at %s (%s)", a.str("kind"), fc.disp(a.str("place")), strings.Join(a.strs("callee"), ", ")))
 	}
+	if total, ok := n.num("assumedTotal"); ok && total > 0 && len(v.assumed) == 0 { // the answer has their number where they were not asked
+		v.assumed = []string{fmt.Sprintf("%d calls into code outside the graph return; ask assumed { place callee } for them", total)}
+	}
 	fc.verdicts = append(fc.verdicts, v)
 }
 

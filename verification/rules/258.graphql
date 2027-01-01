@@ -1,0 +1,7 @@
+# rule 258: The old and the new version can run side by side during an upgrade.
+# kind: graph   (two versions at once is a question of how they are replaced and of the stored data, not of one path)
+# names: none
+# limits: programs: Replace RollingUpdate or more than one copy means that both versions run at once. columns: a step that drops or renames a column in use, or adds a required one without a default, breaks the older version; it is read by hand from steps and flags.
+# limits: Messages between the versions, and tables that no schema file declares, are not compared.
+{ programs { total complete gaps { reason read } rows(first: 500) { name part place properties(of: [Replace, Copies, CopiesMin, CopiesMax, StopTime, StopSignal, Image]) { property key value isDefault place } } }
+  columns: storeFields { total complete gaps { reason place read } rows(first: 2000) { qualifiedName type default flags steps writers { total } readers { total } } } }

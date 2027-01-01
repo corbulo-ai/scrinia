@@ -1,0 +1,11 @@
+# Where does this text stand in the code, in which function, and who reaches it?
+# words: grep search find text string line comment todo url host message word literal regex contains
+# read: one row for each line. `function` is the innermost one around it, `ops` what the line does; a comment has none. `routes` are the requests that get there.
+# read: `gaps` has the files that changed since the index was made, and the lines that may hold a secret: those are not searched, whether they match or not.
+# read: for instance nats-server: of 180 TODO and FIXME comments in server/, which does a request run? { sourceLines(regex: "TODO|FIXME", in: "server/") … } gives server/monitor.go:1092 "may be inefficient … when total subs is large", in Server.Subsz, whose `routes` have Server.HandleSubsz, registered at server/server.go:3975: each request for /subsz runs it. grep gives the same line, and neither the function nor the request.
+# trap: tests, generated files and library copies are a gap with their number: tests: true lists their lines. `regex:` takes an expression in place of `text:`.
+# read: a line that only declares a constant has no operation: `declares` names it, and its `readers` who uses it. `searched` says how much was searched.
+# next: the answer's id leads on for all lines at once: { functions(within: "a1") { rows { name transitiveCallers { rows { name entry } } } } } for who reaches them, { ops(within: "a1", op: [Call]) { rows { place guards { rows { when } } } } } for what decides whether they run.
+{ sourceLines(text: "X-Token", ignoreCase: true) { answer total complete searched gaps { reason place read } rows(first: 50) { place source comment
+    function { name place routes { total complete rows(first: 20) { method path } } }
+    ops(op: [Call]) { rows { callee { name } } } declares { name readers { total rows(first: 20) { place owner { name } } } } } } }

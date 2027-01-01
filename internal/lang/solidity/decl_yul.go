@@ -20,10 +20,8 @@ func yulFuncs(w *walker, n treesitter.Node) []treesitter.Node {
 		if w.kind(n) == "yul_function_definition" {
 			out = append(out, n)
 		}
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				walk(c)
-			}
+		for _, c := range n.NamedChildren() {
+			walk(c)
 		}
 	}
 	walk(n)
@@ -34,11 +32,7 @@ func yulFuncs(w *walker, n treesitter.Node) []treesitter.Node {
 // the identifiers before and after the arrow.
 func yulSignature(w *walker, def treesitter.Node) (params, results []treesitter.Node) {
 	arrow, named := false, 0
-	for i := range def.ChildCount() {
-		c, ok := def.Child(i)
-		if !ok {
-			continue
-		}
+	for _, c := range def.Children() {
 		switch {
 		case !c.IsNamed() && w.text(c) == "->":
 			arrow = true

@@ -74,6 +74,8 @@ func init() {
 		profileAttr("languageProfileOmittedParameter", model.OmittedParameterValues(), func(p model.Profile) model.OmittedParameter { return p.OmittedParameter }),
 		profileAttr("languageProfileWithoutResult", model.WithoutResultValues(), func(p model.Profile) model.WithoutResult { return p.WithoutResult }),
 		profileAttr("languageProfileCharacterWidth", model.CharacterWidthValues(), func(p model.Profile) model.CharacterWidth { return p.CharacterWidth }),
+		profileAttr("languageProfileSubtypes", model.SubtypesValues(), func(p model.Profile) model.Subtypes { return p.Subtypes }),
+		profileAttr("languageProfileVariableAddress", model.VariableAddressValues(), func(p model.Profile) model.VariableAddress { return p.VariableAddress }),
 		&heldAttr{Name: "languageProfileName", Carriers: kinds(KindFile), Key: func(gr *Graph, n uint32) (string, bool) {
 			name, _, ok := gr.profileOf(n)
 			return name, ok

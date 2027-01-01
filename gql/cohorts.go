@@ -31,9 +31,18 @@ func subject(t, role map[string]any, asked askedCall) map[string]any {
 	case strArg(t, "callee") != "":
 		return asked.runs(map[string]any{"kinds": []string{"value"}, "ops": []string{"Call"}, "name": asked.name})
 	case t["literal"] != nil:
-		return map[string]any{"kinds": []string{"value"}, "lit": []any{literalValue(strArg(t, "literal"))}}
+		return literalOf("value", t)
 	}
 	return nil
+}
+
+// literalOf are the nodes of kind that hold the literal target t gives; oneEnd has refused what holding would.
+func literalOf(kind string, t map[string]any) map[string]any {
+	w := when{"kinds": []string{kind}}
+	if err := holding(w, t, "literal", "lit", "literal"); err != nil {
+		panic(err)
+	}
+	return w
 }
 
 // oneEnd refuses a target that names no one end: the idea has one end (field, callee, literal, effect, role, input or
@@ -53,6 +62,9 @@ func oneEnd(along string, t map[string]any) error {
 	}
 	if len(ends) > 1 {
 		return refuse("cohorts target gives %s: give one end (field, callee, literal, effect, role, input or length)", strings.Join(ends, " and "))
+	}
+	if err := caseOf(t, "literal"); err != nil {
+		return err
 	}
 	for _, k := range []string{"entry", "threat"} {
 		if t[k] != nil && (along != "Origins" || !boolArg(t, "input")) {
@@ -112,7 +124,7 @@ func cohortQuery(along string, t, role map[string]any, asked askedCall, through 
 			return guards(tests), "target", nil
 		}
 		// a literal is also what a test compares with: the block's test, or the test its negation is of, holds it
-		compares := map[string]any{"kinds": []string{"pred"}, "lit": []any{literalValue(strArg(t, "literal"))}}
+		compares := literalOf("pred", t)
 		pred := func(to map[string]any) map[string]any {
 			return map[string]any{"kinds": []string{"block"}, "has": []any{map[string]any{"family": "pred", "adj": "out", "to": to}}}
 		}
@@ -181,8 +193,8 @@ func cohortQuery(along string, t, role map[string]any, asked askedCall, through 
 
 // cohortBreaks are the breaks of a cohorts follow that comes to a call that may run the callee asked, or another one:
 // the row is of neither cohort by it. Along Calls such a call reaches the callee (calledEnds): what a call can run is
-// what is asked there.
-func cohortBreaks(along string, asked askedCall) []any {
+// what is asked there. A call is asked for what it does (effects, or a role): one of which that is not known is a break.
+func cohortBreaks(along string, asked askedCall, effects []string, role bool) []any {
 	call := map[string]any{"kinds": []string{"value"}, "ops": []string{"Call"}, "name": asked.name}
 	switch along {
 	case "Guards":
@@ -192,6 +204,15 @@ func cohortBreaks(along string, asked askedCall) []any {
 		}, "guard", "guard-true", "guard-false")
 	case "Origins":
 		return asked.breaks(call, nil)
+	case "Calls":
+		out := hiddenBreaks()
+		if len(effects) > 0 || role {
+			out = append(out, untoldBreak())
+		}
+		if len(effects) > 0 {
+			out = append(out, mayReachBreak(effects))
+		}
+		return out
 	}
 	return nil
 }
@@ -199,7 +220,7 @@ func cohortBreaks(along string, asked askedCall) []any {
 // cohorts runs the idea from every row of the list (not only the rows shown) as one follow, the engine grouping
 // the starts by whether a path reaches the idea's end (cohort:<end>); smallest first. For the rows shown of a
 // reached cohort, the same follow by start-end gives where each reached the end and the places on its path.
-func (e *Engine) cohorts(ctx context.Context, p *page, a map[string]any) (any, error) {
+func (e *Engine) cohorts(ctx context.Context, p *page, a map[string]any, asks []string) (any, error) {
 	if len(p.rows) == 0 {
 		return []*obj{}, nil
 	}
@@ -226,7 +247,7 @@ func (e *Engine) cohorts(ctx context.Context, p *page, a map[string]any) (any, e
 	if err != nil {
 		return nil, err
 	}
-	if bs := cohortBreaks(strArg(a, "along"), asked); len(bs) > 0 {
+	if bs := cohortBreaks(strArg(a, "along"), asked, listArg(t, "effect"), role != nil); len(bs) > 0 {
 		q["breaks+"] = bs
 	}
 	base, err := e.stopAt(t, q)
@@ -250,7 +271,7 @@ func (e *Engine) cohorts(ctx context.Context, p *page, a map[string]any) (any, e
 			if len(listed.rows) == 0 {
 				return []*obj{without}, nil
 			}
-			rest, err := e.cohorts(ctx, listed, a)
+			rest, err := e.cohorts(ctx, listed, a, asks)
 			if err != nil {
 				return nil, err
 			}
@@ -279,9 +300,12 @@ func (e *Engine) cohorts(ctx context.Context, p *page, a map[string]any) (any, e
 		return nil, err
 	}
 	st.In = stopIn(base)
-	gs, _, err := e.answer(ctx, base.then(st), "Cohort")
+	gs, err := e.cohortGroups(ctx, base, st, asks)
 	if err != nil {
 		return nil, err
+	}
+	if !slices.Contains(asks, "gaps") {
+		st.MembersOnly = true // what is asked within a cohort is asked of its members (E8)
 	}
 	listed := make(map[string]*query.Node, len(p.rows)) // the list's own rows carry the places and names shown
 	for _, n := range p.rows {
@@ -326,7 +350,7 @@ func (e *Engine) cohorts(ctx context.Context, p *page, a map[string]any) (any, e
 				if depth == nil {
 					depth = map[string]trail{}
 					if reached && len(shown) > 0 {
-						d, err := e.trails(ctx, base, q, end, shown)
+						d, err := e.trails(ctx, base, q, end, shown, slices.Contains(cl.asks, "path"))
 						if err != nil {
 							depth = nil
 							return trail{}, false, err
@@ -340,6 +364,7 @@ func (e *Engine) cohorts(ctx context.Context, p *page, a map[string]any) (any, e
 			rows := make([]*obj, len(shown))
 			for i, n := range shown {
 				r := newObj("CohortRow")
+				r.vals["givenToIt"], r.vals["onlyOtherModules"] = nil, nil
 				name := n.Name
 				if n.Kind != query.NodeCallable {
 					name = strings.SplitN(name, ":", 2)[0]
@@ -394,6 +419,29 @@ func (e *Engine) cohorts(ctx context.Context, p *page, a map[string]any) (any, e
 	return out, nil
 }
 
+// cohortGroups is the answer of the cohorts' question st after base, recorded as an answer of the session. Where no gap is asked
+// (asks: the fields asked of a cohort), only its groups are read: the ways from every row, most of what the answer is, are then not
+// written down. A gap names functions that stand on them.
+func (e *Engine) cohortGroups(ctx context.Context, base recipe, st step, asks []string) (*section, error) {
+	if slices.Contains(asks, "gaps") {
+		gs, _, err := e.answer(ctx, base.then(st), "Cohort")
+		return gs, err
+	}
+	groups := st
+	groups.GroupsOnly = true
+	s, err := e.rn.run(ctx, base.then(groups))
+	if err != nil {
+		return nil, err
+	}
+	if g := s.Query.Generation; g != "" {
+		if err := e.sess.pin(g); err != nil {
+			return nil, err
+		}
+	}
+	e.sess.add(base.then(st), "Cohort")
+	return e.rn.wrap(s), nil
+}
+
 // stoppedKey is the key of the cohort of a list's rows that are rows of the target's stopAt answers.
 const stoppedKey = "stopped"
 
@@ -439,6 +487,7 @@ func (e *Engine) rowCohort(p *page, key string, r recipe, stop *section, members
 		rows := make([]*obj, len(shown))
 		for i, n := range shown {
 			r := newObj("CohortRow")
+			r.vals["givenToIt"], r.vals["onlyOtherModules"] = nil, nil
 			name := n.Name
 			if n.Kind != query.NodeCallable {
 				name = strings.SplitN(name, ":", 2)[0]

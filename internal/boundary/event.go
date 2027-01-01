@@ -34,7 +34,7 @@ const (
 	EventQueryAnswered                       // a query over a held generation ended: Query
 	EventQueryProgress                       // a long query's heartbeat: Query
 	EventNotice                              // a statement of the run's setup or of its publication: Text
-	EventStall                               // no unit settled for the stall interval: Text names the longest-running units
+	EventStall                               // a run that says nothing else is at work: Text names its longest-running units, or how far the deletion of old graphs is
 	EventUnitCharged                         // a running unit's charge beyond its admitted cost changed: Unit, Charged (bytes more; negative: returned)
 	EventQueryPlaced                         // a query's answer was built after its walk: Query (Name, Generation, Nodes placed, Duration)
 )

@@ -273,6 +273,9 @@ type HolderConfig struct {
 	// publication did not make. The later units' records (wiring, similarity, network, sync,
 	// persisted data) are the stored ones.
 	PublishRecords bool
+	// Layers are the calls of the program that are a layer over its store (ReadLayers): they are held as store calls. Every graph of the
+	// holder is held with them.
+	Layers []Layer
 }
 
 // ObserveQueries returns ctx carrying s: the queries run under the returned context over a held generation (a gql
@@ -311,6 +314,18 @@ func NewHolder(cfg HolderConfig) (*Holder, error) {
 	if cfg.PublishRecords {
 		mc.Load = func(ctx context.Context, g *store.Generation, lim *capacity.Limits, _ func() time.Time) (*memgraph.Graph, *memgraph.LoadProfile, error) {
 			return withPublishedRecords(ctx, g, lim, cfg.Scratch)
+		}
+	}
+	if len(cfg.Layers) > 0 {
+		if cfg.PublishRecords {
+			return nil, errors.New("held: layers are read with the records that are stored, and not with PublishRecords")
+		}
+		layers, err := storeLayers(cfg.Layers)
+		if err != nil {
+			return nil, fmt.Errorf("held: %w", err)
+		}
+		mc.Load = func(ctx context.Context, g *store.Generation, lim *capacity.Limits, now func() time.Time) (*memgraph.Graph, *memgraph.LoadProfile, error) {
+			return memgraph.ProfileLayers(ctx, g, lim, now, layers)
 		}
 	}
 	h, err := memgraph.NewHolder(mc)

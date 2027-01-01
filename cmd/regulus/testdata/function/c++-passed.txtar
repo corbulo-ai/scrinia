@@ -1,0 +1,15 @@
+-- main.cpp --
+static unsigned parts(unsigned x, unsigned n) {
+    unsigned a = x / n; /* Gap MODEL Eq(n, 0) */
+    return a + x % n; /* Safe MODEL Eq(n, 0) */
+}
+
+static unsigned less(unsigned x, unsigned n) {
+    unsigned a = x / n; /* Gap MODEL Eq(n, 0) */
+    n--;
+    return a + x % n; /* Gap MODEL Eq(SubWraps(n, 1), 0) */
+}
+
+int main() {
+    return static_cast<int>(parts(1, 1) + less(1, 2));
+}

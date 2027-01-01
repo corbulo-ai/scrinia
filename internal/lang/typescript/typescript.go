@@ -33,11 +33,15 @@ type Language struct {
 	// library code (library.go); neither for a language no run has configured.
 	libs     *lang.Libraries
 	checkout []lang.File
+	// seen are the library files the last plan over a held directory read (library_ahead.go).
+	seen *seenLibraries
+	// puts are the library calls that write a field by its name, by the call's name (put.go)
+	puts map[string][]Put
 }
 
 // New returns the language with its grammars bound to the runtime, its source- and grammar-derived version and the
-// embedded artifacts.
-func New() (*Language, error) {
+// embedded artifacts. puts are the library calls that write a field by its name.
+func New(puts ...Put) (*Language, error) {
 	l, err := NewWithStandard()
 	if err != nil {
 		return nil, err
@@ -49,6 +53,7 @@ func New() (*Language, error) {
 	if l.stubs, err = newStubIndex(a); err != nil {
 		return nil, err
 	}
+	l.setPuts(puts)
 	return l, nil
 }
 
@@ -81,7 +86,7 @@ func NewWithoutArtifacts() (*Language, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Language{version: v, grammars: g}, nil
+	return &Language{version: v, grammars: g, seen: &seenLibraries{}}, nil
 }
 
 // ID is the language's identity.

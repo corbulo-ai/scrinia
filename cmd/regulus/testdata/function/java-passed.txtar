@@ -1,0 +1,53 @@
+-- src/main/java/m/Main.java --
+package m;
+
+class Main {
+    int n;
+
+    int count(int size) {
+        return size / n // Gap MODEL Eq(n@7,8, 0)
+                + (size % n != 0 ? 1 : 0); // Safe MODEL Eq(n@7,8, 0)
+    }
+
+    int parts(int x) {
+        int a = x / this.n; // Gap MODEL Eq(n@12,13, 0)
+        return a + x % this.n; // Safe MODEL Eq(n@12,13, 0)
+    }
+
+    int given(int x, int y) {
+        int a = x / this.n; // Gap MODEL Eq(n@17, 0)
+        this.n = y;
+        return a + x % this.n; // Gap MODEL Eq(n@19, 0)
+    }
+
+    static int rounded(int x, int n) {
+        if (0 == x % n) { // Gap MODEL Eq(n, 0)
+            return x;
+        }
+        return x + (n - (x % n)); // Safe MODEL Eq(n, 0) if not Eq(0, Rem(x, n))
+    }
+
+    static int handled(int x, int n) {
+        int a;
+        try {
+            a = x / n; // Gap MODEL Eq(n, 0)
+        } catch (ArithmeticException e) {
+            return x / n; // Gap MODEL Eq(n, 0) if Untold @33
+        }
+        return a + x % n; // Safe MODEL Eq(n, 0)
+    }
+
+    static int handledOn(int x, int n) {
+        int a = 0;
+        try {
+            a = x / n; // Gap MODEL Eq(n, 0)
+        } catch (ArithmeticException e) {
+            a = 1;
+        }
+        return a + x % n; // Gap MODEL Eq(n, 0)
+    }
+
+    public static void main(String[] args) {
+        System.out.println(new Main().count(1) + new Main().parts(1) + new Main().given(1, 1) + rounded(1, 1) + handled(1, 1) + handledOn(1, 1));
+    }
+}

@@ -21,6 +21,10 @@ func (e *Entry) validate() error {
 	if e.Summary != nil {
 		params = e.Summary.Params
 	}
+	counted := params
+	if e.Beside && e.Summary == nil {
+		counted = LastFuncIndex // how many parameters there are is the library's summary's to say
+	}
 	for _, r := range e.Roles {
 		if r.Member && (e.Callee.Name != "" || r.At.Kind != model.PositionInvalid || r.Text != "") {
 			fail("role %s: the member called names the role only in a rule for every member of a type, at no operand", r.Role)
@@ -28,7 +32,7 @@ func (e *Entry) validate() error {
 		for i := range r.If {
 			if r.If[i].Form == FormInvalid {
 				fail("role %s: a condition on no form of the call", r.Role)
-			} else if err := validCondition(&r.If[i], params); err != nil {
+			} else if err := validCondition(&r.If[i], counted); err != nil {
 				fail("role %s: %w", r.Role, err)
 			}
 		}
@@ -72,8 +76,14 @@ func (e *Entry) validate() error {
 			fail("module path %d: an argument of the call by its index or keyword, the whole value", i)
 		}
 	}
+	for i, x := range e.Puts {
+		if x.Of == "" || x.Name == x.Value || e.Summary != nil && (x.Name >= e.Summary.Params || x.Value >= e.Summary.Params) {
+			fail("put %d: an interface, and two arguments of the call", i)
+		}
+	}
 	e.validateAccess(fail)
 	e.validateTextLabels(fail)
+	e.validateWhere(fail)
 	if e.Catches {
 		// A raise reaches the call only through a function value it invokes before returning: without such a
 		// callback no raise is inside the call, and a call that never returns covers nothing.
@@ -94,7 +104,7 @@ func (e *Entry) validate() error {
 		if err := validParts(x); err != nil {
 			fail("%s: %w", what, err)
 		}
-		if x.Kind == model.PositionArg && x.Index >= s.Params && !trailing(x.Index) {
+		if x.Kind == model.PositionArg && x.Index >= s.Params && !trailing(x.Index) && x.Keyword == "" { // one with a keyword is passed by it alone
 			fail("%s: argument %d outside %d parameters", what, x.Index, s.Params)
 		}
 		if x.Kind == model.PositionResult && x.Index >= s.NResults {

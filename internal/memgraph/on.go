@@ -45,7 +45,20 @@ func (mk *mask) edge(from, to uint32, a *Adj, k uint32, against bool) bool {
 type onAnswer struct {
 	earlier *query.Section
 	mask    *mask
-	hash    string
+	hash    string // read by name; "" until then
+}
+
+// name names the earlier answer (nameAnswer), when a handle is first given out or read: that encodes the whole answer, and most questions
+// run to their end.
+func (on *onAnswer) name() (string, error) {
+	if on.hash == "" {
+		hash, err := nameAnswer(on.earlier)
+		if err != nil {
+			return "", err
+		}
+		on.hash = hash
+	}
+	return on.hash, nil
 }
 
 // on runs question d on earlier answer s (§8.9 `on`): its starts (or, with none, every node of s its
@@ -74,17 +87,13 @@ func (gr *Graph) on(ctx context.Context, s *query.Section, d *Desc, starts []uin
 }
 
 // onAnswerOf is earlier answer s as a mask, with the nodes of s a name decided (the new answer rests on that name
-// too), and s named: the new answer's frontier handles name the answer they continue on.
+// too). The new answer's frontier handles name the answer they continue on (onAnswer.name).
 func (gr *Graph) onAnswerOf(s *query.Section) (*onAnswer, []uint32, error) {
 	mk, byName, err := gr.maskOf(s)
 	if err != nil {
 		return nil, nil, err
 	}
-	hash, err := nameAnswer(s)
-	if err != nil {
-		return nil, nil, err
-	}
-	return &onAnswer{earlier: s, mask: mk, hash: hash}, byName, nil
+	return &onAnswer{earlier: s, mask: mk}, byName, nil
 }
 
 // nameAnswer names an answer a question runs on (query.AnswerHash, which encodes the whole answer).

@@ -69,7 +69,7 @@ func entries() []c.Entry {
 			// Use takes handlers and, optionally, prefix strings (app.go:685-712, group.go:62-93: it panics on any other
 			// argument); each handler is registered as a route of every method at this place of the stack, so it is in
 			// front of the routes registered after it.
-			at(c.Rule(c.M(pkg, recv, "Use"), c.Entry{Wiring: []c.Wiring{{Kind: c.WireUse, Handler: &a0, Rest: true, Scope: c.UseLater, Alias: true}}}),
+			at(c.Rule(c.M(pkg, recv, "Use"), c.Entry{Wiring: []c.Wiring{{Kind: c.WireUse, Path: &a0, OptionalPath: true, Join: c.JoinSlashTrimmed, Handler: &a1, Rest: true, Scope: c.UseLater, Alias: true}}}),
 				&c.Summary{Params: 1, Variadic: true, NResults: 1, Panics: true,
 					Flows:     []c.Flow{{From: a0, To: c.Recv(), How: c.HowCopy}, {From: c.Recv(), To: c.Res(0), How: c.HowCopy}},
 					Callbacks: invoked(a0)}),

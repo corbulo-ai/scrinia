@@ -1,0 +1,46 @@
+What stands in a handler of which the graph does not know what leads to it: the code is there, so something does.
+-- pyproject.toml --
+[project]
+name = "caught"
+version = "0.1.0"
+requires-python = ">=3.12"
+-- main.py --
+import sys
+
+
+class Table:
+    def __init__(self, k):
+        if k > 1:
+            self.rows = k
+
+    def read(self, k):
+        try:
+            return self.rows
+        except AttributeError:
+            return 10 // k  # = Gap
+
+    def always(self):
+        try:
+            return self.rows
+        except AttributeError:
+            return 10 // 0  # = Gap
+
+    def called(self, k):
+        try:
+            return int(sys.argv[k])
+        except IndexError:
+            return 10 // k  # = Gap
+
+
+def after(k):
+    return k
+    return 10 // k  # = Safe: no run comes here
+
+
+n = len(sys.argv)
+print(after(n))
+for each in (lambda: Table(n).read(n - 1), lambda: Table(n).called(n), lambda: Table(n).always()):
+    try:
+        print(each())
+    except ZeroDivisionError:
+        print("by zero")

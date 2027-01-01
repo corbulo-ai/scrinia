@@ -1,0 +1,60 @@
+C, a small program. main is the entry. After MAP a line says which kinds have a candidate there, written from
+the program; what the graph does not show is MISSED.
+Group: Ways in; Checks and secrets; At the same time; To and from outside; Side by side, and the end; Contracts; Settings, programs, delivery; The rest of the code
+-- main.c --
+#include <pthread.h> // MAP program c behind
+#include <sqlite3.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define LIMIT 10
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; // MAP lock lock
+static int hits;
+
+static void *work(void *arg) { // MAP function work behind
+    pthread_mutex_lock(&lock);
+    hits++;
+    pthread_mutex_unlock(&lock);
+    return arg;
+}
+
+static void finish(sqlite3 *db, const char *id) { // MAP built-text finish; function finish behind
+    char text[64];
+    sprintf(text, "DELETE FROM runs WHERE id = %s", id);
+    sqlite3_exec(db, text, 0, 0, 0);
+    system(text);
+}
+
+static int first(const char *path) { // MAP program-end first; function first; file first; secret first MISSED bytes first; text-test first
+    char head[LIMIT];
+    if (strncmp(path, "..", 2) == 0) {
+        exit(1);
+    }
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        return 0;
+    }
+    fread(head, 1, sizeof head, f);
+    fclose(f);
+    return head[0] + rand();
+}
+
+static int counted(const char *path) { // MAP alike counted behind; function counted behind MISSED bytes counted; assembly counted
+    int n;
+    memcpy(&n, path, sizeof n);
+    __asm__("nop");
+    return n;
+}
+
+static int dead(int a) { // MAP function dead behind
+    return a;
+}
+
+int main(int argc, char **argv) { // MAP program main; function main behind
+    pthread_t t;
+    pthread_create(&t, 0, work, 0); // MAP task work
+    finish(0, argv[1]);
+    return first(argv[1]) + counted(argv[1]) + (getenv("MODE") != 0) + atoi(argv[1]); // MAP setting MODE
+}

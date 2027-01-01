@@ -41,6 +41,14 @@ func (ms *methodSets) add(t *ctree.File) {
 	}
 }
 
+// join gathers what of, the classes of a later file, holds.
+func (ms *methodSets) join(of *methodSets) {
+	ms.types = append(ms.types, of.types...)
+	for name := range of.declared {
+		ms.declared[name] = true
+	}
+}
+
 // surface is the type surface of the classes gathered: per class (in file order) its named type — the type its
 // bodies give an instance (lower.TypeOf of the class's name), its declaration's key the class declaration's — a class
 // whose methods match by name (a signature states no types to match on: NoType), its own and those it inherits, each

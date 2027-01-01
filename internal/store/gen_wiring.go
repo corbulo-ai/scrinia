@@ -26,7 +26,8 @@ func checkWiring(r *model.WiringRecord, s Stored) error {
 			len(r.HandlerReason)+len(r.HandlerKind)+len(r.Roots)+len(r.RootCompl)+len(r.RootReason)+len(r.RootKind)+
 			len(r.Cycle)+len(r.OnTo)+len(r.MountBy)+len(r.HandlerTo)+len(r.RootTo)+len(r.Wrap)+len(r.WrapTo)+len(r.WrapSlot)+
 			len(r.WrapCompl)+len(r.WrapReason)+len(r.WrapAux)+len(r.ChainCompl)+len(r.Chain)+len(r.ChainKeys)+len(r.Full)+
-			len(r.FullText)+len(r.FullRoot)+len(r.FullOpenKind)+len(r.FullOpenReason)+len(r.FullOpenDetail) != 0 || s("Strings") && r.Strings.Len() != 1 {
+			len(r.FullText)+len(r.FullRoot)+len(r.FullOpenKind)+len(r.FullOpenReason)+len(r.FullOpenDetail)+len(r.Front)+
+			len(r.FrontFn)+len(r.FrontName)+len(r.FrontAt)+len(r.FrontRefuse)+len(r.FrontHow) != 0 || s("Strings") && r.Strings.Len() != 1 {
 			return corrupt("absent wiring record with facts")
 		}
 		return nil
@@ -41,7 +42,7 @@ func checkWiring(r *model.WiringRecord, s Stored) error {
 		{"Roots", len(r.Roots)}, {"RootCompl", len(r.RootCompl)}, {"RootReason", len(r.RootReason)}, {"RootKind", len(r.RootKind)},
 		{"Cycle", len(r.Cycle)}, {"Wrap", len(r.Wrap)}, {"ChainCompl", len(r.ChainCompl)}, {"Chain", len(r.Chain)},
 		{"Full", len(r.Full)}, {"FullRoot", len(r.FullRoot)}, {"FullOpenKind", len(r.FullOpenKind)},
-		{"FullOpenReason", len(r.FullOpenReason)}, {"FullOpenDetail", len(r.FullOpenDetail)}} {
+		{"FullOpenReason", len(r.FullOpenReason)}, {"FullOpenDetail", len(r.FullOpenDetail)}, {"Front", len(r.Front)}} {
 		if s.rows(c.field, c.rows, n) {
 			return corrupt("wiring record columns differ")
 		}
@@ -49,6 +50,10 @@ func checkWiring(r *model.WiringRecord, s Stored) error {
 	if s.table(col{"WrapTo", len(r.WrapTo)}, col{"WrapSlot", len(r.WrapSlot)}, col{"WrapCompl", len(r.WrapCompl)},
 		col{"WrapReason", len(r.WrapReason)}, col{"WrapAux", len(r.WrapAux)}) {
 		return corrupt("wiring record wrap columns differ")
+	}
+	if s.table(col{"FrontFn", len(r.FrontFn)}, col{"FrontName", len(r.FrontName)}, col{"FrontAt", len(r.FrontAt)},
+		col{"FrontRefuse", len(r.FrontRefuse)}, col{"FrontHow", len(r.FrontHow)}) {
+		return corrupt("wiring record front columns differ")
 	}
 	makers := uint64(n + len(r.Defaults))
 	inside := func(spans, rows string, sp []model.Span, n int) bool {
@@ -92,7 +97,8 @@ func checkWiring(r *model.WiringRecord, s Stored) error {
 		!inside("Wrap", "WrapTo", r.Wrap, len(r.WrapTo)) || !below("WrapTo", r.WrapTo, uint64(n)) ||
 		!inside("Chain", "ChainKeys", r.Chain, len(r.ChainKeys)) || !kinds("ChainKeys", r.ChainKeys) ||
 		!inside("Full", "FullText", r.Full, len(r.FullText)) || !kinds("FullText", r.FullText) ||
-		!kinds("FullOpenKind", r.FullOpenKind) || !kinds("FullOpenDetail", r.FullOpenDetail) {
+		!inside("Front", "FrontFn", r.Front, len(r.FrontFn)) || !kinds("FrontName", r.FrontName) || !kinds("FrontAt", r.FrontAt) ||
+		!kinds("FrontHow", r.FrontHow) || !kinds("FullOpenKind", r.FullOpenKind) || !kinds("FullOpenDetail", r.FullOpenDetail) {
 		return corrupt("wiring record rows outside their columns")
 	}
 	return nil

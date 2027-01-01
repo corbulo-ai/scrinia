@@ -504,3 +504,48 @@ func TestPlanLibrariesOf_theOtherEcosystem(t *testing.T) {
 	vaults.Held = true
 	require.Equal(t, []libfetch.Planned{vaults, planned("npm", "@zz/base", "2.0.0", "sha512-YmFz", false)}, plan(map[string]bool{"git": true}))
 }
+
+// TestPlanLibraries_ownVersionBehindInTheLock: the project's own version was raised after its lockfile was written.
+// Every client reads the libraries' versions of such a lock, so the plan is that of the lock of the same version.
+// (TestPlanLibraries_rustRaisedVersion: the same for Cargo.)
+func TestPlanLibraries_ownVersionBehindInTheLock(t *testing.T) {
+	yarn := map[string]string{"package.json": npmApp["package.json"], "index.ts": npmApp["index.ts"],
+		"yarn.lock": "# yarn lockfile v1\n\n\nzz-pad-fixture@^1.3.0:\n  version \"1.3.0\"\n  resolved \"https://registry.yarnpkg.com/zz-pad-fixture/-/zz-pad-fixture-1.3.0.tgz#aa\"\n  integrity sha512-cGFk\n"}
+	pnpm := map[string]string{"package.json": npmApp["package.json"], "index.ts": npmApp["index.ts"],
+		"pnpm-lock.yaml": "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      zz-pad-fixture:\n        specifier: ^1.3.0\n        version: 1.3.0\npackages:\n  zz-pad-fixture@1.3.0:\n    resolution: {integrity: sha512-cGFk}\n"}
+	python := func(lock string, content string) map[string]string {
+		return map[string]string{"pyproject.toml": "[project]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\"alpha\"]\n",
+			lock: content, "app/__init__.py": "", "app/main.py": "import alpha\n\n\ndef run(s):\n    return alpha.go(s)\n"}
+	}
+	poetry := "[[package]]\nname = \"alpha\"\nversion = \"1.2.0\"\nfiles = [\n    {file = \"alpha-1.2.0-py3-none-any.whl\", hash = \"sha256:a1\"},\n]\n"
+	for _, tc := range []struct {
+		name, manifest, from, to string
+		files                    map[string]string
+		module                   string
+	}{
+		{"npm", "package.json", `"version": "1.0.0"`, `"version": "1.1.0"`, npmApp, "zz-pad-fixture"},
+		{"bun", "package.json", `"version": "1.0.0"`, `"version": "1.1.0"`, bunApp, "zz-pad-fixture"},
+		{"yarn", "package.json", `"version": "1.0.0"`, `"version": "1.1.0"`, yarn, "zz-pad-fixture"},
+		{"pnpm", "package.json", `"version": "1.0.0"`, `"version": "1.1.0"`, pnpm, "zz-pad-fixture"},
+		{"uv", "pyproject.toml", `version = "0.1.0"`, `version = "0.2.0"`, python("uv.lock", pyLock(alphaLock)), "alpha"},
+		{"poetry", "pyproject.toml", `version = "0.1.0"`, `version = "0.2.0"`, python("poetry.lock", poetry), "alpha"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan := func(files map[string]string) []libfetch.Planned {
+				got, exit, err := indexer.PlanLibraries(context.Background(), pyPlanConfig(t, files), indexer.WalkSource(), &recorder{})
+				require.NoError(t, err)
+				require.Equal(t, indexer.ExitClean, exit)
+				return got
+			}
+			raised := maps.Clone(tc.files)
+			raised[tc.manifest] = strings.Replace(raised[tc.manifest], tc.from, tc.to, 1)
+			require.NotEqual(t, tc.files[tc.manifest], raised[tc.manifest])
+			want, locked := plan(tc.files), false
+			for _, p := range want {
+				locked = locked || p.Module == tc.module && p.Version != "" && p.Hash != ""
+			}
+			require.True(t, locked, "the lock selects %s: %+v", tc.module, want)
+			require.Equal(t, want, plan(raised))
+		})
+	}
+}

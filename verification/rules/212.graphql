@@ -1,0 +1,8 @@
+# rule 212: What the program keeps has an upper limit, or shrinks again, also when it all comes from one sender.
+# kind: graph
+# (that something is taken out again happens in another function than the one that puts it in, so it is no statement about the ways after one place; the list of who puts in and who takes out answers it)
+# names: none
+# limits: a map or list with rows under `put_in` and none under `taken_out` for the same field (compare operands) only grows. Maps that live as long as one call are listed too, and one that is replaced as a whole is not seen as shrinking.
+# limits: how much one sender may put in is not asked.
+{ put_in: ops(op: [ElemWrite, Append]) { total complete rows(first: 1000) { place owner { name } access { path variable { name } } operands { op { op access { path variable { name } } } } loops { region } } }
+  taken_out: ops(op: [Invalidate]) { total complete rows(first: 500) { place owner { name } operands { op { op access { path variable { name } } } } guards { rows { place source } } } } }

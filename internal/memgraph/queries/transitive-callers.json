@@ -178,6 +178,9 @@
       "to": {
         "kinds": [
           "callable"
+        ],
+        "madeByIndex": [
+          "no"
         ]
       }
     },
@@ -243,6 +246,23 @@
       },
       "farKey": "self",
       "candidates": "@known-callers"
+    },
+    {
+      "kind": "open_caller_set",
+      "reason": "OutsideCode",
+      "detail": "its file exports it and no file of the repository imports that: whoever loads the file may call it",
+      "fromNode": true,
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "repo": "yes",
+        "onlyImporters": [
+          "yes"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
     },
     {
       "kind": "open_caller_set",

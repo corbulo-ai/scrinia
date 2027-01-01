@@ -57,7 +57,7 @@ func TestCheckToolchains(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, built, "the emitter is built where an index run with this cache finds it")
 
-	python314 := script(t, `echo "3.14.0 (main, Oct 7 2025) [GCC 13.2.0]"`)
+	python315 := script(t, `echo "3.15.0 (main, Oct 7 2025) [GCC 13.2.0]"`)
 	java17 := script(t, `echo 'openjdk version "17.0.9" 2023-10-17' >&2`)
 	testexec.Write(t, filepath.Join(filepath.Dir(java17), "javac"), "#!/bin/sh\n")
 	ruby33 := script(t, `echo "3.3.6 0.19.0"`)
@@ -71,11 +71,11 @@ func TestCheckToolchains(t *testing.T) {
 		{"no clang", func(tc *Toolchains) { tc.ClangCC, tc.ClangCXX, tc.LLVMConfig = "", "", "" },
 			"the clang C driver, the clang C++ driver, llvm-config not given"},
 		{"Python that does not run", func(tc *Toolchains) { tc.Python = filepath.Join(t.TempDir(), workerPython) }, "reading its version"},
-		{"another Python", func(tc *Toolchains) { tc.Python = python314 }, "is Python 3.14.0"},
+		{"another Python", func(tc *Toolchains) { tc.Python = python315 }, "is Python 3.15.0"},
 		{"llvm-config that does not run", func(tc *Toolchains) { tc.LLVMConfig = filepath.Join(t.TempDir(), "llvm-config") }, "--version"},
 		{"a C driver without its headers", func(tc *Toolchains) { tc.ClangCC = noHeaders }, "does not resolve the c standard headers"},
 		{"no Java", func(tc *Toolchains) { tc.Java = "" }, "the JDK's java not given"},
-		{"a Java runtime without javac", func(tc *Toolchains) { tc.Java = python314 }, "no javac beside it"},
+		{"a Java runtime without javac", func(tc *Toolchains) { tc.Java = python315 }, "no javac beside it"},
 		{"another JDK", func(tc *Toolchains) { tc.Java = java17 }, "is not JDK 21"},
 		{"no Ruby", func(tc *Toolchains) { tc.Ruby = "" }, "the Ruby interpreter not given"},
 		{"a relative Ruby", func(tc *Toolchains) { tc.Ruby = "ruby" }, "an absolute path is required"},

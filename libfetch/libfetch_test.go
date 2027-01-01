@@ -223,3 +223,15 @@ func TestRemoveUnfinished(t *testing.T) {
 	require.NoError(t, err)
 	require.Zero(t, freed)
 }
+
+// A version that names no directory, as a tarball's address in a lock, is held nowhere: it stops nothing.
+func TestPrune_versionThatNamesNoDirectory(t *testing.T) {
+	held := t.TempDir()
+	dir := filepath.Join(held, "npm", "a", "@v", "1.0.0")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	removed, _, err := Prune(held, []Dependency{{Ecosystem: "npm", Module: "@x/y", Version: "https://codeload.github.com/x/y/tar.gz/c95d#path:/y"},
+		{Ecosystem: "npm", Module: "a", Version: "1.0.0"}})
+	require.NoError(t, err)
+	require.Zero(t, removed)
+	require.DirExists(t, dir)
+}

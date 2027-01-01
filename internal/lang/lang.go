@@ -241,6 +241,10 @@ type ContentClaimer interface {
 // statement it cannot read is a step saying so, never an error of the file.
 type SchemaReader interface {
 	Schema(f File, content []byte, b *model.FileBuilder) error
+}
+
+// StatementReader is the one format whose statements the code of a program sends too.
+type StatementReader interface {
 	// StatementSteps are the schema steps one statement makes, the way Schema reads a file's: for a statement the
 	// code runs (CREATE TABLE IF NOT EXISTS at a program's start), which the persisted-data run applies at its call.
 	StatementSteps(st sqlread.Statement) []model.SchemaStepSpec

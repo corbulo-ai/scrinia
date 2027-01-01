@@ -1,0 +1,149 @@
+What the lines of the table make of a program in TypeScript. After MODEL a line says, of an entry of the table, what the model of its function holds there; a mark on the
+line of a function is of all of it.
+-- package.json --
+{"name": "shop", "version": "1.0.0", "private": true, "type": "module", "main": "main.ts", "dependencies": {"express": "4.19.2"}}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022", "module": "esnext"}}
+-- node_modules/.prisma/client/package.json --
+{"name": ".prisma/client", "version": "5.0.0", "types": "index.d.ts"}
+-- node_modules/.prisma/client/index.d.ts --
+export class PrismaClient {
+  constructor();
+  $transaction<R>(fn: (tx: PrismaClient) => Promise<R>): Promise<R>;
+}
+-- main.ts --
+import { PrismaClient } from ".prisma/client";
+import { execSync } from "node:child_process";
+import { Worker } from "node:worker_threads";
+import express, { Request, Response } from "express";
+
+let count = 0;
+
+function print(req: Request, res: Response): void {
+  execSync("print " + req.get("name")); // MODEL shell_command: check notFrom (shell_command) | Call npm:express-serve-static-core.Request.get
+  res.end();
+}
+
+function tick(): void {
+  count = count + 1;
+}
+
+function begin(box: { size: number } | null): number {
+  setTimeout(tick, 10); // MODEL Schedule: step start | Later: step start
+  setInterval(tick, 10); // MODEL Repeated: step start | Repeated: NOT step enter
+  return box!.size / count;
+}
+
+async function together(db: PrismaClient, n: number): Promise<number> {
+  return await db.$transaction(async () => n); // MODEL TxEnd: step end | check ended (TxBegin)
+}
+
+// The language has two values that say that there is none, and a test of one says nothing of the other.
+function none(a: Box | null, b: Box | undefined, e: unknown): number { // MODEL IsNil: next to 1 if ((a = nothing) and ? | IsNullish: next to 3 if (b = nothing)
+  if (a === null) {
+    return 0;
+  }
+  if (b == null) {
+    return a.size;
+  }
+  if (e instanceof Box) { // MODEL TypeAssert: whether it is of the type that is asked for when the program runs
+    return (e as Box).size; // MODEL TypeOnly: (e = nothing)
+  }
+  return b.size;
+}
+
+class Box { size = 1 }
+none(null, new Box(), 1);
+
+function sized(b: Box | null, n: number): number { // MODEL Truthy: next to 1 if (not (n = nothing) and ?
+  if (n) {
+    return b!.size;
+  }
+  return 0;
+}
+sized(new Box(), 1);
+
+// What is given back is whether the number counts as true, and not the number.
+function kept(b: Box | null, n: number): boolean { // MODEL Coerce: leave with not (not (n = nothing) and ?
+  void b!.size;
+  return !n;
+}
+kept(new Box(), 1);
+
+function there(a: Box | null, b: Box | undefined): number { // MODEL Ne: next to 1 if not ((a = nothing) and ? | LooseNe: next to 3 if not (b = nothing)
+  if (a !== null) {
+    return a.size;
+  }
+  if (b != null) {
+    return b.size;
+  }
+  return 0;
+}
+there(null, new Box());
+
+// An order with nothing is no question whether the value is nothing: here it is true for 0.
+function above(n: number | null, b: Box | null): number { // MODEL Ge: next to 1 if ? | Ge: NOT (n = nothing)
+  if (n >= null) { // MODEL Ge: which of the two comes first, where one is nothing
+    return b!.size;
+  }
+  return 0;
+}
+above(0, null);
+
+const app = express();
+app.get("/print", print);
+app.listen(8080);
+void together(new PrismaClient(), 1);
+console.log(begin(null), new Worker("./main.js"));
+-- results.ts --
+class Kept {
+  size = 1;
+}
+
+function replaced(): Kept | null { // MODEL leave with nothing
+  try {
+    return new Kept();
+  } finally {
+    return null;
+  }
+}
+
+function overReplaced(): number {
+  return replaced()!.size;
+}
+
+function untouched(): Kept | null { // MODEL leave with [ConstructObject
+  let b: Kept | null = new Kept();
+  try {
+    return b;
+  } finally {
+    b = null;
+  }
+}
+
+function overUntouched(): number {
+  return untouched()!.size;
+}
+
+overReplaced();
+overUntouched();
+-- started.ts --
+// Another function runs only where this one waits.
+async function clearing(wait: Promise<void>): Promise<number> {
+  let b: Kept | null = null;
+  void (async () => {
+    await wait;
+    b = null;
+  })();
+  b = new Kept();
+  const size = b.size; // MODEL read Use b on s
+  b = new Kept();
+  await wait;
+  return size + b!.size; // MODEL read Use b on s
+}
+
+class Kept {
+  size = 1;
+}
+
+void clearing(Promise.resolve());

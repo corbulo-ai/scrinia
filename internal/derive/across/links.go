@@ -184,6 +184,14 @@ func ReadLinks(tabs []*model.LinkTable, runtime func(pkg string) bool, w derive.
 			// values_calls.go), and for an Open row whose method the lookup names but whose bounds rest on a type no
 			// shape states the impls of (MissingDependency: diesel's `.filter(…)` on a Filter<…> projection): the
 			// rules' operand roles are read at such a call as its labels are (effects.go)
+			if dk == model.LinkUnitMissing && open && e.Reason[n] == model.ReasonMissingDependency {
+				// a function of a package whose code is not here, named as the program imports it: its rule's roles are read as the
+				// call's labels are (effects.go); no name row, no rule
+				if nm, named := names[[2]uint32{du, e.Dst[n].Key}]; named {
+					l.Callees[dst] = Callee{Name: catalog.Callee{Pkg: str(tb.Units.Path[du]), Recv: nm[0], Name: nm[1]}}
+				}
+				continue
+			}
 			if dk != model.LinkUnitLibrary || open && e.Reason[n] != model.ReasonUncheckedType && e.Reason[n] != model.ReasonMissingDependency {
 				continue
 			}

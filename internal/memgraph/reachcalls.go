@@ -42,14 +42,18 @@ func (r *run) callersOf(c uint32) (sites []uint32, closed bool) {
 // storedCalls are the indirect calls the trajectories of creation mv reach as the callee, and whether every one
 // closed: the reach run's stored answer (model.ReachRecord Creations, reachcalls.go), never a tabulation of its own.
 // A generation without a present reach record, a creation the record does not hold, and a call this load does not
-// hold leave the answer Open (not closed): the call's edges are then Open, and it keeps its open_dispatch break.
+// hold leave the answer Open (not closed): the call's edges are then Open, and it keeps its open_dispatch break. The calls
+// that read a field of an object not told apart are among them (field_calls.go), and leave it Open too; they are read from
+// the value-flow record, and known without the reach record.
 func (gr *Graph) storedCalls(mv uint32) (sites []uint32, closed bool) {
+	gr.fieldCallEdges(false, mv, func(a *Adj, k uint32) { sites = append(sites, a.To[k]) })
+	fields := len(sites) > 0
 	rr := gr.reach
 	row, ok := gr.reachCreation[mv]
 	if rr == nil || !ok {
-		return nil, false
+		return sites, false
 	}
-	closed = rr.CreationClosed[row] == 1
+	closed = rr.CreationClosed[row] == 1 && !fields
 	sp := rr.CreationCalls[row]
 	for _, x := range rr.CallSites[sp.Off : sp.Off+sp.N] {
 		n := gr.reachSites[x]
@@ -59,8 +63,7 @@ func (gr *Graph) storedCalls(mv uint32) (sites []uint32, closed bool) {
 		}
 		sites = append(sites, n)
 	}
-	sortNodes(sites)
-	return sites, closed
+	return sortedOnce(sites), closed
 }
 
 // mayCall reports whether the function value creation n makes can be the callee of indirect call s, by the
@@ -71,8 +74,16 @@ func (gr *Graph) storedCalls(mv uint32) (sites []uint32, closed bool) {
 // router group read back as a repository's func() *gorm.DB field). Optional and variadic parameters are not
 // required; a callee type that is variadic, or a type that is not a function signature on either side (an untyped
 // value), decides nothing. The counts are decided when the parameter types themselves come from a dependency that
-// is not indexed.
-func (gr *Graph) mayCall(n, s uint32) bool {
+// is not indexed. Where a call may leave parameters out (Profile.OmittedParameter: JavaScript), only a type the code
+// declares says anything, so a file that declares none decides nothing, and neither does a call every value of whose
+// callee is known (closed): those values do reach it, and it runs each.
+func (gr *Graph) mayCall(n, s uint32, closed bool) bool {
+	if c := gr.Owner[s]; c != model.NoIndex && gr.Fn(c) {
+		_, p, ok := gr.profileOf(gr.fns[c].fileNode)
+		if ok && p.OmittedParameter == model.OmittedParameterGivesNothing && (closed || p.TypeExcludesNothing == model.TypeExcludesNothingInvalid) {
+			return true
+		}
+	}
 	c, cok := gr.funcArity(n)
 	f, i, ok := gr.opOf(s)
 	if !cok || !ok || f.b.Ops.Kind[i] != model.OpCall {

@@ -20,7 +20,7 @@ const (
 	AttributeUpgradesUnsafeAllow                      // an upgrade-safety check the declaration is exempt from (OpenZeppelin's NatSpec tag @custom:oz-upgrades-unsafe-allow, or -unsafe-allow-reachable): Key is one check's name as written (constructor, delegatecall, selfdestruct, state-variable-immutable, …); Value is "reachable" for the -reachable form (the exemption covers what the declaration reaches), empty otherwise
 	AttributeStorageGap                               // a state variable reserving storage for later versions of its contract (a field named __gap of a fixed-size uint256 array): Key is the element type, Value the number of reserved slots in decimal
 	AttributeMacro                                    // a macro the language applies to the declaration at compile time, rewriting it (a Rust attribute macro: #[get("/p")], #[tokio::main]): Key is its path as written, Value its argument tokens as written ("" without arguments), Ref the macro it resolves to (its crate and declaring path); NoSym when it resolves to none (never a guess by name)
-	AttributeExport                                   // the file's module exports the declaration under a name (an ES module's export entry): Key is the export name ("default" for the default export); a declaration exported under two names has a row each
+	AttributeExport                                   // the file's module exports the declaration under a name (an ES module's export entry): Key is the export name ("default" for the default export); a declaration exported under two names has a row each; one that the file imports and exports again has it on its import
 )
 
 // Attributes is a file fragment's attribute table. What an attribute means is decided by the language table or

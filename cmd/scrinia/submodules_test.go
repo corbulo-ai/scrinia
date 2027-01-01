@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/corbulo-ai/scrinia/indexer"
+	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/internal/testexec"
 )
 
@@ -111,7 +112,7 @@ func TestIndexOfASubmoduleWithoutItsRepository(t *testing.T) {
 		"none":  func(string) error { return nil },
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Setenv(envHome, t.TempDir())
+			t.Setenv(local.EnvHome, t.TempDir())
 			dir := repo(t, filepath.Join(t.TempDir(), "g"), map[string]string{"a.go": "package a\n"})
 			sub := repo(t, filepath.Join(dir, "sub"), api)
 			asSubmodule(t, dir, "sub")
@@ -143,7 +144,7 @@ func TestIndexStopsInEveryGitCall(t *testing.T) {
 	calls := 0
 	for n := 1; ; n++ {
 		calls = n - 1
-		t.Setenv(envHome, t.TempDir())
+		t.Setenv(local.EnvHome, t.TempDir())
 		t.Setenv("TMPDIR", t.TempDir())
 		at := filepath.Join(t.TempDir(), "calls")
 		t.Setenv("CALLS", at)

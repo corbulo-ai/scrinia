@@ -1,0 +1,8 @@
+# rule 75: Secrets and personal data are not logged, stored in clear or put into an answer.
+# kind: proof
+# names: none of a repository; the field list is of usual names for secrets (a part of the name is enough); add the fields with personal data (Email, Phone)
+# limits: "Put into an answer" is not covered: no effect stands for it, name the function that writes the answer in callee. A logger of the repository's own that the graph does not label Log is not seen. never_stored does not tell clear from encrypted. PassAccessToken and other settings with such a name are rows too.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ secrets: ops(op: [FieldRead, GlobalRead], field: ["Secret", "secret", "Password", "password", "PrivateKey", "ApiKey", "APIKey", "AccessToken"]) { total complete rows(first: 1000) { id place access { path }
+    never_logged: then(effect: [Log], same: Result, claim: SomePath) { result witness }
+    never_stored: then(effect: [Store, File], same: Result, claim: SomePath) { result witness } } } }

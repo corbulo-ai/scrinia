@@ -77,13 +77,28 @@ var libraryClasses = map[string]bool{"list": true, "dict": true, "set": true, "f
 	"apscheduler.schedulers.background.BackgroundScheduler": true, "apscheduler.schedulers.blocking.BlockingScheduler": true,
 	"apscheduler.schedulers.asyncio.AsyncIOScheduler": true, "apscheduler.schedulers.gevent.GeventScheduler": true,
 	"apscheduler.schedulers.tornado.TornadoScheduler": true, "apscheduler.schedulers.twisted.TwistedScheduler": true,
-	"apscheduler.schedulers.qt.QtScheduler": true, "subprocess.Popen": true}
+	"apscheduler.schedulers.qt.QtScheduler": true, "subprocess.Popen": true, "logging.Logger": true, "logging.LoggerAdapter": true,
+	"structlog.typing.FilteringBoundLogger": true, "elasticsearch.Elasticsearch": true, "elasticsearch.AsyncElasticsearch": true,
+	"opensearchpy.OpenSearch": true, "opensearchpy.AsyncOpenSearch": true,
+	"pathlib.Path": true, "pathlib.PosixPath": true, "pathlib.PurePath": true, "io.IOBase": true, "zipfile.ZipFile": true, "tarfile.TarFile": true,
+	"socket.socket": true, "http.client.HTTPConnection": true, "http.client.HTTPSConnection": true, "smtplib.SMTP": true, "smtplib.SMTP_SSL": true,
+	"requests.Session": true, "django.http.HttpRequest": true, "django.http.QueryDict": true,
+	"jinja2.Environment": true, "jinja2.environment.Environment": true, "jinja2.sandbox.SandboxedEnvironment": true,
+	"jinja2.sandbox.ImmutableSandboxedEnvironment": true, "django.template.Engine": true, "django.template.engine.Engine": true}
 
 // libraryResults are the library functions the translation knows return an instance of a class of libraryClasses
 // (Python 3.12 Library Reference, asyncio Event Loop: get_running_loop, get_event_loop and new_event_loop return an
-// event loop, an AbstractEventLoop), so a method called on what they return is named on that class.
+// event loop, an AbstractEventLoop; logging, getLogger: a Logger; structlog 24 _config.py, get_logger: what the configured
+// wrapper class makes, a FilteringBoundLogger by default), so a method called on what they return is named on that class.
 var libraryResults = map[string]string{"asyncio.get_running_loop": "asyncio.AbstractEventLoop",
-	"asyncio.get_event_loop": "asyncio.AbstractEventLoop", "asyncio.new_event_loop": "asyncio.AbstractEventLoop"}
+	"asyncio.get_event_loop": "asyncio.AbstractEventLoop", "asyncio.new_event_loop": "asyncio.AbstractEventLoop",
+	"logging.getLogger": "logging.Logger", "structlog.get_logger": "structlog.typing.FilteringBoundLogger",
+	"structlog.stdlib.get_logger": "structlog.typing.FilteringBoundLogger",
+	// 3.12, io: what open gives has the methods of IOBase and of the class below it that the mode makes it
+	"open": "io.IOBase", "io.open": "io.IOBase", "os.fdopen": "io.IOBase", "os.popen": "io.IOBase", "codecs.open": "io.IOBase", "gzip.open": "io.IOBase",
+	"bz2.open": "io.IOBase", "lzma.open": "io.IOBase", "tempfile.NamedTemporaryFile": "io.IOBase", "tempfile.TemporaryFile": "io.IOBase",
+	"tempfile.SpooledTemporaryFile": "io.IOBase", "tarfile.open": "tarfile.TarFile", "pathlib.Path.cwd": "pathlib.Path", "pathlib.Path.home": "pathlib.Path",
+	"socket.create_connection": "socket.socket", "requests.session": "requests.Session"}
 
 // libraryMethodResults are the declared results of library classes' methods whose source the run does not read, by
 // the class's dotted path (libraryClasses) and the method: a builtin container form (containerType), or "self" for
@@ -92,11 +107,43 @@ var libraryResults = map[string]string{"asyncio.get_running_loop": "asyncio.Abst
 // or indexing what they return takes its elements: a view iterates as a list does); 3.12 asyncio Task Groups:
 // async with TaskGroup() as tg binds the group (__aenter__ returns it, an async method: its coroutine's result);
 // concurrent.futures, Executor.shutdown: with ThreadPoolExecutor() as e binds the executor;
-// subprocess, Popen Objects: with Popen(...) as p binds the process.
+// subprocess, Popen Objects: with Popen(...) as p binds the process; logging, Logger.getChild gives a logger;
+// structlog 24 typing.py: a bound logger's bind, unbind, try_unbind and new give one of its class.
 var libraryMethodResults = map[string]string{"dict.keys": "list", "dict.values": "list", "dict.items": "list",
 	"str.split": "list", "asyncio.TaskGroup.__aenter__": "self", "concurrent.futures.Executor.__enter__": "self",
 	"concurrent.futures.ThreadPoolExecutor.__enter__": "self", "concurrent.futures.ProcessPoolExecutor.__enter__": "self",
-	"subprocess.Popen.__enter__": "self"}
+	"subprocess.Popen.__enter__": "self", "logging.Logger.getChild": "self", "structlog.typing.FilteringBoundLogger.bind": "self",
+	"structlog.typing.FilteringBoundLogger.unbind": "self", "structlog.typing.FilteringBoundLogger.try_unbind": "self",
+	"structlog.typing.FilteringBoundLogger.new": "self", "io.IOBase.__enter__": "self", "io.IOBase.readlines": "list",
+	"zipfile.ZipFile.__enter__": "self", "zipfile.ZipFile.open": "io.IOBase", "zipfile.ZipFile.namelist": "list", "tarfile.TarFile.__enter__": "self",
+	"tarfile.TarFile.extractfile": "io.IOBase", "tarfile.TarFile.getnames": "list", "socket.socket.__enter__": "self", "requests.Session.__enter__": "self",
+	"pathlib.Path.open": "io.IOBase", "pathlib.PosixPath.open": "io.IOBase"}
+
+// pathMethods are the methods of a pathlib path that give a path of its class (3.12, pathlib).
+var pathMethods = map[string]bool{"joinpath": true, "with_suffix": true, "with_name": true, "with_stem": true, "relative_to": true, "resolve": true,
+	"absolute": true, "expanduser": true, "readlink": true, "rename": true, "replace": true}
+
+// readsRequests reports whether the module imports Django or its REST framework: what its functions call request is then the request being
+// answered, which Django hands every view (Django 5, Writing views: "Each view function takes an HttpRequest object as its first parameter,
+// which is typically named request"). Annotations are rare there.
+func (m *module) readsRequests() bool {
+	for _, b := range m.names {
+		if b.kind == kLibrary && (strings.HasPrefix(b.qn, "django.") || strings.HasPrefix(b.qn, "rest_framework.")) {
+			return true
+		}
+	}
+	return false
+}
+
+// requestParts are the members of a request that are read by name (Django 5, HttpRequest: GET, POST and FILES are QueryDicts, COOKIES and META
+// dictionaries; REST framework 3, Request: query_params is GET, data the parsed body).
+var requestParts = map[string]bool{"GET": true, "POST": true, "FILES": true, "query_params": true, "data": true, "COOKIES": true, "META": true, "headers": true}
+
+// isPath reports whether t is a pathlib path, or a pointer to one.
+func isPath(t *ctree.TypeRef) bool {
+	pkg, cls := libraryClassOf(t)
+	return pkg == pyPkg("pathlib") && (cls == "Path" || cls == "PosixPath" || cls == "PurePath")
+}
 
 // libraryMethodResult is the type of what method name of library class cls of package pkg returns (an async
 // method's: what its coroutine gives), where libraryMethodResults states it; not established otherwise.
@@ -105,9 +152,11 @@ func libraryMethodResult(pkg, cls, name string) *ctree.TypeRef {
 	if pkg != builtinsPkg {
 		dotted = strings.TrimPrefix(pkg, "py:") + "." + cls
 	}
-	switch r := libraryMethodResults[dotted+"."+name]; r {
-	case "self":
+	switch r := libraryMethodResults[dotted+"."+name]; {
+	case r == "self", pathMethods[name] && isPath(ctree.LibraryNamed(pkg, cls)):
 		return ctree.PointerTo(ctree.LibraryNamed(pkg, cls))
+	case libraryClasses[r] && strings.Contains(r, "."):
+		return ctree.PointerTo(libraryType(r))
 	default:
 		if t := containerType(r); t != nil {
 			return t
@@ -141,6 +190,8 @@ func builtinTypeOf(n *Node) *ctree.TypeRef {
 		return ctree.PointerTo(ctree.LibraryNamed(builtinsPkg, "tuple"))
 	case "JoinedStr":
 		return ctree.Basic(model.BasicString, 0)
+	case "TemplateStr":
+		return templateType()
 	case "Constant":
 		if n.K == "str" {
 			return ctree.Basic(model.BasicString, 0)

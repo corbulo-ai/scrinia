@@ -47,9 +47,12 @@ func TestArgFormConditions(t *testing.T) {
 		{"a form outside the signature", cond(Arity(Arg(2), FormAbsent)), "outside 2 parameters"},
 		{"a form of a part", cond(Arity(a0.Elem(), FormPassed)), "whole argument"},
 		{"a form of a field", cond(Arity(Endpoint{Kind: model.PositionArg, Field: "x"}, FormPassed)), "whole argument"},
+		{"a member that is set", cond(Arity(a1.At("shell"), FormSet)), ""},
+		{"a member that is not set", cond(Arity(a1.At("shell"), FormNotSet)), ""},
+		{"a set member with no name", cond(Arity(a1, FormSet)), "names a whole argument, or a member"},
 		{"a form of a result", cond(Arity(Res(0), FormPassed)), "whole argument"},
 		{"a form with a comparison", cond(&Condition{Subject: a0, Form: FormPassed, Operator: "=="}), "compares nothing"},
-		{"an undefined form", cond(Arity(a0, FormNotList+1)), "is not a form"},
+		{"an undefined form", cond(Arity(a0, FormNotSet+1)), "is not a form"},
 		{"a comparison without a form", cond(&Condition{Subject: a0, Measure: "len", Operator: ">", LiteralKind: "int", Literal: "0"}), ""},
 	}
 	for _, tt := range tests {

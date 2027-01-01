@@ -2,6 +2,7 @@ package memgraph
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -28,12 +29,28 @@ import (
 // (alone counts them). Those runs are independent questions over the held graph, which questions share: they run
 // concurrently through the capacity fan-out at the unit's width (lim), each holding only its own run, and their
 // answers are read in maker order, so the record does not depend on the width.
+//
+// Past RouterUsesWork no maker's uses are known, and each is Open (Budget): the rest of the wiring run does not wait for them.
 func (gr *Graph) routerUses(ctx context.Context, lim *capacity.Limits, d *Desc, makers []uint32) (uses []routerUse, facts []int64, work int64, alone int, err error) {
 	starts := make([][]uint32, len(makers))
 	for i, m := range makers {
 		gr.Fwd.Edges(m, FamMakes, func(e uint32) { starts[i] = append(starts[i], gr.Fwd.To[e]) })
 	}
-	tab, facts, work, err := gr.wholeTab(ctx, d, starts, gr.wiringRuleBreak)
+	fuse := lim.Get(capacity.RouterUsesWork)
+	if usesFuse != 0 {
+		fuse.Value = usesFuse
+	}
+	tab, facts, work, err := gr.wholeTab(ctx, d, starts, gr.wiringRuleBreak, &fuse)
+	var tripped *capacity.FuseError
+	if errors.As(err, &tripped) {
+		// what was found so far may lack a use of any router: none is stated, and whether each is mounted elsewhere is open
+		uses = make([]routerUse, len(makers))
+		for i := range uses {
+			uses[i] = routerUse{compl: model.CompletenessOpen, why: model.ReasonBudget, kind: wiringUsesUnread}
+		}
+		gr.prof.Count("router makers whose uses are not read", int64(len(makers)))
+		return uses, make([]int64, len(makers)), tripped.At, 0, nil
+	}
 	if err != nil {
 		return nil, nil, 0, 0, fmt.Errorf("memgraph: the wiring run's router uses: %w", err)
 	}
@@ -77,7 +94,7 @@ func (gr *Graph) routerUses(ctx context.Context, lim *capacity.Limits, d *Desc, 
 				if gr.wiringRuleBreak(b) {
 					a.ruled.m[b.At] = true
 				} else {
-					a.open.add(model.CompletenessOpen, b.Reason, b.Kind)
+					a.open.add(model.CompletenessOpen, b.Reason, kindOfBreak(b))
 				}
 			}
 		}
@@ -94,6 +111,12 @@ func (gr *Graph) routerUses(ctx context.Context, lim *capacity.Limits, d *Desc, 
 	}
 	return out, facts, work, alone, nil
 }
+
+// usesFuse, when set (tests only), is the value of RouterUsesWork.
+var usesFuse int64
+
+// wrapsFuse, when set (tests only), is the value of WrapsWork.
+var wrapsFuse int64
 
 // routerUse is one maker's router uses (routerUses): whether its mounts are all known (compl, Open with the least
 // unknown use's reason and kind) and the items its router reaches as their handler.

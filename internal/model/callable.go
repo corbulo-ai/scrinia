@@ -27,3 +27,14 @@ const (
 	RoleInit                          // a package initialiser the runtime calls before the entry point
 	RoleSynthetic                     // a closure the compiler makes for a statement: a builtin called by go or defer
 )
+
+// MadeByIndex reports whether row row of f's callables is one the index makes to hold what it states of a type (the registrations its
+// annotations make): no source writes it and no program runs it, where the language's own callable (a default constructor) does run. It
+// is declared DeclSynthetic and has the role RoleSynthetic; a closure that the compiler makes for a statement has the role alone.
+func (f *FileFragment) MadeByIndex(row uint32) bool {
+	cs := &f.Callables
+	if int(row) >= len(cs.Decl) || int(row) >= len(cs.Role) || int(cs.Decl[row]) >= len(f.Decls.Flags) {
+		return false
+	}
+	return cs.Role[row] == RoleSynthetic && f.Decls.Flags[cs.Decl[row]]&DeclSynthetic != 0
+}

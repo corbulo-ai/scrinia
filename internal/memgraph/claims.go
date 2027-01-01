@@ -31,3 +31,9 @@ const checksSince = 216
 
 // ChecksRecorded reports a generation that records the field reads its tests make (query.Reader ChecksRecorded).
 func (r *reader) ChecksRecorded() bool { return r.gr.g.Pointer.Model >= checksSince }
+
+// patternFlagsSince is the first model version whose literals of Ruby's patterns have the flags written behind them.
+const patternFlagsSince = 281
+
+// PatternFlagsRecorded reports a generation that has the flags of Ruby's patterns (query.Reader PatternFlagsRecorded).
+func (r *reader) PatternFlagsRecorded() bool { return r.gr.g.Pointer.Model >= patternFlagsSince }

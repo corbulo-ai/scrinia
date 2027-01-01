@@ -36,5 +36,9 @@ func (*Language) Profile() model.Profile {
 		WithoutResult: model.WithoutResultImpossible,
 		// JLS §3.1: text is "sequences of 16-bit code units, using the UTF-16 encoding"; §4.2.1: a char is one
 		CharacterWidth: model.CharacterWidthBits16,
+		// JLS §4.3: the values are primitive values and references to objects; none refers to a variable (§4.12)
+		VariableAddress: model.VariableAddressNever,
+		// JLS §4.10.2, §8.1.4, §8.1.5: the supertypes of a class are those it names, and theirs; a lambda has the type that the code around it names
+		Subtypes: model.SubtypesDeclared,
 	}
 }

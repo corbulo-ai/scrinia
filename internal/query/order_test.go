@@ -42,6 +42,6 @@ func TestOrder_NoTies(t *testing.T) {
 	Order(rev)
 	require.Equal(t, one.Edges, rev.Edges)
 	require.Equal(t, one.Breaks, rev.Breaks)
-	require.Equal(t, "x", one.Breaks[1].Candidates[0].Kind, "a break's candidates are ordered by every field")
+	require.Equal(t, "x", one.Breaks[2].Candidates[0].Kind, "a break's candidates are ordered by every field")
 	require.Equal(t, "OpenDispatch", one.Breaks[0].Reason)
 }

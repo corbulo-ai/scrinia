@@ -1,0 +1,10 @@
+# rule 26: A one-time proof (code, token, nonce, signed permission) is accepted once, only before it expires, only for what and from whom it was meant, and testing and marking it are a single step.
+# kind: proof
+# names: all are oauth2-proxy's (OAuthCallback, ClearCSRFCookie, SaveSession, checkNonce); put in where the proof is accepted, what marks it used and what is granted for it.
+# limits: Shows that the proof is marked before access is given. Not covered: that testing and marking are a single step (two requests at the same time), the expiry, and for whom the proof was meant.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ callback: functions(named: "OAuthProxy.OAuthCallback") { total complete rows(first: 20) { name place
+    must_mark_used: then(callee: ["OAuthProxy.ClearCSRFCookie"], claim: EveryPath) { result witness }
+    never_accepted_unmarked: then(callee: ["OAuthProxy.SaveSession"], claim: SomePath, before: {callee: ["OAuthProxy.ClearCSRFCookie"]}) { result witness } } }
+  proofs: ops(callee: ["providers.checkNonce"], op: [Call]) { total complete rows(first: 50) { id place
+    must_decide: then(op: [Operator, Extract], same: Result, claim: EveryPath) { result witness } } } }

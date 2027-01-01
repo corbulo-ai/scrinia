@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
@@ -94,6 +95,26 @@ func edgeCmp(cs []canon, a, b *edge, bySrc bool) int {
 	return 0
 }
 
+// stableSorted is rows in the order of cmp, equal ones as they were. It sorts their positions, by position where cmp is
+// even: a stable sort in place moves the rows many times over.
+func stableSorted[T any](rows []T, cmp func(a, b *T) int) []T {
+	at := make([]int, len(rows))
+	for i := range at {
+		at[i] = i
+	}
+	slices.SortFunc(at, func(i, j int) int {
+		if c := cmp(&rows[i], &rows[j]); c != 0 {
+			return c
+		}
+		return i - j
+	})
+	out := make([]T, len(rows))
+	for i, x := range at {
+		out[i] = rows[x]
+	}
+	return out
+}
+
 // repoRow returns the repository row of a unit identity.
 func (lk *lookup) repoRow(id unitID) (uint32, bool) {
 	if lk.byID == nil {
@@ -126,7 +147,7 @@ func (l *linker) finish(ctx context.Context, rd store.Reader, name string, scan 
 		ids[i] = unitID{path: l.out.Strings.At(u.Path[i]), config: l.out.Strings.At(u.Config[i]), variant: l.out.Strings.At(u.Variant[i]),
 			dir: l.out.Strings.At(u.Dir[i]), kind: u.Kind[i]}
 	}
-	sort.SliceStable(l.edges, func(i, j int) bool { return edgeCmp(cs, &l.edges[i], &l.edges[j], true) < 0 })
+	l.edges = stableSorted(l.edges, func(a, b *edge) int { return edgeCmp(cs, a, b, true) })
 	var dedup []edge
 	for i := range l.edges {
 		if i > 0 && edgeCmp(cs, &l.edges[i], &l.edges[i-1], true) == 0 && l.edges[i].part == l.edges[i-1].part {
@@ -196,8 +217,7 @@ func (l *linker) finish(ctx context.Context, rd store.Reader, name string, scan 
 	})
 	var ins []inBlob
 	for _, k := range keys {
-		es := byTarget[k]
-		sort.SliceStable(es, func(i, j int) bool { return edgeCmp(cs, &es[i], &es[j], false) < 0 })
+		es := stableSorted(byTarget[k], func(a, b *edge) int { return edgeCmp(cs, a, b, false) })
 		as, err := l.shards(ctx, rd, ids[k.target], ids, es)
 		if err != nil {
 			return nil, err

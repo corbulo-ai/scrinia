@@ -95,6 +95,8 @@ func Validate(b *Body) error {
 	c.callArgs(b)
 	c.expansions(b, ns)
 	c.discards(b)
+	c.interfaceTurns(b)
+	c.prints(b)
 	if err := errors.Join(c.errs...); err != nil {
 		return fmt.Errorf("invalid body: %w", err)
 	}

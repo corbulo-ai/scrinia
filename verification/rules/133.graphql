@@ -1,0 +1,8 @@
+# rule 133: Everybody who needs to hear of a change hears of it.
+# kind: proof
+# names: all are of an example (stashapp/stash) and must be replaced: Manager. is the type whose changes others wait for, notifyNewJob, notifyJobUpdate and removeJob tell the listeners. sync.Cond is of the Go library.
+# limits: asks that after a job is put into or taken from the queue its listeners are told on every way. That each listener really gets it (its channel may be full) and that every kind of change is a row is not asked.
+# checked: on one repository, 3 Broken read: 1 real, 2 false, 0 unclear.
+{ waited_on: ops(op: [FieldWrite], owner: "job.Manager.", match: Contains) { total complete rows(first: 100) { id place owner { name } access { path }
+    must_tell: then(callee: ["Cond.Broadcast", "Cond.Signal", "Manager.notifyNewJob", "Manager.notifyJobUpdate", "Manager.removeJob"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  tellers: ops(callee: ["Cond.Broadcast", "Cond.Signal", "Manager.notifyNewJob", "Manager.notifyJobUpdate"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { place owner { name } } } }

@@ -179,6 +179,8 @@ var recordHoldings = []recordHolding{
 	{"CallArgs", held, []string{"arg"}, ""},
 	{"Expansions", held, []string{"writtenBy", "macro", "expansion", "macroFile", "macroLine"}, ""},
 	{"Discards", held, []string{"discarded"}, ""},
+	{"Prints", held, []string{"printsUnknown", "printed"}, ""},
+	{"InterfaceTurns", readerLess, nil, "read once when the graph is held, to open the calls of library interfaces that a type of the program may stand behind (behind_library.go); the answer is their callee gap"},
 	{"Conds", readerLess, nil, "presence conditions live in the file fragment, which has no read of a published generation outside store/ (indexer request R-a); the reading query is written and checked as blocked (step 4.13, e2e/testdata/held/blocked/b13-build-cond.json)"},
 	{"Decls", held, []string{"decl", "field", "member-of"}, ""},
 	{"DerivedHead", held, []string{"all", "deriveStatus", "deriveReason", "cyclomatic", "nesting", "endLine"}, ""},

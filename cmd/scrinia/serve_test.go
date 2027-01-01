@@ -11,12 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/corbulo-ai/scrinia/fanout"
+	"github.com/corbulo-ai/scrinia/internal/local"
 )
 
 // TestServe: with `scrinia serve` running, ask answers from the graph it keeps, exactly as it answers alone: the answer, what is said
 // beside it and the exit status. A new index is answered from at once, a removed one is gone, and stopping it leaves ask working.
 func TestServe(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	dir := repo(t, filepath.Join(t.TempDir(), "api"), api)
 	_, errs, code := scrinia(t, with("index", dir)...)
 	require.Equal(t, exitOK, code, errs)
@@ -32,6 +33,7 @@ func TestServe(t *testing.T) {
 		with("ask", "-in", "api", `{ nothing }`),
 		with("ask", "-in", "api", "-graph", "7", callers),
 		with("code", "-in", "api", "main.go:12"),
+		with("ask", "-json", "-in", "api", "-limit", "1ns", `{ functions { total complete rows { name } } }`),
 	}
 	ask := func() (all []answer) {
 		for _, a := range asks {
@@ -53,15 +55,15 @@ func TestServe(t *testing.T) {
 		ended = run(ctx, streams{&said, &said}, with("serve", "api"))
 		return nil
 	})
-	h, err := openHome()
+	h, err := local.OpenHome()
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		st, err := os.Stat(h.socket())
+		st, err := os.Stat(socket(h))
 		return err == nil && st.Mode().Perm() == 0o600
 	}, 30*time.Second, 10*time.Millisecond)
 
 	require.Equal(t, alone, ask())
-	scratch, err := os.ReadDir(h.dir("scratch"))
+	scratch, err := os.ReadDir(h.Dir("scratch"))
 	require.NoError(t, err)
 	require.Len(t, scratch, 1, "only the server reads the graph: a question makes no reader of its own")
 	_, errs, code = scrinia(t, with("serve")...)
@@ -83,5 +85,5 @@ func TestServe(t *testing.T) {
 	stop()
 	require.NoError(t, serving.Wait())
 	require.Contains(t, []int{exitOK, exitCancelled}, ended, said.String())
-	require.NoFileExists(t, h.socket())
+	require.NoFileExists(t, socket(h))
 }

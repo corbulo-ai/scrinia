@@ -103,7 +103,9 @@ func BaseTable() (*Table, error) {
 		&Row{Row: translate.Row{No: RowAlternative, Name: "definition · one of several the file's conditional arms give the name",
 			Status: translate.StatusNotModeled, Reason: model.ReasonBuildModeDependent}},
 		&Row{Row: translate.Row{No: RowEnumUnknown, Name: "enumerator · a value clang could not read (its initialiser, or a preceding one's)",
-			Status: translate.StatusNotModeled, Reason: model.ReasonTypeCheckError}})
+			Status: translate.StatusNotModeled, Reason: model.ReasonTypeCheckError}},
+		&Row{Row: translate.Row{No: RowLost, Name: "text of a body · not read, around an error clang recovered from",
+			Status: translate.StatusNotModeled, Reason: model.ReasonParseRecovery}})
 	return t, nil
 }
 

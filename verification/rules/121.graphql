@@ -1,0 +1,7 @@
+# rule 121: Nothing more is done with something in an end state (cancelled, written off, expired).
+# kind: proof
+# names: CompleteCleanupItem and DeleteMultipartUpload (they end a thing), RetryCleanupItem, RecordPart and GetParts (they work on it) are s3-orchestrator's; put in the repository's own.
+# limits: It looks at the rest of the same function only. A later request for the ended thing is not covered: the function that takes it has to ask the state first (rule 120). In a loop the next round works on another thing, so such a row does not come out Safe.
+# checked: on one repository, no Broken and no Safe if: 6 Safe, 2 Not finished.
+{ ended: ops(callee: ["CompleteCleanupItem", "DeleteMultipartUpload"], op: [Call]) { total complete rows(first: 100) { id place callee { name } owner { name }
+    never_worked_on: then(callee: ["RetryCleanupItem", "RecordPart", "GetParts"], claim: SomePath) { result witness } } } }

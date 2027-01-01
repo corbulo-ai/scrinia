@@ -1,0 +1,45 @@
+A method has a monitor and waits for a thread to end, itself or in a method that it calls. The thread takes the same monitor: neither goes on.
+-- Main.java --
+public final class Main {
+    private final Object here = new Object();
+    private final Object called = new Object();
+    private int n;
+
+    public static void main(String[] args) throws InterruptedException {
+        Main m = new Main();
+        Thread one = new Thread(m::one);
+        Thread two = new Thread(m::two);
+        one.start();
+        two.start();
+        m.first(one);
+        m.second(two);
+    }
+
+    void first(Thread t) throws InterruptedException {
+        synchronized (here) { // = Not finished
+            t.join();
+        }
+    }
+
+    void second(Thread t) throws InterruptedException {
+        synchronized (called) { // = Not finished
+            finish(t);
+        }
+    }
+
+    void finish(Thread t) throws InterruptedException {
+        t.join();
+    }
+
+    void one() {
+        synchronized (here) { // = Not finished
+            n++;
+        }
+    }
+
+    void two() {
+        synchronized (called) { // = Not finished
+            n++;
+        }
+    }
+}

@@ -10,7 +10,9 @@ import (
 // module's exports and imports are recorded too: a re-export (Kind "reexport": export { Import as Name } from
 // 'From', export * as Name from 'From' with Import "*", export * from 'From' with Name "*"), an export of a local
 // name (Kind "export": export { Import as Name }, export default Import, export default class Import), and a
-// name an import of its body binds (Kind "import": Name, from module From, member Import).
+// name an import of its body binds (Kind "import": Name, from module From, member Import). Of an interface an ambient
+// module declares, each member is recorded (Kind "field" or "method": Name, of interface Import): what it adds to the
+// interface of the module (merge.go).
 type ambient struct {
 	Module, Name, Kind string
 	From, Import       string
@@ -21,6 +23,8 @@ const (
 	ambientReexport = "reexport"
 	ambientExport   = "export"
 	ambientImport   = "import"
+	ambientField    = "field"
+	ambientMethod   = "method"
 )
 
 // topLevelModule marks a top-level declaration that is global only if its file is a script.
@@ -107,13 +111,16 @@ func (w *walker) ambientBody(b treesitter.Node, module string) {
 				continue
 			}
 		}
+		ds := []treesitter.Node{c}
 		if w.kind(c) == "ambient_declaration" {
-			for _, d := range w.named(c) {
-				w.ambientDecl(d, module)
-			}
-			continue
+			ds = w.named(c)
 		}
-		w.ambientDecl(c, module)
+		for _, d := range ds {
+			w.ambientDecl(d, module)
+			if module == "" {
+				w.globalTypeUse(d)
+			}
+		}
 	}
 }
 
@@ -198,6 +205,26 @@ func (w *walker) ambientDecl(n treesitter.Node, module string) {
 	}
 	if nm, ok := n.Field(w.f.name); ok && (w.kind(nm) == "identifier" || w.kind(nm) == "type_identifier") {
 		w.h.Ambients = append(w.h.Ambients, ambient{Module: module, Name: w.text(nm), Kind: kind})
+		if module != "" && module != topLevelModule && w.kind(n) == "interface_declaration" {
+			w.ambientMembers(n, module, w.text(nm))
+		}
+	}
+}
+
+// ambientMembers records the properties and methods that interface declaration n of ambient module module states, of
+// interface owner. A computed name is none.
+func (w *walker) ambientMembers(n treesitter.Node, module, owner string) {
+	body, ok := n.Field(w.f.body)
+	if !ok {
+		return
+	}
+	for _, m := range w.named(body) {
+		kind := map[string]string{"property_signature": ambientField, "method_signature": ambientMethod}[w.kind(m)]
+		nm, ok := m.Field(w.f.name)
+		if kind == "" || !ok || w.kind(nm) != "property_identifier" && w.kind(nm) != "string" {
+			continue
+		}
+		w.h.Ambients = append(w.h.Ambients, ambient{Module: module, Name: w.name(nm), Kind: kind, Import: owner})
 	}
 }
 

@@ -20,7 +20,9 @@ import (
 	"github.com/corbulo-ai/scrinia/gql/keycalls"
 	"github.com/corbulo-ai/scrinia/gql/recipes"
 	"github.com/corbulo-ai/scrinia/held"
+	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/internal/query"
+	"github.com/corbulo-ai/scrinia/internal/readcmd"
 )
 
 // question is what ask and overview share: the graph and how it is read.
@@ -28,14 +30,16 @@ type question struct {
 	in         string
 	generation int
 	json       bool
-	memory     byteSize
+	memory     local.ByteSize
 	cpus       int
 	limit      time.Duration
 	session    string
 	verbose    bool
-	hints      bool // say what can be changed in the question to be told more
-	code       bool // show the answer as code
-	budget     int  // the most bytes of it; 0: no limit
+	cpuProfile string // the file that a CPU profile of answering is written to, "" for none
+	hints      bool   // say what can be changed in the question to be told more
+	code       bool   // show the answer as code
+	budget     int    // the most bytes of it; 0: no limit
+	layer      string // a file that names the calls of the project that are a layer over its store
 }
 
 // codeFlag declares the most an answer shown as code may hold.
@@ -49,7 +53,8 @@ func (q *question) flags(fs *flag.FlagSet) {
 	fs.BoolVar(&q.json, "json", false, "answer in JSON")
 	fs.Var(&q.memory, "memory", "memory to use, such as 8G (default: half of what is free)")
 	fs.IntVar(&q.cpus, "cpus", runtime.NumCPU(), "processors to use")
-	fs.DurationVar(&q.limit, "limit", 0, "the most time a document may take, such as 30s: a field not answered by then is null with an error (default: no limit)")
+	fs.DurationVar(&q.limit, "limit", 0, "the most time a document may take, such as 30s: a list then has the rows that were ready and is not complete, and any other field not answered is null, with an error (default: no limit)")
+	fs.StringVar(&q.layer, "layer", "", "a file that says which calls of the project are a layer over its store, so that its tables are known (docs/graphql.md)")
 	fs.BoolVar(&q.verbose, "v", false, "say how long loading and answering took")
 }
 
@@ -60,6 +65,7 @@ func runAsk(ctx context.Context, std streams, args []string) error {
 	fs.StringVar(&q.session, "session", "", "a directory to keep answer ids in, so that a later command can use them (within: \"a1\")")
 	fs.BoolVar(&q.code, "code", false, "show the answer as code: the lines it names, each with its facts, read from the checkout")
 	q.codeFlag(fs)
+	fs.StringVar(&q.cpuProfile, "cpuprofile", "", "write a CPU profile of answering to this file, for the question why it is slow (go tool pprof); a running scrinia serve is then not asked")
 	noHints := fs.Bool("no-hints", false, "leave out what can be changed in the question to be told more")
 	var files []string
 	fs.Func("f", "read a document from this file (- for standard input); may be repeated", func(f string) error {
@@ -140,18 +146,25 @@ func answer(ctx context.Context, std streams, q question, docs []string) (err er
 	case q.limit < 0:
 		return usage("-limit %s: want a positive time", q.limit)
 	}
-	h, err := openHome()
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
-	x, err := h.find(q.in)
+	x, err := h.Find(q.in)
 	if err != nil {
 		return err
 	}
-	if ok, err := askServer(ctx, std, h, x, q, docs); ok {
-		return err
+	var layers []held.Layer
+	if q.layer != "" {
+		if layers, err = readLayers(q.layer); err != nil {
+			return usage("-layer %s: %w", q.layer, err)
+		}
+	} else if q.cpuProfile == "" { // a graph that is kept in memory has no layers, and is not profiled
+		if ok, err := askServer(ctx, std, h, x, q, docs); ok {
+			return err
+		}
 	}
-	r, err := newReader(h, q.memory, q.cpus)
+	r, err := newReader(h, q.memory, q.cpus, layers)
 	if err != nil {
 		return err
 	}
@@ -160,15 +173,15 @@ func answer(ctx context.Context, std streams, q question, docs []string) (err er
 }
 
 // answer answers the documents of q about x.
-func (r *reader) answer(ctx context.Context, std streams, x index, q question, docs []string) (err error) {
+func (r *reader) answer(ctx context.Context, std streams, x local.Index, q question, docs []string) (err error) {
 	start := time.Now()
-	pin, err := r.holder.Pin(ctx, r.store, x.ID, repository, q.generation)
+	pin, err := r.holder.Pin(ctx, r.store, x.ID, local.Repository, q.generation)
 	if err != nil {
 		return reading(x, err)
 	}
 	defer func() { err = errors.Join(err, pin.Release()) }()
 	if q.verbose {
-		fmt.Fprintf(std.err, "graph %d of %s loaded in %s, %s of memory\n", pin.Generation().Generation, x.Name, time.Since(start).Round(time.Millisecond), sized(pin.Charged()))
+		fmt.Fprintf(std.err, "graph %d of %s loaded in %s, %s of memory\n", pin.Generation().Generation, x.Name, time.Since(start).Round(time.Millisecond), local.Sized(pin.Charged()))
 	}
 	if now := moved(ctx, x, pin.Generation().Commit); now != "" {
 		fmt.Fprintf(std.err, "note: this graph is of commit %s and the checkout is at %s; `scrinia index` brings it up to date\n", pin.Generation().Commit, now)
@@ -188,10 +201,17 @@ func (r *reader) answer(ctx context.Context, std streams, x index, q question, d
 	if q.json || q.code {
 		format = gql.JSON
 	}
+	if q.cpuProfile != "" {
+		stop, err := readcmd.CPUProfile(q.cpuProfile)
+		if err != nil {
+			return usage("-cpuprofile: %w", err)
+		}
+		defer func() { err = errors.Join(err, stop()) }()
+	}
 	invalid := false
 	for _, doc := range docs {
 		asked := time.Now()
-		cfg := gql.Config{Pin: pin, Session: session, CallRoles: keys, Checkout: x.Path, Bound: q.limit, Hints: q.hints}
+		cfg := gql.Config{Pin: pin, Session: session, CallRoles: keys, Checkout: x.Path, Bound: q.limit, Hints: q.hints, RefuseAbsent: true}
 		out, err := gql.Run(ctx, cfg, doc, format)
 		if err == nil && q.code {
 			out, err = asCode(ctx, cfg, doc, out, q.budget)
@@ -285,7 +305,7 @@ func withUnread(answer string, unread []string, err error) (string, error) {
 const digestsAtOnce = 120
 
 // reading is err for a reader who can index again.
-func reading(x index, err error) error {
+func reading(x local.Index, err error) error {
 	if errors.Is(err, query.ErrStale) || errors.Is(err, query.ErrNeedsReindex) {
 		return fmt.Errorf("the graph of %s was written by another version of Scrinia: run `scrinia index` again (%w)", x.Name, err)
 	}
@@ -293,7 +313,7 @@ func reading(x index, err error) error {
 }
 
 // moved is the commit x's checkout is at where that is not the graph's; "" where it is, and where it cannot be told.
-func moved(ctx context.Context, x index, commit string) string {
+func moved(ctx context.Context, x local.Index, commit string) string {
 	if len(x.Members) > 0 {
 		return ""
 	}
@@ -408,11 +428,11 @@ func runList(ctx context.Context, std streams, args []string) error {
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	h, err := openHome()
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
-	all, err := h.indexes()
+	all, err := h.Indexes()
 	if err != nil {
 		return err
 	}
@@ -420,14 +440,14 @@ func runList(ctx context.Context, std streams, args []string) error {
 		fmt.Fprintln(std.out, "Nothing is indexed yet. In a repository, run: scrinia index")
 		return nil
 	}
-	store, err := held.OpenStore(h.dir("store"))
+	store, err := held.OpenStore(h.Dir("store"))
 	if err != nil {
 		return fmt.Errorf("opening the store: %w", err)
 	}
 	w := tabwriter.NewWriter(std.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "NAME\tGRAPH\tCOMMIT\tPATH")
 	for _, x := range all {
-		p, err := store.Latest(ctx, x.ID, repository)
+		p, err := store.Latest(ctx, x.ID, local.Repository)
 		if err != nil {
 			return fmt.Errorf("reading the graphs of %s: %w", x.Name, err)
 		}
@@ -460,25 +480,25 @@ func runRemove(ctx context.Context, std streams, args []string) error {
 	if fs.NArg() != 1 {
 		return usage("remove takes one name or path (scrinia list shows them)")
 	}
-	h, err := openHome()
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
-	x, err := h.find(fs.Arg(0))
+	x, err := h.Find(fs.Arg(0))
 	if err != nil {
 		return err
 	}
-	store, err := held.OpenStore(h.dir("store"))
+	store, err := held.OpenStore(h.Dir("store"))
 	if err != nil {
 		return fmt.Errorf("opening the store: %w", err)
 	}
-	if _, err := h.send(ctx, std, asked{Index: x.ID, Drop: true}); err != nil {
+	if _, err := send(ctx, std, h, asked{Index: x.ID, Drop: true}); err != nil {
 		return err
 	}
 	if err := store.DropProject(ctx, x.ID); err != nil {
 		return fmt.Errorf("deleting the graphs of %s: %w", x.Name, err)
 	}
-	dirs := []string{h.dir("cache", x.ID), h.dir("runs", x.ID), h.dir("libraries", x.ID)}
+	dirs := []string{h.Dir("cache", x.ID), h.Dir("runs", x.ID), h.Dir("libraries", x.ID)}
 	if len(x.Members) > 0 {
 		dirs = append(dirs, x.Path) // links and generated files, never a checkout
 	}
@@ -487,9 +507,18 @@ func runRemove(ctx context.Context, std streams, args []string) error {
 			return fmt.Errorf("deleting the files of %s: %w", x.Name, err)
 		}
 	}
-	if err := os.Remove(h.dir("indexes", x.ID+".json")); err != nil {
+	if err := os.Remove(h.Dir("indexes", x.ID+".json")); err != nil {
 		return fmt.Errorf("deleting the entry of %s: %w", x.Name, err)
 	}
 	fmt.Fprintf(std.out, "The index of %s is deleted. The checkout is untouched.\n", x.Name)
 	return nil
+}
+
+// readLayers reads the file that names the calls of the project that are a layer over its store.
+func readLayers(file string) ([]held.Layer, error) {
+	text, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	return held.ReadLayers(text)
 }

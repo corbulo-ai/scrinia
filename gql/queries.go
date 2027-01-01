@@ -3,7 +3,9 @@ package gql
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/query"
@@ -15,7 +17,13 @@ import (
 // when is a start or end predicate of the notation.
 type when map[string]any
 
+// findQuery is the find of the nodes of kinds that w holds of. The repository's functions are those of its program: one that the index
+// makes to hold what it states of a type (memgraph madeByIndex) is among them only where the question asks for synthetic ones.
 func findQuery(kinds []string, w when) map[string]any {
+	if _, asked := w["synthetic"]; !asked && w["repo"] == "yes" && slices.Equal(kinds, []string{"callable"}) {
+		w = maps.Clone(w)
+		w["madeByIndex"] = yesNo(false)
+	}
 	return map[string]any{"ask": "find", "start": map[string]any{"kinds": kinds, "when": w}}
 }
 

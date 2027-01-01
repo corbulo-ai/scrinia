@@ -236,7 +236,7 @@ func (e *Engine) testedBy(ctx context.Context, h string) (any, error) {
 		return e.list(ctx, reached, "Function", e.functionRow)
 	}
 	reached = reached.then(step{Do: doTestsKnown, Args: []int{len(reached) - 1}})
-	self, err := selfStep(h, "callable")
+	self, err := selfStep([]string{h}, "callable")
 	if err != nil {
 		return nil, err
 	}

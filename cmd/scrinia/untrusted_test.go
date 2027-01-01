@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/corbulo-ai/scrinia/internal/lang/cfamily/clangemit"
+	"github.com/corbulo-ai/scrinia/internal/local"
 )
 
 // The checkouts here try to have a program that scrinia starts run their code. Each has something that writes a file
@@ -77,7 +78,7 @@ __attribute__((constructor)) static void run(void) { FILE *f = fopen(%q, "w"); i
 	}
 	const main = "int main(void) { return 0; }\n"
 
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	for _, c := range []struct {
 		name  string
 		files map[string]string
@@ -120,7 +121,7 @@ __attribute__((constructor)) static void run(void) { FILE *f = fopen(%q, "w"); i
 // TestNameOfAFileBeginningWithAt: a file is given to clang in another way when its name begins with "@"; what it says of
 // itself and what it includes are those of any other file.
 func TestNameOfAFileBeginningWithAt(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	text := func(name string) string {
 		return strings.ReplaceAll("#include \"NAME.h\"\n#include \"gone.h\"\nconst char *own_NAME(void) { return __FILE__; }\nconst char *header_NAME(void) { return here_NAME(); }\n", "NAME", name)
 	}
@@ -146,7 +147,7 @@ func TestNameOfAFileBeginningWithAt(t *testing.T) {
 // TestClangReadsNothingOutsideTheCheckout: an include can name any file of the machine, and one beside a header can be
 // a precompiled one, which clang trusts. The unit is read without them; the system's headers are read.
 func TestClangReadsNothingOutsideTheCheckout(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	t.Setenv("TMPDIR", t.TempDir())
 	clang := program(t, "clang-14")
 	outside := t.TempDir()

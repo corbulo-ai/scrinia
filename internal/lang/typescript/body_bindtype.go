@@ -5,7 +5,7 @@ import (
 )
 
 // bindingType is a binding's declared type: its annotation; a function or class
-// declaration's own type; an unannotated variable's initialiser's static type (body_static.go). Otherwise not
+// declaration's own type; an unannotated parameter's contextual one; an unannotated variable's initialiser's static type (body_static.go). Otherwise not
 // established.
 func (f *fn) bindingType(b int) model.TypeIx {
 	s := f.s
@@ -31,6 +31,9 @@ func (f *fn) bindingType(b int) model.TypeIx {
 	case k == "required_parameter" || k == "optional_parameter":
 		if how, tn := annotated(s, p); how == tyNode {
 			return f.w.typ(tn)
+		}
+		if s.child(p, "pattern") == id && s.child(p, "value") == noNode {
+			return f.paramContext(p) // what the code around its callback gives it, for a closure inside that reads it too
 		}
 	default:
 		return f.patternBinding(b)

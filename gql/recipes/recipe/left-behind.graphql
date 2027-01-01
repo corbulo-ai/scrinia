@@ -1,0 +1,10 @@
+# When something moves to another owner, which rows stay tied to the old one: grants, roles, tokens, rules?
+# words: move moved transfer old parent owner left behind stay stale tie tied orphan grant role token rule group project tenant account
+# next: put the code that moves things for `named` of `functions`, and read `tables`: what it changes by itself. A table in it isn't done with: it may change only some of the rows.
+# next: take from `all` the tables with a reference to what moves AND one to the owner, and those that come to both over one table between. Read first those whose name or columns say role, access, grant, authorization, token, key, secret or rule: they give somebody something.
+# next: take those too that tie what moves to a SIBLING, another row that stayed below the old owner. Their reader decides: does it ask for the present owner each time? Where one of two such tables is asked and the other isn't, see recipe `sister-tables`.
+# read: `checks` with ExactlyOne or AtMostOne over the two references says that no row has both: such a table is no tie.
+# trap: about half of the ties that the schema allows can't exist, or are the old owner's own things. In a project where this was tried, 8 of 34 were worth opening, and none was a serious mistake.
+# trap: references that only the program knows are not in the schema.
+{ mover: functions(named: "Orders.*") { rows(first: 20) { name place tables: collections(mode: [Insert, Update, Delete]) { complete rows { name } } } }
+  all: collections { total complete rows(first: 200) { name checks { kind fields } fields { rows(first: 100) { name references { field { qualifiedName } } } } } } }

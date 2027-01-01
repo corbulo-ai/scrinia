@@ -223,7 +223,7 @@ func ownedBy(xs []ownedEntry, c uint32, out []uint32) []uint32 {
 	return out
 }
 
-// forgetKeyIndexes drops the key indexes: the adjacency or the call facts they were read from changed.
+// forgetKeyIndexes drops the key indexes, and the nodes shown last: the adjacency or the call facts they were read from changed.
 func (gr *Graph) forgetKeyIndexes() {
 	m := &gr.keyIdx
 	m.mu.Lock()
@@ -231,6 +231,7 @@ func (gr *Graph) forgetKeyIndexes() {
 	m.attrs, m.owned = nil, nil
 	gr.lifeGrew(-m.bytes) // returned at the next charge
 	m.bytes = 0
+	gr.shown.drop(gr)
 }
 
 // exact appends the nodes holding key k (an index of hashes: those holding a key of k's hash).
@@ -516,13 +517,13 @@ func (gr *Graph) nameCands(h *HasEdge) ([]uint32, bool) {
 
 // keyedFamily reports whether a has edge of family fam is read by its stored rows alone, so its sources are its
 // targets' rows read backwards: not a view family eachEdge makes (FamDeclRead, FamGuardOf, FamNearestGuard, FamExitGuard,
-// FamIdentity, FamElemsWrite, the dispatched rows of FamArg and FamRet) nor one a question adds indirect edges to
+// FamIdentity, FamElemsWrite, the dispatched rows of FamArg and FamRet, the calls through a field of FamCreationCall) nor one a question adds indirect edges to
 // (indirectEdges: FamArg, FamRet, FamCalleeValue, FamCreatedCallee, FamYield). FamLink's channel views are read
 // backwards by hasCands.
 func keyedFamily(fam graphaccess.Family) bool {
 	switch fam {
 	case FamDeclRead, FamGuardOf, FamNearestGuard, FamExitGuard, FamIdentity, FamElemsWrite, FamArg, FamRet, FamCalleeValue,
-		FamCreatedCallee, FamYield:
+		FamCreatedCallee, FamYield, FamCreationCall:
 		return false
 	}
 	return true

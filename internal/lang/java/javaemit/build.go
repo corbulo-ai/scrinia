@@ -217,9 +217,11 @@ type Batch struct {
 	Context    []string
 	SourcePath []string
 	Declared   map[string]string
-	Release    string
-	Kinds      []string
-	Memory     int64
+	// ClassPath are the files with the class files of libraries (lang.MavenClasses), absolute paths
+	ClassPath []string
+	Release   string
+	Kinds     []string
+	Memory    int64
 }
 
 // Output is one file's emitter document.
@@ -228,16 +230,16 @@ type Output struct {
 	Bytes []byte
 }
 
-// stdin is what the emitter reads, one a line, each section ended by an empty line: the batch's files, the context's
-// files, the source path's directories; then each declared class with its place, tab-separated, in name order. A
-// path with a line break is read as two, and the emitter then stops at a line it does not expect: the batch fails.
+// stdin is what the emitter reads, each text ended by a zero byte, since a file's name may hold a line break, and each section by an empty
+// one: the batch's files, the context's files, the source path's directories, the class path; then each declared class with its place, tab-separated, in
+// name order.
 func stdin(b Batch) string {
 	var s strings.Builder
-	for _, sec := range [][]string{b.Files, b.Context, b.SourcePath} {
+	for _, sec := range [][]string{b.Files, b.Context, b.SourcePath, b.ClassPath} {
 		for _, f := range sec {
-			s.WriteString(f + "\n")
+			s.WriteString(f + "\x00")
 		}
-		s.WriteString("\n")
+		s.WriteString("\x00")
 	}
 	names := make([]string, 0, len(b.Declared))
 	for c := range b.Declared {
@@ -245,7 +247,7 @@ func stdin(b Batch) string {
 	}
 	sort.Strings(names)
 	for _, c := range names {
-		s.WriteString(c + "\t" + b.Declared[c] + "\n")
+		s.WriteString(c + "\t" + b.Declared[c] + "\x00")
 	}
 	return s.String()
 }

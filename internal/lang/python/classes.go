@@ -233,6 +233,9 @@ func (x *fn) classStmt(n *Node) *ctree.Stmt {
 	}
 	out.List = append(out.List, &ctree.Stmt{Kind: ctree.StmtExpr, Site: site(n), X: x.classBody(n)})
 	obj := &ctree.Expr{Kind: ctree.ExprOpaque, Site: site(n), Row: rowValueRef, Reason: model.ReasonUnsupportedConstruct, Type: unknownType()}
+	if c := x.u.classNode[n]; c != nil {
+		obj.Class = c.qn
+	}
 	decs := &[]ctree.Decorator{} // a class the index does not declare: its decorators are recorded nowhere
 	declared := false
 	if t := x.u.typeOf[n]; t != nil {

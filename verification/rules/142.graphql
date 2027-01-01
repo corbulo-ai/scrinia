@@ -1,0 +1,9 @@
+# rule 142: Set-up has run before first use, however the object is made and in whatever order the modules load.
+# kind: proof
+# names: flag is of the Go library; config.LoadConfig, telemetry.InitTracer and storage.NewStore are of an example (afreidah/s3-orchestrator) and must be replaced: set-up and first use.
+# limits: asks that no way from the start of main uses a flag before flag.Parse, nor the store before the settings were loaded. Each pair of set-up and use has to be named.
+# limits: package variables set by init functions, the order in which modules load, and objects made without their constructor (T{}) are not asked; the last are listed under `bare` with their type.
+{ starts: functions(named: "*.main") { total complete rows(first: 50) { name place
+    never_flag_unparsed: then(callee: ["flag.Arg", "flag.Args", "flag.NArg"], match: Exact, claim: SomePath, before: {callee: ["flag.Parse"]}) { result witness gaps { reason place } }
+    never_store_unset: then(callee: ["storage.NewStore"], match: EndsWith, claim: SomePath, before: {callee: ["config.LoadConfig"], match: EndsWith}) { result witness gaps { reason place } } } }
+  bare: ops(op: [ConstructObject]) { total complete rows(first: 200) { place type owner { name } } } }

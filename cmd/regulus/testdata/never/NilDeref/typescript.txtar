@@ -1,0 +1,154 @@
+-- package.json --
+{"name": "nothing"}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022", "module": "commonjs"}}
+-- main.ts --
+class Box {
+  n = 1;
+  next: Box | null = null;
+}
+
+function read(b: Box | null): number {
+  return b!.n; // = Broken
+}
+
+function checked(b: Box | null): number {
+  if (!b) {
+    return 0;
+  }
+  return b.n; // = Safe
+}
+
+function twice(k: number): number {
+  const b = find(k);
+  const x = b!.n; // = Broken
+  const y = b!.n; // = Safe
+  return x + y;
+}
+
+function made(): number {
+  const b = new Box();
+  return b.n; // = Safe
+}
+
+function none(): Box | null {
+  return null;
+}
+
+function result(): number {
+  return none()!.n; // = Broken
+}
+
+function find(k: number): Box | null {
+  if (k > 0) {
+    return null;
+  }
+  return new Box();
+}
+
+function unlooked(k: number): number {
+  return find(k)!.n; // = Broken
+}
+
+function looked(k: number): number {
+  const b = find(k);
+  if (b) {
+    return b.n; // = Safe
+  }
+  return 0;
+}
+
+function held(): number {
+  const b = new Box();
+  b.next = null; // = Safe
+  return b.next!.n; // = Gap
+}
+
+function guarded(b: Box): number {
+  if (b.next) { // = Safe
+    return b.next.n; // = Safe, if nothing else changes next between its reads
+  }
+  return 0;
+}
+
+function clears(b: Box): void {
+  b.next = null; // = Safe
+}
+
+function called(b: Box): number {
+  if (b.next) { // = Safe
+    clears(b);
+    return b.next!.n; // = Gap
+  }
+  return 0;
+}
+
+function parsed(text: string): number {
+  return JSON.parse(text).n; // = Gap
+}
+
+function unset(): number {
+  let b: Box | undefined;
+  return b!.n; // = Broken
+}
+
+function caught(b: Box, text: string): number {
+  try {
+    return JSON.parse(text).n; // = Gap
+  } catch {
+    return b.next!.n; // = Gap
+  }
+}
+
+function behind(text: string): number {
+  let n = 0;
+  try {
+    n = unset();
+  } catch {}
+  if (n > 0) {
+    return n;
+  }
+  return JSON.parse(text).n; // = Gap
+}
+
+function dropped(all: Map<string, Box>): number {
+  try {
+    return all.size; // = Safe
+  } catch {
+    const b: Box | null = null;
+    return b!.n; // = Safe: no run comes here
+  }
+}
+
+checked(null);
+checked(new Box());
+made();
+looked(3);
+looked(0);
+dropped(new Map());
+behind("{}");
+guarded(new Box());
+called(new Box());
+held();
+twice(0);
+try {
+  twice(3);
+} catch {}
+try {
+  unlooked(3);
+} catch {}
+try {
+  parsed("null");
+} catch {}
+try {
+  result();
+} catch {}
+try {
+  unset();
+} catch {}
+try {
+  read(null);
+} catch {}
+try {
+  caught(new Box(), "");
+} catch {}

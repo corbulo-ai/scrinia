@@ -95,6 +95,7 @@ func boxes(src, target types.Type) bool {
 // or a library interface's value made a repository interface's (libraryToRepositoryInterface).
 func (f *fn) convertTo(e ast.Expr, v model.ValIx, src, target types.Type) model.ValIx {
 	if !boxes(src, target) && !f.t.libraryToRepositoryInterface(src, target) {
+		f.interfaceTurn(src, target)
 		return v
 	}
 	h := f.head(e, target)

@@ -56,8 +56,8 @@ func (ty *typer) openAround(at span, k treesitter.Kind, tasks []bodyTask) {
 	}
 	for {
 		next, found := treesitter.Node{}, false
-		for i := range cur.NamedChildCount() {
-			if c, ok := cur.NamedChild(i); ok && c.Start() <= at.start && at.end <= c.End() {
+		for _, c := range cur.NamedChildren() {
+			if c.Start() <= at.start && at.end <= c.End() {
 				next, found = c, true
 				break
 			}
@@ -129,9 +129,8 @@ func (ty *typer) openBlock(n treesitter.Node) (opened bool) {
 			}
 		}
 	}
-	for i := range n.NamedChildCount() {
-		c, ok := n.NamedChild(i)
-		if !ok || c.IsError() || c.IsMissing() {
+	for _, c := range n.NamedChildren() {
+		if c.IsError() || c.IsMissing() {
 			continue
 		}
 		switch k := ty.w.kind(c); {
@@ -155,11 +154,9 @@ func (ty *typer) openBlock(n treesitter.Node) (opened bool) {
 			})
 		case k == "foreign_mod_item":
 			if body, ok := c.Field(ty.w.f.body); ok {
-				for j := range body.NamedChildCount() {
-					if d, ok := body.NamedChild(j); ok {
-						if dk := ty.w.kind(d); itemNamespaces[dk] != 0 {
-							item(d, dk)
-						}
+				for _, d := range body.NamedChildren() {
+					if dk := ty.w.kind(d); itemNamespaces[dk] != 0 {
+						item(d, dk)
 					}
 				}
 			}

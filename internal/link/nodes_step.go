@@ -101,7 +101,7 @@ func NodesStep(ctx context.Context, in Input, scans, links []run.Result, m *Merg
 					c := libraryDecl(in.Catalog, d.pkg, d.typ, me.name)
 					parts = append(parts, []byte("library decl "+c.id.path+"\x00"+c.recv+"\x00"+c.name))
 				}
-				for _, k := range (methodSig{me.match, me.sig}).keys() {
+				for _, k := range append((methodSig{me.match, me.sig}).keys(), memberValueKey(d.pkg, d.typ, me.name)) {
 					dg, err := pr.methodDigest(k)
 					if err != nil {
 						return fail(err)
@@ -204,6 +204,11 @@ func NodesStep(ctx context.Context, in Input, scans, links []run.Result, m *Merg
 			switch r.Kind[q] {
 			case model.RequestInterface:
 				for x := r.Methods[q].Off; x < r.Methods[q].Off+r.Methods[q].N; x++ {
+					mg, err := pr.methodDigest(memberValueKey(optAt(&r.Strings, r.Pkg[q]), optAt(&r.Strings, r.Type[q]), r.Strings.At(r.MName[x])))
+					if err != nil {
+						return fail(errors.Join(err, v.close()))
+					}
+					parts = append(parts, mg)
 					cg, err := pr.calledDigest(ifaceNodeKey(optAt(&r.Strings, r.Pkg[q]), optAt(&r.Strings, r.Type[q]), r.Strings.At(r.MMatch[x]), nil))
 					if err != nil {
 						return fail(errors.Join(err, v.close()))

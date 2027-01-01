@@ -1,0 +1,7 @@
+# rule 136: A cached value, or one computed from others, is renewed or dropped whenever its source changes.
+# kind: proof
+# names: all are of an example (afreidah/s3-orchestrator) and must be replaced: CircuitBreakerStore.* change the source, LocationCache.* renew or drop the cached value.
+# limits: asks that after the source is changed the cache is touched on every way; a way on which the change failed needs no renewal and comes out as Broken, so read the witness. That it is the entry of the same key is not asked.
+# limits: sources that another program changes, and values computed from others and kept in a field, are not rows.
+{ source_changes: ops(callee: ["CircuitBreakerStore.DeleteObject", "CircuitBreakerStore.MoveObjectLocation", "CircuitBreakerStore.RecordObject"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    must_renew: then(callee: ["LocationCache.Delete", "LocationCache.Set", "LocationCache.Clear"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } } }

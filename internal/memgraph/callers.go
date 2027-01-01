@@ -107,7 +107,7 @@ func (gr *Graph) creationSites(vc *valueCalls, cr uint32, facts map[uint32]*site
 				}
 			}
 			sites = append(sites, callSite{caller: c, op: i, sync: before && !f.isDeferred(uint32(i)), globals: before})
-		case gr.iteratesFunction(s) || gr.mayCall(cr, s):
+		case gr.iteratesFunction(s) || gr.mayCall(cr, s, vc.closed[s]):
 			plain := f.b.Ops.Kind[i] != model.OpCall || model.CallMode(f.b.Ops.Sub[i]) == model.CallPlain ||
 				model.CallMode(f.b.Ops.Sub[i]) == model.CallIterate
 			sites = append(sites, callSite{caller: c, op: i, sync: plain && !f.isDeferred(uint32(i))})

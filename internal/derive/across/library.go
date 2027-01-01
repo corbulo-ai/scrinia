@@ -77,6 +77,8 @@ type Rule struct {
 	ContractRolesComplete bool
 	// Access is how the direction of each directional label is decided, with the rule stating it.
 	Access []AccessRule
+	// Where, when set, is the rule whose labels depend on an operand of the call (catalog.LabelsWhere)
+	Where *catalog.Entry
 	// TextLabels are the labels a call carries where an operand is written with a literal text, with the rule
 	// stating each (catalog.TextLabel).
 	TextLabels []TextLabelRule
@@ -197,6 +199,9 @@ func NewLibrary(cat *catalog.Catalog) (*Library, error) {
 			for _, lb := range e.Labels {
 				w.Add(1)
 				r.Labels = append(r.Labels, LabelRule{Label: lb, Ref: e.RuleRef(), Contract: e.Contract})
+			}
+			if e.Where != nil {
+				r.Where = e
 			}
 			for n, role := range e.Roles {
 				w.Add(1)

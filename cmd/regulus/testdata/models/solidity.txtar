@@ -1,0 +1,56 @@
+What the lines of the table make of a contract. After MODEL a line says, of an entry of the table, what the model of its function holds there; a mark on the
+line of a function is of all of it.
+-- src/Bag.sol --
+pragma solidity ^0.8.20;
+
+contract Bag {
+    uint256[] items;
+    uint256 total;
+
+    function add(uint256 n) external { // MODEL TransactionUndone: may be called by others ?3 as a message
+        total = total + n; // MODEL Overflow: check never (Overflow)
+        items.push(n);
+    }
+
+    // What was written before stays, and those that called go on nowhere.
+    function halt(uint256 n) internal { // MODEL ends the program, or the message
+        total = total - n;
+        assembly { stop() } // MODEL ProcessExit: NOT raise
+    }
+
+    function close(uint256 n) external { // MODEL Own: runs f
+        halt(n);
+        total = total / n; // MODEL no run comes here
+    }
+
+    Bag other;
+
+    function pass(uint256 n) external {
+        uint256 had = other.taken(n); // MODEL Call: as a message runs f
+        total = 100 / had;
+    }
+
+    function ask(uint256 n) external {
+        total = n / other.held(n); // MODEL StaticCall: as a message runs f
+        total = n / Sums.half(n); // MODEL DelegateCall: as a message runs f
+    }
+
+    function held(uint256 n) external view returns (uint256) {
+        return total + n;
+    }
+
+    function taken(uint256 n) external returns (uint256) {
+        total = total + 1;
+        return n;
+    }
+
+    function drop() external {
+        items.pop(); // MODEL PopEmpty: check never (PopEmpty)
+    }
+}
+
+library Sums {
+    function half(uint256 n) public pure returns (uint256) {
+        return n / 2;
+    }
+}

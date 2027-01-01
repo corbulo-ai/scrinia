@@ -70,3 +70,48 @@ func (b *Body) CallOperand(c OpIx, s uint32) (Operand, bool) {
 	}
 	return v, uint32(v) < uint32(len(o.Kind))
 }
+
+// CalledType is the package and name of the named function type of the value call op i calls; ok false for a call of a
+// declaration or a closure, and where the value's type is no named one.
+func (b *Body) CalledType(i OpIx) (pkg, name string, ok bool) {
+	o := &b.Ops
+	c := o.A[i]
+	if o.Kind[i] != OpCall || c == NoOperand || int(c) >= len(o.Kind) || o.Kind[c] == OpFuncRef || o.Kind[c] == OpClosure {
+		return "", "", false
+	}
+	t := o.Type[c]
+	if t == NoType || int(t) >= len(b.Types.Kind) || b.Types.Kind[t] != TypeNamed {
+		return "", "", false
+	}
+	s := b.Types.Sym[t]
+	if s == NoSym || int(s) >= len(b.Syms.Kind) || b.Syms.Pkg[s] == NoStr || b.Syms.Name[s] == NoStr {
+		return "", "", false
+	}
+	return b.Strings.At(b.Syms.Pkg[s]), b.Strings.At(b.Syms.Name[s]), true
+}
+
+// VariableRead is the package variable that value v is read from, by its package and name ("net/http.DefaultClient"); "" where v is no such
+// read. A conversion between pointer types is the value it converts, and an address of the variable, which is how a call is
+// given what was not read of its arguments, is of that variable.
+func (b *Body) VariableRead(v Operand) string {
+	for uint32(v) < uint32(len(b.Ops.Kind)) && b.Ops.Kind[v] == OpConvert && ConvertKind(b.Ops.Sub[v]) == ConvertTypeOnly && b.Ops.A[v] < v {
+		v = b.Ops.A[v]
+	}
+	if uint32(v) >= uint32(len(b.Ops.Kind)) || b.Ops.Kind[v] != OpGlobalRead && b.Ops.Kind[v] != OpAddrGlobal {
+		return ""
+	}
+	s, syms := SymIx(b.Ops.A[v]), &b.Syms
+	if int(s) >= len(syms.Name) || syms.Pkg[s] == NoStr || syms.Name[s] == NoStr {
+		return ""
+	}
+	return b.Strings.At(syms.Pkg[s]) + "." + b.Strings.At(syms.Name[s])
+}
+
+// WrittenText reports whether value v is a text written at its place, or a constant that is one.
+func (b *Body) WrittenText(v Operand) bool {
+	if uint32(v) >= uint32(len(b.Ops.Kind)) || b.Ops.Kind[v] != OpLiteral {
+		return false
+	}
+	l := b.Ops.A[v]
+	return int(l) < len(b.Lits.Kind) && b.Lits.Kind[l] == LitString
+}

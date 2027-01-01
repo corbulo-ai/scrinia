@@ -65,6 +65,7 @@ func ambientModules(h *stubHome, path string, f *model.FileFragment) {
 			module = "npm:" + spec
 		}
 		if module != "" {
+			h.ambient[path] = true
 			h.prefixes[[2]string{path, name}] = homeTarget{module: module, base: "", name: name}
 		}
 	}

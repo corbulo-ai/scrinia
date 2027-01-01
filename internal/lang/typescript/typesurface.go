@@ -20,8 +20,8 @@ func (s surfaceTables) OptString(x string) model.StrIx {
 
 func (surfaceTables) AddUnresolved(model.UnresolvedSpec) {}
 
-// typeSurface is the unit's type surface for link (model.TypeSurface): the classes and interfaces its owned
-// modules declare, each with the methods its instances have by declaration (a private or #private method is
+// typeSurface is the unit's type surface for link (model.TypeSurface): the classes, the interfaces and the aliases of object
+// types with methods its owned modules declare, each with the methods its instances have by declaration (a private or #private method is
 // qualified by its module, as Go qualifies an unexported one). A class's method set also lists, after its own, the
 // methods it inherits up its extends chain (the language's lookup order, T3), each naming the base's
 // method (Decl); each own method names the inherited method it replaces (Overrides, F6). The chain is read from the
@@ -44,16 +44,16 @@ func (p *plan) typeSurface(u *unit, owned []*mod, sc *surfaces, env *tenv) (*mod
 		w := &fragWriter{p: p, u: u, m: m, sc: sc, t: st}
 		for i := range m.decls {
 			d := &m.decls[i]
-			if d.kind != model.DeclTypeDecl || (d.sub != uint8(model.TypeDeclClass) && d.sub != uint8(model.TypeDeclInterface)) {
+			if d.kind != model.DeclTypeDecl || (d.sub != uint8(model.TypeDeclClass) && d.sub != uint8(model.TypeDeclInterface) && !m.hasMethods(i)) {
 				continue
 			}
 			var flags model.SurfaceFlags
 			switch model.TypeDeclKind(d.sub) {
-			case model.TypeDeclInterface:
+			case model.TypeDeclInterface, model.TypeDeclAlias: // an alias of an object type is an interface under another syntax
 				flags |= model.SurfaceInterface
 			case model.TypeDeclClass:
 				flags |= model.SurfaceClass
-			case model.TypeDeclInvalid, model.TypeDeclStruct, model.TypeDeclDefined, model.TypeDeclAlias, model.TypeDeclEnum, model.TypeDeclEvent, model.TypeDeclError:
+			case model.TypeDeclInvalid, model.TypeDeclStruct, model.TypeDeclDefined, model.TypeDeclEnum, model.TypeDeclEvent, model.TypeDeclError:
 			}
 			var chain []tloc
 			var cls tloc
@@ -144,6 +144,16 @@ func (p *plan) typeSurface(u *unit, owned []*mod, sc *surfaces, env *tenv) (*mod
 		}
 	}
 	return s.Finish(), nil
+}
+
+// hasMethods reports whether type declaration i declares a method.
+func (m *mod) hasMethods(i int) bool {
+	for _, j := range m.dx.children[i] {
+		if c := &m.decls[j]; c.kind == model.DeclCallable && c.sub == uint8(model.CallableInterfaceMethod) {
+			return true
+		}
+	}
+	return false
 }
 
 // classDecl is the declaration env holds for class d of module path (its own module's, settled); a zero tloc when

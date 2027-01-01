@@ -90,3 +90,22 @@ func reflectEntries() []c.Entry {
 		c.Rule(m("Function", "bind"), s.Sig(2).Variadic().Fresh().Derive(s.Self, s.A0, s.A1).Entry()),
 	}
 }
+
+// codeEntries are the globals that make a program of a text (ECMA-262 §19.2.1 eval(x), §20.2.1.1 Function(...parameterArgs, bodyArg):
+// every argument is source text, the names of the parameters too), and the dynamic import (§13.3.10), whose argument names the module that
+// is run. What the code does and gives is its own: none is complete. A module named by a fixed text is the program's own choice, as one
+// that an import statement names: it has no such effect.
+func codeEntries() []c.Entry {
+	made := func(callee c.Callee, of *s.S) c.Entry {
+		e := of.Variadic().Open().Throws().Label(model.LabelProcExec).Role(model.EffectCode, s.A0).Entry()
+		e.RolesVariadic = true
+		return c.Rule(callee, e)
+	}
+	loads := s.Sig(2).Fresh().Open().Label(model.LabelProcExec).Role(model.EffectModule, s.A0).Entry()
+	loads.Where = &c.LabelsWhere{At: c.Arg(0), Fixed: true}
+	return []c.Entry{
+		c.Rule(g("eval"), s.Sig(1).Maybe().Open().Throws().Label(model.LabelProcExec).Role(model.EffectCode, s.A0).Entry()),
+		made(ctor("Function"), s.Sig(1).Void()), made(g("Function"), s.Sig(1).Fresh()),
+		c.Rule(g("import"), loads),
+	}
+}

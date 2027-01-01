@@ -1,0 +1,49 @@
+Java, several actors. main is the entry. After MAP a line says what the map says of the places on it, written from the
+program. The graph states no channel, no work run once, no thing taken from outside, no wait on the outside and no log
+of Java.
+Rows: 5
+-- src/main/java/m/Main.java --
+package m;
+
+import java.util.concurrent.FutureTask;
+
+public final class Main {
+    // The lock stands twice, as the field and as the object in it.
+    private static final Object LOCK = new Object(); // MAP 5.4 To verify; 5.4 To verify
+    private static int hits;
+
+    public static void main(String[] args) throws Exception {
+        FutureTask<Integer> task = new FutureTask<>(Main::hit);
+        // What it runs is held in the thread, and the graph does not say it of the start.
+        new Thread(task).start();
+        task.get();
+        System.getenv("MODE");
+        new Box().fill();
+        new Box().fill();
+    }
+
+    private static int hit() {
+        synchronized (LOCK) {
+            if (hits == 0) {
+                hits = 1;
+            }
+        }
+        return 1;
+    }
+
+    // The lock is the object it is called on, and only code outside calls it.
+    public synchronized void again() {
+        hit();
+    }
+}
+
+// Each box has a lock of its own, and all of them are made on one line.
+final class Box {
+    private final Object own = new Object(); // MAP 5.4 To verify, rests on: it is one lock and not several made at the same place; 5.4 To verify, rests on: it is one lock and not several made at the same place
+
+    void fill() {
+        synchronized (own) {
+            System.out.flush();
+        }
+    }
+}

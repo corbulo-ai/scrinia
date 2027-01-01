@@ -1,0 +1,147 @@
+Go, a small service. main is the entry. After MAP a line says which kinds have a candidate there, written from the
+program; what the graph does not show is MISSED.
+Group: Ways in; Checks and secrets; At the same time; To and from outside; Side by side, and the end; Contracts; Settings, programs, delivery; The rest of the code
+In a file that takes no mark, or with no line: MAP Dockerfile:1 program build behind; Dockerfile:3 program 1; task Subscribe behind; task WithTimeout behind
+-- go.mod --
+module example.com/shop
+
+go 1.25
+
+require github.com/nats-io/nats.go v1.37.0 // MAP library go behind
+-- .github/workflows/ci.yml --
+name: ci # MAP setting name behind
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: go build ./... # MAP workflow build
+-- Dockerfile --
+FROM golang:1.25 AS build
+RUN go build -o /shop .
+FROM alpine:3.20
+COPY --from=build /shop /shop
+ENV MODE=fast
+CMD ["/shop"]
+-- main.go --
+package main
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"flag"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/nats-io/nats.go"
+)
+
+const limit = 10 // MAP alike limit behind
+
+var level = flag.String("level", "low", "how much is logged") // MAP setting level; program go
+
+type app struct {
+	db   *sql.DB
+	bus  *nats.Conn
+	mu   sync.Mutex // MAP lock mu
+	stop chan struct{} // MAP channel stop
+	runs int
+}
+
+func init() { // MAP file init#1; built-text init#1 behind; program init#1; function init#1 behind
+	os.MkdirAll("/tmp/shop", 0o755)
+}
+
+func main() { // MAP service-call main; program-end main; program main; function main
+	a := &app{stop: make(chan struct{})} // MAP channel work
+	http.HandleFunc("POST /finish", a.finish) // MAP route /finish
+	http.HandleFunc("GET /notes", a.notes) // MAP route /notes
+	a.bus.Subscribe("orders", a.ordered)
+	go a.work() // MAP task work
+	time.AfterFunc(time.Minute, a.sweep) // MAP task sweep
+	if os.Getenv("MODE") == "" { // MAP setting MODE
+		os.Exit(1)
+	}
+	defer func() { // MAP program-end func1; function func1
+		if r := recover(); r != nil {
+			println("failed")
+		}
+	}()
+	http.ListenAndServe(":8080", nil) // MAP route  serves a handler set elsewhere>
+}
+
+func (a *app) finish(w http.ResponseWriter, r *http.Request) { // MAP message finish; bytes finish; built-text finish; function finish
+	if !signed([]byte(r.Header.Get("X-Sign")), a.key()) {
+		http.Error(w, "no", http.StatusForbidden)
+		return
+	}
+	var o order
+	if err := json.NewDecoder(r.Body).Decode(&o); err != nil {
+		return
+	}
+	a.bus.Publish("finished", []byte("done "+o.ID+"\n"))
+	a.db.Exec("UPDATE " + o.Table + " SET done = true")
+}
+
+type order struct{ ID, Table string } // MAP line ID
+
+func (a *app) notes(w http.ResponseWriter, r *http.Request) { // MAP file notes; bytes notes; built-text notes; text-test notes; alike notes behind; function notes
+	name := r.FormValue("name")
+	if strings.HasPrefix(name, "..") {
+		return
+	}
+	f, err := os.Open(filepath.Clean(name))
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	io.Copy(w, f)
+}
+
+func (a *app) ordered(m *nats.Msg) { // MAP text-test ordered behind; function ordered behind MISSED job ordered
+	n, _ := strconv.Atoi(string(m.Data))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.runs += n
+}
+
+func (a *app) work() { // MAP alike work behind; function work behind
+	<-a.stop
+}
+
+func (a *app) sweep() { // MAP service-call sweep; built-text sweep; function sweep behind
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", "http://example.com/", nil)
+	http.DefaultClient.Do(req)
+}
+
+func (a *app) key() []byte { // MAP secret key; function key behind
+	b := make([]byte, 16)
+	rand.Read(b)
+	return b
+}
+
+func signed(mac, want []byte) bool { return hmac.Equal(mac, want) } // MAP check signed; signature signed; function signed behind
+
+type sized interface{ size() int } // MAP alike sized
+
+type box struct{ v int }
+
+type bag struct{ v int }
+
+func (b *box) size() int { return b.v } // MAP function size behind
+
+func (b *bag) size() int { return b.v * limit } // MAP alike size; function size behind
+
+// Nothing calls it.
+func dead(s sized) int { return s.size() } // MAP function dead behind

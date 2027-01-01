@@ -1,0 +1,11 @@
+{
+  "number": "5.4",
+  "statement": "Locks are taken in one order everywhere.",
+  "lists": ["places"],
+  "place": "place",
+  "functions": ["events.rows.owner"],
+  "conditions": [
+    { "text": "it is taken only where the graph knows", "field": "events.complete", "is": "false" },
+    { "text": "it is one lock and not several made at the same place", "field": "events.rows.events.exact", "is": "false" }
+  ]
+}

@@ -1,0 +1,11 @@
+# rule 102: Code that runs on every block cannot stop the chain, and its work has a limit.
+# kind: proof
+# names: none
+# limits: The proof is of the first half: no way leads to a call that never returns (panic, exit). A panic from an index, nil or a division is not in it; `prove` adds its own checks of these. That the framework catches a panic of a single part is not known to it.
+# limits: Most rows came out Not finished within 20 s a place (the calls of a chain framework are wide); narrow with in: to one module and give a place more time. EndBlockers that a module only registers may be missing from the list.
+# limits: The second half is only listed: a loop under `loops` whose rounds is not a limit grows with what `over` holds; loops in called functions are not in the list.
+{ hooks: functions(entry: BlockHook) { total complete rows(first: 200) { name place
+    never_stops: then(effect: [NoReturn], claim: SomePath) { result witness gaps { reason place } }
+    loops { total complete rows { region counted rounds { is } over { place op callee { name } } } } } }
+  proposer: functions(entry: Proposer) { total complete rows(first: 200) { name place
+    never_stops: then(effect: [NoReturn], claim: SomePath) { result witness gaps { reason place } } } } }

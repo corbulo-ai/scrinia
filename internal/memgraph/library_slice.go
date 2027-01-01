@@ -31,6 +31,7 @@ import (
 type sliceFacts struct {
 	lines      readOnce[siteLines]
 	bodies     readOnce[siteBodies]
+	told       readOnce[siteBodies] // the calls of which the library's source says all (toldBySummary)
 	conditions readOnce[conditionFacts]
 	entries    readOnce[entryFacts]
 }

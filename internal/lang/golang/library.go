@@ -108,8 +108,10 @@ func (p *plan) libModule(importer *module, sel selection) (*module, error) {
 			return nil, nil
 		}
 		disk, err := lang.HeldDir(p.lang.libs.Held, libraryEcosystem, mod, ver)
-		if err != nil {
-			return nil, err
+		if err != nil { // it names no directory, so it is held nowhere: planned all the same, and the fetch list says why it is not fetched
+			p.planned.Record(planned)
+			p.libMods[id] = nil
+			return nil, nil
 		}
 		if hash, ok, err = lang.HeldHash(disk); err != nil {
 			return nil, err

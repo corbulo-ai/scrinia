@@ -1,0 +1,10 @@
+# rule 139: What is stored is also read where it should decide something.
+# kind: graph
+# (must and never stand only at `then`, on the paths of one function; this compares the lists of who writes and who reads a column. A column with writers, and with no reader and no filter, breaks the rule)
+# names: none
+# limits: "no reader" is only shown where `readers` and `filters` are complete; one statement built at run time in the repository leaves all columns open.
+# limits: which decision a column should take part in is not in the code: a column that is read somewhere, but not where it matters, is not found. Columns read by another program are listed as unread.
+{ storeFields { total complete gaps { reason place read } rows(first: 1000) { qualifiedName type flags
+    writers { total complete rows(first: 5) { place owner { name } } }
+    readers { total complete rows(first: 5) { place owner { name } } }
+    filters: uses(role: [Key, Filter, Order]) { total complete rows(first: 5) { place owner { name } } } } } }

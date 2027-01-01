@@ -112,6 +112,10 @@ func (vf *valueFlow) bindGroup(g *vfGroup, tf *fnInfo, shift uint32, src int32, 
 		g.binds = append(g.binds, vfGroupBind{callee: callee, pos: pos, j: slot[s]})
 		own.bind(pos, int64(slot[s]), candidate)
 	})
+	for _, si := range g.sites { // the calls of a group may name other parameters
+		s := &vf.sites[si]
+		namedBindings(s.f, s.i, sh, tf, shift, func(j, op uint32) { vf.intoNamed(vf.groupArg(g, j), tf, op) })
+	}
 	if tf.recv != model.NoIndex {
 		// the receiver: a method expression's first argument, else the call's receiver operand (as bind)
 		j, ok := uint32(0), shift == 1 && len(sh.args) > 0

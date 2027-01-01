@@ -61,8 +61,10 @@ type lock struct {
 			Git      string `toml:"git"`
 			URL      string `toml:"url"`
 			Path     string `toml:"path"`
-			Editable string `toml:"editable"`
-			Virtual  string `toml:"virtual"`
+			// Directory is a project that is installed from its directory
+			Directory string `toml:"directory"`
+			Editable  string `toml:"editable"`
+			Virtual   string `toml:"virtual"`
 		} `toml:"source"`
 		Sdist *struct {
 			URL  string `toml:"url"`
@@ -128,8 +130,8 @@ func (l *lock) registry(raw []byte) []locked {
 	return out
 }
 
-// remote are the lock's packages installed from a git repository or an archive URL, by PEP 503 name: where each
-// comes from. They have no registry version; the project itself and a path or editable source are the checkout's.
+// remote are the lock's packages installed from a git repository, an archive URL or a path outside the project, by PEP 503 name:
+// where each comes from. They have no registry version; the project itself and a path inside it are the checkout's.
 func (l *lock) remote() map[string]string {
 	out := map[string]string{}
 	for _, p := range l.Package {
@@ -138,9 +140,20 @@ func (l *lock) remote() map[string]string {
 			out[NormalizedName(p.Name)] = withheld.WithoutCredentials(p.Source.Git)
 		case p.Source.URL != "":
 			out[NormalizedName(p.Name)] = withheld.WithoutCredentials(p.Source.URL)
+		default:
+			for _, at := range []string{p.Source.Path, p.Source.Directory, p.Source.Editable} {
+				if outside(at) {
+					out[NormalizedName(p.Name)] = at
+				}
+			}
 		}
 	}
 	return out
+}
+
+// outside reports whether a path that a lockfile names leads out of the directory the lockfile is in.
+func outside(at string) bool {
+	return strings.HasPrefix(at, "../") || at == ".." || strings.HasPrefix(at, "/")
 }
 
 // declared is one requirement the project states: its PEP 508 text (without credentials) and the group it is declared in; file and line
@@ -164,7 +177,7 @@ type manifests struct {
 	declared []declared
 	locked   []locked
 	byName   map[string][]locked // the locked packages of each PEP 503 normalized name
-	remote   map[string]string   // uv.lock's packages from a git repository or an archive URL (lock.remote)
+	remote   map[string]string   // the lockfiles' packages that no registry has: where each comes from (lock.remote)
 }
 
 // manifestReading is the last reading of a unit's manifests, kept by the files' hash: the kit asks Dependency once
@@ -333,6 +346,14 @@ func readRootManifests(file func(name string) ([]byte, bool)) (m *manifests, ok 
 	m.readable = true
 	m.locked = mergeLocks(lk.registry(l), poetry, pipfile, pinned)
 	m.remote = lk.remote()
+	poetryRaw, _ := file(poetryLock)
+	for _, of := range []map[string]string{poetryRemote(poetryRaw), pipfileRemote(pipRaw), requirementsRemote(m.declared)} {
+		for name, from := range of {
+			if _, seen := m.remote[name]; !seen {
+				m.remote[name] = from
+			}
+		}
+	}
 	for _, p := range m.locked {
 		n := NormalizedName(p.name)
 		m.byName[n] = append(m.byName[n], p)

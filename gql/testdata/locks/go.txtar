@@ -1,0 +1,214 @@
+Several locks of one object and of the objects it holds, taken in one function: each has its own ways to its release.
+-- go.mod --
+module example.com/m
+
+go 1.22
+-- m.go --
+package m
+
+import (
+	"errors"
+	"os"
+	"sync"
+)
+
+type inner struct {
+	mu sync.RWMutex
+	n  int
+}
+
+type box struct {
+	mu, second sync.Mutex
+	in         *inner
+	n          int
+}
+
+func (b *box) ensure() error {
+	if b.n > 3 {
+		return errors.New("n")
+	}
+	return nil
+}
+
+// the first is given back on every way, the second too
+func (b *box) snapshot() (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.ensure(); err != nil {
+		return 0, err
+	}
+	n := b.n
+	if b.in != nil {
+		b.in.mu.RLock()
+		n += b.in.n
+		b.in.mu.RUnlock()
+	}
+	return n, nil
+}
+
+// the first is never given back, the second always
+func (b *box) leaves() int {
+	b.mu.Lock()
+	n := b.n
+	if b.in != nil {
+		b.in.mu.Lock()
+		n += b.in.n
+		b.in.mu.Unlock()
+	}
+	return n
+}
+
+// the second is given back twice, the first never
+func (b *box) crossed(x bool) {
+	b.mu.Lock()
+	b.second.Lock()
+	if x {
+		b.second.Unlock()
+		return
+	}
+	b.second.Unlock()
+}
+
+// the first is never given back; the second is taken and given back again and again, every time on every way
+func (b *box) often() {
+	b.mu.Lock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+	b.second.Lock()
+	b.n++
+	b.second.Unlock()
+}
+
+func same(m *sync.Mutex) *sync.Mutex { return m }
+
+// one helper gives both locks: each is its own
+func (b *box) helped() {
+	first, other := same(&b.mu), same(&b.second)
+	first.Lock()
+	other.Lock()
+	b.n++
+	other.Unlock()
+}
+
+// both go through one helper, and only what it gives for the second is given back
+func (b *box) through() {
+	first, other := &b.mu, &b.second
+	first.Lock()
+	other.Lock()
+	same(first)
+	same(other).Unlock()
+}
+
+// the first is never given back; the other is taken and given back again and again, every time on every way
+func turns(first, other *sync.Mutex) {
+	first.Lock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+	other.Lock()
+	other.Unlock()
+}
+
+// each comes back from one helper, and the second is given back by its own name
+func named(first, other *sync.Mutex) {
+	a, b := same(first), same(other)
+	a.Lock()
+	b.Lock()
+	other.Unlock()
+}
+
+func give(m *sync.Mutex) { m.Unlock() }
+
+func (b *box) given() {
+	b.mu.Lock()
+	b.second.Lock()
+	give(&b.second)
+}
+
+func two(p, q *box) {
+	p.mu.Lock()
+	q.mu.Lock()
+	p.n += q.n
+	q.mu.Unlock()
+}
+
+// two files of one function: the first is closed on every way, the second on none
+func files(a, b string) error {
+	f, err := os.Open(a)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	g, err := os.Open(b)
+	if err != nil {
+		return err
+	}
+	_, err = g.Stat()
+	return err
+}
+
+func Open() {
+	b := &box{in: &inner{}}
+	c := &box{in: &inner{}}
+	b.snapshot()
+	b.leaves()
+	b.crossed(true)
+	b.often()
+	b.helped()
+	b.through()
+	turns(&b.mu, &b.second)
+	named(&b.mu, &b.second)
+	b.given()
+	two(b, c)
+	files("a", "b")
+}

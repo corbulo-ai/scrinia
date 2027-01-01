@@ -1,0 +1,10 @@
+# rule 38: A temporary file or folder is ours alone: nobody can foresee its name or create it first.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks that no name is put together under os.TempDir by hand; os.CreateTemp and os.MkdirTemp, listed under made, are right.
+# limits: a written-out "/tmp" is only listed where the literal is exactly that; longer paths ("/tmp/x") have to be searched on their own. Go only.
+# checked: on one repository, nothing was read, for it had no locations.
+{ folder: ops(callee: ["os.TempDir"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place
+    never_own_name: then(callee: ["os.Create", "os.OpenFile", "os.WriteFile", "os.Mkdir", "os.MkdirAll"], match: Exact, same: Result, claim: SomePath) { result witness } } }
+  made: ops(callee: ["os.CreateTemp", "os.MkdirTemp", "ioutil.TempFile", "ioutil.TempDir"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { place owner { name } } }
+  literals: ops(op: [Literal], literal: "/tmp") { total complete rows(first: 100) { place owner { name } } } }

@@ -1,6 +1,9 @@
 package typescript
 
-import "strings"
+import (
+	"maps"
+	"strings"
+)
 
 // Narrowed library declarations (the declarations the repository's imports bind and the declarations
 // their signatures name). A library file — a held dependency's, or third-party code of the checkout — is declared
@@ -28,6 +31,17 @@ type needScope struct {
 	need     map[string]bool        // names needed of the scope
 	byName   map[string][]*libPiece // the pieces waiting for a name
 	declares map[string]bool        // every name a piece of the scope declares, kept or not
+	// all: every name the repository's files hold (libNeeds.selects) is needed too, but for those in except (names a
+	// module re-exporting this one whole declares itself). Said once, not name by name: the repository's identifiers
+	// times the library files its code can reach were most of the plan's time and memory on Mattermost
+	// (565 libraries), for a few names each file declares.
+	all    bool
+	except map[string]bool
+}
+
+// needs reports whether name is needed of the scope, selects being the names the repository's files hold.
+func (sc *needScope) needs(name string, selects map[string]bool) bool {
+	return sc.need[name] || sc.all && selects[name] && !sc.except[name]
 }
 
 func newNeedScope() *needScope {
@@ -56,11 +70,10 @@ type libNeeds struct {
 	// selects are the names the repository's own files hold: a member it may select (of a class, an interface or a
 	// namespace a kept piece declares) is kept when one names it.
 	selects map[string]bool
-	// allSelects are the library files of which every name of selects was wanted (wantSelects), wholeIdents the
-	// (repository file, library file) pairs of which every identifier of the repository file was (wantIdents): wanting
-	// a name of a file a second time changes nothing (wantExport), so each is wanted once, not once per importing
-	// fact and configuration (on cal.com, 80% of a 4.8-minute plan was the same names wanted again).
-	allSelects  map[int]bool
+	// wholeIdents are the (repository file, library file) pairs of which every identifier of the repository file was
+	// wanted (wantIdents): wanting a name of a file a second time changes nothing (wantExport), so each is wanted once,
+	// not once per importing fact and configuration (on cal.com, 80% of a 4.8-minute plan was the same names wanted
+	// again).
 	wholeIdents map[[2]int]bool
 	queue       []needed
 	parent      map[*libPiece]*libPiece // a clause's specifier → its clause; a namespace's statement → the namespace
@@ -69,11 +82,14 @@ type libNeeds struct {
 	// wants counts the names importers asked of library files (wantExport calls): the needs' work, linear in the
 	// library files and the names asked of each, not in the configurations resolving them (TestLibraryNeedsGrowth).
 	wants int64
+	// selectsAsked counts the names looked at where every name of selects is needed: those the file declares, whatever
+	// the repository holds (TestLibraryNeedsOfUndeclaredNames).
+	selectsAsked int64
 }
 
 func newLibNeeds(whole bool) *libNeeds {
 	return &libNeeds{whole: whole, global: newNeedScope(), files: map[int]*needScope{}, stars: map[int][]int{}, selects: map[string]bool{},
-		allSelects: map[int]bool{}, wholeIdents: map[[2]int]bool{}, starred: map[int][]*libPiece{}, provides: map[int]bool{},
+		wholeIdents: map[[2]int]bool{}, starred: map[int][]*libPiece{}, provides: map[int]bool{},
 		parent: map[*libPiece]*libPiece{}, pieces: map[int][]*libPiece{}, dirty: map[int]bool{}}
 }
 
@@ -108,7 +124,7 @@ func (n *libNeeds) want(f int, name string) {
 func (n *libNeeds) wantExport(f int, name string) {
 	n.wants++
 	sc := n.scope(f)
-	if sc.need[name] {
+	if sc.needs(name, n.selects) {
 		return
 	}
 	n.want(f, name)
@@ -119,16 +135,51 @@ func (n *libNeeds) wantExport(f int, name string) {
 	}
 }
 
-// wantSelects makes every name the repository's files hold (selects) needed of library file t by an importer
-// (wantExport), once: selects is complete before the first library file is read (plan.seedNeeds).
-func (n *libNeeds) wantSelects(t int) {
-	if n.allSelects[t] {
-		return
+// wantSelects makes every name the repository's files hold (selects) needed of library file t by an importer, as a
+// wantExport of each would: selects is complete before the first library file is read (plan.seedNeeds).
+func (n *libNeeds) wantSelects(t int) { n.wantSelectsBut(t, nil) }
+
+// wantSelectsBut is wantSelects without the names in except. What t does not declare is needed of the modules it
+// re-exports whole. A second call changes something only when it leaves out fewer names, so a cycle of re-exports ends.
+func (n *libNeeds) wantSelectsBut(t int, except map[string]bool) {
+	sc := n.scope(t)
+	if sc.all {
+		both := map[string]bool{}
+		for x := range sc.except {
+			if except[x] {
+				both[x] = true
+			}
+		}
+		if len(both) == len(sc.except) {
+			return
+		}
+		except = both
 	}
-	n.allSelects[t] = true
-	for x := range n.selects {
-		n.wantExport(t, x)
+	sc.all, sc.except = true, except
+	for name := range sc.byName { // the names pieces wait for: any other one keeps nothing
+		n.selectsAsked++
+		if n.selects[name] && !except[name] {
+			n.want(t, name)
+		}
 	}
+	for _, u := range n.stars[t] {
+		n.wantSelectsBut(u, n.undeclared(sc))
+	}
+}
+
+// undeclared is what a module that the file of sc re-exports whole is not asked for when every name of selects is
+// needed of sc: the names left out of sc and those its file declares.
+func (n *libNeeds) undeclared(sc *needScope) map[string]bool {
+	out := maps.Clone(sc.except)
+	if out == nil {
+		out = map[string]bool{}
+	}
+	for name := range sc.declares {
+		if n.selects[name] {
+			out[name] = true
+		}
+	}
+	return out
 }
 
 // wantIdents makes ids, every identifier of repository file f, needed of library file t by an importer (wantExport),
@@ -201,6 +252,9 @@ func (n *libNeeds) star(f, t int) {
 			n.wantExport(t, name)
 		}
 	}
+	if sc.all {
+		n.wantSelectsBut(t, n.undeclared(sc))
+	}
 }
 
 // keptIdents are the identifiers the kept pieces of library file f hold that name no other module's export: what f
@@ -266,7 +320,7 @@ func (n *libNeeds) index(pieces []*libPiece, parent *libPiece) {
 		sc := n.scopeOf(p)
 		keep := n.whole || p.always
 		for _, name := range p.names {
-			keep = keep || sc.need[name]
+			keep = keep || sc.needs(name, n.selects)
 		}
 		if keep {
 			n.keep(p)
@@ -356,7 +410,7 @@ func (n *libNeeds) settle() {
 func (n *libNeeds) release() {
 	n.global, n.files, n.stars, n.selects, n.parent = newNeedScope(), map[int]*needScope{}, map[int][]int{}, map[string]bool{}, map[*libPiece]*libPiece{}
 	n.starred, n.provides = map[int][]*libPiece{}, map[int]bool{}
-	n.allSelects, n.wholeIdents = map[int]bool{}, map[[2]int]bool{}
+	n.wholeIdents = map[[2]int]bool{}
 	var drop func(ps []*libPiece)
 	drop = func(ps []*libPiece) {
 		for _, p := range ps {

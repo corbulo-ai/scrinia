@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/lang/npm"
 	"github.com/corbulo-ai/scrinia/internal/model"
@@ -31,6 +32,7 @@ const defaultLabel = "default"
 // plan is the resolve plan of one run.
 type plan struct {
 	lang       *Language
+	lim        *capacity.Limits
 	files      []lang.File
 	byPath     map[string]int
 	headers    []*header // nil for a manifest or a file whose parse failed
@@ -42,7 +44,8 @@ type plan struct {
 	res        []map[int][]outcome // per configuration: file → the outcome of each of its facts
 	units      []*unit
 	unitOf     map[[2]int]int          // (configuration, file) → unit
-	declared   map[exportOf][]node     // the modules an export's re-exports lead to (declarersOf)
+	declared   map[exportOf][]exportOf // the declarations an export's re-exports lead to (declarersOf)
+	typeNames  map[exportOf][]exportOf // the declarations a declaration's types name (namedTypes)
 	owner      map[int]int             // file → the configuration whose unit publishes it
 	others     []string                // config files that are no project (neither default-named nor referenced)
 	explain    *explainTarget          // the -explain target, when the run explains one
@@ -50,7 +53,9 @@ type plan struct {
 	std        []stdScope              // per configuration: the Standard types its program sees
 	configKeys []run.Key               // per configuration: what its units read of the manifests (configHash)
 	mainFile   map[int]bool            // entry modules (their init is RoleMain)
+	unimported map[int]map[string]bool // file → what it exports that only code outside can load (findUnimported)
 	outside    map[int]map[string]bool // per file: the export names reachable from a published package entry
+	requested  map[int]map[string]bool // file → the names it exports that a request calls (remoteDirective); allNames: each
 	// Library files (plan_library.go): the files after the first census are library files a resolution reached,
 	// each with its package, the byte ranges narrowing overwrites and the digest of its narrowed content.
 	src      lang.Source
@@ -59,14 +64,15 @@ type plan struct {
 	libPkg   map[int]*libPackage
 	libWipes map[int][]span
 	libHash  map[int][32]byte
-	repoIDs  map[int][]string // per repository file, its identifiers, read while library needs settle (repoIdents)
-	probed   map[[2]int]bool  // (configuration, library file) whose export * from pieces were resolved (probeStars)
-	refOwned []map[int]bool   // per configuration: the include selections of the projects it references
+	ahead    map[string]*readPieces // library files read ahead and not loaded yet (readAhead)
+	repoIDs  map[int][]string       // per repository file, its identifiers, read while library needs settle (repoIdents)
+	probed   map[[2]int]bool        // (configuration, library file) whose export * from pieces were resolved (probeStars)
+	refOwned []map[int]bool         // per configuration: the include selections of the projects it references
 }
 
 // newPlan builds the plan: manifests, configurations, membership with import closures, resolutions, the graph and
 // its components.
-func newPlan(ctx context.Context, l *Language, files []lang.File, parsed []run.Result, src lang.Source) (*plan, error) {
+func newPlan(ctx context.Context, l *Language, files []lang.File, parsed []run.Result, src lang.Source, lim *capacity.Limits) (*plan, error) {
 	m, err := readManifests(ctx, files, src)
 	if err != nil {
 		return nil, err
@@ -74,8 +80,8 @@ func newPlan(ctx context.Context, l *Language, files []lang.File, parsed []run.R
 	m.lib = newLibraries(m, src, l.libs, l.checkout)
 	// the plan's own copies: library files are appended to them, never to the caller's
 	files = append([]lang.File(nil), files...)
-	p := &plan{lang: l, files: files, byPath: map[string]int{}, headers: make([]*header, len(files)),
-		failed: make([]string, len(files)), m: m, unitOf: map[[2]int]int{}, declared: map[exportOf][]node{}, owner: map[int]int{},
+	p := &plan{lang: l, lim: lim, files: files, byPath: map[string]int{}, headers: make([]*header, len(files)),
+		failed: make([]string, len(files)), m: m, unitOf: map[[2]int]int{}, declared: map[exportOf][]exportOf{}, typeNames: map[exportOf][]exportOf{}, owner: map[int]int{},
 		src: src, census: len(files), needs: newLibNeeds(l.libs != nil && l.libs.Whole), libPkg: map[int]*libPackage{},
 		libWipes: map[int][]span{}, libHash: map[int][32]byte{}, repoIDs: map[int][]string{}, probed: map[[2]int]bool{}}
 	for i, f := range files {
@@ -100,6 +106,7 @@ func newPlan(ctx context.Context, l *Language, files []lang.File, parsed []run.R
 	if err := p.settleLibraries(ctx); err != nil {
 		return nil, err
 	}
+	p.rememberLibraries()
 	p.buildAmbients() // before the units: a file's body typing reads the global types the configuration's scripts declare
 	p.buildUnits()
 	for ci := range p.configs {
@@ -107,6 +114,7 @@ func newPlan(ctx context.Context, l *Language, files []lang.File, parsed []run.R
 		p.configKeys = append(p.configKeys, p.configHash(ci))
 	}
 	p.findEntries()
+	p.findUnimported()
 	p.rootsOfOutputs()
 	return p, nil
 }

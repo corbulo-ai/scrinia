@@ -1,0 +1,7 @@
+# rule 120: In each state only what is allowed there happens: a message is accepted, or a function run, only in its phase and time.
+# kind: proof
+# names: the callees are phase checks: whenPaused and whenNotPaused are OpenZeppelin's, the others are of an example (Lido). Put in the repository's own (whenOpen, onlyInPhase, _checkState). Narrow the functions with in: to those that belong to a phase.
+# limits: It proves that some phase is asked on every way, not that it is the right one. A phase tested inline (require(block.timestamp < end)) comes out Broken: read callerTests, whose `where` parts are the inline tests. Functions that are allowed in every state come out Broken too. Solidity only.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ phased: functions(entry: Exported, language: "Solidity", stateEffect: [Mutating, Payable]) { total complete rows(first: 1000) { name place callerTests { complete text }
+    must_ask_phase: then(callee: ["whenNotPaused", "whenPaused", "whenResumed", "_checkResumed", "_whenNotStopped"], match: EndsWith, claim: EveryPath) { result witness } } } }

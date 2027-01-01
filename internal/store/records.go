@@ -91,7 +91,8 @@ const (
 	// StubExact: the stub is of the required version.
 	StubExact
 	// StubSameMajor: another version of the required major line: a catalogue rule of the callee is applied and its
-	// rows marked (model.LibVersionAssumed); a callee with no rule is Open (StubVersion).
+	// rows marked (model.LibVersionAssumed); a callee with no rule is Open (StubVersion), unless
+	// it is of the language's own library, which keeps its functions through a major line.
 	StubSameMajor
 )
 

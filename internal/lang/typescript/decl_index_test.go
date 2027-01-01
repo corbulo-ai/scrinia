@@ -3,12 +3,14 @@ package typescript
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
+	"github.com/corbulo-ai/scrinia/internal/translate/treesitter"
 )
 
 // analyzed is the module of source src (a TypeScript file with no imports), as the declaration walk leaves it.
@@ -54,4 +56,53 @@ func TestModuleDeclLookupsGrowLinearly(t *testing.T) {
 	for _, n := range []int{32, 64} {
 		require.LessOrEqual(t, float64(work(2*n)), 2.2*float64(work(n)), "declarations read at %d vs %d classes", 2*n, n)
 	}
+}
+
+// TestReadingGrowsLinearly: a module of many comments and exported functions is read in work that grows with its size: no question of one
+// function or one node goes through the others (counted work, never time).
+func TestReadingGrowsLinearly(t *testing.T) {
+	l, err := NewWithoutArtifacts()
+	require.NoError(t, err)
+	type work struct{ calls, siblings, groups int64 }
+	of := func(n int) (w work) {
+		var src strings.Builder
+		for i := range n {
+			fmt.Fprintf(&src, "// a comment\n/** says what f%d does */\nexport function f%d(a: number) { return () => a + %d; }\n", i, i, i)
+		}
+		before := runtime.NumCgoCall()
+		tr, err := treesitter.Parse(t.Context(), l.grammars.of(DialectTypeScript), []byte(src.String()))
+		require.NoError(t, err)
+		wk := &walker{t: tr}
+		require.Len(t, tr.Root().NamedChildren(), 3*n)
+		require.Len(t, wk.named(tr.Root()), n)
+		w.calls = runtime.NumCgoCall() - before
+		require.NoError(t, tr.Close())
+
+		m := analyzed(t, src.String())
+		docs := 0
+		for i := range m.decls {
+			if d := &m.decls[i]; d.kind == model.DeclCallable && d.node != noNode && d.sub == uint8(model.CallableFunction) {
+				if c := m.s.docComment(d.node); c != noNode {
+					require.Equal(t, "/** says what "+d.name+" does */", m.s.text(c))
+					docs++
+				}
+			}
+		}
+		require.Equal(t, n, docs)
+		require.Len(t, m.esAt, n)
+		x, held := m.index(), 0
+		for top, g := range x.groups {
+			for _, i := range g {
+				require.Equal(t, top, m.top(i))
+			}
+			held += len(g)
+		}
+		require.Equal(t, len(x.order), held)
+		w.siblings, w.groups = m.s.siblingReads.Load(), int64(held)
+		return w
+	}
+	small, large := of(50), of(200)
+	require.LessOrEqual(t, large.calls, small.calls+3*150+20, "calls into the parser: one for each node that is looked at, and one for all children of a node")
+	require.LessOrEqual(t, large.siblings, 5*small.siblings+20)
+	require.LessOrEqual(t, large.groups, 5*small.groups)
 }

@@ -1,0 +1,14 @@
+# Who changes and who reads each field of one shared type, and under which lock?
+# words: shared state type struct class cache store session race lock mutex field reads writes object map concurrent
+# next: put the last parts of the type's name in the place of store.Orders: a store, a cache, a queue, a session.
+# read: each use is one line: what is done, the function, the place, the locks held there, by a caller too (R: a read lock), the source.
+# read: `-` means that no lock is known there, and not that there is none. Read the callers of the function first.
+# read: compare the lines of one field. The one without the lock that the others hold is the suspect.
+# read: `changes inside`: a map or list that was read is changed there (`m[k] = v`, `append`, `delete`). Such a line stands under `readers`.
+# trap: a method that changes it (`list.append`, `Map.put`, `push`) is a call, and its line says `reads`: look at the source.
+# trap: the graph knows locks in Go, Java, Python, Ruby, Rust, C and C++. In TypeScript, JavaScript and Solidity the column is always `-`: there an `await` or a call to another contract lets others in.
+# next: two functions differ? Ask who calls both: { a: function(name: "Orders.Status") { function { callers { complete rows { place owner { name heldAtEntry { objects { name } } } } } } } b: function(name: "Orders.Cancel") { function { callers { complete rows { place owner { name heldAtEntry { objects { name } } } } } } } }
+{ types(named: "store.Orders", match: EndsWith) { total complete rows { name place fields { total complete rows(first: 100) { name place
+    writers { total complete rows(first: 200) { ...use } }
+    readers { total complete rows(first: 200) { ...use } } } } } } }
+fragment use on Op { place op changesInside owner { name heldAtEntry { read objects { name } } } heldLocks { read objects { name } } }

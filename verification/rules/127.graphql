@@ -1,0 +1,8 @@
+# rule 127: "Done" is reported only when every item is done.
+# kind: proof
+# names: none; sync.WaitGroup.Done is of the Go library. Put in the repository's own report of being done (setStatus, Progress.Finish) for jobs that keep a state.
+# limits: It proves the order only: after the report no work on a database, file or network follows in the function. That an item which failed is counted as failed is not asked. A deferred Done runs last: its row (`mode`) says nothing about the code below it.
+# limits: Work in functions that the function starts beside it is not seen as work after the report. Go only.
+# limits: On stash most rows came out Not finished within 20 s a place.
+{ done: ops(callee: ["sync.WaitGroup.Done"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place mode owner { name }
+    never_work_after: then(effect: [Store, File, Network, Publish], claim: SomePath) { result witness gaps { reason place } } } } }

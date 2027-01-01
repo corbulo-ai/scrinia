@@ -230,6 +230,55 @@ func TestSummaryPackageRuledAtItsVersion(t *testing.T) {
 	require.Equal(t, catalog.Versions{Min: "v3.0.0", Max: "v3.0.0"}, p.Entries[0].Versions)
 }
 
+// A rule that says of a callee what its effect is and nothing else leaves the rest to the callee's summary, whose own
+// effects do not count: a log call is no file write because its library reports a failure to a file.
+func TestSummaryPackageBesideAnEffectRule(t *testing.T) {
+	t.Parallel()
+	cat, err := catalog.New(&catalog.Package{ID: 7, Name: "lib", Entries: []catalog.Entry{
+		catalog.Rule(catalog.Fn("example.com/lib", "F"), catalog.Entry{Labels: []model.LabelKind{model.LabelLog}}),
+		catalog.Rule(catalog.Fn("example.com/lib", "G"), catalog.Entry{Labels: []model.LabelKind{model.LabelLog}, Roles: []catalog.OperandRole{{Role: model.EffectData, At: catalog.Arg(0)}}}),
+	}})
+	require.NoError(t, err)
+	sum := func(name string) *lang.LibrarySummary {
+		lib := lang.Library{Ecosystem: "eco", Module: "example.com/lib", Version: "v1.0.0"}
+		return &lang.LibrarySummary{Callable: lang.LibraryCallable{Library: lib, Pkg: "example.com/lib", Name: name}, Params: 1, Results: 1,
+			Flows:   []lang.SummaryFlow{{From: 0, To: 0, How: model.HowDerived}},
+			Effects: []lang.SummaryEffect{{Label: model.LabelFile, Role: model.EffectData, Input: 0}}}
+	}
+	p := summaryPackage([]*lang.LibrarySummary{sum("F"), sum("G")}, cat)
+	require.Len(t, p.Entries, 1)
+	require.Equal(t, "F", p.Entries[0].Callee.Name)
+	require.Empty(t, p.Entries[0].Labels)
+	require.Empty(t, p.Entries[0].Roles)
+	require.Len(t, p.Entries[0].Summary.Flows, 1)
+}
+
+// A rule may say of a callee what its effect is and which argument is what to it, and leave the rest to the callee's summary: a query
+// builder's rule names the text, and the builder that comes back is made of it as the library's code says.
+func TestSummaryPackageBesideRoles(t *testing.T) {
+	t.Parallel()
+	role := []catalog.OperandRole{{Role: model.EffectQuery, At: catalog.Arg(0)}}
+	cat, err := catalog.New(&catalog.Package{ID: 7, Name: "lib", Entries: []catalog.Entry{
+		catalog.Rule(catalog.Fn("example.com/lib", "F"), catalog.Entry{Labels: []model.LabelKind{model.LabelStore}, Roles: role, Beside: true}),
+		catalog.Rule(catalog.Fn("example.com/lib", "G"), catalog.Entry{Roles: role, Beside: true}),
+	}})
+	require.NoError(t, err)
+	lib := lang.Library{Ecosystem: "eco", Module: "example.com/lib", Version: "v1.0.0"}
+	var sums []*lang.LibrarySummary
+	for _, name := range []string{"F", "G"} {
+		sums = append(sums, &lang.LibrarySummary{Callable: lang.LibraryCallable{Library: lib, Pkg: "example.com/lib", Name: name}, Params: 1, Results: 1,
+			Flows:   []lang.SummaryFlow{{From: 0, To: 0, How: model.HowDerived}},
+			Effects: []lang.SummaryEffect{{Label: model.LabelFile, Role: model.EffectData, Input: 0}}})
+	}
+	p := summaryPackage(sums, cat)
+	require.Len(t, p.Entries, 2)
+	for _, e := range p.Entries {
+		require.Empty(t, e.Labels, "the rule's to state")
+		require.Empty(t, e.Roles, "the rule's to state")
+		require.Len(t, e.Summary.Flows, 1)
+	}
+}
+
 // A summary the catalogue cannot state as a rule fails alone: no entry, the summary open (NotBuilt, the catalogue's
 // refusal named), the package built from the others.
 func TestSummaryPackageRefusedRuleFailsAlone(t *testing.T) {

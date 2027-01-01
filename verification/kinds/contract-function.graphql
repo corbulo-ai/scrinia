@@ -1,0 +1,20 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query functions($after: String, $in: String) {
+  functions(in: $in, language: "Solidity", stateEffect: [Mutating, Payable], visibility: [External, Public]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { kind ...function ops(op: [FieldWrite, ElemWrite, GlobalWrite, Store, Append, Call, OpaqueCall]) { total complete rows(first: 10000) { place } } }
+  }
+}
+
+query handed($name: String = "", $in: String = "") {
+  candidate: functions(named: $name, match: EndsWith, in: $in) {
+    total complete
+    rows(first: 10000) {
+      name place stateEffect visibility
+      callerTests { complete text neverReturns missing }
+      ops(op: [FieldWrite, ElemWrite, GlobalWrite, Call, OpaqueCall]) { total complete rows(first: 10000) { place op access { path } callee { name } } }
+    }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

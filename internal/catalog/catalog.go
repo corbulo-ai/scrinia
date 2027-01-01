@@ -282,6 +282,25 @@ type TextLabel struct {
 	Text  string
 }
 
+// LabelsWhere are the labels, in place of the rule's own, of a call whose operand At is read there from one of Variables, the library's own
+// ("c.stderr"): a write to C's stderr is output, and one to another stream changes a file. Or, Absent, of a call that does not pass At: a
+// C++ file stream made with no name opens no file. Or, Fixed, of a call that is given a text written there: a loader given one loads what
+// the program names itself.
+type LabelsWhere struct {
+	At        Endpoint
+	Variables []string
+	Absent    bool
+	Fixed     bool `json:",omitempty"`
+	Labels    []model.LabelKind
+}
+
+// Put is one field a call writes by its name: argument Value into the field named by argument Name, of interface Of of the callee's
+// module.
+type Put struct {
+	Of          string
+	Name, Value uint8
+}
+
 // Entry is one rule keyed by a callee.
 type Entry struct {
 	Callee  Callee
@@ -296,19 +315,28 @@ type Entry struct {
 	// TextLabels are labels a call carries only where an operand is written with one literal text at the call
 	// (TextLabel): the event name a listener registration is given decides which event its handler is for.
 	TextLabels []TextLabel `json:",omitempty"`
-	Events     []Event
-	Wiring     []Wiring
+	// Where, when set, are other labels, for the calls it says (LabelsWhere)
+	Where  *LabelsWhere `json:",omitempty"`
+	Events []Event
+	Wiring []Wiring
 	// Roles are what the callee's operands are to its effect (the path, the data, the query, …); RolesComplete says
 	// every operand that has such a role is listed; RolesVariadic that the last role's input is the callee's variadic
 	// parameter (the role holds for every argument from it).
 	Roles         []OperandRole
 	RolesComplete bool
 	RolesVariadic bool
+	// Beside says that the rule states the callee's effect and what its arguments are to it, and nothing of what it does with them: where the
+	// library's own code is read, what it gives, keeps and calls is that code's to say, which a rule with roles leaves out otherwise.
+	Beside bool `json:",omitempty"`
 	// ModulePaths are the arguments that name a module: a module of the program the language's front end resolves
 	// (Python: a string written as the module's dotted path, or the module itself) is a module object there
 	// (model.SymModule), the same value an import binds. Django's include("app.urls") names the URL configuration
 	// module whose patterns it serves.
 	ModulePaths []Endpoint `json:",omitempty"`
+	// Puts are the fields a call of the callee writes by their name: the value of one argument into the field that the literal
+	// text of another names (fastify's decorate("services", x): server.services is x). The language's front end reads the call
+	// as that write too.
+	Puts []Put `json:",omitempty"`
 	// Contract says a rule of an interface method states what every implementation does: it is stated at a call
 	// through the interface, where no candidate is named (context.Context.Done). Without it an interface method's
 	// rule is its own library implementations' only, and a call through the interface has the dispatch node's rows. On

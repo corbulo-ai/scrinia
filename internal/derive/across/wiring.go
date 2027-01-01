@@ -137,6 +137,7 @@ type wiringItem struct {
 // caller, a callee or state gives, which a reader continues by hops — except a handler that is a parameter of a
 // function callers outside the repository can call (Function.Outside): Open, OutsideCode.
 func (a *fn) wiringItems(calls Calls, lib *Library) []wiringItem {
+	a.rules.calls, a.rules.lib = calls, lib
 	o := &a.b.Ops
 	var out []wiringItem
 	tables := a.tableSyms(lib)
@@ -172,7 +173,7 @@ func (a *fn) wiringItems(calls Calls, lib *Library) []wiringItem {
 		}
 		for _, wr := range rule.Wiring {
 			a.w.Add(1)
-			if wr.Wiring.Kind == catalog.WireRequestParam && wr.Wiring.Target {
+			if wr.Wiring.Kind == catalog.WireRequestParam && (wr.Wiring.Target || wr.Wiring.Handler != nil) {
 				out = append(out, a.paramItem(i, wr, unchecked))
 				continue
 			}
@@ -217,6 +218,18 @@ func (a *fn) wiringItems(calls Calls, lib *Library) []wiringItem {
 			if a.valid(o.B[i]) && !wr.Wiring.DefaultRouter && kind != model.ItemRouter && kind != model.ItemServe && !wr.Wiring.Held {
 				it.routerSlot = 1
 			}
+			if wr.Wiring.Scope == catalog.UseParams {
+				it.noJoin, it.compl = true, model.CompletenessExact
+				out = append(out, it)
+				continue
+			}
+			if wr.Wiring.Scope == catalog.UseUnread {
+				// something in front of routes the call does not name: the rule's note says what
+				it.hasPath, it.raw, it.path, it.noJoin = true, wr.Wiring.Note, "", true
+				it.compl, it.reason = model.CompletenessOpen, model.ReasonNotBuilt
+				out = append(out, it)
+				continue
+			}
 			switch kind {
 			case model.ItemRouter, model.ItemWith:
 				it.sub = model.WiringSubResult
@@ -248,7 +261,21 @@ func (a *fn) wiringItems(calls Calls, lib *Library) []wiringItem {
 				out = a.elementItems(i, wr, it, calls, uncheckedWhy, out)
 				continue
 			}
-			if wr.Wiring.Target && kind == model.ItemUse {
+			if h := wr.Wiring.Handler; !wr.Wiring.Target && h != nil && kind == model.ItemUse && wr.Wiring.Scope == catalog.UseDecorated {
+				// what the call puts in front of the function its handler operand is
+				if slots := a.operandSlots(i, *h, &catalog.Summary{Params: h.Index + 1}); len(slots) == 1 {
+					if x := a.operand(i, slots[0]); a.valid(x) && o.Kind[x] == model.OpFuncRef {
+						it.typ, it.compl = a.callableOf(uint32(x)), model.CompletenessExact
+					}
+				}
+				if it.typ == (model.KeyHash{}) {
+					it.compl, it.reason = model.CompletenessOpen, model.ReasonNotBuilt
+				}
+				it.noJoin = true
+				out = append(out, it)
+				continue
+			}
+			if wr.Wiring.Target && kind == model.ItemUse && wr.Wiring.Scope == catalog.UseDecorated {
 				out = a.decoratedUses(i, it, wr.Wiring, uncheckedWhy, calls.Registered[model.OpIx(i)], out)
 				continue
 			}
@@ -266,11 +293,18 @@ func (a *fn) wiringItems(calls Calls, lib *Library) []wiringItem {
 				it.prefixed = wr.Wiring.PathForm == catalog.PathMethodPrefixed
 				if memberEndpoint(*p) {
 					raw, isConst = a.memberString(i, *p) // a member of an options object written at the call
+					if kind == model.ItemGroup && !isConst {
+						// options without it, or none: the group has no prefix
+						_, found, decided := a.memberWrite(i, *p)
+						isConst = decided && !found || int(p.Index) >= len(a.extra(i))
+					}
 				} else if slots := a.operandSlots(i, *p, &catalog.Summary{Params: p.Index + 1}); len(slots) == 1 {
 					raw, isConst = a.constString(a.operand(i, slots[0]))
 					if !isConst {
 						it.pathOperand, it.pathDynamic = a.operand(i, slots[0]), true
 					}
+				} else if len(slots) == 0 && p.Keyword != "" && a.b.FirstSpread(model.OpIx(i)) < 0 && (kind == model.ItemRouter || kind == model.ItemMount) {
+					isConst, it.noJoin = true, true // a prefix that is given by name or not at all: it has none
 				}
 				if !isConst {
 					it.hasPath, open = false, model.ReasonDynamicName
@@ -346,6 +380,9 @@ func (a *fn) wiringItems(calls Calls, lib *Library) []wiringItem {
 			if skip {
 				continue
 			}
+			if wr.Wiring.MethodsKeyword != "" {
+				methods = kwMethods // Route("/a", a, methods=["POST"])
+			}
 			if tb := wr.Wiring.Table; tb != nil {
 				if slots := a.operandSlots(i, *tb, &catalog.Summary{Params: tb.Index + 1}); len(slots) == 1 {
 					it.tableSlot = slots[0]
@@ -369,7 +406,7 @@ func (a *fn) wiringItems(calls Calls, lib *Library) []wiringItem {
 		}
 	}
 	a.routerMethods(out, calls, lib)
-	return out
+	return a.wrappedHandlers(out)
 }
 
 // itemOperands are the handler operand slots (0: none) and the methods of the items rule wr makes at call op i: one

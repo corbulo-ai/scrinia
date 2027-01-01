@@ -45,10 +45,8 @@ func (w *walker) useTree(n treesitter.Node, prefix []string, count bool, leaf fu
 	case "use_wildcard":
 		row(rUseWildcard)
 		var segs []string
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				segs = w.segments(c)
-			}
+		for _, c := range n.NamedChildren() {
+			segs = w.segments(c)
 		}
 		leaf(n, append(slices.Clone(prefix), segs...), "", true)
 	case "scoped_use_list":
@@ -62,8 +60,8 @@ func (w *walker) useTree(n treesitter.Node, prefix []string, count bool, leaf fu
 		}
 	case "use_list":
 		row(rUseList)
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok && !c.IsError() && !c.IsMissing() && !c.IsExtra() {
+		for _, c := range n.NamedChildren() {
+			if !c.IsError() && !c.IsMissing() && !c.IsExtra() {
 				w.useTree(c, prefix, count, leaf)
 			}
 		}
@@ -91,8 +89,8 @@ func (w *walker) segments(n treesitter.Node) []string {
 
 // attribute is an attribute item's attribute node and its path text.
 func (w *walker) attribute(item treesitter.Node) (treesitter.Node, string, bool) {
-	for i := range item.NamedChildCount() {
-		if c, ok := item.NamedChild(i); ok && w.kind(c) == "attribute" {
+	for _, c := range item.NamedChildren() {
+		if w.kind(c) == "attribute" {
 			name := ""
 			if p, ok := c.NamedChild(0); ok {
 				name = w.text(p)

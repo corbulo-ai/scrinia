@@ -111,6 +111,7 @@ func (gr *Graph) edgeFlags() error {
 		}
 	}
 	gr.bodilessFlags()
+	gr.behindFlags()
 	for _, f := range gr.fns {
 		if f != nil && !f.absent {
 			gr.indirectFlags(f)

@@ -1,0 +1,10 @@
+# rule 202: On shutdown the program takes nothing new, finishes or gives back what is under way, writes its data, ends things in the order they depend on each other, and is not killed before that.
+# kind: proof
+# names: none of a repository; the callees are of the Go library and fiber, add the stop call of another server
+# limits: asks that a program that listens for the stop signal also stops its server gently, and does not end hard after that. A program without a server (a terminal tool listening for a resize) comes out as Broken.
+# limits: that work under way is finished, data written and the order of the ends kept is not asked, nor that the stop is quicker than the time the platform gives. A server that never listens for the signal gives no row.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ told: ops(callee: ["os/signal.Notify", "os/signal.NotifyContext"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_shut: then(callee: ["Server.Shutdown", "App.Shutdown", "App.ShutdownWithContext", "Server.GracefulStop"], match: EndsWith, claim: EveryPath) { result witness }
+    never_killed: then(callee: ["os.Exit", "log.Fatal", "log.Fatalf"], match: Exact, claim: SomePath) { result witness } } }
+  hard: ops(callee: ["os.Exit", "log.Fatal", "log.Fatalf"], match: Exact, op: [Call]) { total complete rows(first: 200) { place owner { name } } } }

@@ -188,6 +188,24 @@ const (
 	EffectFlushes // the buffer whose contents the call writes to what is beneath it
 	// EffectNoSyncOption is a setting of the store the call opens under which no write of that store is synced, where the operand is true.
 	EffectNoSyncOption
+
+	// EffectDocuments says, by its text and with no operand, what the call does to documents of a store it reaches through the
+	// store's client: Insert, Update (written whether or not there is one), Delete or Read; InBody where the request says so in its
+	// body. Beside it, or in a rule of its own for a call that makes one part of the request, EffectTable is the index, EffectKey the
+	// document's id and EffectValue the document.
+	EffectDocuments
+
+	// EffectCommandLine is a text that a shell reads: the shell splits it into a program and its arguments, and does what else the text says
+	// (os.system, exec, a call with shell=True). EffectCommand is a program that is started without one.
+	EffectCommandLine
+	// EffectCode is a text that is compiled or run as a program of some language (eval, new Function, a script given to an
+	// interpreter): what is in it is done.
+	EffectCode
+	// EffectModule names what a loader loads, by a name or a path: the code of what it names is run.
+	EffectModule
+	// EffectQueryPart is a piece of a query's text that a builder puts into it as it is written (a condition, an order, a join, a filter of a
+	// search): no statement of its own, so nothing reads it as one.
+	EffectQueryPart
 )
 
 // Waits reports whether role r says how long the call it is stated of waits, or what limits the calls of what it makes.

@@ -18,7 +18,8 @@ const (
 	// at a time. With a Member its source is a part of that member of operand From (MemberPart)
 	EndIndex
 	// EndRead: the callee reads the source for its own use, and it goes nowhere (To is NoIndex): the declared cell a role
-	// of the rule names below its operand (an http.Client's Timeout, read by each of its calls), as it is at the call.
+	// of the rule names below its operand (an http.Client's Timeout, read by each of its calls), or what the operand points
+	// at (the text of a path that C passes by its address), as it is at the call.
 	EndRead
 )
 
@@ -144,6 +145,9 @@ const (
 	// LibSettled marks a row whose read (Read) finds what one write put there and nothing else may have changed since:
 	// the read's own variable at the call is that write's, as a Reads row that is Exact says of an op's one read.
 	LibSettled
+	// LibFieldBoth marks a row whose Field names two cells: the one below its target that it writes, and the one of the same name below
+	// its source that the value is loaded from (new Error(text, {cause}): the error's cause is the options' cause, not the options).
+	LibFieldBoth
 )
 
 // PartStore reports whether a library row of end and flags writes the elements or the keys of an object below an

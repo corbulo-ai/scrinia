@@ -1,0 +1,9 @@
+# rule 60: Values that mean the same compare as equal, and others do not (texts, objects, references, floating-point numbers).
+# kind: proof
+# names: none; the callees are of Go's time package
+# limits: It shows that a time is not compared with == or != in Go (Equal is meant, as == also compares the zone and the clock reading). < and > do not exist for times, so any operator is one of these.
+# limits: Texts, objects and references are not asked. compared lists every == and != with the types on both sides: floating-point numbers, pointers and interfaces have to be picked out there.
+# checked: on two repositories, no Broken and no Safe if: all results Safe.
+{ times: ops(callee: ["time.Now", "time.Parse", "time.Unix", "time.UnixMilli", "time.Time.Add", "time.Time.UTC", "time.Time.Truncate"], match: Exact, op: [Call]) { total complete rows(first: 300) { id place callee { name } owner { name }
+    never_compared_with_eq: then(op: [Operator], claim: SomePath, same: Result) { result witness } } }
+  compared: ops(operator: ["Eq", "Ne", "LooseEq", "LooseNe"], op: [Operator]) { total complete rows(first: 1000) { place sub operands { op { type } } } } }

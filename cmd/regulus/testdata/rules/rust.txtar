@@ -1,0 +1,59 @@
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tokio = { version = "1", features = ["full"] }
+-- src/main.rs --
+fn begin() { println!("begin"); }
+fn finish() { println!("finish"); }
+fn burn() { println!("burn"); }
+
+fn paired(n: i32) {
+    begin(); // must: Safe, never: Safe
+    if n > 3 { finish(); }
+    if n <= 3 { finish(); }
+}
+
+fn left(n: i32) {
+    begin(); // must: Broken, never: Safe
+    if n > 3 { finish(); }
+}
+
+fn burned() {
+    begin(); // must: Safe, never: Broken
+    finish();
+    burn();
+}
+
+fn handed(f: fn()) {
+    begin(); // must: Safe if, never: Safe if, taken: Safe if
+    f();
+}
+
+async fn work() { println!("work"); }
+async fn other() -> u32 { 1 }
+
+async fn waited() {
+    let t = tokio::spawn(work()); // awaited: Safe
+    let _ = t.await;
+}
+
+// Something is waited for, but not what was started.
+async fn dropped() -> u32 {
+    tokio::spawn(work()); // awaited: Broken
+    other().await
+}
+
+#[tokio::main]
+async fn main() {
+    waited().await;
+    dropped().await;
+    paired(1);
+    left(1);
+    burned();
+    handed(burn);
+    handed(finish);
+}

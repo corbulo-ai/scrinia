@@ -97,9 +97,9 @@ func (a *fn) accesses(i int) []access {
 	case model.OpStore:
 		return []access{deref(true, or(a.pointee(a.typeOf(o.A[i])), a.typeOf(o.B[i])))}
 	case model.OpFieldRead:
-		return []access{part(false, a.fieldKey(model.SymIx(o.B[i])), own(0), t)}
+		return []access{part(false, a.fieldKey(model.SymIx(o.B[i])), own(0), a.fieldCell(model.SymIx(o.B[i]), t))}
 	case model.OpFieldWrite:
-		return []access{part(true, a.fieldKey(model.SymIx(o.B[i])), own(0), a.typeOf(o.C[i]))}
+		return []access{part(true, a.fieldKey(model.SymIx(o.B[i])), own(0), a.fieldCell(model.SymIx(o.B[i]), a.typeOf(o.C[i])))}
 	case model.OpElemRead:
 		switch model.ElemAccess(o.Sub[i]) {
 		case model.ElemMapIndex, model.ElemMapIndexOk:
@@ -314,6 +314,47 @@ func (a *fn) containers(x access) (lv []level, roots []model.TypeIx, inside bool
 var elemReads = map[model.ConvertKind]bool{model.ConvertBytesToString: true, model.ConvertRunesToString: true,
 	model.ConvertSliceToArray: true}
 
+// fieldCell is the type of what field s holds, where an access of it gives type t: t, or where that is unknown (a field that a library declares:
+// Reverse(n).0) the type another access of the field in the body knows, if the types they know are all of cells with none below them, or
+// none is. So the two are of one variable.
+func (a *fn) fieldCell(s model.SymIx, t model.TypeIx) model.TypeIx {
+	if t != model.NoType && !a.unknown(t) {
+		return t
+	}
+	if a.fieldCells == nil {
+		a.fieldCells = map[key]model.TypeIx{}
+		split := map[key]bool{}
+		o := &a.b.Ops
+		for i, k := range o.Kind {
+			var of model.TypeIx
+			switch {
+			case k == model.OpFieldRead:
+				of = o.Type[i]
+			case k == model.OpFieldWrite:
+				of = a.typeOf(o.C[i])
+			default:
+				continue
+			}
+			f := a.fieldKey(model.SymIx(o.B[i]))
+			a.w.Add(1)
+			if of == model.NoType || a.unknown(of) || split[f] {
+				continue
+			}
+			if before, ok := a.fieldCells[f]; ok && a.aggregate(before) != a.aggregate(of) {
+				split[f] = true
+				delete(a.fieldCells, f)
+				continue
+			} else if !ok {
+				a.fieldCells[f] = of
+			}
+		}
+	}
+	if of, ok := a.fieldCells[a.fieldKey(s)]; ok {
+		return of
+	}
+	return t
+}
+
 // own is the variable a write access defines for its own cell: its key's whole for an aggregate, else its cell (a
 // private object's own when the access is of one).
 func (a *fn) own(x access) partition {
@@ -331,6 +372,9 @@ var (
 
 // touch is what access x uses (its own variable first) and, for a write, what it defines. A variable may be listed twice; the caller keeps the first. The
 // other-code variable is used only where the access's base is exposed.
+//
+// An access of a cell of unknown type (a field that a library declares) may be of a cell with none below it: it uses, and
+// defines, that variable of its key too. Another access of the same cell may know the type: the write of a number.
 //
 // The keys of an access name its cell's type and the containers on its own path. A pointer may also point inside
 // another object, by a path the body does not show and through types it does not state (a named type's fields):
@@ -352,6 +396,9 @@ func (a *fn) touch(x access) (uses, defs []partition) {
 		uses = []partition{v(x.key, model.FlavorWhole), v(x.key, model.FlavorPart), v(derefA, model.FlavorWhole), v(derefA, model.FlavorPart),
 			partWriteVar, wholeVar}
 		defs = []partition{v(x.key, model.FlavorWhole), v(derefA, model.FlavorWhole), wholeVar}
+		if a.unknown(x.cell) {
+			uses, defs = append(uses, v(x.key, model.FlavorCell)), append(defs, v(x.key, model.FlavorCell))
+		}
 	default:
 		uses = []partition{v(x.key, model.FlavorCell)}
 		defs = []partition{v(x.key, model.FlavorCell)}

@@ -1,0 +1,6 @@
+# rule 220: A function that calls itself comes to an end, and an outsider cannot make it go as deep as they like.
+# kind: graph   (whether a function calls itself is read by comparing names in one row; no selection of the graph states it, and an end after a finite number of calls is no question of one path)
+# names: none; in: "." is the whole repository, a folder makes the list shorter
+# limits: a function is recursive where its own name stands under callees; one that comes back through others is found by transitiveCallees of the candidate. Then ask ops(callee: [its name]) { guards } for what limits the depth, and reachable for the way from a request.
+# limits: That the argument gets smaller at each call is not shown. A call through an interface or a function value may be missing.
+{ functions(in: ".") { total complete rows(first: 2000) { name place entry callees { complete rows(first: 200) { name } } } } }

@@ -1,0 +1,9 @@
+# rule 21: What a person approved is exactly what is carried out.
+# kind: proof
+# names: AcceptNKey, RejectNKey, DenyNKey (what carries out the decision) and GetNKey, ListNKeysByType, KeyExists (what reads the subject again) are of grlx
+# limits: part: after the decision is carried out the subject is not fetched again. A subject that is fetched again between the showing and the decision, or changed by another request, is not seen.
+# limits: What the person was shown is on a screen or in a message and is not in the graph; under decided, the origins of the first argument say where the subject comes from.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ decided: ops(callee: ["AcceptNKey", "RejectNKey", "DenyNKey"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name } callee { name }
+    subject: origins(argument: 0) { complete rows { kind inputs at { place } } }
+    never_read_again: then(callee: ["GetNKey", "ListNKeysByType", "KeyExists"], match: EndsWith, claim: SomePath) { result witness } } } }

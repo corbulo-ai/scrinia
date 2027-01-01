@@ -1,0 +1,42 @@
+{
+  "title": "Transaction of a database, or function run in one",
+  "asked": [
+    "Nothing that cannot",
+    "All statements meant",
+    "After a transaction",
+    "Changes that belong"
+  ],
+  "effects": ["Transaction"],
+  "events": ["TxBegin"],
+  "lists": ["begins", "runs", "runsInCaller"],
+  "named": "owner.name",
+  "place": "place",
+  "counts": {
+    "calls": { "members": {"begins": "owner.ops.rows"}, "but": [
+      {"field": "op", "notIn": ["Call", "OpaqueCall"]}
+    ] },
+    "inside": { "members": {"begins": "owner.ops.rows", "runs": "ops.rows", "runsInCaller": "ops.rows"} }
+  },
+  "order": {"text": "first those with the most calls and writes inside", "by": [{"count": "inside", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "begun inside a library", "field": "events", "is": "empty", "lists": ["begins"]},
+    {"text": "it does nothing but begin one, and its callers have it", "distinct": ["place"], "fewer": 2, "lists": ["begins"], "count": "calls"}
+  ],
+  "excluded": [
+    {"reason": "the end of a transaction", "field": "events.kind", "only": ["TxEnd", "TxCommit", "TxRollback"], "lists": ["begins"]},
+    {"reason": "which function is run is not known", "field": "name", "is": "null", "lists": ["runs", "runsInCaller"]},
+    {"reason": "called by its name, and handed to nobody", "field": "of.dispatch", "notIn": ["FunctionValue"], "lists": ["runs", "runsInCaller"]}
+  ],
+  "unknown": [
+    {"text": "which transaction it is, and so its ends", "field": "events.object", "is": "null", "lists": ["begins"]}
+  ],
+  "search": [
+    "Every place that begins a transaction, and every function that is handed to one that opens it: all that runs in that function runs in the transaction.",
+    "By name: Begin, BeginTx, a function with \"transaction\" or \"session\" in its name that takes another function; transaction.atomic in Python; @Transactional and begin in Java; $transaction in TypeScript; BEGIN in SQL."
+  ],
+  "byList": {
+    "begins": {"functions": ["owner"]},
+    "runs": {"each": "owner.ops.rows.callee", "named": "name", "place": "place", "isFunction": true},
+    "runsInCaller": {"each": "owner.callers.rows.owner.ops.rows.callee", "named": "name", "place": "place", "isFunction": true}
+  }
+}

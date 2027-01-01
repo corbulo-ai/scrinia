@@ -29,7 +29,7 @@ func (p Pin) Planned() lang.PlannedLibrary {
 	archive := "/" + p.Name + "/-/" + path.Base(p.Name) + "-" + p.Version + ".tgz" // a registry's path of the version's archive
 	u, err := url.Parse(p.Resolved)
 	switch {
-	case err != nil || (u.Scheme != "http" && u.Scheme != "https"):
+	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || p.Version == p.Resolved:
 		out.NotFetchable = "its lock entry installs it from " + p.Resolved + ", which is no registry"
 	case !strings.HasSuffix(u.Path, archive):
 		out.NotFetchable = "its lock entry installs it from " + p.Resolved + ", which is no registry's archive of " + p.Name + "@" + p.Version

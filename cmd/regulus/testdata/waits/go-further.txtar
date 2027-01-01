@@ -1,0 +1,49 @@
+Three goroutines: the first has a lock and calls for the second, whose holder waits for the third, whose holder waits for the first.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+var (
+	orders, stock, bills sync.Mutex
+	n                    int
+)
+
+func main() {
+	go order()
+	go refill()
+	go bill()
+	select {}
+}
+
+func order() {
+	orders.Lock() // = Safe
+	defer orders.Unlock()
+	take()
+}
+
+func take() {
+	stock.Lock() // = Broken
+	defer stock.Unlock()
+	n--
+}
+
+func refill() {
+	stock.Lock() // = Safe
+	defer stock.Unlock()
+	bills.Lock() // = Broken
+	defer bills.Unlock()
+	n++
+}
+
+func bill() {
+	bills.Lock() // = Safe
+	defer bills.Unlock()
+	orders.Lock() // = Broken
+	defer orders.Unlock()
+	n = 0
+}

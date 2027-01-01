@@ -23,6 +23,7 @@ func ReadOne(text string) Statement {
 	case 0:
 		return Statement{Kind: KindGap, Gap: "no statement", End: len(text)}
 	case 1:
+		all[0].ByName = strings.HasPrefix(text, ByName)
 		return all[0]
 	}
 	return Statement{Kind: KindGap, Gap: "several statements in one text", End: len(text)}
@@ -510,3 +511,7 @@ func dropInto(part []token) []token {
 	}
 	return part
 }
+
+// ByName stands before a statement whose table a front end knows by the names in the call alone (Statement.ByName). To who reads the statement it is a
+// comment.
+const ByName = "/* by the names in the call: the type of what it is on is not known */ "

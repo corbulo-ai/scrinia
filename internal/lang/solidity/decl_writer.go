@@ -143,8 +143,7 @@ func (dw *declWriter) structDecl(n treesitter.Node, sc scope) {
 		return
 	}
 	var order uint32
-	for i := range body.NamedChildCount() {
-		m, _ := body.NamedChild(i)
+	for _, m := range body.NamedChildren() {
 		if dw.w.kind(m) != "struct_member" {
 			continue
 		}
@@ -172,8 +171,7 @@ func (dw *declWriter) enumDecl(n treesitter.Node, sc scope) {
 		return
 	}
 	var ord uint64
-	for i := range body.NamedChildCount() {
-		m, _ := body.NamedChild(i)
+	for _, m := range body.NamedChildren() {
 		if dw.w.kind(m) != "enum_value" {
 			continue
 		}
@@ -196,8 +194,7 @@ func (dw *declWriter) recordDecl(n treesitter.Node, sc scope, kind model.TypeDec
 	d := dw.fb.AddDecl(ds)
 	inner := dw.typeScope(sc, d, name, ds.Ord)
 	var order uint32
-	for i := range n.NamedChildCount() {
-		m, _ := n.NamedChild(i)
+	for _, m := range n.NamedChildren() {
 		if k := dw.w.kind(m); k != "event_parameter" && k != "error_parameter" {
 			continue
 		}
@@ -223,8 +220,8 @@ func (dw *declWriter) recordDecl(n treesitter.Node, sc scope, kind model.TypeDec
 func (dw *declWriter) valueType(n treesitter.Node, sc scope) {
 	ds := dw.decl(model.DeclTypeDecl, uint8(model.TypeDeclDefined), dw.nameOf(n), sc, n)
 	ds.Flags = model.DeclExported
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && dw.w.kind(c) == "primitive_type" {
+	for _, c := range n.NamedChildren() {
+		if dw.w.kind(c) == "primitive_type" {
 			ds.Type = dw.elementary(elementaryName(dw.w.text(c)))
 		}
 	}

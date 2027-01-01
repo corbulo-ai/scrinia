@@ -83,11 +83,11 @@ func TestMemberNames(t *testing.T) {
 		src  string
 		want []string
 	}{
-		{"close and read differ", "def f(p):\n    h = open(p)\n    d = h.read()\n    h.close()\n    return d\n",
+		{"close and read differ", "import lib\ndef f(p):\n    h = lib.open(p)\n    d = h.read()\n    h.close()\n    return d\n",
 			[]string{"call read recv=Use args=0", "call close recv=Use args=0"}},
 		{"read of an attribute against a call", "def f(o):\n    a = o.attr\n    o.method()\n    return a\n",
 			[]string{"read attr from=Use", "call method recv=Use args=0"}},
-		{"chained call on a call result", "def f(p):\n    return open(p).read()\n",
+		{"chained call on a call result", "import lib\ndef f(p):\n    return lib.open(p).read()\n",
 			[]string{"call read recv=Call args=0"}},
 		{"a method called on self", "class C:\n    def m(self):\n        self.close()\n",
 			[]string{"call close recv=Use args=0"}},

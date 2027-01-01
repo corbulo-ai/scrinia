@@ -1,0 +1,35 @@
+A method takes the lock of its object and calls another one that takes it too. A mutex of Go does not know who has it, so the second take waits for ever.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import (
+	"fmt"
+	"sync"
+)
+
+type counter struct {
+	mu sync.Mutex
+	n  int
+}
+
+func main() {
+	c := &counter{}
+	c.add(1)
+	fmt.Println(c.value())
+}
+
+func (c *counter) add(n int) {
+	c.mu.Lock() // = Safe
+	defer c.mu.Unlock()
+	c.n = c.value() + n
+}
+
+func (c *counter) value() int {
+	c.mu.Lock() // = Broken
+	defer c.mu.Unlock()
+	return c.n
+}

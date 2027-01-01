@@ -1,0 +1,11 @@
+# rule 116: A status, phase or kind goes only through the allowed steps (paid, then shipped, never back), and a final one is never left.
+# kind: proof
+# names: CircuitBreakerStore.transition (the one function that sets the status) and CircuitBreakerStore.state are s3-orchestrator's; put in the repository's own.
+# limits: It shows that some field is read before the status is changed, not that it is the status, nor that the step is allowed: then cannot tell fields or values apart. Read steps: which value is set, under which tests of the status.
+# limits: writers has to name only the one function (and the constructor): any other writer goes round the steps. In a table: the updates of the column need the old status among their Key or Filter fields (recipe column).
+# checked: on one repository, no Broken and no Safe if: 3 rows, all Safe.
+{ changers: functions(calls: ["CircuitBreakerStore.transition"]) { total complete rows(first: 100) { name place
+    never_blind: then(callee: ["CircuitBreakerStore.transition"], claim: SomePath, before: {op: [FieldRead]}) { result witness } } }
+  steps: ops(callee: ["CircuitBreakerStore.transition"], op: [Call]) { total complete rows(first: 100) { place owner { name } to: origins(argument: 0) { complete rows { kind at { literal place } } } } }
+  tested: conditions(field: "CircuitBreakerStore.state") { total complete rows(first: 100) { place operator literal branch { owner { name } } } }
+  status: fields(named: "CircuitBreakerStore.state") { total complete rows { name writers { total complete rows(first: 100) { place owner { name } } } } } }

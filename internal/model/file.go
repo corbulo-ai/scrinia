@@ -126,6 +126,8 @@ const (
 	// UnitInheritedStated: the file's fragment states what each of its types that code outside uses as a whole has from
 	// bases that are no code of the repository's own (UnresolvedInherited rows): a type with none has every such member there
 	UnitInheritedStated
+	UnitTurnsStated  // every body of the file states which interfaces' values it makes another interface's (Body.InterfaceTurns): unset, that is not recorded
+	UnitPrintsStated // every body of the file states which methods its calls that print or encode run of what they are given (Body.Prints): unset, that is not recorded
 )
 
 // DialectID identifies a dialect of a language (a typed or untyped variant, a declaration-only file, a markup

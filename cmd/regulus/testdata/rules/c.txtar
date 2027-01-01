@@ -1,0 +1,37 @@
+-- main.c --
+static int seen;
+
+static void begin(void) { seen++; }
+static void finish(void) { seen--; }
+static void burn(void) { seen = 0; }
+
+static void paired(int n) {
+  begin(); // must: Safe, never: Safe
+  if (n > 3) finish();
+  if (n <= 3) finish();
+}
+
+static void left(int n) {
+  begin(); // must: Broken, never: Safe
+  if (n > 3) finish();
+}
+
+static void burned(void) {
+  begin(); // must: Safe, never: Broken
+  finish();
+  burn();
+}
+
+static void handed(void (*f)(void)) {
+  begin(); // must: Safe if, never: Safe if, taken: Safe if
+  f();
+}
+
+int main(void) {
+  paired(1);
+  left(1);
+  burned();
+  handed(burn);
+  handed(finish);
+  return 0;
+}

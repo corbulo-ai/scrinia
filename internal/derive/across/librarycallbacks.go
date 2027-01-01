@@ -18,9 +18,10 @@ func (a *fn) functionTyped(x model.Operand) bool {
 // holdsFunction reports whether operand x, which a rule says the library invokes, is a function value or holds one
 // the invocation calls: of function type (functionTyped), a pointer to one, or a generic instance whose one type
 // argument is one (Rust's &F, Box<F>, Rc<F> and Arc<F> are called as the F they point at). Which callables run is
-// still the operand's origins'.
+// still the operand's origins'. A function or a closure named at the call is one whatever its language calls its type
+// (Ruby's Proc and UnboundMethod are classes).
 func (a *fn) holdsFunction(x model.Operand) bool {
-	if a.functionTyped(x) {
+	if a.functionTyped(x) || a.namesFunction(x) {
 		return true
 	}
 	t := a.seenThrough(x)
@@ -44,6 +45,19 @@ func (a *fn) holdsFunction(x model.Operand) bool {
 		t = ty.Elem[t]
 	}
 	return a.kind(t) == model.TypeFunc
+}
+
+// namesFunction reports whether operand x is a function or a closure written there, seen through a conversion to an interface.
+func (a *fn) namesFunction(x model.Operand) bool {
+	o := &a.b.Ops
+	for steps := 0; a.valid(x) && steps < len(o.Kind); steps++ {
+		a.w.Add(1)
+		if o.Kind[x] != model.OpConvert || model.ConvertKind(o.Sub[x]) != model.ConvertToInterface {
+			return o.Kind[x] == model.OpFuncRef || o.Kind[x] == model.OpClosure
+		}
+		x = o.A[x]
+	}
+	return false
 }
 
 // mayHaveMethods reports whether operand x's static type (through a conversion to an interface and pointers) may
@@ -73,14 +87,18 @@ func (a *fn) invocations(i int, s *catalog.Summary, visit func(slot uint32, cb *
 	catalog.Invocations(s, callPositions{a: a, i: i}, visit)
 }
 
+// receiverSlot is the operand slot of a call's receiver.
+const receiverSlot = 1
+
 // unstatedMethod reports whether rule s says the library invokes an operand of call op i that is no function
 // value and names no method: which method runs is not stated, so the call is a gap (OpenDispatch), unless the
-// operand's type has no methods.
+// operand's type has no methods or it is nil (a block that isn't given): nothing is invoked.
 func (a *fn) unstatedMethod(i int, s *catalog.Summary) bool {
 	found := false
 	a.invocations(i, s, func(slot uint32, cb *catalog.Callback) {
 		x := a.operand(i, slot)
-		if (cb == nil || cb.Method == nil && cb.MemberOf() == "") && !a.holdsFunction(x) && a.mayHaveMethods(x) {
+		if (cb == nil || cb.Method == nil && cb.MemberOf() == "") && !a.nilConstant(x) && !a.holdsFunction(x) &&
+			(slot == receiverSlot || a.mayHaveMethods(x)) { // a receiver has methods, also where no type is known of it
 			found = true
 		}
 	})

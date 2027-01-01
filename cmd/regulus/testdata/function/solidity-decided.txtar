@@ -1,0 +1,47 @@
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/Main.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Main {
+    function always(uint256 x) external pure returns (uint256) {
+        uint256 n = 0;
+        return x / n; // Broken MODEL Eq(0, 0)
+    }
+
+    function passed(uint256 x, uint256 n) external pure returns (uint256) {
+        return x / n; // Gap MODEL Eq(n, 0)
+    }
+
+    function never(uint256 x, uint256 y, uint256 n) external pure returns (uint256) {
+        if (y > 3 && y < 2) {
+            return x / n; // Safe MODEL Eq(n, 0) if Both(Gt(y, 3), Lt(y, 2))
+        }
+        return 0;
+    }
+
+    function required(uint256 x, uint256 n) external pure returns (uint256) {
+        require(n > 0, "n");
+        return x / n; // Safe MODEL Eq(n, 0) if Gt(n, 0)
+    }
+
+    uint256[] list;
+
+    function popped(uint256 x) external returns (uint256) {
+        if (list.length > 0) {
+            list.pop();
+            return x / list.length; // Gap MODEL Eq(Length@31, 0) if Gt(Length@29, 0)
+        }
+        return 0;
+    }
+
+    // Two lengths of a list in storage are not known to be one, with nothing between them either.
+    function counted(uint256 x) external view returns (uint256) {
+        if (list.length > 0) {
+            return x / list.length; // Gap MODEL Eq(Length@39, 0) if Gt(Length@38, 0)
+        }
+        return 0;
+    }
+}

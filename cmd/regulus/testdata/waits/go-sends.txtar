@@ -1,0 +1,44 @@
+A function has a lock and sends to a channel without room, itself or in a function that it calls. Who receives takes the same lock first: neither goes on.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+var (
+	here   sync.Mutex
+	called sync.Mutex
+	first  = make(chan int)
+	second = make(chan int)
+	n      int
+)
+
+func main() {
+	go one()
+	go two()
+	here.Lock() // = Not finished
+	first <- n
+	here.Unlock()
+	called.Lock() // = Not finished
+	tell()
+	called.Unlock()
+}
+
+func tell() { second <- n }
+
+func one() {
+	here.Lock() // = Not finished
+	n++
+	here.Unlock()
+	<-first
+}
+
+func two() {
+	called.Lock() // = Not finished
+	n++
+	called.Unlock()
+	<-second
+}

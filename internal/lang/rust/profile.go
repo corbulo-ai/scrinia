@@ -39,5 +39,9 @@ func (*Language) Profile() model.Profile {
 		// "String slice type": "A value of type str is represented in the same way as [u8], a slice of 8-bit
 		// unsigned bytes"
 		CharacterWidth: model.CharacterWidthBits8,
+		// "Borrow operators": & and &mut give a reference to the place they are applied to, a static among them
+		VariableAddress: model.VariableAddressTaken,
+		// Rust reference "Implementations": a type has a trait only by an impl that names it
+		Subtypes: model.SubtypesDeclared,
 	}
 }

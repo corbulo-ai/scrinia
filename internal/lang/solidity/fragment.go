@@ -166,9 +166,8 @@ func (p *plan) fileFragment(ctx context.Context, f int, content []byte) (out []b
 	imports := p.importDecls(f)
 	importOrds := map[string]uint32{}
 	root := tr.Root()
-	for i := range root.ChildCount() {
-		c, ok := root.Child(i)
-		if !ok || !c.IsNamed() || c.IsError() || c.IsMissing() {
+	for _, c := range root.Children() {
+		if !c.IsNamed() || c.IsError() || c.IsMissing() {
 			continue
 		}
 		switch w.kind(c) {

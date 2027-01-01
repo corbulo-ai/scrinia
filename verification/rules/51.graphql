@@ -1,0 +1,8 @@
+# rule 51: Work that was used is counted and paid for, also when it fails.
+# kind: proof
+# names: all are s3-orchestrator's: ObjectBackend.… is the work that costs, UsageTracker.Record counts it. Put in the repository's own.
+# limits: It asks that something is counted on every way after the work, the failed ones included, not that the amount is right. Where the caller or a callback counts, the row is not Safe although it is counted there: see callers.
+# limits: Work in loops and closures often comes out Not finished.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ work: ops(callee: ["ObjectBackend.PutObject", "ObjectBackend.GetObject", "ObjectBackend.HeadObject", "ObjectBackend.DeleteObject"], op: [Call]) { total complete rows(first: 100) { id place callee { name } owner { name }
+    must_counted: then(callee: ["UsageTracker.Record"], claim: EveryPath) { result witness } } } }

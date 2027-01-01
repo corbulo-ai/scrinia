@@ -4,6 +4,11 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
 
+// unread is the value of n, which holds a syntax error.
+func (f *fn) unread(n nid) model.ValIx {
+	return f.typed(f.b.OpaqueValue(f.opaque(rSyntaxGap, model.OpaqueSyntaxGap, model.ReasonParseRecovery, n), syntaxOpen(model.ReasonParseRecovery)), f.unknown())
+}
+
 // expr evaluates expression n and returns its value (every expression kind of Table 1 has a case here or in a
 // lowering of lower_*.go).
 func (f *fn) expr(n nid) model.ValIx {
@@ -13,8 +18,7 @@ func (f *fn) expr(n nid) model.ValIx {
 		return f.undefined(noNode)
 	}
 	if s.flags[n]&(nError|nMissing) != 0 {
-		v := f.typed(f.b.OpaqueValue(f.opaque(rSyntaxGap, model.OpaqueSyntaxGap, model.ReasonParseRecovery, n), syntaxOpen(model.ReasonParseRecovery)), f.unknown())
-		return v
+		return f.unread(n)
 	}
 	switch k := s.k(n); k {
 	case "identifier", "shorthand_property_identifier":

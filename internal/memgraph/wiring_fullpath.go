@@ -20,13 +20,13 @@ import (
 // generation's wiring record holds it.
 //
 // Every distinct chain of makers and mounts gives one value: a router mounted twice gives its routes two full paths,
-// both true. A path that is no constant where it is given (stored NoStr with a join) is written as dynamicPart and
-// makes the values Open (dynamic_name); a router whose on-router or mounted-by rows are Open, whose maker this load
+// both true. A path that is no constant where it is given (stored NoStr with a join) is written as dynamicPart, or
+// with it in the place of its parts that are none (AcrossWiring.PathParts), and makes the values Open (dynamic_name); a router whose on-router or mounted-by rows are Open, whose maker this load
 // does not hold, or which is mounted under itself makes them Open with that break. An Open set's values are
 // candidates: each holds, and a value it does not hold is not decided.
 
-// dynamicPart stands in a full path for a path or prefix that is no constant where it is given.
-const dynamicPart = "<dynamic>"
+// dynamicPart stands in a full path for a path or prefix, or the part of one, that is no constant where it is given.
+const dynamicPart = model.DynamicPart
 
 func init() {
 	registerAttrs(
@@ -110,7 +110,7 @@ func wiringRowOf(gr *Graph, w *model.WiringRecord, x uint32) (*model.AcrossWirin
 // every item), and stores them in w's Full columns; intern puts a text or a break into w's strings.
 func (gr *Graph) fullPathRecord(w *model.WiringRecord, node []uint32, intern func(string) model.StrIx) {
 	fp := &fullPaths{gr: gr, w: w, node: node, memo: map[uint32]*prefixes{}, busy: map[uint32]bool{}, own: map[uint32][]uint32{},
-		openOwn: map[model.FrameworkID]uint32{}}
+		openOwn: map[model.FrameworkID]uint32{}, pass: newPassing(gr)}
 	for x := range w.Fn {
 		aw, i, ok := fp.row(uint32(x))
 		if !ok || aw.Kind[i] != model.ItemPrefix {
@@ -197,6 +197,7 @@ type fullPaths struct {
 	// such item whose routers are not all known
 	own     map[uint32][]uint32
 	openOwn map[model.FrameworkID]uint32
+	pass    *passing
 }
 
 // row is record item x's AcrossWiring and row (ok false: its callable has no across facts).
@@ -261,10 +262,15 @@ func (fp *fullPaths) maker(m uint32) prefixes {
 	}
 	mounts := w.MountBy[w.Mounts[m].Off : w.Mounts[m].Off+w.Mounts[m].N]
 	for _, u := range mounts {
-		out = union(out, fp.item(u, fp.routerOf(u)))
+		out = union(out, fp.itemFor(u, m, fp.routerOf(u)))
 	}
-	if w.Served[m] == 1 || !parent && len(mounts) == 0 {
+	// a mount that is given a router the program does not say (of a module loaded by name) may mount another: this one may be a root
+	perhaps := func(u uint32) bool { return fp.pass.mayMount(w, u) }
+	if w.Served[m] == 1 || !parent && !slices.ContainsFunc(mounts, func(u uint32) bool { return !perhaps(u) }) {
 		out = union(out, fp.rootPrefix(m))
+	}
+	if aw, i, ok := fp.row(m); ok && aw.Kind[i] == model.ItemRouter && aw.Join[i] != model.PathJoinInvalid {
+		out = fp.item(m, out) // a router made with a prefix of its own (APIRouter(prefix="/v1")), wherever it is mounted
 	}
 	out.open = cmp.Or(out.open, fp.open(w.Nowhere[m], w.NowhereReason[m], w.NowhereKind[m]))
 	delete(fp.busy, m)
@@ -282,7 +288,7 @@ func (fp *fullPaths) rootPrefix(m uint32) prefixes {
 			return p
 		}
 	}
-	if !ok || aw.Kind[i] != model.ItemRouter || aw.Path[i] == model.NoStr {
+	if !ok || aw.Kind[i] != model.ItemRouter || aw.Path[i] == model.NoStr || aw.Join[i] != model.PathJoinInvalid { // one that is joined: maker does it
 		return prefixes{root: true}
 	}
 	return prefixes{texts: []string{fp.gr.fns[fp.w.Fn[m]].x.Strings.At(aw.Path[i])}}
@@ -329,6 +335,11 @@ func (fp *fullPaths) ownPrefix(m uint32, fw model.FrameworkID) (p prefixes, has 
 // path alone under the root; under no prefix change when the item names no path (With, a Group without one); open
 // with dynamic_name when its path is no constant.
 func (fp *fullPaths) item(x uint32, under prefixes) prefixes {
+	return fp.itemFor(x, model.NoIndex, under)
+}
+
+// itemFor is item, of a mount x where it puts the router of maker m (NoIndex: of no one router).
+func (fp *fullPaths) itemFor(x, m uint32, under prefixes) prefixes {
 	fp.gr.Stats.FullPathWork.Add(1)
 	aw, i, ok := fp.row(x)
 	if !ok {
@@ -338,19 +349,26 @@ func (fp *fullPaths) item(x uint32, under prefixes) prefixes {
 	if j == model.PathJoinInvalid {
 		return under
 	}
-	path := dynamicPart
+	paths := []string{dynamicPart}
 	if aw.Path[i] != model.NoStr {
-		path = fp.gr.fns[fp.w.Fn[x]].x.Strings.At(aw.Path[i])
+		paths[0] = fp.gr.fns[fp.w.Fn[x]].x.Strings.At(aw.Path[i])
 	} else {
-		under.open = cmp.Or(under.open, &undecided{kind: "dynamic_name", reason: model.ReasonDynamicName,
-			detail: "fullPath: the path of " + fp.gr.NodeID(fp.node[x]) + " is no constant where it is given"})
+		if int(i) < len(aw.PathParts) && aw.PathParts[i] != model.NoStr {
+			paths = fp.resolved(x, m, fp.gr.fns[fp.w.Fn[x]].x.Strings.At(aw.PathParts[i]))
+		}
+		if slices.ContainsFunc(paths, func(p string) bool { return strings.Contains(p, dynamicPart) }) {
+			under.open = cmp.Or(under.open, &undecided{kind: "dynamic_name", reason: model.ReasonDynamicName,
+				detail: "fullPath: the path of " + fp.gr.NodeID(fp.node[x]) + " is no constant where it is given"})
+		}
 	}
 	out := prefixes{open: under.open}
-	if under.root {
-		out.texts = append(out.texts, path)
-	}
-	for _, p := range under.texts {
-		out.texts = append(out.texts, joinPath(j, p, path))
+	for _, path := range paths {
+		if under.root {
+			out.texts = append(out.texts, path)
+		}
+		for _, p := range under.texts {
+			out.texts = append(out.texts, joinPath(j, p, path))
+		}
 	}
 	return union(prefixes{}, out)
 }

@@ -1,0 +1,51 @@
+package bindings
+
+import "github.com/corbulo-ai/scrinia/verification/model"
+
+var gaps = of(Gaps,
+	Binding{Entry: "open_caller_set", Open: "who else calls the function than those seen here", Form: model.Callees},
+	Binding{Entry: "open_dispatch", Itself: true, Open: "which function the call runs", Form: model.Callees},
+	Binding{Entry: "accessor_set", Open: "who else reads or writes it than those seen here", Form: model.Places},
+	Binding{Entry: "absent", Open: "what else there is: something was left out or could not be read", Form: model.Places},
+	Binding{Entry: "cell", Open: "which object the stored value belongs to", Form: model.SameObject},
+	Binding{Entry: "state_at_call", Open: "what the field or variable holds when the function begins or the call is made", Form: model.AValue},
+	Binding{Entry: "write_source", Open: "where the value that is written comes from", Form: model.AValue},
+	Binding{Entry: "dynamic_name", Open: "which name it is: it is made while the program runs", Form: model.AValue},
+	Binding{Entry: "not_modelled", Open: "what the code does here", Form: model.ACall},
+	Binding{Entry: "shape_unknown", Open: "what the function takes and gives", Form: model.ACall},
+	Binding{Entry: "alias_unknown", Open: "whether the two are one object", Form: model.SameObject},
+	Binding{Entry: "request_unknown", Open: "which request the client sends", Form: model.AValue},
+	Binding{Entry: "no_stored_hop", Open: "where the value goes from here", Form: model.Places},
+	Binding{Entry: "no_rule", Open: "what the call does", Form: model.ACall},
+	Binding{Entry: "no_such_argument", Open: "what the call is given: it has no argument at the position that was asked for", Form: model.AValue},
+	Binding{Entry: "not_stated", Open: "what it is: the code and its settings do not say it", Form: model.AValue},
+	Binding{Entry: "path_not_told", Open: "by which way it is reached", Form: model.Places},
+	Binding{Entry: "schema_not_read", Open: "the tables and views that the statement makes or changes", Form: model.ACall},
+	Binding{Entry: "store_call_not_read", Open: "what the statement reads or changes in the store", Form: model.ACall},
+)
+
+var classes = of(Classes,
+	Binding{Entry: "Source", Means: "The file is code of the application."},
+	Binding{Entry: "Test", Means: "The file is a test or belongs to one: nothing in the application calls what is in it.", Uncalled: true},
+	Binding{Entry: "Generated", Means: "A program has written the file; the application may call what is in it."},
+	Binding{Entry: "Vendored", Means: "The file is a copy of a library's; the application may call what is in it."},
+	Binding{Entry: "Docs", Means: "The file is text for people: nothing in the application calls what is in it.", Uncalled: true},
+	Binding{Entry: "Config", Means: "The file says how something is to be done; it may name what is run."},
+	Binding{Entry: "Tooling", Means: "The file is a script or a program for building; it may make code of the application."},
+)
+
+var functionKinds = of(FunctionKinds,
+	Binding{Entry: "Function", Means: "It stands by itself."},
+	Binding{Entry: "Method", Means: "It belongs to an object, and whoever has the object may call it.", OfObject: true},
+	Binding{Entry: "InterfaceMethod", Means: "It is declared for objects that have it; those have the code."},
+	Binding{Entry: "Closure", Means: "It is written as a value; whoever has the value may call it."},
+	Binding{Entry: "InitFunc", Means: "It runs when the program starts."},
+	Binding{Entry: "PackageInit", Means: "It runs the initial values of a package or module."},
+	Binding{Entry: "Constructor", Means: "It makes an object, so nobody runs it by having one."},
+	Binding{Entry: "Getter", Means: "It runs where the member of the object is read.", OfObject: true},
+	Binding{Entry: "Setter", Means: "It runs where the member of the object is written.", OfObject: true},
+	Binding{Entry: "Modifier", Means: "It runs around a function that names it."},
+	Binding{Entry: "ImplicitGetter", Means: "It gives a public state variable to who asks the contract.", OfObject: true},
+	Binding{Entry: "Receive", Means: "It runs when the contract is sent a value without data.", OfObject: true},
+	Binding{Entry: "Fallback", Means: "It runs when a call names no function of the contract.", OfObject: true},
+)

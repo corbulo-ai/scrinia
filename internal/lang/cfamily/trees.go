@@ -3,6 +3,8 @@ package cfamily
 import (
 	"crypto/sha256"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
@@ -23,6 +25,7 @@ type declKey struct {
 type program struct {
 	l       *Language
 	decls   []*Decl
+	at      map[declKey]int   // the place of each in decls
 	seen    map[declKey]*Decl // each declaration added, by its identity across the units
 	sh      *sharedDecls      // the declarations decoded, by their bytes: each decoded once (decoded.go)
 	defined map[string]bool   // the USRs of the callables some file defines
@@ -41,8 +44,12 @@ type program struct {
 	// the checkout files some unit entered: each states its includes (ctree.File.ImportsStated)
 	includes map[Include]bool
 	entered  map[string]bool
+	installs []installRule   // the build files that install headers (ReadConfig)
+	own      map[string]bool // the headers no code outside the repository includes (ownHeaders)
 	// heap is what the declarations kept hold on the heap (sharedDecls.heapOf): what Held charges for them
 	heap int64
+	// partial counts the functions with a part that was not read (Unreadable)
+	partial int
 }
 
 // fail records that file p's declarations could not be read: the file fails alone (ctree.File.Err), with the first
@@ -62,7 +69,7 @@ func (p *program) file(path string) *ctree.File {
 
 // Reader starts the reading of one unit's outputs (front.Streamed).
 func (l *Language) Reader() front.Reader {
-	return &program{l: l, seen: map[declKey]*Decl{}, sh: newSharedDecls(), defined: map[string]bool{}, arms: newArms(), gaps: newGaps(), of: map[*Decl]dialect{},
+	return &program{l: l, at: map[declKey]int{}, seen: map[declKey]*Decl{}, sh: newSharedDecls(), defined: map[string]bool{}, arms: newArms(), gaps: newGaps(), of: map[*Decl]dialect{},
 		unitOf: map[*Decl]string{}, recs: newRecords(), failed: map[string]error{}, files: map[string]*ctree.File{},
 		includes: map[Include]bool{}, entered: map[string]bool{}}
 }
@@ -82,7 +89,7 @@ func (l *Language) Trees(outs []front.Output) ([]*ctree.File, error) {
 // of the unit defines it. An output or a declaration that cannot be read fails its own file (the compiled file of
 // the output, the file of the declaration) and nothing else: the tree of such a file carries the reason.
 func (p *program) Trees() ([]*ctree.File, error) {
-	p.seen, p.sh = nil, nil // the outputs are all added: only the declarations kept are held from here
+	p.seen, p.at, p.sh = nil, nil, nil // the outputs are all added: only the declarations kept are held from here
 	p.recs.name()
 	p.arms.markDiffering(p.decls)
 	p.gaps.place(p)
@@ -131,14 +138,14 @@ func (p *program) fileIncludes() {
 }
 
 // Held is what the program holds of the outputs added (front.Reader), by its shape: the declarations kept
-// (sharedDecls.heapOf) and its tables of them, one entry per declaration kept in each of seen, of and unitOf and in
+// (sharedDecls.heapOf) and its tables of them, one entry per declaration kept in each of seen, at, of and unitOf and in
 // the share's by, of and heap (sharedDecls), and the list of them. The declarations' bodies are what grows: none is
 // released before the trees are made (Trees), since translating any body reads what every unit gave (the functions
 // some file defines, the overloads, the tests registered, the names unresolved code may name).
 func (p *program) Held() int64 {
 	n := len(p.decls)
 	return p.heap + capacity.AllocBytes(int64(cap(p.decls))*8) +
-		capacity.MapBytes(n, capacity.SlotOf[declKey, *Decl]()) + capacity.MapBytes(n, capacity.SlotOf[*Decl, dialect]()) +
+		capacity.MapBytes(n, capacity.SlotOf[declKey, *Decl]()) + capacity.MapBytes(n, capacity.SlotOf[declKey, int]()) + capacity.MapBytes(n, capacity.SlotOf[*Decl, dialect]()) +
 		capacity.MapBytes(n, capacity.SlotOf[*Decl, string]()) + capacity.MapBytes(n, capacity.SlotOf[[sha256.Size]byte, *Decl]()) +
 		capacity.MapBytes(n, capacity.SlotOf[*Decl, [sha256.Size]byte]()) + capacity.MapBytes(n, capacity.SlotOf[*Decl, int64]())
 }
@@ -194,6 +201,23 @@ func (p *program) add(unit string, tu dialect, u *unitDoc) {
 		// one declaration of a file, whichever unit read it: by its name's offset (a unit that defines a macro
 		// differently, an amalgamation including the file under static, starts the same declaration elsewhere)
 		k := declKey{d.File, d.Decl, d.Self.Q, d.At}
+		if prev := p.seen[k]; prev != nil && prev != d && d.Decl == "Record" && !sameFields(prev, d) {
+			prev.Varied, d.Varied = true, true
+		}
+		if prev := p.seen[k]; prev != nil && d.Unread < prev.Unread && (d.Parts || prev.Parts) {
+			// a unit that has the headers the one before lacked read more of it (a header of the repository, included
+			// by both): its reading is the declaration's
+			mergeImplicit(d, prev)
+			p.heap += p.sh.heapOf(d) - p.sh.heapOf(prev)
+			p.sh.drop(prev)
+			p.recs.replace(prev, d)
+			p.recs.read(unit, d)
+			p.decls[p.at[k]] = d
+			delete(p.of, prev)
+			delete(p.unitOf, prev)
+			p.seen[k], p.of[d], p.unitOf[d] = d, tu, unit
+			continue
+		}
 		if prev := p.seen[k]; prev != nil {
 			if prev != d {
 				p.sh.drop(d) // not kept: no later output shares it
@@ -206,11 +230,17 @@ func (p *program) add(unit string, tu dialect, u *unitDoc) {
 		p.heap += p.sh.heapOf(d)
 		p.recs.read(unit, d)
 		p.of[d], p.unitOf[d] = tu, unit
+		p.at[k] = len(p.decls)
 		p.decls = append(p.decls, d)
 		if d.Decl == "Function" && d.Body != nil {
 			p.defined[d.Self.USR] = true
 		}
 	}
+}
+
+// sameFields reports whether two readings of a record have the same members in the same order.
+func sameFields(a, b *Decl) bool {
+	return slices.EqualFunc(a.Fields, b.Fields, func(x, y Field) bool { return x.Name == y.Name })
 }
 
 // translate turns every declaration into its file's tree and reports the unit each body was read from. A
@@ -226,6 +256,7 @@ func (p *program) translate() map[*ctree.Func]string {
 	p.unseen = p.unseenNames()         // likewise: it reads every declaration's code
 	p.nominal = p.nominalRecords(p.unseen)
 	p.statics = internalVars(p.decls, p.unitOf)
+	p.own = p.ownHeaders() // before any body is released
 	for _, d := range p.decls {
 		p.declare(d, ov, dups, units, inits)
 		// nothing reads a body after its declaration's translation: what other declarations read of this one are
@@ -235,6 +266,19 @@ func (p *program) translate() map[*ctree.Func]string {
 			m.Body, m.Inits = nil, nil
 		}
 	}
+	for _, t := range p.gaps.unread {
+		tu, ok := p.l.dialectOf(t.File)
+		if !ok {
+			continue
+		}
+		c := &Ctx{t: tu.table, ov: ov, defined: p.defined, lib: tu.d.Library(), records: p.recs, dups: dups, statics: p.statics, self: t.File, unit: t.File,
+			unseen: p.unseen, gap: model.ReasonMissingDependency}
+		inits[t.File] = append(inits[t.File], c.lost(t.Text))
+		if c.err != nil {
+			p.fail(t.File, fmt.Errorf("%s: %w", t.File, c.err))
+		}
+	}
+	p.partial += len(p.gaps.unread)
 	for path, list := range inits {
 		p.file(path).Funcs = append(p.file(path).Funcs, initializer(path, list))
 	}
@@ -245,7 +289,10 @@ func (p *program) translate() map[*ctree.Func]string {
 func (p *program) declare(d *Decl, ov overloads, dups map[string][]string, units map[*ctree.Func]string, inits map[string][]*ctree.Stmt) {
 	tu := p.of[d]
 	c := &Ctx{t: tu.table, ov: ov, defined: p.defined, tests: p.tests, lib: tu.d.Library(), ub: tu.d.UndefinedFails(), records: p.recs, dups: dups,
-		statics: p.statics, self: d.File, source: tu.d.Compiled(d.File), nominal: p.nominal[d], unseen: p.unseen, unit: p.unitOf[d], gap: p.gaps.unit(p.unitOf[d])}
+		statics: p.statics, self: d.File, source: tu.d.Compiled(d.File), nominal: p.nominal[d], own: p.own[d.File], unseen: p.unseen, unit: p.unitOf[d], gap: p.gaps.unit(p.unitOf[d])}
+	if d.Parts && c.gap == model.ReasonParseRecovery {
+		c.gap = model.ReasonTypeCheckError // the text is read, and what is not known of it is a name or a type
+	}
 	f := p.file(d.File)
 	switch d.Decl {
 	case "Record":
@@ -285,7 +332,17 @@ func (p *program) declare(d *Decl, ov overloads, dups map[string][]string, units
 		p.fail(d.File, fmt.Errorf("%s: declaration kind %q", d.File, d.Decl))
 	}
 	f.Opaque = append(f.Opaque, c.opaque...)
+	p.partial += c.partial
 	if c.err != nil {
 		p.fail(d.File, fmt.Errorf("%s: %w", d.File, c.err))
 	}
+}
+
+// Unreadable are the functions with a part that was not read, and the headers no unit found (front.Unreadable).
+func (p *program) Unreadable() (functions int, headers []string) {
+	names := map[string]bool{}
+	for a := range p.gaps.absent {
+		names[a.Name] = true
+	}
+	return p.partial, slices.Sorted(maps.Keys(names))
 }

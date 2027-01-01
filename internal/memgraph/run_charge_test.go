@@ -2,6 +2,7 @@ package memgraph
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"runtime/metrics"
 	"testing"
@@ -20,8 +21,17 @@ func liveAfterGC() int64 {
 	return int64(s[0].Value.Uint64())
 }
 
+// leastLive is the smallest of several live readings: what else the process holds at a moment only adds to one.
+func leastLive() int64 {
+	least := liveAfterGC()
+	for range 2 {
+		least = min(least, liveAfterGC())
+	}
+	return least
+}
+
 // TestHeapBytes_isTheLiveHeap: what heapBytes states a run's tables hold (mapBytes, allocBytes) is the live heap
-// they add, within 0.95 to 1.2 times (measured 0.98 to 1.14: a string shared by many entries is counted at each), for the shapes the runs charge (a portion's maps of small slices and flags, sets
+// they add (the least of five of each shape: a reading carries what else the process holds), within 0.95 to 1.2 times (measured 0.98 to 1.14: a string shared by many entries is counted at each), for the shapes the runs charge (a portion's maps of small slices and flags, sets
 // of names, a table of strings), from tens of thousands of entries to hundreds of thousands (fewer leave the reading in the noise of the heap). Before, a map was charged at
 // the power of two of its slots at or above n·8/7 times its key's and value's sizes unaligned, no table's
 // allocation rounded to its size class and no slice to its: 0.79 of the live heap of a persist run's portions at
@@ -69,11 +79,14 @@ func TestHeapBytes_isTheLiveHeap(t *testing.T) {
 	}
 	for name, mk := range shapes {
 		for _, n := range []int{20000, 50000, 200000} {
-			before := liveAfterGC()
-			v := mk(n)
-			live := liveAfterGC() - before
-			stated := heapBytes(v)
-			runtime.KeepAlive(v)
+			live, stated := int64(math.MaxInt64), int64(0)
+			for range 5 {
+				before := leastLive()
+				v := mk(n)
+				live = min(live, leastLive()-before)
+				stated = heapBytes(v)
+				runtime.KeepAlive(v)
+			}
 			t.Logf("%s n=%d: stated %d, live %d (%.2f)", name, n, stated, live, float64(stated)/float64(live))
 			require.GreaterOrEqual(t, float64(stated), 0.95*float64(live), "%s n=%d: stated %d, live %d", name, n, stated, live)
 			require.LessOrEqual(t, float64(stated), 1.2*float64(live), "%s n=%d: stated %d, live %d", name, n, stated, live)

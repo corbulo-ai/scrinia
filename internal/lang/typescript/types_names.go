@@ -111,6 +111,15 @@ var codeKinds = map[model.SymKind]bool{model.SymFunction: true, model.SymGlobal:
 // the generation: the declaration, BodyNotImported, stays the callee), a name the run-time module does not export
 // as a value.
 func (w *fragWriter) importCode(k, j int, typed exportTarget) (exportTarget, bool) {
+	bd := w.m.h.Facts[k].Bindings[j]
+	if bd.TypeOnly {
+		return exportTarget{}, false
+	}
+	return w.importCodeNamed(k, bd.Imported, typed)
+}
+
+// importCodeNamed is importCode of what header fact k imports as name.
+func (w *fragWriter) importCodeNamed(k int, name string, typed exportTarget) (exportTarget, bool) {
 	o := w.p.res[w.u.config][w.m.file][k]
 	if typed.outcome != exExact || !codeKinds[typed.sym.Kind] ||
 		!isDeclarationFile(typed.sym.Pkg) || o.kind != outClosed || len(o.alts) != 2 || o.alts[1].view != viewRuntime ||
@@ -121,9 +130,7 @@ func (w *fragWriter) importCode(k, j int, typed exportTarget) (exportTarget, boo
 	if isDeclarationFile(rt) || w.p.m.lib.files[rt] != nil || w.sc.of(rt) == nil {
 		return exportTarget{}, false
 	}
-	bd := w.m.h.Facts[k].Bindings[j]
-	name := bd.Imported
-	if bd.TypeOnly || name == "*" || name == "module" || name == "..." {
+	if name == "*" || name == "module" || name == "..." {
 		return exportTarget{}, false
 	}
 	t, ok := w.sc.resolve(rt, name, map[resolveKey]bool{})
@@ -338,6 +345,9 @@ func (w *fragWriter) objectType(body, extends nid) model.TypeIx {
 			t.Members = append(t.Members, w.member(model.MemberConstructSignature, "", w.funcType(m, false), 0))
 		case "index_signature":
 			if mc := s.firstOfKind(m, "mapped_type_clause"); mc != noNode {
+				if of := w.mappedOver(m, mc); of != noNode {
+					return w.mappedType(body, of)
+				}
 				return w.unresolvedType(body, model.ReasonMissingType, model.NoSym)
 			}
 			mt := spec(model.TypeMap)
@@ -346,6 +356,45 @@ func (w *fragWriter) objectType(body, extends nid) model.TypeIx {
 		}
 	}
 	return w.t.Type(t)
+}
+
+// mappedType is mapped type n whose members are those of type node of, member by member: in a body, that type. In a declaration
+// it needs evaluation (TypeUnresolved MissingType with its record), and holds the type it is mapped over (Elem), so a reader
+// that evaluates it (body typing) reads that.
+func (w *fragWriter) mappedType(n, of nid) model.TypeIx {
+	if w.evaluates {
+		return w.typ(of)
+	}
+	w.unresolvedType(n, model.ReasonMissingType, model.NoSym)
+	t := spec(model.TypeUnresolved)
+	t.Elem = w.typ(of)
+	return w.t.Type(t)
+}
+
+// mappedOver is T of the mapped type { [K in keyof T]: T[K] } of index signature m and clause mc (with readonly, or -?:
+// each member T has, of its type): its members are T's own. noNode for any other mapped type, and for one that makes the
+// members optional (+?, ?), whose types differ from T's.
+func (w *fragWriter) mappedOver(m, mc nid) nid {
+	s := w.m.s
+	key := s.child(mc, "name")
+	over := s.child(mc, "type")
+	value := s.child(m, "type")
+	if key == noNode || s.k(over) != "index_type_query" || value == noNode || s.child(mc, "alias") != noNode {
+		return noNode
+	}
+	of, how := lastChild(s, over), s.k(value)
+	for how == "type_annotation" || how == "omitting_type_annotation" || how == "adding_type_annotation" || how == "opting_type_annotation" {
+		if how == "adding_type_annotation" || how == "opting_type_annotation" {
+			return noNode
+		}
+		value = lastChild(s, value)
+		how = s.k(value)
+	}
+	at := s.children(value)
+	if how != "lookup_type" || len(at) != 2 || s.text(at[0]) != s.text(of) || s.text(at[1]) != s.text(key) {
+		return noNode
+	}
+	return of
 }
 
 // importType is import('m').T in a type position: T of the module the dynamic import's fact resolved.

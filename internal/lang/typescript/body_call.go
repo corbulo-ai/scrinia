@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"slices"
+
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
@@ -28,6 +30,8 @@ type callee struct {
 	cls   string         // the call-site class counted (static, method typed, value, …)
 	fds   []tloc         // the callee's declarations outside the module (overloads in order), when decl is -1
 	sigs  []model.TypeIx // their types as the callee is read (a method's instantiated by its receiver's type arguments)
+	// byName: what the call is on is known by the names in the call alone (clientByName)
+	byName bool
 }
 
 // call translates a call: its callee, its arguments in order, the call; an
@@ -93,8 +97,19 @@ func (f *fn) finishCall(n nid, c callee, args callArgs) model.ValIx {
 	if !c.sure {
 		h.Panics = model.PanicNilDeref
 	}
-	v := f.typed(f.b.Ops().Call(h, model.CallPlain, c.v, c.recv, args.vals...), t)
+	vals := args.vals
+	sent := f.databaseCall(n, c, f.s.child(n, "arguments"))
+	if sent != nil {
+		text, values := sent.arguments()
+		vals = append(slices.Clone(vals), text, values)
+	}
+	v := f.typed(f.b.Ops().Call(h, model.CallPlain, c.v, c.recv, vals...), t)
 	f.callArgRows(v, args)
+	if sent != nil {
+		f.b.Ops().AddKeywordArg(v, uint32(len(args.vals)), sendsText)
+		f.b.Ops().AddKeywordArg(v, uint32(len(args.vals)+1), sendsValues)
+	}
+	f.puts(n, c, args)
 	f.lastC = lastCall{n: n, c: c, args: args.vals}
 	if c.decl >= 0 || len(c.fds) > 0 {
 		f.assertion(n, c, args.vals)
@@ -144,13 +159,23 @@ func (f *fn) calleeOf(e nid) callee {
 		if sym, p, ok := f.staticName(obj, name); ok {
 			f.kindRow(obj)
 			t, fds := f.staticValue(sym, p)
-			return callee{v: f.funcRef(sym, t, p, e), recv: model.NoOp, prov: p, decl: -1, sure: true, unrun: unrun(sym, p), cls: "static", fds: fds}
+			if f.codeOf(sym, p) == sym && f.variableOf(sym, p) {
+				v := f.typed(f.b.Ops().GlobalRead(f.head(e, t, p), f.tb.Sym(sym)), t)
+				return callee{v: v, recv: model.NoOp, prov: p, decl: -1, sure: true, cls: "imported variable", fds: fds}
+			}
+			return callee{v: f.funcRef(f.codeOf(sym, p), t, p, e), recv: model.NoOp, prov: p, decl: -1, sure: true, unrun: unrun(sym, p), cls: "static", fds: fds}
 		}
 		if sym, p, call, ok := f.requireStatic(obj, name); ok {
 			// require('m').f(…): the require call runs, and the module's export f is called, as through a binding
 			f.expr(call)
 			t, fds := f.staticValue(sym, p)
-			return callee{v: f.funcRef(sym, t, p, e), recv: model.NoOp, prov: p, decl: -1, sure: true, unrun: unrun(sym, p), cls: "static", fds: fds}
+			return callee{v: f.funcRef(f.codeOf(sym, p), t, p, e), recv: model.NoOp, prov: p, decl: -1, sure: true, unrun: unrun(sym, p), cls: "static", fds: fds}
+		}
+		if sym, p, ok := f.loadedMember(obj, name); ok {
+			// (await import('m')).f(…): the same, and the promise is awaited
+			f.expr(obj)
+			t, fds := f.staticValue(sym, p)
+			return callee{v: f.funcRef(f.codeOf(sym, p), t, p, e), recv: model.NoOp, prov: p, decl: -1, sure: true, unrun: unrun(sym, p), cls: "static", fds: fds}
 		}
 		if sym, p, ok := f.unresolvedDefaultMember(obj, name); ok {
 			// a member of the default export of a module nothing provides: called with the default export as its
@@ -162,6 +187,9 @@ func (f *fn) calleeOf(e nid) callee {
 			return callee{v: ref, recv: recv, prov: p, decl: -1, cls: "member of an unresolved default import"}
 		}
 		recv := f.expr(obj)
+		if c, ok := f.clientByName(e, recv, obj, name); ok {
+			return c
+		}
 		return f.methodCallee(e, recv, name)
 	}
 	return callee{v: f.expr(e), recv: model.NoOp, prov: syntaxExact, decl: -1, cls: "value"}
@@ -219,6 +247,22 @@ func (f *fn) missingTypeReason(t model.TypeIx) model.Reason {
 	return model.ReasonMissingType
 }
 
+// codeOf is what a call of module member sym, established as p, runs: the closure that a constant holds for good
+// (export const f = () => …), as for an import of its name (importCallee), else sym.
+func (f *fn) codeOf(sym translate.SymSpec, p model.Provenance) translate.SymSpec {
+	if c, ok := f.heldBy[sym]; ok && typedBy(sym, p) {
+		return c
+	}
+	return sym
+}
+
+// variableOf reports whether sym, established as p, is a variable that a module of the repository declares with its code: a call of it runs
+// what the variable holds, which is read from it like any other value (a function that a condition chooses, one assigned later, a call's
+// result), and no function of that name.
+func (f *fn) variableOf(sym translate.SymSpec, p model.Provenance) bool {
+	return sym.Kind == model.SymGlobal && p.Compl == model.CompletenessExact && repositoryPkg(sym.Pkg) && !isDeclarationFile(sym.Pkg) && !f.g.p.libraryModule(sym.Pkg)
+}
+
 // heldMember is the closure member name of the object literal a const module binding (of this module or imported)
 // holds for good is made by, when obj names such a binding (heldMembers).
 func (f *fn) heldMember(obj nid, name string) (translate.SymSpec, bool) {
@@ -271,7 +315,7 @@ func (f *fn) staticCallee(e nid) (callee, bool) {
 		return callee{}, false
 	}
 	bd := &f.m.b.binds[rf.binding]
-	pl := f.placeOf(rf.binding)
+	pl := f.readPlace(rf.binding)
 	switch pl.kind {
 	case plImport:
 		f.row(rIdentifier)
@@ -295,10 +339,10 @@ func (f *fn) staticCallee(e nid) (callee, bool) {
 		return callee{v: f.funcRef(sym, f.w.declType(d), syntaxExact, e), recv: model.NoOp,
 			prov: syntaxExact, decl: d, sure: true, cls: "static"}, true
 	case plLocal, plCapture:
-		if bd.written || bd.kind != bFunction && bd.kind != bConst {
+		if bd.written || bd.kind != bFunction && bd.kind != bConst && bd.kind != bParam {
 			return callee{}, false
 		}
-		if bd.kind == bConst && f.closureOf(rf.binding) < 0 {
+		if bd.kind == bParam || bd.kind == bConst && f.closureOf(rf.binding) < 0 {
 			return f.destructuredMember(rf.binding, e)
 		}
 		v := f.ident(e)
@@ -343,26 +387,39 @@ func (f *fn) requireResolve(n nid) (model.ValIx, bool) {
 	return 0, false
 }
 
-// destructuredMember is the callee of a call of const binding b, when an object pattern binds it to member name of a
-// value of a library's declared type (const { greet } = proxyActivities<…>(…), at one level, no default): that
-// member of the type, as the member call x.name names it (Typed, Open: the run time does not check the declared
+// interfaceMethod reports member r a method an interface declares: which function a value of it is, the objects of the
+// interface's shape say.
+func (f *fn) interfaceMethod(r mlook) bool {
+	if !r.method {
+		return false
+	}
+	if r.decl >= 0 {
+		return f.m.decls[r.decl].sub == uint8(model.CallableInterfaceMethod)
+	}
+	return len(r.fds) > 0 && r.fds[0].kind() == model.DeclCallable && model.CallableKind(r.fds[0].sub()) == model.CallableInterfaceMethod
+}
+
+// destructuredMember is the callee of a call of const or parameter binding b, when an object pattern binds it to member
+// name of a value of a library's declared type (const { greet } = proxyActivities<…>(…), no default), or, inside a
+// function, to a method an interface of the repository declares (const { take } = store): that member of the type, as the member call x.name names it (Typed, Open: the run time does not check the declared
 // type), so the library's rule of the member applies; called with no receiver (a destructured member's this is
 // undefined). The binding is read where it is bound, never rewritten (a const). Any other binding is no static
 // callee: a function value.
 func (f *fn) destructuredMember(b int, e nid) (callee, bool) {
 	bd := &f.m.b.binds[b]
-	if bd.kind != bConst || bd.written {
+	if bd.kind != bConst && bd.kind != bParam || bd.written {
 		return callee{}, false
 	}
 	st, pat, ok := f.patternStep(bd.node)
 	if !ok || st.member == "" || st.dflt {
 		return callee{}, false
 	}
-	if _, _, nested := f.patternStep(pat); nested {
-		return callee{}, false
+	of := f.patternType(pat, &sctx{bodies: !f.m.isGlobal(b)}) // a pattern inside another
+	if _, _, nested := f.patternStep(pat); !nested {
+		of = f.patternRoot(pat, &sctx{bodies: !f.m.isGlobal(b)})
 	}
-	r := f.lookup(f.patternRoot(pat, &sctx{bodies: !f.m.isGlobal(b)}), st.member)
-	if !r.ok || r.accessor || r.pkg == "" || repositoryPkg(r.pkg) && !f.g.p.libraryModule(r.pkg) {
+	r := f.lookup(of, st.member)
+	if !r.ok || r.accessor || r.pkg == "" || repositoryPkg(r.pkg) && !f.g.p.libraryModule(r.pkg) && (f.m.isGlobal(b) || !f.interfaceMethod(r)) {
 		return callee{}, false
 	}
 	f.row(rIdentifier)
@@ -389,6 +446,8 @@ func (f *fn) importCallee(pl place, e nid) callee {
 	sym := pl.sym
 	if c, ok := pl.held[""]; ok && typedBy(pl.sym, pl.prov) {
 		sym = c // the closure the imported const binding holds
+	} else if f.variableOf(sym, pl.prov) && f.s.k(f.s.unwrapParens(e)) == "identifier" {
+		return callee{v: f.ident(e), recv: model.NoOp, prov: pl.prov, decl: -1, sure: true, cls: "imported variable", fds: fds}
 	}
 	return callee{v: f.funcRef(sym, t, pl.prov, e), recv: model.NoOp, prov: pl.prov, decl: -1, sure: true, unrun: unrun(pl.sym, pl.prov), cls: "static", fds: fds}
 }

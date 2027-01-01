@@ -2,6 +2,7 @@ package gql
 
 import (
 	"context"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -61,6 +62,31 @@ func (e *Engine) typeRow(n *query.Node, _ *section) *obj {
 		{family: "implements", adj: "in", to: toTypes}}, "Type", e.typeRow)
 	rel("usedByFields", []typeRule{{family: "type-use", adj: "in", to: []string{"decl"}}}, "Field", e.fieldRow)
 	rel("usedByFunctions", []typeRule{{family: "type-use", adj: "in", to: []string{"callable"}}}, "Function", e.functionRow)
+	if attr(n, "typeKind") == "Interface" && !strings.HasPrefix(n.File, libraryPlaces) && fitsByShape(n.File) {
+		own := o.lazy["subtypes"]
+		o.lazy["subtypes"] = func(ctx context.Context, c call) (any, error) {
+			v, err := own(ctx, c)
+			if l, ok := v.(*obj); ok && err == nil {
+				addGaps(l, []*obj{libraryGap(e.short(n.Name), "the types of the repository that fit are listed. A library's type that has the methods fits too, "+
+					"and is not looked for: read what the interface is given")})
+			}
+			return v, err
+		}
+	}
+	if strings.HasPrefix(n.File, libraryPlaces) {
+		// what else the library has of the type is not in the graph
+		for _, name := range []string{"subtypes", "usedByFields", "usedByFunctions"} {
+			own := o.lazy[name]
+			o.lazy[name] = func(ctx context.Context, c call) (any, error) {
+				v, err := own(ctx, c)
+				if l, ok := v.(*obj); ok && err == nil {
+					addGaps(l, []*obj{libraryGap(e.short(n.Name), "a library's type: which types, fields and functions of the library itself use it is known "+
+						"only as far as the repository can name them. "+howToRead)})
+				}
+				return v, err
+			}
+		}
+	}
 	o.lazy["presets"] = func(ctx context.Context, _ call) (any, error) { return e.presets(ctx, n) }
 	return o
 }
@@ -162,4 +188,10 @@ func (e *Engine) typesNamed(ctx context.Context, full []string) (any, error) {
 		return nil, err
 	}
 	return e.list(ctx, recipe{s}, "Type", e.typeRow)
+}
+
+// fitsByShape reports whether in the language of file a type is an interface's by its methods, without naming it (Go, TypeScript): a type of
+// a library may then fit an interface of the repository, of which it knows nothing.
+func fitsByShape(file string) bool {
+	return slices.Contains([]string{".go", ".ts", ".tsx", ".mts", ".cts"}, path.Ext(file))
 }

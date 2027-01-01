@@ -341,6 +341,20 @@ func (r *run) handed(f *fnInfo, c uint32, cell cellbind.Cell, left []uint32) boo
 	return false
 }
 
+// namesClass reports whether operand v of b is a class of the program, named where its value is wanted: the class, no object made of it
+// nor anything that was given.
+func namesClass(b *model.Body, v model.Operand) bool {
+	if v == model.NoOperand || int(v) >= len(b.Ops.Kind) || b.Ops.Kind[v] != model.OpOpaqueValue {
+		return false
+	}
+	q := b.Ops.A[v]
+	if int(q) >= len(b.Opaques.Sym) {
+		return false
+	}
+	s := b.Opaques.Sym[q]
+	return s != model.NoSym && int(s) < len(b.Syms.Kind) && b.Syms.Kind[s] == model.SymType
+}
+
 // calleesEntered adds the pushes from memory node n, for the written cell id carries, into the callees of each call
 // whose state before it n is: a call whose set lists n, or, n on the other-code chain, the call of each node whose
 // Prev row is n. A callee whose read-below set lacks the cell's key is not entered (enterCallee): back are then the
@@ -385,6 +399,9 @@ func (r *run) calleesEntered(n, id uint32, add, back func(to, site, cell uint32)
 			return bs, meet == cellbind.MeetProven && handsCell(f.x, bs, set)
 		}
 		relate := func(s int, set model.SetID) {
+			if v, ok := f.b.CallOperand(model.OpIx(c), uint32(s)); ok && namesClass(f.b, v) {
+				return // what a class holds are variables of their own, each read by its name
+			}
 			if bs, is := binds(set); len(bs) > 0 {
 				holds = append(holds, bound{s, bs, is})
 			}
@@ -811,6 +828,12 @@ func (r *run) entryCells(g *fnInfo, pm uint32, wc cellKey, bn cellbind.Binding, 
 		}
 	case cellbind.BindAbove:
 		objs = cellbind.InteriorsBelow(y, pm, bn.Above)
+		if steps, one := bn.Above.Steps(); one && len(steps) > 0 {
+			path = wc.path // the one way down from pm leads to the caller's own object
+		}
+		if !r.entryAround(g, pm, wc, bn, site, add) && len(objs) == 0 && r.copiesWhole(g, pm) {
+			r.lostInside = true // the caller names it (enterCallee)
+		}
 	case cellbind.BindBelow:
 		return
 	}
@@ -844,9 +867,125 @@ func (r *run) entryCells(g *fnInfo, pm uint32, wc cellKey, bn cellbind.Binding, 
 		if at, ok := g.mem[memKey{model.MemEntry, cellbind.EntryNode.Ref, oc}]; ok && oc != model.NoIndex {
 			to = append(to, g.off[2]+at)
 		}
+		if wc.lib == 0 {
+			r.entrySiblings(g, o, v, path, func(at uint32, w cellbind.Var, p string) {
+				add(g.off[2]+at, site, r.gr.cellOf(cellKey{owner: r.gr.callableOf(g), set: set, gone: gone, v: w, role: cellWritten, away: true, held: wc.held, path: p, refs: wc.refs}))
+			})
+		}
 		for _, m := range to {
 			add(m, site, r.gr.cellOf(cellKey{owner: r.gr.Owner[m], set: set, gone: gone, v: v, role: cellWritten, away: true, held: wc.held, lib: wc.lib, libFn: wc.libFn, path: path, refs: wc.refs}))
 		}
+	}
+}
+
+// entryAround adds the pushes of written cell wc, of an object inside the one callee g is handed as pm, where g reads the
+// outer object as a whole or a struct of it that holds the cell: the cell is told from pm then, its path the members down
+// to its object and on (abovePath). g may name no object inside pm for the cell to be carried on. It reports false where
+// the members on the way are not known.
+func (r *run) entryAround(g *fnInfo, pm uint32, wc cellKey, bn cellbind.Binding, site uint32, add func(to, site, cell uint32)) (told bool) {
+	if wc.lib != 0 {
+		return false
+	}
+	steps, one := bn.Above.Steps()
+	if !one || len(steps) == 0 {
+		return false
+	}
+	path, ok := r.gr.abovePath(r.gr.fns[wc.owner], wc.set, steps, wc.path)
+	if !ok {
+		return false
+	}
+	if wc.v.Flavor != model.FlavorPart {
+		return true // the cells of the parts it is in go on
+	}
+	if wc.v.Kind == model.PartitionField { // a field's variable holds what is inside the field: pm's own field alone
+		name, named := r.gr.fieldNamed(g, wc.v)
+		head, rest, _ := pathHead(path)
+		if !named || !headIs(head, name) || rest == "" {
+			return true
+		}
+		path = rest
+	}
+	set, gone, ok := r.oneObject(g, pm)
+	if !ok {
+		return false
+	}
+	r.entrySiblings(g, pm, wc.v, path, func(at uint32, w cellbind.Var, p string) {
+		add(g.off[2]+at, site, r.gr.cellOf(cellKey{owner: r.gr.callableOf(g), set: set, gone: gone, v: w, role: cellWritten, away: true, held: wc.held, path: p, refs: wc.refs}))
+	})
+	return true
+}
+
+// copiesWhole reports whether function g reads its object pm as a whole.
+func (r *run) copiesWhole(g *fnInfo, pm uint32) bool {
+	for i, k := range g.b.Ops.Kind {
+		if k != model.OpLoad {
+			continue
+		}
+		if s, ok := cellbind.OriginSet(g.x, uint32(i), 0); ok && g.x.Sets.Reason[s] == model.ReasonInvalid && slices.Contains(cellbind.Members(g.x, s), pm) {
+			return true
+		}
+	}
+	return false
+}
+
+// detailLostInside is the detail of a written cell's break at a call of a function that copies the object the cell is in.
+const detailLostInside = "the value is inside an object the call reads as a whole, in a place no member names: a read of the copy is not followed"
+
+// entrySiblings visits the entry nodes of callee g where reads of object o take a cell of variable v and path p although
+// they are of another variable: of a read whose state is the function's entry the index stores the read's own variable
+// alone (derive's record), not the others it uses.
+//   - A part of a struct was written, and g reads the whole: the cell goes to the entry of the whole's variable, and a
+//     read takes it unless g wrote the part before it (partAtEntry).
+//   - The whole was written, and g reads the field the path starts at: the cell goes on as that field's, holding the rest
+//     of the path. Not where g writes the whole itself: then which of the two a read sees is not decided here.
+func (r *run) entrySiblings(g *fnInfo, o uint32, v cellbind.Var, p string, visit func(at uint32, w cellbind.Var, p string)) {
+	y := g.x
+	if v.Kind != model.PartitionDeref && v.Kind != model.PartitionField {
+		return
+	}
+	entry := func(q int) (uint32, bool) {
+		if of := y.Partitions.Owner[q]; of != model.NoIndex && of != o {
+			return 0, false
+		}
+		at, ok := g.mem[memKey{model.MemEntry, cellbind.EntryNode.Ref, uint32(q)}]
+		return at, ok
+	}
+	switch v.Flavor {
+	case model.FlavorPart:
+		for q := range y.Partitions.Kind {
+			if w := cellbind.VarOf(y, uint32(q)); w.Kind == v.Kind && w.Key == v.Key && w.Flavor == model.FlavorWhole {
+				if at, ok := entry(q); ok {
+					visit(at, v, p)
+				}
+			}
+		}
+	case model.FlavorWhole:
+		head, rest, ok := pathHead(p)
+		if !ok || p == pathUnknown {
+			return
+		}
+		for mk := range g.mem {
+			if mk.kind == model.MemDef && cellbind.VarOf(y, mk.part) == v {
+				return
+			}
+		}
+		if rest == "" {
+			rest = pathUnknown
+		}
+		for q := range y.Partitions.Kind {
+			w := cellbind.VarOf(y, uint32(q))
+			if w.Kind != model.PartitionField || w.Key == v.Key {
+				continue
+			}
+			at, ok := entry(q)
+			if !ok {
+				continue
+			}
+			if name, named := r.gr.fieldNamed(g, w); named && headIs(head, name) {
+				visit(at, w, rest)
+			}
+		}
+	case model.FlavorInvalid, model.FlavorCell:
 	}
 }
 

@@ -38,3 +38,13 @@ Local changes:
   before the comment ran to the end of the line and the parser could recover no program.
   Regenerated as above; bindings/go/parser_fingerprint.go rewritten from the new parser
   digests. bindings/go TestHTMLCommentTextInAJSXAttributeString.
+- common/define-grammar.js: an import type is the element of an array and the operand of
+  `keyof` (`readonly import('ai').Message[]`, `keyof import('ai').Message`), as it is of a
+  lookup type. In parentheses before `[]` (`(import('ai').Message)[]`) it still does not
+  parse. Regenerated as above; bindings/go/parser_fingerprint.go rewritten from the new
+  parser digests. test/corpus/types.txt: import types as the element of an array.
+- common/define-grammar.js: the operand of a type's `typeof` in parentheses may have a name that
+  is a keyword elsewhere (`(typeof type)[]`, `(typeof module.kind)[]`; _keyword_named_variable).
+  `(typeof` may begin an expression too, so the lexer gives the keyword there, which type_query
+  did not take: the file had no program. Regenerated as above; bindings/go/parser_fingerprint.go
+  rewritten from the new parser digests. test/corpus/types.txt: a variable with a keyword's name.

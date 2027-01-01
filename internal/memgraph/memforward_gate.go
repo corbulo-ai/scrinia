@@ -58,6 +58,12 @@ func (r *run) enterCallee(f *fnInfo, c, n, id uint32, g *fnInfo, pm uint32, wc c
 	oc := cellbind.OtherCodeVar(g.x)
 	_, entry := g.mem[memKey{model.MemEntry, cellbind.EntryNode.Ref, oc}]
 	returns := entry && oc != model.NoIndex && bn.Kind != cellbind.BindBelow
+	r.lostInside = false
+	defer func() {
+		if r.lostInside {
+			r.addForwardBreak(n, id, forwardBreak{reason: model.ReasonNotBuilt, detail: detailLostInside, at: site})
+		}
+	}()
 	if bn.Kind == cellbind.BindExact || bn.Kind == cellbind.BindBelow || wc.lib != 0 || !r.d.MatchSites {
 		r.entryCells(g, pm, wc, bn, site, push)
 		return returns

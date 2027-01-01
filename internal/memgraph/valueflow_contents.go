@@ -31,6 +31,7 @@ const (
 	vfWrite                   // each container's part ⊇ peer
 	vfAddressed               // each container's part is Open: written through an element's address
 	vfJoin                    // each container is one place with the new array of the append whose operand it is
+	vfAdopt                   // peer ⊇ each promise's elements, and every other value itself (valueflow_promise.go)
 	vfObjRead                 // peer ⊇ field part's place of each object (valueflow_objfields.go)
 	vfObjWrite                // field part's place of each object ⊇ peer
 	vfObjSpill                // each object's places fill its fields' wild vars
@@ -227,11 +228,13 @@ func (vf *valueFlow) growContents(si int32, d []uint32) {
 		return
 	}
 	for _, c := range d {
-		if c == vfNil {
+		if c == vfNil && s.contents != vfAdopt {
 			continue // a nil container (a field's zero value) holds nothing: no read gives, no write lands
 		}
 		known := vf.containers[c]
 		switch s.contents {
+		case vfAdopt:
+			vf.adopt(s, c)
 		case vfRead:
 			if known {
 				vf.flow(vf.contents(c, s.part), s.peer)
@@ -269,7 +272,7 @@ func (vf *valueFlow) contentsOpen(si int32, why model.Reason) {
 	}
 	s.open = why
 	switch s.contents {
-	case vfRead:
+	case vfRead, vfAdopt:
 		vf.setOpen(s.peer, why)
 	case vfWrite:
 		vf.flow(s.peer, vf.escTo(model.ReasonNoPointsTo)) // a container not known: who reads it is not followed

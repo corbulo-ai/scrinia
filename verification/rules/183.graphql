@@ -1,0 +1,9 @@
+# rule 183: The answer of another service is checked (status, shape, size) before it is used or stored.
+# kind: proof
+# names: nats.go.Conn.Request is an example library; the other callees are of the Go library
+# limits: asks that some field of the answer is read on every way; under status, the reads of the status code show whether it was that one. A way that ends with the call's error counts too and may come out as Broken.
+# limits: the shape of the answer and what is stored of it is not asked; its size is rule 217. A client of its own (SDK, gRPC) needs its calls named.
+# checked: on one repository, 2 Broken read: 2 real, 0 false, 0 unclear.
+{ asked: ops(callee: ["net/http.Client.Do", "net/http.Client.Get", "net/http.Client.Post", "net/http.Get", "net/http.Post", "net/http.Head", "nats.go.Conn.Request"], match: EndsWith, op: [Call]) { total complete rows(first: 300) { id place callee { name }
+    must_looked_at: then(op: [FieldRead], same: Result, claim: EveryPath) { result witness } } }
+  status: ops(field: ["Response.StatusCode"], op: [FieldRead]) { total complete rows(first: 300) { place owner { name } } } }

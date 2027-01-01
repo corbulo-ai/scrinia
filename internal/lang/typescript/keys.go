@@ -38,7 +38,9 @@ func (p *plan) bodyKeys(prefix [][]byte, m *mod, w *fragWriter) map[int][32]byte
 			visible = m.moduleView(w)
 		} else {
 			src = m.s.src[m.s.start[d.body]:m.s.end[d.body]]
-			visible = m.view(i, w)
+			around, names := m.contextView(i, w)
+			visible = append(m.view(i, w), around)
+			visible = append(visible, sortedLines(names)...)
 		}
 		// the callable's identity, kind and rows: two callables of one source and view (an accessor field's getter
 		// and setter, two equal closures) are two sub-units, and a reused output stores its bodies at their rows
@@ -97,6 +99,11 @@ func (m *mod) view(i int, w *fragWriter) [][]byte {
 			}
 		}
 	}
+	for k, fc := range m.h.Facts {
+		if (fc.Form == formRequire || fc.Form == formDynamicImport) && !fc.Dynamic && fc.Start >= start && fc.Start < end {
+			lines[m.loadLine(k, w)] = true
+		}
+	}
 	for p := d.parent; p >= 0; p = m.decls[p].parent {
 		if m.decls[p].kind == model.DeclTypeDecl {
 			lines[fmt.Sprintf("class %x", m.declHash(p))] = true
@@ -137,6 +144,9 @@ func (m *mod) bindingLine(b int, w *fragWriter) string {
 			}
 			return line
 		}
+	}
+	if l, ok := m.loadedBinding(b); ok {
+		line += fmt.Sprintf(" %s of %s", m.loadedName(l), m.loadLine(l.fact, w))
 	}
 	if d, ok := m.of[b]; ok {
 		return line + fmt.Sprintf(" decl %x", m.declHash(d))

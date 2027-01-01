@@ -55,6 +55,59 @@ type Query {
     basis: [SimilarityBasis!]
   ): SimilarClassList! @find(kind: "class")
   """
+  Pointers in stored rows that somebody may change while other rows count on them. A domain names a project, and the
+  project's `group_id` a group: what the domain is good for hangs on the group, and who gives the project another one may
+  never have seen the domain. Each row is such a pointer, with who changes it and every pointer that code reaches it
+  through. A list to read, not a list of faults: most of what hangs on a pointer is meant to move with it. First
+  those that something is known to change, by how many others hang on them; last those of which no change is known
+  (`changed`: No). Example:
+    { changeablePointers { total rows { column movers { place source } hanging { column from enqueuedBy { place } reads { first { place source } second { place source } } } } } }
+  Whether a change clears what hangs on it, and whether a right is asked again, isn't told. Never complete.
+  """
+  changeablePointers(
+    "Only what is read in files below this path."
+    in: String
+  ): ChangeablePointerList!
+  """
+  Objects of one kind that the code of one route looks up twice, by different names of the request, or by one name in two parts of it: a check asks for the
+  project that `project_id` names, the action works on the one that `id` names. First those by one name that is in two
+  parts of the request (`?id=` and the `id` of the body; see `keys { input }`), then the lookups that take the first of
+  several names that is given (`a || b`) where another takes one of them alone: whoever sends both chooses what is checked.
+  Then those in front of a handler, then the others: two different objects, such as the source and the target of a
+  copy, are most of them. Example:
+    { lookedUpTwice { total lookups rows { of first { at { place source } keys { name } either } others { at { place source } keys { name } } routes routeCount } } }
+  A name that is read and kept in a field, or given to a function that reads it, is not seen: never complete.
+  """
+  lookedUpTwice(
+    "Only lookups in files below this path."
+    in: String
+  ): LookedUpTwiceList!
+  """
+  Tables of nearly the same form of which one is read with a condition that the reads of another don't have. The rights
+  of groups and those of projects stand each in a table of its own, and each has its own code that reads it: one asks
+  whether the group is still the project's, the other doesn't. Tables are put together when the columns they share say
+  more than those they differ in, where a column says the more, the fewer tables have it, and one that they share refers
+  to the same table. Each table is a line of the row, with what its reads ask and what they don't (`asksNot`). First the
+  rows with a condition on another table, on what the row belongs to, and of them those most alike. Example:
+    { sisterTables { total rows { shared tables { name reads asks { column ops { place source } } asksNot } } } }
+  A list to read, not one of faults: many differences are meant, and a check that the program makes in its own code isn't
+  told. Never complete.
+  """
+  sisterTables: SisterTablesList!
+  """
+  Where the texts come from that the program puts into lines: of a protocol, a header, a table file. One that holds a line
+  end itself makes two lines of one for whoever reads them. First those that somebody outside chooses, untested. Example:
+    { lineTexts { total rows { kind tested at { place source } field { name } lines { text { place source } through { name } } } } }
+  Left out: what holds no line end (a number, base64, a text split at line ends). A field is followed whatever the
+  object, so a way may join two objects: read it.
+  """
+  lineTexts(
+    "Only texts that come from this file or directory."
+    in: String,
+    "true: the texts given to a log or shown on the terminal, in place of the other lines."
+    logs: Boolean = false
+  ): LineTextList! @find(kind: "value")
+  """
   Locks, channels, wait groups, semaphores and transactions, with the operations on each. Example:
     { syncObjects(kind: [LockAcquire]) { complete rows { name events { rows { place } } } } }
   """
@@ -102,7 +155,10 @@ type Query {
   functions(
     "\"FileServer.upload\", or a pattern (\"*Handler\")."
     named: String @pred(attr: "name.callable")
-    "Path prefix from the repository root (\"internal/store/\"); \".\" is the root."
+    """
+    Path prefix from the repository root ("internal/store/"); "." is the root. One that no file begins with is
+    refused, with the nearest.
+    """
     in: String @pred(attr: "path")
     "Calls any of these (\"os.RemoveAll\"), also through a dispatch."
     calls: [String!] @pred(attr: "call")
@@ -120,7 +176,10 @@ type Query {
     match: NameMatch
     entry: EntryKind @pred(attr: "entryKind")
     kind: FunctionKind @pred(attr: "callableKind")
-    "One of \"C/C++\", \"Go\", \"Java\", \"Python\", \"Ruby\", \"Rust\", \"Solidity\", \"TypeScript/JavaScript\"."
+    """
+    One of "C/C++", "Go", "Java", "Python", "Ruby", "Rust", "Solidity", "TypeScript/JavaScript", in any case
+    ("go", "typescript"). One that the graph has no code of is refused.
+    """
     language: String @pred(attr: "language")
     """
     The exact `Function.unit`: an import path in Go ("example.com/m/store"), a file in Solidity
@@ -135,7 +194,10 @@ type Query {
     reached: Boolean @pred(attr: "entryReached")
     "true: tests reach it and no other entry. false: another entry does, or nothing."
     testOnly: Boolean @pred(attr: "testOnly")
-    "false: leaves out what the language adds itself, such as a default constructor."
+    """
+    false: leaves out what the language adds itself, such as a default constructor. true: lists that alone, and with it the functions the
+    index makes to hold what a class's annotations register, which no other list has: no program runs them.
+    """
     synthetic: Boolean @pred(attr: "synthetic")
     visibility: [Visibility!] @pred(attr: "visibility")
     "Declared effect on persistent state. Solidity only."
@@ -144,6 +206,11 @@ type Query {
     tests: Boolean = false
     "Only functions of an earlier answer, by its id (\"a3\"); for a list of operations, the functions they are in."
     within: ID
+    """
+    Only these functions, by `stableKey`, and those whose calls lead to one of them: `transitiveCallers` of all of them in
+    one list. A key that no function has is refused.
+    """
+    leadsTo: [String!] @pred(attr: "stableKey")
   ): FunctionList! @find(kind: "callable")
 
   """
@@ -153,6 +220,10 @@ type Query {
   ops(
     op: [OpKind!] @pred(attr: "ops")
     mayPanic: [Panic!] @pred(attr: "mayPanic")
+    """
+    What a library does inside itself, where it is not read and no rule says it, is a gap for Store, File, Network and
+    ProcExec. For the others (a lock, a wait, a log line) the list has what the code does itself and what the rules state.
+    """
     effect: [Effect!] @pred(attr: "labels")
     """
     Has none of these. A library call has the effects of the library's code: one with LockAcquire and LockRelease gives
@@ -164,11 +235,17 @@ type Query {
     "Only reads there. Takes Store and File only."
     reads: [Effect!] @pred(attr: "reads")
     """
-    Has one of these as callee, library functions too ("os.RemoveAll"). Also lists where one is made a value: for
-    calls alone add op: [Call, OpaqueCall].
+    Has one of these as callee, library functions too ("os.RemoveAll"). "*.find_by" is the method of any owner, known or not:
+    a call on a value whose type is not known has the method's name alone as its callee. Also lists where one is made a
+    value: for calls alone add op: [Call, OpaqueCall].
     """
     callee: [String!] @pred(attr: "callee")
     callRole: [CallRole!] @pred(attr: "callee")
+    """
+    Library calls that compare a text, or that change one: `compares` and `changesText` say how. In Python and Ruby also
+    methods known by their name alone. A set or a map may hold other things than texts: then `compares` is null, where the index knows that. A comparison by an operator (==) is operator: ["Eq", "Ne", "LooseEq", "In"].
+    """
+    text: [TextUse!] @pred(attr: "callee")
     "Reads or writes one of these (\"Config.Limit\"). For one side add op: [FieldRead] or [FieldWrite]."
     field: [String!] @answerOp(op: "union")
     """
@@ -186,13 +263,24 @@ type Query {
     "The bits of its number type (\"32\"), or \"platform\" where the type states none (Go's `int`)."
     width: [String!] @pred(attr: "opWidth")
     mode: [CallMode!] @pred(attr: "callMode")
+    """
+    Solidity: calls that run their callee so. [Call, DelegateCall, CallCode] are those that leave the contract and may
+    change something. A call of which it is not known is no row but a gap.
+    """
+    runsAs: [CallRun!]
     noReturn: [NoReturnKind!] @pred(attr: "noReturn")
-    "Holds exactly this value."
+    """
+    Holds this value, as the code writes it: the whole of it, or with `match` a part ("slack.com", match: Contains). Here "*"
+    is a character as any other. `match` is then for the names given too; to compare the two in different ways, ask by the
+    name first and for the literal `within` that answer.
+    """
     literal: String @pred(attr: "lit")
+    "true: upper and lower case of `literal` count as the same."
+    ignoreCase: Boolean = false
     in: String @pred(attr: "path")
     "The name of the function it is in."
     owner: String @pred(attr: "name.callable")
-    "Without it: Contains."
+    "For every name given, without it: Contains. For `literal`, without it: the whole text."
     match: NameMatch
     "As in functions(language:)."
     language: String @pred(attr: "language")
@@ -253,12 +341,14 @@ type Query {
     named: String,
     "The type."
     of: String,
-    "Without it: Contains."
+    "For every name given, without it: Contains. For `value`, without it: the whole text."
     match: NameMatch,
     in: String,
     kind: [StorageKind!],
-    "Only variables and constants declared with this literal value."
-    value: String
+    "Only variables and constants declared with this literal value; with `match`, which is then for the names too, a part of it."
+    value: String,
+    "true: upper and lower case of `value` count as the same."
+    ignoreCase: Boolean = false
   ): FieldList! @find(kind: "decl")
 
   """
@@ -274,6 +364,17 @@ type Query {
   ): TypeList! @find(kind: "decl")
 
   """
+  Parts of a library that the repository has its own version of, and whether the objects of the library that hold such a
+  part have it. One row for each field of a library's type that holds one, where the repository makes objects of that
+  type. Without the types of a library's fields (TypeScript), only types that are given the part somewhere are rows. An object without it may be right: the default is then what is wanted. Example:
+    { ownParts(missing: true) { complete rows { part { name } ours { name } field { name } without { place } with { place } } } }
+  """
+  ownParts(
+    "true: only rows with an object under `without`. false: only the others."
+    missing: Boolean
+  ): OwnPartList!
+
+  """
   Every use of a constant, variable, field, function or literal. For a type: `Type.usedByFields`,
   `Type.usedByFunctions`.
 
@@ -283,10 +384,12 @@ type Query {
   uses(
     "This or `literal` is required."
     name: String,
-    "Without it: Contains."
+    "For every name given, without it: Contains. For `literal`, without it: the whole text."
     match: NameMatch,
-    "As the code writes it (\"8080\"). Ignored where `name` is given."
+    "As the code writes it (\"8080\"); with `match` a part of it. Ignored where `name` is given."
     literal: String,
+    "true: upper and lower case of `literal` count as the same."
+    ignoreCase: Boolean = false,
     "true: test code too; of a function or literal also generated files and library copies."
     tests: Boolean = false
   ): OpList! @stored(query: "uses")
@@ -299,11 +402,13 @@ type Query {
     in: String
     "The name of the function it is in."
     owner: String
-    "Without it: Contains."
+    "For every name given, without it: Contains. For `literal`, without it: the whole text."
     match: NameMatch
     kind: ConditionKind
-    "Compares with this literal."
+    "Compares with this literal; with `match`, which is then for the names too, with one that has it as a part."
     literal: String
+    "true: upper and lower case of `literal` count as the same."
+    ignoreCase: Boolean = false
     "Eq, Ne, Lt, Le, Gt, Ge, or JavaScript's `==` and `!=`: LooseEq, LooseNe."
     operator: [String!]
     "Tests or compares a read of this field (\"Server.limit\")."
@@ -395,6 +500,28 @@ type Query {
     "Without it: both."
     origin: CodeOrigin @pred(attr: "codeOrigin")
   ): FileList! @find(kind: "file")
+
+  """
+  The lines of the files that hold a text or match an expression, comments too. To go on from them, give the answer's id to
+  `within`: ops(within:) are the operations on the lines, functions(within:) the functions around them. Example:
+    { sourceLines(text: "slack.com", ignoreCase: true) { total complete rows { place source comment function { name } } } }
+  The files are read as they are now: those that changed since the index was made are a gap. Files that are not text (an
+  image) have no lines, and files that came later are not looked for. Nothing is shown or said of a line that may hold a
+  secret: an environment file, and such lines of other files that are no code, are a gap whether they match or not.
+  """
+  sourceLines(
+    "Any of these, anywhere in the line."
+    text: [String!],
+    "An expression in RE2's syntax, for one line at a time (\"^import .*slack\"). Instead of `text`."
+    regex: String,
+    "true: upper and lower case count as the same."
+    ignoreCase: Boolean = false,
+    in: String,
+    "As in functions(language:)."
+    language: String,
+    "true: test code, generated files and library copies too. Else what they hold is a gap with its number."
+    tests: Boolean = false
+  ): SourceLineList!
 
   """
   Known vulnerabilities of the libraries used, by the function whose calls reach one, or the package none reaches.
@@ -616,7 +743,11 @@ type Function {
   "file:line of the declaration. Null outside the repository, or where only the name is known."
   place: String
   kind: FunctionKind
-  "Whether `entry` has Exported."
+  """
+  Whether `entry` has Exported: code outside the repository can call it through what its package offers (Go: an importable package; JavaScript:
+  package.json's `main` and `exports`). Not whether it is written with `export`: one that only files of the repository import is false. Where
+  no file imports it, `callers` says with `onlyOtherModules` that only others can be missing.
+  """
   exported: Boolean!
   "Empty: no known entry."
   entry: [EntryKind!]!
@@ -680,11 +811,18 @@ type Function {
   "The tests whose calls reach it, directly or through others."
   testedBy: FunctionList! @stored(query: "calls")
   callees: FunctionList! @stored(query: "callees")
-  "The functions its calls reach, directly or through others, libraries' included."
+  """
+  The functions its calls reach, directly or through others, libraries' included; also those it hands to a library that
+  runs them.
+  """
   transitiveCallees(
     tests: Boolean = false
   ): FunctionList! @stored(query: "calls")
-  "The call sites, not the functions. The call that registers it (`entry` Registered) is one too."
+  """
+  The call sites, not the functions. The call that registers it (`entry` Registered) is one too. None and `complete`
+  is not "never runs": what runs when a file is loaded, or as a program, has an `entry` and no call. Where only code
+  outside can be missing, `onlyOtherModules` names the function; no other answer is open for that.
+  """
   callers(tests: Boolean = false): OpList! @stored(query: "callers")
   "The functions whose calls reach it. The way ends at an entry, except an Exported one."
   transitiveCallers(tests: Boolean = false): FunctionList! @stored(query: "transitive-callers")
@@ -697,10 +835,19 @@ type Function {
   startedBy: StarterList!
   "Whether an entry reaches it, with the path."
   reachable: Verdict! @stored(query: "reachable")
-  "Conditions tested on the way to its calls, in its callers too. One holds only for the calls in `Condition.calls`."
+  "Conditions tested on the way to its calls, in its callers too, the nearest first. One holds only for the calls in `Condition.calls`."
   guards(kind: GuardKind = Any): ConditionList! @stored(query: "guards")
-  "The operations in its body, in test and generated code too."
-  ops(op: [OpKind!], mayPanic: [Panic!], effect: [Effect!], without: [Effect!], callee: [String!], match: NameMatch): OpList! @follow(family: "owns")
+  "The operations in its body, in test and generated code too. The arguments are those of `Query.ops`."
+  ops(
+    op: [OpKind!]
+    mayPanic: [Panic!]
+    effect: [Effect!]
+    without: [Effect!]
+    callee: [String!]
+    operator: [String!]
+    basic: [String!]
+    match: NameMatch
+  ): OpList! @follow(family: "owns")
   """
   Solidity only: tests of the caller found on the ways through it, not who gets through. Null `tree`: none found, or
   it never returns (`neverReturns`). `missing`: files not read. Null for a constructor.
@@ -709,10 +856,19 @@ type Function {
   "Whether a panic leaving it is recovered before it ends the program."
   recovered: Verdict! @stored(query: "recovered")
   """
-  Whether paths from its entry reach a matching operation:
+  Whether paths from its entry reach a matching operation; one that only names `callee` is no call of it:
     then(callee: ["checkAdmin"], claim: EveryPath) { result witness }
   """
-  then(callee: [String!], match: NameMatch, effect: [Effect!], op: [OpKind!], claim: PathClaim!, assume: [Assumption!]): Verdict! @follow(family: "cflow")
+  then(
+    callee: [String!]
+    match: NameMatch
+    effect: [Effect!]
+    op: [OpKind!]
+    claim: PathClaim!
+    "Ends a path at the first match of this. Without `same`: the paths start at no operation."
+    before: Cut
+    assume: [Assumption!]
+  ): Verdict! @follow(family: "cflow")
   "Its loops, switches, selects, try blocks and other control regions."
   regions(
     kind: [RegionKind!],
@@ -730,7 +886,7 @@ type Function {
   returned: OpList! @stored(query: "returned")
   """
   What it returns, raises, tests or writes that input from these sources reaches. Not followed: what a tested value
-  decides. Network answers are no source. Empty: none found.
+  decides. Network answers are no source, but in C what `recv` and `read` bring. Empty: none found.
   """
   reachedByInput(
     source: [InputSource!]!
@@ -760,7 +916,10 @@ type Function {
   spawn, a deferred call, a callback.
   """
   heldAtEntry: [HeldLock!]! @follow(family: "held-entry")
-  "Persisted collections touched by its store calls or those of repository functions it calls."
+  """
+  Persisted collections touched by its store calls or those of repository functions it calls. A call on the way that
+  may store something in a way that is not read (an object mapper, an adapter) is a gap.
+  """
   collections(
     mode: [StoreMode!]
     tests: Boolean = false
@@ -778,6 +937,7 @@ type Function {
   types: TypeList! @follow(family: "type-use")
   "As declared, receiver, `*args`, `**kwargs` and C's `...` included."
   parameters: ParameterList! @follow(family: "parameter")
+  "Not complete for a function value of Go or TypeScript: the types it declares are not recorded."
   results: ParameterList! @follow(family: "result")
   "Its doc comment, without comment markers."
   doc: String
@@ -821,10 +981,38 @@ type Argument {
   keyword: String
   "The operation whose value it passes. Null: the facts of the calling function are absent."
   op: Op
+  "What it is to the effect of the call. Empty: nothing, or no rule says it. Both Command and CommandLine: a variable decides whether a shell runs."
+  role: [ArgumentRole!]!
   "The callee's parameters it goes to, for each function the call may run. Empty: not known, or none."
   binds: [Parameter!]!
   "true: it goes to exactly the one in `binds`. false: to one of them, or to none known."
   exact: Boolean!
+}
+enum ArgumentRole {
+  "A path in the file system."
+  Path
+  "What is written or sent."
+  Data
+  "A file's permissions, or how it is opened."
+  Mode
+  "A program that is started, without a shell. In Node an option may ask for one, which is not told."
+  Command
+  "A text that a shell reads: it may start any program."
+  CommandLine
+  "An argument of the program, or the list of them."
+  CommandArg
+  "A text that is compiled or run as a program: what it says is done."
+  Code
+  "The source of a template, or of an expression that a library evaluates."
+  Template
+  "The name or path of what is loaded: its code is run."
+  Module
+  URL Host
+  "The text of a statement or a search, or a piece of one that goes into it as it is."
+  Query
+  "A value that is bound to a place in the query: it is no part of its text."
+  QueryParam
+  Pattern
 }
 enum ArgumentForm {
   Positional
@@ -888,7 +1076,7 @@ type Type {
 }
 
 "`complete` is of the rows; each row's own `complete`, of its values."
-type PresetList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Preset!]! }
+type PresetList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [Preset!]! }
 
 type Preset {
   variable: Field!
@@ -976,13 +1164,21 @@ type Block {
   exit: String
   """
   For a return, where its values come from: Nil, Literal, Fresh (made here), Param, CallResult, Field, Global,
-  Merge, Opaque, Value, Undefined.
+  Merge, Opaque, Value, Undefined. They are sorted: which result is which, `returned` tells.
   """
   returnOrigin: [String!]!
   "Its number in the function, 0 the entry; \"exit\" for the place every return reaches."
   id: ID!
   "In the order they run; a deferred call where it is registered."
   ops: [Op!]! @follow(family: "in-block", direction: "backward")
+  "The locals whose value at its start depends on the way by which control came. Null: not known."
+  joins: [Join!]
+  """
+  For a return: the operations whose values it gives, one for each result, in their order. Empty: it gives no value. Null:
+  control leaves in another way, or not known. A result that is nil is a Literal "nil". The returns of a function:
+    { function(name: "store.Open") { function { exits { rows { last returned { op literal callee { name } } } } } } }
+  """
+  returned: [Op!]
   succs: [FlowEdge!]! @follow(family: "control")
   first: Int
   last: Int
@@ -1072,7 +1268,7 @@ type Flow {
   blocks: BlockList!
   edges: FlowEdgeList!
 }
-type FlowEdgeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [FlowEdge!]! }
+type FlowEdgeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [FlowEdge!]! }
 type FlowEdge {
   from: Block!
   "Null where it leaves the function, or leads to `call`."
@@ -1171,13 +1367,21 @@ enum RegionKind {
 enum ExitKind {
   Return Panic NoReturn
 }
+type StandsBehind {
+  type: String!
+  interface: String!
+  method: Function!
+  "Where a value of the type is first made one of an interface, on the way to this one."
+  turnedAt: Op!
+}
+
 type CalleeCount {
   total: Int!
   "Those whose `Function.exported` holds."
   exported: Int!
 }
 
-type OverflowBuildList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [OverflowBuild!]! }
+type OverflowBuildList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [OverflowBuild!]! }
 "Whether an integer overflow is checked."
 enum OverflowCheck {
   "It panics."
@@ -1210,6 +1414,11 @@ type OverflowBuild {
 type Op {
   "\"file:line\"."
   place: String!
+  """
+  Which way into its block the row is, where the source stands for several: a call in a `finally` runs after each `return`
+  of the `try`, at its end, and when it fails. Each has its own `guards` and `then`. Null for all others.
+  """
+  way: Way
   op: OpKind
   owner: Function!
   """
@@ -1221,12 +1430,19 @@ type Op {
   "true also for an operation that is no call."
   calleeComplete: Boolean!
   calleeGaps: [Gap!]!
+  "`calleeComplete` is false for no other reason than `Gap.onlyOtherModules`: the interfaces. Else null."
+  calleeOnlyOtherModules: [String!]
   "0 for no call; null where `calleeComplete` is false."
   calleeCount: CalleeCount
   "How the callee of a call is found."
   dispatch: DispatchKind
   "For a call through an interface or base class: the types that declare the method."
   dispatchTypes: TypeList! @follow(family: "link")
+  """
+  For a call of a library interface's method: the program's types that may be the value it is called on, each with its own method, which is among
+  `callee` too. Empty: none known; `calleeGaps` says whether there may be others.
+  """
+  standsBehind: [StandsBehind!]!
   "Empty: none. Null: not known, never \"none\"; so for `writes`, `reads` and `mayPanic`."
   effect: [Effect!]
   "Store or File: created, updated or deleted there. An effect in neither `writes` nor `reads`: not known which."
@@ -1235,6 +1451,12 @@ type Op {
   reads: [Effect!]
   "The ways it can panic by itself."
   mayPanic: [Panic!]
+  """
+  For a call of a library that was read at another version than the program has: both versions. `effect`, `writes`,
+  `reads`, `mayPanic`, and where values go through the call, are known of the version read; an answer with one of the
+  four has this unasked. Null for Go's own library, which keeps what its functions do.
+  """
+  otherVersion: LibraryRead
   """
   For mayPanic OverflowChecked: the builds of this checkout that compile it, and whether an overflow panics in each.
   Null where no build decides it.
@@ -1276,6 +1498,15 @@ type Op {
   width: String
   "The declared length of an array type."
   arrayLength: Int
+  "What its type is made as, where `type` does not name it: a slice, a map. Null: `type` names it, or no type is held."
+  typeForm: TypeForm
+  "For an IterNext, and for an IterDerived: what the loop goes over."
+  iterSource: IterSource
+  """
+  true: the last operand of a call or an Append is spread into several (`append(a, b...)`). false: an Append's is not.
+  Null: another operation, or a call of which `arguments` tells it (form Spread).
+  """
+  spread: Boolean
   """
   For an Operator: its name, as in ops(operator:). For a Convert: Value, ToInterface, Reinterpret, StringToBytes,
   BytesToString, StringToRunes, RunesToString, IntToString, SliceToArray, SliceToArrayPointer, TypeOnly or Coerce.
@@ -1283,6 +1514,14 @@ type Op {
   sub: String
   "The local it defines, assigns or reads, or the parameter it is."
   local: String
+  """
+  For a read of a local: what gave it the value it has there. Empty: on no way from the start of the function is it given
+  one, or control never comes here. Null: another operation, or not known. Example:
+    { ops(op: [Use]) { complete rows { place local definitions { reason op { place } join { inputs { from op { place } } } } } } }
+  """
+  definitions: [Definition!]
+  "For a Merge (a && b, a || b, a choice of two): its value on each way by which control comes to it."
+  inputs: [JoinInput!]
   "What it does to synchronise, with the object it acts on: locks, channels, waits, spawns, transactions."
   events: [Event!]! @follow(family: "event")
   "The repository functions it hands over to be run. `callbacksOpen` says why one may be missing."
@@ -1306,6 +1545,14 @@ type Op {
   listed: empty is not "no lock".
   """
   heldLocks: [HeldLock!]! @follow(family: "held")
+  """
+  At a read of a field or variable: true where its function changes what is inside the value read. It writes an element
+  (`p.jobs[id] = job`), removes one, appends or copies into it, also through a local or an element of it. Such a line
+  is a read of the field, and stands under its `readers`. false: no such operation; a call given the value
+  (`put`, `push`) may still change it. Null for any other operation, and for an address with which nothing of that is
+  known to be done.
+  """
+  changesInside: Boolean
   "For a store call: the fields it uses, and how."
   storeUses: [StoreUse!]! @follow(family: "store-use")
   "For a store call: the collections it touches, and how."
@@ -1333,6 +1580,10 @@ type Op {
   NotBuilt: not worked out.
   """
   closerOpen: Reason
+  """
+  What it reads, writes or takes the address of: a field, or with GlobalRead, GlobalWrite and AddrGlobal the variable or
+  constant, named as `fields` names it. One of a library has a name (os.Args) and no `place`.
+  """
   field: Field
   "For a call into a library: what that code does, in lines of text, and whether that is all."
   libraryFact: [String!]!
@@ -1344,6 +1595,18 @@ type Op {
   libraryWrites: LibraryWrites
   "What the call is to security. Only for known library callees: empty is not \"none\" where the callee is not known."
   callRoles: [CallRoleFact!]!
+  """
+  For an operation that compares a text: how, and whether upper and lower case differ. Two readers of one path that
+  differ in it let through what the other refuses. Example:
+    { ops(text: [Compares], in: "src/server/") { rows { place compares { how case text { origins { rows { at { place } } } } } } } }
+  Null: it compares no text, as far as is known.
+  """
+  compares: TextComparison
+  """
+  For an operation that makes another text of one: lower case, decoded, a prefix gone. `origins(path: true)` of a text
+  shows these on its way, in order. Null: it changes none, as far as is known.
+  """
+  changesText: TextChange
   "How many a semaphore, pool, channel or queue holds, where the operation states it. Null: not stated, or not known."
   size: Limit
   "How long the call waits at most, by the limits stated. Null: not known."
@@ -1377,14 +1640,15 @@ type Op {
   """
   claimedBy: OpList! @stored(query: "claimed-by")
   """
-  Conditions on the way to it, in callers too. One in a caller (distance above 0) holds only for the calls in
+  Conditions on the way to it, in callers too, the nearest first. One in a caller (distance above 0) holds only for the calls in
   `Condition.calls`. Bounds is refused where `mayPanic` has no IndexRange, SliceRange or MakeSize. Example, which
   accesses are tested:
     { ops(mayPanic: [IndexRange]) { complete rows { place guards(kind: Bounds) { total complete } } } }
   """
   guards(kind: GuardKind = Any): ConditionList! @stored(query: "guards")
   """
-  Whether paths from it reach a matching operation before the function returns, inside called functions too:
+  Whether paths from it reach a matching operation before the function returns, inside called functions too. A place
+  that only names `callee` is no call of it:
     then(effect: [LockRelease], claim: EveryPath) { result witness }
   """
   then(
@@ -1399,6 +1663,8 @@ type Op {
     before: Cut
     "Without it, a call into unknown outside code leaves the claim Unresolved."
     assume: [Assumption!]
+    "false: as in `OpList.then`."
+    intoPassed: Boolean = true
   ): Verdict! @follow(family: "cflow")
   """
   Where its value, or one argument of a call, comes from:
@@ -1463,7 +1729,7 @@ type Condition {
   which.
   """
   when: Boolean
-  "On a guard: the calls between it and the row asked about; 0 in the same function."
+  "On a guard: the calls between it and the row asked about; 0 in the same function. One there that decides only a call leading back has more."
   distance: Int
   "On a guard in a caller: the calls it decides, each with its side."
   calls: [GuardedCall!]!
@@ -1507,6 +1773,77 @@ type PassedInput {
   callers: [Function!]!
 }
 
+type TextComparison {
+  how: TextMatch!
+  """
+  Several where several patterns reach it. Of a pattern whose text is no constant, its flags alone are read: it may
+  still say (?i) itself.
+  """
+  case: [CaseMatch!]!
+  "For NotRead: the value that decides it: an option, or a Ruby pattern in an index made before flags were read."
+  caseFrom: Op
+  "The text that is looked at."
+  text: Op!
+  "What it is compared with: a text, a pattern, a set."
+  with: Op
+  """
+  What was done to `text` before, the last first, in the functions called too. As far as its way back is known: where
+  that ends at a value from elsewhere, earlier changes are not in it. Of several ways, such as several callers, the
+  changes of all: `at` says where each is.
+  """
+  changes: [TextChange!]!
+  "true: known by the method's name alone. The type of the object it is called on is not known."
+  byName: Boolean!
+}
+enum TextMatch {
+  Equal
+  Prefix
+  Suffix
+  Contains
+  "A regular expression, or the pattern of a file name."
+  Pattern
+  "Whether a set, a list or the keys of a map hold it."
+  Member
+}
+enum CaseMatch {
+  "Upper and lower case differ."
+  Exact
+  "They are the same."
+  Ignored
+  NotRead
+}
+type TextChange {
+  kind: TextChangeKind!
+  at: Op!
+  "The text before."
+  text: Op!
+  "What is taken off, put on, looked for or cut at. Null: the change needs none, or spaces."
+  part: Op
+  "As in TextComparison."
+  byName: Boolean!
+}
+enum TextChangeKind {
+  LowerCase
+  UpperCase
+  "%2F is / afterwards."
+  Decoded
+  Encoded
+  "Spaces, or the characters of `part`, are gone from its ends."
+  Trimmed
+  PrefixRemoved
+  SuffixRemoved
+  PrefixAdded
+  SuffixAdded
+  "A part of it, by a position or a separator."
+  Cut
+  Replaced
+  "`.`, `..` and doubled separators are resolved, or a Unicode form is chosen."
+  Normalized
+}
+enum TextUse {
+  Compares
+  Changes
+}
 """
 How many at once, or how many rounds: the number stated. Many programs take 0 as "no limit" and skip the acquire:
 only `guards` of the acquire tells.
@@ -1585,6 +1922,190 @@ type FileSync {
   "Where a caller gives the path to the function that syncs: the call that does."
   syncCalledAt: Op
 }
+type SisterTablesList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]
+  "All groups of tables of nearly the same form, those without a difference too."
+  groups: Int!
+  "Those of them of which fewer than two tables are read by a store call that is known. They are in no row."
+  notCompared: Int!
+  rows(first: Int = 20, after: String): [SisterTables!]!
+}
+type SisterTables {
+  "The columns of all its tables, the rarest first. Those that most tables have are left out."
+  shared: [String!]!
+  tables: [SisterTable!]!
+  "Tables of the same form that no store call is known to read."
+  neverRead: [String!]!
+}
+type SisterTable {
+  name: String!
+  "Its columns that not all the others have."
+  only: [String!]!
+  "How many store calls read it."
+  reads: Int!
+  "The conditions of its reads that are missing at another table. What all of them ask isn't here."
+  asks: [SisterAsk!]!
+  """
+  What the reads of another table ask, and no query of the functions that read this one. Of the table's own columns only
+  those that it has.
+  """
+  asksNot: [String!]!
+}
+type SisterAsk {
+  "\"projects.root_id\" is a column of another table, \"state\" one of the table itself."
+  column: String!
+  "The reads, by place."
+  ops(first: Int = 3): [Op!]!
+  opCount: Int!
+}
+type ChangeablePointerList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]
+  "How many columns refer to a row of another table, as the schema says."
+  references: Int!
+  "By how many of them code is known to come to that row."
+  followed: Int!
+  rows(first: Int = 20, after: String): [ChangeablePointer!]!
+}
+type ChangeablePointer {
+  "\"projects.group_id\"."
+  column: String!
+  "Yes: a mover or a setter is known. Perhaps: only possible movers, listed or counted in `possibleLeftOut`. No: none at all is known."
+  changed: PointerChanged!
+  "Store calls that change it in a row that stands. None: no such call is known, which doesn't say that there is none."
+  movers(first: Int = 3): [Op!]!
+  moverCount: Int!
+  """
+  Lines that set the attribute on an object that a known way brings out of this very table: a service sets `project.group`, and
+  one of its callers gave it a project that it had loaded. Stored when the object is saved. Other callers may not be known.
+  """
+  setters(first: Int = 3): [Op!]!
+  setterCount: Int!
+  """
+  Lines that set an attribute of the name on an object of which it is not known what row it is (`project.group = g`): perhaps movers.
+  Where there are more than five and more than five tables have a column of the name (`namesakes`), `possibleLeftOut` counts them instead.
+  """
+  possibleMovers(first: Int = 3): [Op!]!
+  possibleCount: Int!
+  possibleLeftOut: Int!
+  namesakes: Int!
+  "First those read from the least guarded place (`from`)."
+  hanging(first: Int = 5): [HangingPointer!]!
+  hangingCount: Int!
+}
+type HangingPointer {
+  "\"domains.project_id\"."
+  column: String!
+  from: PointerReadFrom!
+  "For jobs: the calls that hand them over. Ask there who wanted it."
+  enqueuedBy(first: Int = 3): [Op!]!
+  enqueuedCount: Int!
+  reads(first: Int = 3): [PointerRead!]!
+  readCount: Int!
+  "How many of the known movers come to no store call on the table of `column`."
+  unseenByMovers: Int!
+}
+enum PointerChanged { Yes Perhaps No }
+"The least guarded place from which one of the reads is known to be run."
+enum PointerReadFrom {
+  "A job."
+  Job
+  "A route in front of which nothing is known to refuse. The handler may still ask."
+  OpenRoute
+  "No job and no route is known to come to it."
+  Unknown
+  "Routes only, with something in front of each that can refuse."
+  GuardedRoute
+}
+"A way through both pointers: the store call that loads the row which the first names, and the one that goes on by the second."
+type PointerRead { first: Op!  second: Op! }
+type LookedUpTwiceList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]
+  "How many calls look an object up by a name of the request."
+  lookups: Int!
+  "How many of them are in no row: for their routes nothing of the kind is looked up by another name, or only by the same names and more."
+  sameNames: Int!
+  "How many are in code that no known route comes to. They are in no row."
+  noRoute: Int!
+  rows(first: Int = 20, after: String): [LookedUpTwice!]!
+}
+type LookedUpTwice {
+  "The table or collection that is read; \"function find_project\" where that is not known."
+  of: String!
+  first: KeyedLookup!
+  "Those that go by other names, in code that runs for a route for which `first` runs."
+  others(first: Int = 5): [KeyedLookup!]!
+  otherCount: Int!
+  """
+  Method and path of routes for which `first` and one of `others` run. "function at a.ts:5": no known route names it, but no function
+  here calls it and a parameter of it is read as a request is (`input`, `body`, `query`, `params`).
+  """
+  routes(first: Int = 5): [String!]!
+  routeCount: Int!
+  "For how many of these routes `first` runs in front of the handler."
+  routesInFront: Int!
+}
+"A call that is given what a request holds under a name."
+type KeyedLookup {
+  at: Op!
+  keys: [RequestKey!]!
+  "true: one of several names, as the first that is given (`a || b`)."
+  either: Boolean!
+}
+type RequestKey {
+  "Null: the framework keeps the parts of a request together, or it is not known."
+  input: InputSource
+  "\"?\": computed."
+  name: String!
+}
+type LineTextList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [LineText!]! }
+"A place where a text comes from that the program puts into lines."
+type LineText {
+  "The function it comes from outside in, or the field that a decoder fills."
+  name: String!
+  place: String
+  "Null: not known, the result of code that is not in the graph."
+  kind: LineTextKind
+  "Whether code looks for a line end in it on every way that was found."
+  tested: Boolean!
+  """
+  Whether every way that was found is tested or takes a piece of it in a function that looks for line ends. A parser that
+  cuts there leaves none in the piece; one that counts bytes may.
+  """
+  cut: Boolean!
+  "The operation it comes out of. Null where `field` is given."
+  at: Op
+  "The function of `at`."
+  owner: Function
+  "For a field that a decoder fills or that bytes are read into: that field."
+  field: Field
+  lineCount: Int!
+  "The texts put into a line that it comes to, those by the fewest fields first; all where `first` is not given."
+  lines(first: Int): [LinePart!]!
+}
+"A text put into a line."
+type LinePart {
+  text: Op!
+  "The same of the ways to this line."
+  tested: Boolean!
+  cut: Boolean!
+  "The fields and variables that keep it on the way, the one nearest to the line first: the fewest that lead there."
+  through: [Field!]!
+}
+enum LineTextKind {
+  "What a client or a peer sends."
+  Request
+  """
+  Decoded or unescaped: a field or a key that a JSON decoder fills, a field that is read and that
+  nothing in the program writes, the text that a URL's %0A stands in.
+  """
+  Decoded
+  "Read from a file or a database, or as bytes into memory."
+  Read
+  "A parameter that code outside the repository gives."
+  Caller
+  "The command line or the environment."
+  Started
+}
 """
 No row: none found. Read are a bufio.Writer kept in a field, and time.Ticker. A gap: a buffer in a variable, a timer of
 time.Tick, After, AfterFunc or NewTimer, or a round of which it is not known whether it flushes.
@@ -1648,8 +2169,61 @@ type Origin {
   entry: [EntryKind!]
   "The configuration it is read from, for a Configuration and for input Env."
   config: [ConfigRead!]
+  """
+  By which names it was taken out of there, on the ways to the operation asked: the parameter of a request, a header, a field of a body
+  ("project_id", "file.name"). "": the whole of it. "?": a name that is computed. "…" in it ("node.child.….id"): a loop takes names out again and
+  again; the name before it is the first of them.
+  """
+  keys: [String!]!
   "Only in origins(path: true): the way from the operation asked."
   path: PathStepList
+}
+
+"What gave a local the value that it has where it is read."
+type Definition {
+  "The operation whose value it was given: the right side of the assignment, a parameter, a captured variable. Null for a join."
+  op: Op
+  join: Join
+  reason: DefinitionReason!
+}
+
+enum DefinitionReason {
+  "This function gives it no other value between there and here. A function that was started before and still runs may."
+  Exact
+  "A method that may change it was called on it in between."
+  PointerReceiver
+  "Something refers to it, and a write by reference or a call came in between."
+  AddressEscaped
+  "A function made here writes it, and a call came in between."
+  ClosureMayWrite
+  "It is a variable of the function around this one, which others may write too."
+  CapturedByReference
+  "A field or an element of it was written in between."
+  PartialWrite
+}
+
+"A local at the start of a block that control reaches by several ways: it has the value of the way that control came by."
+type Join {
+  id: ID!
+  "Null for a local that the language makes itself."
+  local: String
+  "`Block.id` of the block."
+  block: ID!
+  """
+  True: the block runs after a failure. Then any of the inputs may be the last value, and `from` is the block that input
+  stands in.
+  """
+  recovered: Boolean!
+  inputs: [JoinInput!]!
+}
+
+type JoinInput {
+  "`Block.id` of the block that control comes from."
+  from: ID!
+  "Null, with `join` null too: nothing gives it a value on this way."
+  op: Op
+  "A join before this one, or, in a loop, this one: compare `id`."
+  join: Join
 }
 
 "A local a closure captures."
@@ -1720,10 +2294,10 @@ type ConfigRead {
   gaps: [Gap!]!
 }
 
-type ProgramList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Program!]! }
+type ProgramList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [Program!]! }
 "Sorted by path. It cannot be asked `within`."
 type EntryList {
-  total: Int!  complete: Boolean!  gaps: [Gap!]!
+  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]
   "The rows left out because test code states them."
   testCodeLeftOut: Int!
   rows(first: Int = 20, after: String): [Entry!]!
@@ -1757,7 +2331,7 @@ enum EntryBasis {
   NameHeuristic
 }
 
-type ProgramAddressList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [ProgramAddress!]! }
+type ProgramAddressList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [ProgramAddress!]! }
 "A Solana program."
 type ProgramAddress {
   "The name of its library, or the one a list gives."
@@ -1815,7 +2389,7 @@ enum InBuild {
   Unknown
 }
 "Only programs that some file of the repository starts and whose build command is known."
-type CompiledInList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [CompiledIn!]! }
+type CompiledInList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [CompiledIn!]! }
 type CompiledIn {
   program: Function!
   build: ProgramBuild!
@@ -1829,7 +2403,7 @@ type DeploymentList {
   total: Int!  complete: Boolean!
   "The contracts of other outcomes than those asked for."
   leftOut: Int!
-  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Deployment!]!
+  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [Deployment!]!
 }
 
 "A contract as a record had it when it was written."
@@ -1882,13 +2456,39 @@ enum DeploymentOutcome {
   "The contract is listed, without a receipt."
   Stated
 }
+type OwnPartList {
+  total: Int!
+  complete: Boolean!
+  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [OwnPart!]!
+}
+
+type OwnPart {
+  "The library's interface or base class."
+  part: Type!
+  "The repository's types that implement or inherit it, tests left out."
+  ours: [Type!]!
+  "The library's type whose objects hold one."
+  holder: Type!
+  "The field that holds it. Null: which one is not known; that the type takes such a part is known from where it is given one."
+  field: Field
+  "Where the repository makes an object with that field and gives it no part: the library's default stays."
+  without: [Op!]!
+  "Where it makes one and gives it a part: as an argument, by a method of the object, or by writing the field."
+  with: [Op!]!
+  """
+  Where it makes one, and whether it is given a part is not known: it may be in settings, options or an interface that are
+  handed over there, or a part is given to an object that is not known. Settings within settings are not looked into.
+  """
+  notKnown: [Op!]!
+}
+
 type DeploymentDifferenceList {
   total: Int!  complete: Boolean!
   "Those Reverted or Unconfirmed."
   leftOut: Int!
   "Contracts recorded on one chain only: nothing to compare."
   onOneChain: Int!
-  gaps: [Gap!]!  rows(first: Int = 20, after: String): [DeploymentDifference!]!
+  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [DeploymentDifference!]!
 }
 "The contracts of one name on two chains or more."
 type DeploymentDifference {
@@ -2025,7 +2625,7 @@ type PublishPlace {
 }
 
 "What a publish may identify itself with. Complete and empty: none was found."
-type CredentialList { complete: Boolean!  gaps: [Gap!]!  rows: [Credential!]! }
+type CredentialList { complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows: [Credential!]! }
 
 type Credential {
   kind: CredentialKind!
@@ -2049,7 +2649,7 @@ enum CredentialKind {
 "Code from outside the repository. The image a job runs in is a property (Image), not here."
 type UseList {
   complete: Boolean!
-  gaps: [Gap!]!
+  gaps: [Gap!]!  onlyOtherModules: [String!]
   rows: [Use!]!
   "What the run's token may do in this job. Null: no file states it; a setting of the repository decides."
   rights: [RunProperty!]
@@ -2073,7 +2673,7 @@ enum UsedBy {
 }
 
 "Secrets handed over as inputs or variables of the step, its job or its workflow."
-type HandedSecretList { complete: Boolean!  gaps: [Gap!]!  rows: [HandedSecret!]! }
+type HandedSecretList { complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows: [HandedSecret!]! }
 
 type HandedSecret {
   "\"secrets/NAME\", never the value. \"secrets/*\": all, or one an expression chooses."
@@ -2108,7 +2708,7 @@ type ProgramVariable {
   "The part that sets it, outermost first; null for the whole file."
   scope: String
 }
-type StarterList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Starter!]! }
+type StarterList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [Starter!]! }
 "What starts the function or runs the command: one of `program` and `command` is null."
 type Starter {
   program: Program
@@ -2179,7 +2779,7 @@ type ProgramBuild {
   gaps: [Gap!]!
 }
 
-type CommandList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Command!]! }
+type CommandList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [Command!]! }
 
 "A command of a workflow step, package script or make target."
 type Command {
@@ -2206,7 +2806,7 @@ type Command {
   runsWith: [RunSettings!]!
 }
 
-type ChainCallList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [ChainCall!]! }
+type ChainCallList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [ChainCall!]! }
 
 """
 A call that opens a blockchain or talks to one. What is null and could be known is in `gaps`. Of cast only send and
@@ -2270,7 +2870,7 @@ enum ChainFact {
   Accounts
 }
 
-type SettingChangeList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [SettingChange!]! }
+type SettingChangeList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [SettingChange!]! }
 
 "One setting a command changes in a file, or a change that is not read."
 type SettingChange {
@@ -2296,7 +2896,7 @@ type SettingChange {
   gaps: [SettingGap!]!
 }
 
-type RunSettingsList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [RunSettings!]! }
+type RunSettingsList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [RunSettings!]! }
 
 "A program started after commands changed a file it reads."
 type RunSettings {
@@ -2342,7 +2942,7 @@ enum SettingFact {
   Change File Key Value Read
 }
 
-type ContainerCallList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [ContainerCall!]! }
+type ContainerCallList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [ContainerCall!]! }
 
 """
 A call that builds an image, starts a container or runs a command in one. What is null and could be known is in
@@ -2524,7 +3124,7 @@ enum RunPropertyKind {
   From
 }
 
-type BuildList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Build!]! }
+type BuildList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [Build!]! }
 
 "One profile of a module's build file."
 type Build {
@@ -2545,7 +3145,7 @@ type Build {
   ): CompiledFileList!
 }
 
-type PackageScriptList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [PackageScript!]! }
+type PackageScriptList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [PackageScript!]! }
 type PackageScript {
   module: String
   name: String!
@@ -2553,7 +3153,7 @@ type PackageScript {
   text: String!
   place: String!
 }
-type ManagerSettingList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [ManagerSetting!]! }
+type ManagerSettingList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [ManagerSetting!]! }
 type ManagerSetting {
   "The value may be a credential and is never told."
   name: String!
@@ -2561,7 +3161,7 @@ type ManagerSetting {
   place: String!
 }
 
-type FileSettingList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [FileSetting!]! }
+type FileSettingList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [FileSetting!]! }
 "What one line states of a key."
 type FileSetting {
   """
@@ -2602,7 +3202,7 @@ enum FileSettingIs {
   Data
 }
 
-type DependencyList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [Dependency!]! }
+type DependencyList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [Dependency!]! }
 type Dependency {
   "The repository's module that asks for it."
   module: String
@@ -2711,7 +3311,7 @@ enum BuildSettingKind {
   Panic
 }
 
-type CompiledFileList { total: Int!  complete: Boolean!  gaps: [Gap!]!  rows(first: Int = 20, after: String): [CompiledFile!]! }
+type CompiledFileList { total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  rows(first: Int = 20, after: String): [CompiledFile!]! }
 
 "A file as one profile compiles it; once per set of settings and compiler."
 type CompiledFile {
@@ -2822,19 +3422,102 @@ enum StateEffect {
 }
 
 type Route {
+  "Null: the registration gives several: `methods`."
   method: HttpMethod
+  "Every method it is registered for. Empty: not stated or not known."
+  methods: [HttpMethod!]!
+  "Of a tRPC procedure: its name below its routers, \"things.add\"; `method` is the one it is asked by, and `options` has the builder it starts from."
   path: String
+  "Every path it is served under: a router that is included twice serves each of its routes twice. `path` is the first of them."
+  paths: [String!]!
   place: String!
-  "The function that serves it. Null: not found."
+  "The function that serves it. Null: not found: ask `handlerOrigins`."
   handler: Function
   """
-  The repository's functions in front of it, in the order they run. A library's middleware is not listed.
-  `middlewareComplete` says whether all are here.
+  Where the value that serves it comes from. One that a library's call on its `path` made is served by that library: what
+  its code does with a request, such as reading the body, is in no list of operations. Read it there. Null: the
+  registration names no value. Example:
+    { routes { complete rows(first: 100) { path handler { name } handlerOrigins { complete gaps { place read } rows { kind path { rows { place via } } } } } } }
+  """
+  handlerOrigins: OriginList
+  """
+  The repository's functions that run in front of it whenever it is served, in the order they run: middleware, layers, hooks,
+  dependencies, and a function made around the handler (key(h), a decorator).
   """
   middleware: [Function!]!
+  """
+  All that certainly runs in front of it, a library's too, and which of it can refuse a request: a logger is in front as a check
+  is. Which routes have no check in front:
+    { routes { rows(first: 5000) { method path place front { function { name } library place refuses where } middlewareComplete middlewareOpen } } }
+  A route has none where no row of `front` has `refuses` true or null and `middlewareComplete` is true.
+  """
+  front: [RouteFront!]!
+  "True: nothing else stands in front of it. No check is only \"none\" with this true."
   middlewareComplete: Boolean!
-  "Why `middleware` may lack some, one per router."
+  """
+  What else may stand in front, with its place: a check behind a condition, or on one of two mounts; a library's; one that no rule
+  reads. A code such as "open_caller_set OutsideCode" is a router handed to code that is not here.
+  """
   middlewareOpen: [String!]!
+  """
+  What runs in front of other routes and, by the paths it states, never in front of this one (the matcher of a middleware.ts). With an empty
+  `front` this tells a route that is left out from one of a program without middleware. Which routes stand behind no middleware, and is it the
+  matcher that leaves them out, or may the code do so:
+    { routes { rows(first: 5000) { path place leftOut front { name readsPath } middlewareOpen } } }
+  By the matcher: `leftOut` names it. In the code: a route with a front that has `readsPath`: read these places.
+  """
+  leftOut: [String!]!
+  """
+  true: registered with a router of the program's own, or of a library no rule reads. That it is a route is read off the
+  form of the call: a method given a constant path and a function at five places or more.
+  """
+  ownRouter: Boolean!
+  """
+  What the options object given at an own router's registration states: each value by its members' names, joined by dots,
+  "<dynamic>" where it is no constant: "security.authz.requiredPrivileges=things-all". For other routes what the registration states by name beside the path:
+  "consumes=text/plain". What a
+  handler asks by itself is not in it. Which routes that change something name no privilege:
+    { routes { rows(first: 5000) { method path place ownRouter options(named: "requiredPrivileges") } } }
+  """
+  options("Only values whose name contains this." named: String): [String!]!
+  """
+  What a declaration beside the route gives its handler of the request: Spring's @PathVariable, NestJS's @Param. Empty: none is
+  stated so, which doesn't say that the handler reads nothing: most frameworks give it the whole request.
+  """
+  inputs: [RouteInput!]!
+}
+
+"A part of the request that a route's registration gives a parameter of its handler."
+type RouteInput {
+  "Of the handler's parameters, from 0."
+  position: Int!
+  source: InputSource!
+  "Its name in the request (the path's variable, the query's key, the header). Null: the whole of it, as a body."
+  name: String
+}
+
+"What runs in front of a route."
+type RouteFront {
+  "Null: a library's: `library` names it."
+  function: Function
+  "Null with a null `function`: something stands there, and what it is is not read: see `place`."
+  library: String
+  "The variable that holds a function written without a name: enforceUserIsAuthed."
+  name: String
+  "Where it is put there: the call, the decorator, the list."
+  place: String!
+  """
+  True: on some path it ends the request: it answers, returns or raises before what comes next runs, at `where`. A refusal is not
+  always a check of who asks: read `where`. False: no path of its code does. Null: not known: it gives the request to code that is not
+  here, at `where`, or it is a library's that is not known here.
+  """
+  refuses: Boolean
+  where: [String!]!
+  """
+  Of a function that runs in front of routes by their paths (middleware.ts): where it, or a function it calls, reads the request's path. This
+  says nothing of what it then does: an exception for some paths is made in the function's code, so read it there. Empty for all other functions: not looked for.
+  """
+  readsPath: [String!]!
 }
 
 enum CodeOrigin {
@@ -2844,6 +3527,33 @@ enum CodeOrigin {
   Library
 }
 
+"`answer` is for `within`."
+type SourceLineList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]
+  """
+  How much was searched, in one line: "797 files were searched whole, and 64 but for 374 lines that may hold a secret". What it
+  names is all that the list may lack beside its other gaps.
+  """
+  searched: String!
+  rows(first: Int = 20, after: String): [SourceLine!]!
+}
+type SourceLine {
+  "\"file:line\"."
+  place: String!
+  "The line, without the spaces around it."
+  source: String!
+  "The match begins in a comment. Null: not known for the language of the file. A docstring is a text, no comment."
+  comment: Boolean
+  "false: the index did not read the file, so nothing says whether it changed since."
+  checked: Boolean!
+  "The innermost function around the line. Null: none."
+  function: Function
+  "The operations that begin on the line."
+  ops(op: [OpKind!]): OpList!
+  "The fields, variables and constants declared on the line: their `readers` lead on where it has no operation."
+  declares: [Field!]!
+  file: File!
+}
 type File {
   path: String!
   origin: CodeOrigin!
@@ -2962,20 +3672,58 @@ type Verdict {
   witness(first: Int = 5): [String!]!
   "How many ends there are: `witness(first:)` shows more than five."
   witnessTotal: Int!
+  """
+  The operations on one path that shows it, not always the shortest, in the order they run. For `Function.reachable`,
+  the calls from the nearest entry to the function: of entries equally near the first by name, and of all that lead to
+  it another one where the way from the nearest passes a gap. Empty: no single path shows it, or the function is itself the entry. Example:
+    { functions(named: "render") { complete rows { reachable { result path { place owner { name } } } } } }
+  """
+  path: [Op!]!
   gaps: [Gap!]!
   "Steps from production into test code, not followed."
   testCodeLeftOut: Int!
-  "Calls taken to return normally: the verdict holds only if they do."
+  """
+  Calls taken to return normally: the verdict holds only if they do. Where they are not asked, an answer says how many
+  there are.
+  """
   assumed: [AssumedCall!]!
+  assumedTotal: Int!
+  """
+  What an Unresolved claim of `then` is if the calls it names return normally: "Holds, unless one of these never returns". Null:
+  the claim is decided, or stays open all the same.
+  """
+  ifCallsReturn: ConditionalVerdict
+  """
+  What an Unresolved claim of `then` is for the code of this repository: only a type of a module that imports it, for one of those
+  `onlyOtherModules` names, could change it. Null: the claim is decided, or something else leaves it open too.
+  """
+  inThisRepository: VerdictResult
+  onlyOtherModules: [String!]
+}
+type ConditionalVerdict {
+  result: VerdictResult!
+  "The calls on the path, or on all paths where the result speaks of every one."
+  calls: [AssumedCall!]!
+  callsTotal: Int!
+  "As in `Verdict`."
+  witness(first: Int = 5): [String!]!
+  witnessTotal: Int!
 }
 
-type AssumedCall { kind: AssumedKind!  place: String  callee: [String!]! }
+type AssumedCall {
+  kind: AssumedKind!  place: String
+  "Empty: its callee is not known. `source` has the line."
+  callee: [String!]!
+  source: String
+}
 
 enum AssumedKind {
   "The question starts at it and it runs only outside code: always assumed."
   Start
   "`assume` asked for it."
   OutsideReturns
+  "`assume` asked for it, or `ifCallsReturn` is about it."
+  CallsReturn
 }
 
 type Assessment {
@@ -3006,6 +3754,9 @@ type FunctionResult {
   candidates: [Function!]!
   "The closest names, where none matches."
   nearest: [String!]!
+  "False: some code was not read. Where none matches, it may be in that: `gaps` has the files."
+  complete: Boolean!
+  gaps: [Gap!]!
 }
 
 "A place where the graph does not know more."
@@ -3017,6 +3768,14 @@ type Gap {
   at: String
   "What to read to close it."
   read: String
+  """
+  Null: anything may be missing. Else only a module that imports this one can add to the list, and for this repository
+  nothing is missing. Named are the interfaces of the repository for which such a module may have a type of its own; of
+  callers, the exported function that it may call.
+  A list and a call say it too, where it holds for each of their gaps. Example:
+    { functions(named: "render") { rows { transitiveCallees { complete onlyOtherModules rows { name } } } } }
+  """
+  onlyOtherModules: [String!]
   """
   What may come next here, as far as the graph holds it, to ask on from. Others are possible. Null: the graph holds
   none, which does not say there are none. The count in `read` may differ: a declared method is one there. Example:
@@ -3090,7 +3849,7 @@ type UnitCycle {
   "All of them, often hundreds: ask `count` first."
   edges: [UnitEdge!]!
 }
-type UnitCycleList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCycle!]! }
+type UnitCycleList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCycle!]! }
 "A stored per-unit table read as stored."
 directive @aggregate(table: String!) on FIELD_DEFINITION
 type UnitFile { language: String  class: CodeClass!  files: Int!  lines: Int!  nonBlank: Int! }
@@ -3146,8 +3905,8 @@ type FunctionList {
   """
   inherited: [InheritedFunction!]
   inheritedTotal: Int
-  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
-  groups(by: GroupKey!): [Group!]!
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!
+  groups(by: GroupKey!, first: Int): [Group!]!
   cohorts(along: Walk!, target: Target!, throughCallers: Boolean = true): [Cohort!]!
   rows(first: Int = 20, after: String): [Function!]!
 }
@@ -3211,13 +3970,22 @@ type LibraryWrite {
   "The whole row: \"_owner = argument 0 when caller Equal _owner\"."
   text: String!
 }
+type Way {
+  "From 1."
+  number: Int!
+  of: Int!
+}
 type OpList {
-  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
+  "The rows. A call in a `finally` block has one for each way into it, so `places` may be fewer."
+  total: Int!
+  "The places in the source that the rows stand at: how many calls, or other operations, somebody wrote."
+  places: Int!
+  answer: ID!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!
   """
   Counts the rows by a key:
     { ops(effect: [File]) { complete groups(by: owner) { key count } } }
   """
-  groups(by: GroupKey!): [Group!]!
+  groups(by: GroupKey!, first: Int): [Group!]!
   """
   Whether each row reaches a target; rows with one answer are a cohort, the smallest first:
     { ops(effect: [File]) { complete cohorts(along: Guards, target: {field: "ReadOnly"}) { key count rows { place name } } } }
@@ -3243,48 +4011,70 @@ type OpList {
     before: Cut
     "As in `Op.then`, which also lists the calls it was taken of. `Cohort.assumed` states it."
     assume: [Assumption!]
+    """
+    false, for SomePath: a call that runs one of several functions that were passed (a callback, a lambda) is gone past, not into.
+    Shared code that runs whatever it is given otherwise leads from each of its callers into what all others pass. What such a call
+    runs is then a gap.
+    """
+    intoPassed: Boolean = true
   ): [Cohort!]!
   rows(first: Int = 20, after: String): [Op!]!
 }
-type ConditionList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Condition!]! }
-type OriginList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Origin!]! }
+type ConditionList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Condition!]! }
+type OriginList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Origin!]! }
 "A condition in `function` that tests `op`, which the inputs of `from` reach."
 type InputTest { op: Op!  function: Function!  from: [Op!]! }
 "Gaps: where following a value stopped. Each may hide a row."
 type InputReachList {
-  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!
   """
   Conditions in called functions that test such a value while this one runs; `total` does not count them. All of
   them, maybe hundreds.
   """
   testedInCallees: [InputTest!]!
   rows(first: Int = 20, after: String): [InputReach!]! }
-type RouteList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Route!]! }
-type FieldList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Field!]! }
-type ParameterList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Parameter!]! }
-type TypeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Type!]! }
-type AffectedList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Affected!]! }
+type RouteList {
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!
+  """
+  Why it is not certain what stands in front of routes of the list: each reason once, with the number of routes it holds for, the most
+  first. Read this before the `middlewareOpen` of single routes. Empty: `front` is all there is, for each route.
+  """
+  middlewareOpen: [RoutesOpen!]!
+  rows(first: Int = 20, after: String): [Route!]!
+}
+type RoutesOpen {
+  reason: String!
+  routes: Int!
+  "Where it lies. Null: in no one place."
+  place: String
+  "That line of the source, where the checkout is at hand."
+  source: String
+}
+type FieldList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Field!]! }
+type ParameterList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Parameter!]! }
+type TypeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Type!]! }
+type AffectedList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Affected!]! }
 type UnitList {
-  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!
   "Summed over all units of the list."
   totals: UnitTotals!
   rows(first: Int = 20, after: String): [Unit!]!
 }
 type UnitTotals { files: UnitFileList!  calls: UnitCallList!  effects: UnitEffectList!  unclassified: UnitLibraryList!  counts: UnitCountList! }
 type UnitCount { exported: Int!  testCases: Int!  testFiles: Int!  testFilesWithoutCase: Int! }
-type UnitCountList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCount!]! }
-type UnitFileList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitFile!]! }
-type UnitCallList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCall!]! }
-type UnitEdgeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitEdge!]! }
-type UnitEffectList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitEffect!]! }
-type UnitLibraryList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitLibrary!]! }
-type KeyReadList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [KeyRead!]! }
-type TagKeyList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [TagKey!]! }
-type BlockList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Block!]! }
-type LoopList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Loop!]! }
+type UnitCountList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCount!]! }
+type UnitFileList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitFile!]! }
+type UnitCallList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitCall!]! }
+type UnitEdgeList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitEdge!]! }
+type UnitEffectList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitEffect!]! }
+type UnitLibraryList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [UnitLibrary!]! }
+type KeyReadList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [KeyRead!]! }
+type TagKeyList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [TagKey!]! }
+type BlockList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Block!]! }
+type LoopList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Loop!]! }
 type FileList {
-  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!
-  groups(by: GroupKey!): [Group!]!
+  answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!
+  groups(by: GroupKey!, first: Int): [Group!]!
   "Calls between files, the most first. `File.imports` has the imports."
   relations: FileRelationList!
   rows(first: Int = 20, after: String): [File!]!
@@ -3304,12 +4094,13 @@ enum RelationVia {
   "They may run an implementation in the file."
   Dispatch
 }
-type FileRelationList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [FileRelation!]! }
+type FileRelationList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [FileRelation!]! }
 
 type Cohort {
   """
   "reached"; "none": no path does; "incomplete": not known; "stopped": the row is one of `stopAt`; "absent":
-  the call has no such `argument`. For `then`: Holds, Refuted or Unresolved; "absent": `same: Subject` was asked and
+  the call has no such `argument`. For `then`: Holds, Refuted or Unresolved; RefutedHere, HoldsHere: so for the code of this
+  repository, and only a type of a module that imports it could change it (`Verdict.onlyOtherModules`); "absent": `same: Subject` was asked and
   the call is of a plain function, which has no subject.
   """
   key: String!
@@ -3338,6 +4129,13 @@ type CohortRow {
   gaps: [Gap!]
   "The places on it. Empty for a verdict no single path shows."
   path: [String!]!
+  """
+  Of `then`, under Holds: whether the row's value, or something made from it, is given to an operation asked, as an argument or as
+  what it is called on. Asked, it orders the rows: false first, then null (not known), then true. null elsewhere.
+  """
+  givenToIt: Boolean
+  "Of `then`, under RefutedHere and HoldsHere: the types for which another module could have one of its own that changes it. null elsewhere."
+  onlyOtherModules: [String!]
 }
 enum Walk {
   "The conditions on the way to it, in callers too; throughCallers: false stays in its function."
@@ -3356,9 +4154,11 @@ input Target {
   field: String
   "A call of it; of one of several: \"CheckGRPC|authCheckGRPC\"."
   callee: String
-  "Without it: EndsWith."
+  "For `callee`, without it: EndsWith. For `literal`, without it: the whole text."
   match: NameMatch
   literal: String
+  "true: upper and lower case of `literal` count as the same."
+  ignoreCase: Boolean = false
   effect: [Effect!]
   role: [CallRole!]
   "true: a value from outside the program."
@@ -3439,6 +4239,25 @@ type Overview {
   effectCoverage: [EffectCoverage!]!
   "What each language, or dialect, does where languages differ."
   languageProfile: [LanguageProfile!]!
+  """
+  The libraries of which another version was read than the program has, the most called first. Which function such a call
+  runs is known; what the function does is known of the version read.
+  """
+  otherVersions: [OtherVersion!]!
+}
+type LibraryRead {
+  library: String!
+  "As in `OtherVersion`."
+  read: [String!]!  has: [String!]!
+}
+type OtherVersion {
+  "\"std\" is Go's own."
+  library: String!
+  "The versions read, a range as \"v5.0.12..v5.2.5\". Empty: not known."
+  read: [String!]!
+  "The versions that the program's manifests give; for std, their go directives. Empty: not known."
+  has: [String!]!
+  calls: Int!
 }
 type ListCount {
   "The field of Query to ask; for the tests, with its arguments."
@@ -3485,6 +4304,10 @@ type LanguageProfile {
   withoutResult: WithoutResult
   "What a text's length counts and its index selects."
   characterWidth: CharacterWidth
+  "Whether a value can be the address of a variable. Never: a variable is changed by its name alone."
+  variableAddress: VariableAddress
+  "How a type comes to stand for another. Declared: only by naming it, so code that does not know a type has none that does."
+  subtypes: Subtypes
   "false: every value is null."
   recorded: Boolean!
 }
@@ -3554,6 +4377,8 @@ enum WithoutResult {
   Impossible GivesNothing
 }
 enum CharacterWidth { Bits8 Bits16 Bits32 }
+enum VariableAddress { Taken Never }
+enum Subtypes { Declared ByShape }
 "What is looked for in one language. An effect or event not listed is not \"none in the code\"."
 type EffectCoverage {
   language: String!  effects: [Effect!]!
@@ -3694,6 +4519,55 @@ enum Closer {
   Closed
   NeverClosed Unknown
 }
+"What a type without a name is made as."
+enum TypeForm {
+  Named Pointer
+  "Also a dynamic array of Solidity, in storage and in memory."
+  Slice
+  "`arrayLength` has its length, where it is known."
+  Array
+  Map Chan Func Struct Interface
+  "The several results of a call, or a tuple."
+  Tuple
+  "A type parameter."
+  Param
+  "A generic type with its arguments."
+  Instance
+  "Could not be established."
+  Unresolved
+  Union Intersection
+  "One value (\"left\")."
+  Literal
+  "A class or type as a value."
+  Meta
+  "The type of a member (`T['id']`)."
+  MemberType
+  "One variant of an enum."
+  Variant
+}
+"What a loop goes over."
+enum IterSource {
+  Slice Array ArrayPointer
+  "By character."
+  String
+  "In no order."
+  Map
+  "Until it is closed."
+  Channel
+  "The whole numbers from 0 on, below the operand."
+  Integer
+  "Whole numbers from another than 0, or up to and with the operand; which of the two is not told."
+  IntegerRange
+  "A function that hands out the values."
+  Function
+  "Its type is not known."
+  Unknown
+  "What the language asks for the next value (an iterator)."
+  Protocol
+  AsyncProtocol
+  "The names of an object's members."
+  Keys
+}
 "How an operation can panic without the code raising it."
 enum Panic {
   "Through nil or null, or a nil function called."
@@ -3757,7 +4631,7 @@ special kind: ask for both. A framework without a rule gives none.
 """
 enum EntryKind {
   Main
-  "Runs when its package is loaded."
+  "Runs when its package is loaded. In Ruby, Python and JavaScript: the code of a file outside its functions."
   Init
   "Outside code may call it; its parameters are input. An application has none."
   Exported
@@ -3819,7 +4693,10 @@ enum OriginKind {
   AbsentArgument
   "A variable or constant outside the repository."
   GlobalOutside
-  "Made here."
+  """
+  Made here. Rows of their own say what is put into a collection, and what an object of a library is made of. What is stored in the members of
+  an object of the program is not followed: ask for the member.
+  """
   Allocation
   Function RuntimePanic NoCaller
   "The receiver of a method called without its object: undefined."
@@ -3868,7 +4745,7 @@ enum GuardKind {
   Any
 }
 """
-Every group is given, the largest first; rows without a key come last, as "(none)". Functions have file, kind, entry,
+Every group is given, the largest first, or with `first` the largest so many; rows without a key come last, as "(none)". Functions have file, kind, entry,
 language, unit, role.
 """
 enum GroupKey {
@@ -3975,7 +4852,13 @@ enum PathClaim {
   EveryPath
 }
 enum Assumption {
+  "A call that runs only code outside the graph returns normally."
   OutsideReturns
+  """
+  So does, for SomePath, each call on the path whose callee is not known: whatever it runs, the path goes on after it. That
+  a path reaches nothing, or that every path passes something, is not decided by it, as such a call may run what is asked.
+  """
+  CallsReturn
 }
 """
 How a name is compared with full names, case included. In `then`, `happensBefore`, Cut and Target it is EndsWith where
@@ -3987,7 +4870,7 @@ enum NameMatch {
   Contains
   "The full name starts with it: \"java.io.File\"."
   StartsWith
-  "The full name ends with it, in whole parts: \"FileServer.upload\"."
+  "The full name ends with it, in whole parts; a text ends with it anywhere: \"FileServer.upload\"."
   EndsWith
   "It is the full name, with parameter types where that has them: \"java.io.File.delete()\"."
   Exact
@@ -3998,6 +4881,12 @@ enum SameObject {
   Subject
   "The one it returns."
   Result
+  """
+  The lock it takes or gives back, told by the field or variable that holds it: of the same object, or of another one of
+  its type. A callee that takes the lock its caller gives it takes each that some caller gives. Goes with
+  `effect: [LockAcquire]` or `[LockRelease]`.
+  """
+  Lock
 }
 "Operations at which a path ends."
 input Cut { callee: [String!]  match: NameMatch  effect: [Effect!]  op: [OpKind!]  same: SameObject }
@@ -4052,11 +4941,48 @@ type Collection {
   flags: [String!]!
   "Schema steps, each \"KIND file:line\"."
   steps: [String!]!
+  """
+  What its rows must meet, each part of a check by itself. A NOT NULL of a field's own is in `StoreField.flags` (Required), a
+  key in `StoreField.constraints`, a foreign key in `StoreField.references`. Null: not recorded, the index was made before.
+  Example: { collections { rows { name checks { kind fields condition place } } } }
+  """
+  checks: [StoreCheck!]
   fields: StoreFieldList! @follow(family: "collection-field")
   accesses(mode: [StoreMode!]): OpList! @follow(family: "store-touch", direction: "backward")
 }
-type CollectionList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [Collection!]! }
+type CollectionList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [Collection!]! }
 enum StoreMode { Read Insert Update Delete }
+type StoreCheck {
+  kind: StoreCheckKind!
+  fields: [String!]!
+  "For Allowed."
+  values: [String!]!
+  "As written: of a check, all of it; of a Unique or an Index, which rows it is of."
+  condition: String
+  name: String
+  place: String
+  "true: rows that were there before it may not meet it."
+  notValid: Boolean!
+  "true: it is also of an expression, or of a field that is gone."
+  moreFields: Boolean!
+}
+enum StoreCheckKind {
+  "Each of the fields holds a value."
+  Filled
+  "Exactly one of the fields holds a value: a row is of a project or of a group."
+  ExactlyOne
+  AtLeastOne
+  AtMostOne
+  AllOrNone
+  "The field holds one of `values`, or nothing."
+  Allowed
+  "No two rows have the same values. With a condition: no two of the rows that meet it."
+  Unique
+  "An index on the rows that meet the condition."
+  Index
+  "A condition that is not read further: see `condition`."
+  Check
+}
 "What a store call uses a field for."
 enum StoreRole {
   Selected
@@ -4080,7 +5006,7 @@ type StoreField {
   flags: [String!]!
   "The values a check or enumerated type allows."
   allowed: [String!]!
-  "Key, Unique, Reference, Allowed, Check, Index."
+  "Key, Unique, Reference, Allowed, Filled, ExactlyOne, AtLeastOne, AtMostOne, AllOrNone, Check, Index. See Collection.checks."
   constraints: [String!]!
   "Schema steps, each \"KIND file:line\"."
   steps: [String!]!
@@ -4088,11 +5014,19 @@ type StoreField {
   references: [StoreReference!]! @follow(family: "store-ref")
   referencedBy: [StoreReference!]! @follow(family: "store-ref", direction: "backward")
   writers: OpList! @follow(family: "store-use", direction: "backward")
+  """
+  Lines that set the field's name on an object of which it is not known what it is: `identity.update(extern_uid: x)` where
+  `identity` is a parameter. They are not in `writers`. Lines on a row that is known to be another table's are left out.
+  """
+  possibleWriters(first: Int = 3): [Op!]!
+  possibleWriterCount: Int!
+  "How many tables have a field of the name, this one among them: the more, the less a possible writer says."
+  namesakes: Int!
   "The calls that return it. For those that filter by it: `uses`."
   readers: OpList! @follow(family: "store-use", direction: "backward")
   uses(role: [StoreRole!]!): OpList! @follow(family: "store-use", direction: "backward")
 }
-type StoreFieldList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [StoreField!]! }
+type StoreFieldList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [StoreField!]! }
 type StoreReference {
   field: StoreField!
   "NoAction, Restrict, Cascade, SetNull or SetDefault. Invalid: not stated."
@@ -4104,7 +5038,7 @@ type StoreUse {
   field: StoreField!
   "A StoreRole."
   role: String!
-  "For a Key: Equal, In, or Conflict (what an insert conflicts on)."
+  "For a Key: Equal, In, or Conflict (what an insert conflicts on). Null for a Key: how it is compared is not known."
   keyOp: String
   """
   What is written or compared: Param, Literal, Null, Default, Field, Func, Computed, or Spliced (a value written
@@ -4134,9 +5068,14 @@ type StoreTouch {
   transactionKnown: Boolean!
   "true: the statement's text is built from constants and values."
   builtText: Boolean!
+  """
+  true: the table is known by the names in the call alone, `ctx.db.apiKey.findMany(…)`: a model of the schema with an operation
+  of its client behind it. The type of what the call is on is not known, so take it for likely, not for certain.
+  """
+  byName: Boolean!
 }
 
-type SyncObjectList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  groups(by: GroupKey!): [Group!]!  rows(first: Int = 20, after: String): [SyncObject!]! }
+type SyncObjectList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  groups(by: GroupKey!, first: Int): [Group!]!  rows(first: Int = 20, after: String): [SyncObject!]! }
 type Event {
   kind: EventKind!
   "Null: none, or not known (`why`)."
@@ -4228,6 +5167,8 @@ enum GapKind {
   "Only the way to the row; the row itself is an answer."
   path_not_told
   store_call_not_read
+  "A statement of a schema file (a CREATE TABLE, a view) is not read: what it makes may be missing."
+  schema_not_read
 }
 enum Reason {
   "A form of the language that is not read."
@@ -4299,6 +5240,11 @@ enum Reason {
   "A store statement in a form not read."
   StatementNotRead
   ClosureParentNotDecided
+  """
+  The call prints or encodes a value, and it is not known which String, Error, Format or Marshal method that runs. The function called itself is
+  known: a call of unknown code has another reason.
+  """
+  PrintedValue
   "Which of several callers a value came through."
   SeveralCallers
 }
@@ -4315,7 +5261,7 @@ type SimilarClass {
   functions: FunctionList! @follow(family: "member")
   ops: OpList! @follow(family: "member")
 }
-type SimilarClassList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [SimilarClass!]! }
+type SimilarClassList { answer: ID!  total: Int!  complete: Boolean!  gaps: [Gap!]!  onlyOtherModules: [String!]  testCodeLeftOut: Int!  rows(first: Int = 20, after: String): [SimilarClass!]! }
 enum SimilarityBasis {
   ReceiverSignature DirSignature
   "Methods of several types, same name and signature."

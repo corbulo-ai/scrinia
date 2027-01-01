@@ -1,0 +1,12 @@
+{
+  "number": "2.1",
+  "statement": "What a function needs of its callers is true at every call.",
+  "lists": ["failing"],
+  "place": "owner.place",
+  "placeElse": "place",
+  "identity": ["owner.name", "owner.place"],
+  "merged": ["failing"],
+  "functions": ["owner"],
+  "excluded": [{ "reason": "the function has no parameter", "field": "owner.params", "in": [0] }],
+  "conditions": [{ "text": "only the calls seen here", "is": "unpublished" }]
+}

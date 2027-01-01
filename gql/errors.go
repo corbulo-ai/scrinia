@@ -10,10 +10,14 @@ import (
 )
 
 // The errors of one field: each nulls its field and is answered beside the data, never
-// ending the document. A refusal is the agent's to fix in its query and carries no code; the other two carry a code
-// (extensions.code) a program counts them by.
+// ending the document. A refusal is the agent's to fix in its query and carries no code, but for the two that a program tells
+// apart (CodeNoCallRoles, CodeNameOnly); the others carry a code (extensions.code) a program counts them by.
 const (
-	// codeStopped: the field was still unanswered when the document's time bound was reached (Config.Bound).
+	// CodeNameOnly: what was asked is of a function of which the graph holds the name alone, such as a library's: it has no body here, so
+	// there is no answer to miss.
+	CodeNameOnly = "name_only"
+	// codeStopped: the document's time bound was reached (Config.Bound). A list that had rows by then holds these and is
+	// not complete, and the message names the row that the rest follow after; any other field has no answer.
 	codeStopped = "stopped"
 	// codeDefect: a stored fact of the generation the field reads is missing or is no value the schema names, so
 	// the field has no answer on this generation (defect).
@@ -42,6 +46,13 @@ type fieldError struct{ msg string }
 func (e *fieldError) Error() string { return e.msg }
 
 func refuse(format string, args ...any) error { return &fieldError{msg: fmt.Sprintf(format, args...)} }
+
+// nameOnlyError refuses what would be read from the body or the callers of a function of which only the name is held (CodeNameOnly).
+type nameOnlyError struct{ name, field string }
+
+func (e *nameOnlyError) Error() string {
+	return fmt.Sprintf("%s is a callee's name the graph holds no function of (code outside the repository, or a method declared without a body): it has no %s", e.name, e.field)
+}
 
 // storedDefect is a field the generation's stored facts leave unanswerable: what the reader found there is missing
 // or outside the schema. The field fails alone, loudly, and the rest of the document is answered.
@@ -92,13 +103,22 @@ func (x *executor) fieldError(ctx context.Context, err error, path []any) (gqlEr
 	var r *query.Refusal
 	var sd *storedDefect
 	var ee *engineError
+	var no *nameOnlyError
+	var st *stoppedAt
 	switch {
+	case errors.As(err, &no):
+		return gqlError{Message: err.Error(), Path: path, Extensions: &gqlExtensions{Code: CodeNameOnly}}, true
 	case errors.As(err, &fe), errors.Is(err, ErrStale):
 		return gqlError{Message: err.Error(), Path: path}, true
+	case errors.Is(err, errKeysOnly):
+		return gqlError{Message: err.Error(), Path: path, Extensions: &gqlExtensions{Code: CodeNoCallRoles}}, true
 	case errors.As(err, &r):
 		return gqlError{Message: r.Error(), Path: path}, true
 	case errors.As(err, &sd):
 		return gqlError{Message: err.Error(), Path: path, Extensions: &gqlExtensions{Code: codeDefect}}, true
+	case x.stopped(ctx, err) && errors.As(err, &st):
+		return gqlError{Message: fmt.Sprintf("%s stopped at the time bound of %s: %s", pathText(path), x.bound, st.what),
+			Path: path, Extensions: &gqlExtensions{Code: codeStopped}}, true
 	case x.stopped(ctx, err):
 		return gqlError{Message: fmt.Sprintf("%s stopped at the time bound of %s: it has no answer", pathText(path), x.bound),
 			Path: path, Extensions: &gqlExtensions{Code: codeStopped}}, true

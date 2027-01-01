@@ -1,0 +1,57 @@
+Ruby. The file's own code is the entry. After MAP a line says what the map says of the places on it, written from the
+program. No method states what it gives back. The graph does not have a case statement as one
+thing, so 2.7 has no place, and it recognises no store call here, so 2.8 has none. A class is
+two types there, that of its objects and that of the class itself, and its line is that of its fields.
+Rows: 2
+-- main.rb --
+class Box # MAP 2.1 Excluded: the function has no parameter
+  attr_reader :v
+
+  def initialize
+    @v = 0
+  end
+
+  def fill(n) # MAP 2.1 To verify, rests on: only the calls seen here
+    @v = 10 / n
+  end
+
+  def parse(s)
+    Integer(s)
+  rescue ArgumentError
+    nil
+  end
+
+  def total(x)
+    n = 0
+    while n < x
+      n += 1
+    end
+    n
+  end
+
+  def split(x) # MAP 2.1 To verify, rests on: only the calls seen here
+    n = 0
+    until n > 3
+      n += 1 / x
+    end
+    n
+  end
+end
+
+b = Box.new
+b.fill(2)
+puts b.v, b.parse("1")
+puts b.total(1), b.split(1)
+
+class Small < Box
+  def initialize
+    @a = 1
+    @b = 2
+  end
+
+  def size
+    @a
+  end
+end
+
+puts Small.new.size

@@ -153,6 +153,14 @@ func init() {
 					}
 				}
 			}},
+		// mayHoldText: whether a value of the op's type may be a text or have one in it that no declaration of the repository names
+		// (mayHoldText): yes or no
+		&heldAttr{Name: "mayHoldText", Carriers: kinds(KindValue), Vocab: yesNo, Valid: yesNoValid,
+			Each: func(gr *Graph, n uint32, visit func(uint32)) {
+				if f, i, ok := gr.opOf(n); ok {
+					visit(yesNoOf(i >= uint32(len(f.b.Ops.Type)) || gr.mayHoldText(f, f.b.Ops.Type[i], 0)))
+				}
+			}},
 		// opWidth is the width in bits of the op's basic integer or floating type, stored in the type table
 		// (Types.Bits): "8", "16", "32", "64", "128", "256". A Go int, uint or uintptr (and a Rust isize or usize)
 		// has the width of the platform: "platform", never a number (opWidthOf). Like opBasic it is the basic type's
@@ -455,6 +463,62 @@ func (gr *Graph) opWidthOf(n uint32) (string, bool) {
 		return "platform", true
 	}
 	return "", false
+}
+
+// deepestType is how many constructors of a type mayHoldText looks through.
+const deepestType = 8
+
+// mayHoldText reports whether a value of type t is a text (a string, or bytes), a collection of some, or a thing it is not known of that it
+// has none: a type that is not known or declared outside the repository. A number, a boolean, an error and a function hold none, and a type
+// of the repository none by itself: each text in it is in a field, whose writes and reads are stored.
+func (gr *Graph) mayHoldText(f *fnInfo, t model.TypeIx, depth int) bool {
+	ts := &f.b.Types
+	if t == model.NoType || int(t) >= len(ts.Kind) || depth > deepestType {
+		return true
+	}
+	member := func() bool {
+		for m := ts.Members[t].Off; m < ts.Members[t].Off+ts.Members[t].N; m++ {
+			if gr.mayHoldText(f, f.b.TypeMembers.Type[m], depth+1) {
+				return true
+			}
+		}
+		return false
+	}
+	switch ts.Kind[t] {
+	case model.TypeBasic:
+		return textBasic(ts.Basic[t], ts.Bits[t])
+	case model.TypePointer, model.TypeSlice, model.TypeArray, model.TypeChan, model.TypeLiteral:
+		return gr.mayHoldText(f, ts.Elem[t], depth+1)
+	case model.TypeMap:
+		return gr.mayHoldText(f, ts.Elem[t], depth+1) || gr.mayHoldText(f, ts.Key[t], depth+1)
+	case model.TypeTuple, model.TypeUnion, model.TypeIntersection:
+		return member()
+	case model.TypeFunc, model.TypeMeta:
+		return false
+	case model.TypeNamed, model.TypeInstance:
+		if ts.Flags[t]&model.TypeError != 0 {
+			return false
+		}
+		if d, ok := gr.typeByKey[f.typeKeys()[t]]; ok {
+			bt, basic := gr.typeBasic[d]
+			return basic && textBasic(bt.kind, bt.bits) || ts.Kind[t] == model.TypeInstance && member()
+		}
+	case model.TypeInvalid, model.TypeStruct, model.TypeInterface, model.TypeParam, model.TypeUnresolved, model.TypeMemberType, model.TypeVariant:
+	}
+	return true
+}
+
+// textBasic reports whether a value of basic type b of that many bits may be a text or a byte of one.
+func textBasic(b model.BasicKind, bits uint16) bool {
+	switch b {
+	case model.BasicBool, model.BasicFloat, model.BasicComplex, model.BasicUntypedInt, model.BasicUntypedFloat, model.BasicUntypedRune,
+		model.BasicUntypedBool, model.BasicUntypedNil, model.BasicNever, model.BasicVoid, model.BasicUndefined, model.BasicSymbol, model.BasicBigInt, model.BasicUnsafePointer:
+		return false
+	case model.BasicInt, model.BasicUint: // a byte, or C's char
+		return bits == 8
+	case model.BasicInvalid, model.BasicString, model.BasicUntypedString, model.BasicAny, model.BasicUnknown, model.BasicObject:
+	}
+	return true
 }
 
 // opBasicType is the basic type op i of f has: its own type when that is basic, else the basic type the repository's

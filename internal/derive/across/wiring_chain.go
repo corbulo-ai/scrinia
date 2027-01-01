@@ -46,7 +46,12 @@ func (a *fn) elementItems(i int, wr WiringRule, base wiringItem, calls Calls, un
 			base.hasPath, base.raw, base.path = true, raw, raw
 		} else {
 			open = model.ReasonDynamicName
+			if at := a.operandSlots(i, *w.Path, &catalog.Summary{Params: w.Path.Index + 1}); len(at) == 1 {
+				base.pathOperand, base.pathDynamic = a.operand(i, at[0]), true
+			}
 		}
+	case w.OptionalPath && a.packedPrefix(i, int(w.Path.Index), args, &base, &open):
+		first = int(w.Path.Index) // the elements the call packs, the prefix among them (packedElements)
 	case w.OptionalPath:
 		switch form := a.prefixAt(i, int(w.Path.Index)); form {
 		case prefixNone:
@@ -56,11 +61,15 @@ func (a *fn) elementItems(i int, wr WiringRule, base wiringItem, calls Calls, un
 			base.hasPath, base.raw, base.path = true, raw, raw
 		case prefixDynamic:
 			open = model.ReasonDynamicName
+			base.pathOperand, base.pathDynamic = args[w.Path.Index], true
 		case prefixHandler:
 			first, base.noJoin = int(w.Path.Index), true
 		case prefixUndecided:
 			first, open = int(w.Path.Index), model.ReasonDynamicName
 		}
+	}
+	if k := a.b.FirstKeyword(model.OpIx(i)); w.Chain && k >= first && k < len(args) {
+		args = args[:k] // what a keyword names is no element of the chain
 	}
 	if first >= len(args) {
 		return out // no element: nothing is registered
@@ -80,6 +89,9 @@ func (a *fn) elementItems(i int, wr WiringRule, base wiringItem, calls Calls, un
 			slots = append(slots, 3+uint32(k))
 		}
 	}
+	if packed && w.OptionalPath && !base.noJoin && len(slots) > 0 {
+		slots = slots[1:] // the prefix
+	}
 	for idx, slot := range slots {
 		a.w.Add(1)
 		x := base
@@ -88,6 +100,7 @@ func (a *fn) elementItems(i int, wr WiringRule, base wiringItem, calls Calls, un
 		if w.Chain && idx < len(slots)-1 {
 			// a middleware of this route only: no path of its own, the route's method is not its
 			x.kind, x.method, x.scope, x.hasPath, x.raw, x.path, x.noJoin = model.ItemUse, model.MethodNone, catalog.UseCall, false, "", "", true
+			x.pathDynamic = false
 		}
 		isSpread := spreadSlot
 		if !packed {
@@ -102,6 +115,7 @@ func (a *fn) elementItems(i int, wr WiringRule, base wiringItem, calls Calls, un
 			x.kind, x.method = model.ItemCatch, model.MethodNone
 			if w.Chain {
 				x.scope, x.hasPath, x.raw, x.path, x.noJoin = catalog.UseCall, false, "", "", true
+				x.pathDynamic = false
 			}
 		}
 		x.compl, x.reason, x.callable = a.itemCompleteness(i, x.routerSlot, i, x.handler, why)
@@ -117,6 +131,27 @@ func (a *fn) elementItems(i int, wr WiringRule, base wiringItem, calls Calls, un
 		out = append(out, x)
 	}
 	return out
+}
+
+// packedPrefix reads the optional prefix of a use in a language that packs all of the call's arguments into one slice (Go,
+// fiber's Use(args ...any)): the first element, when it is a string. ok is false for a call that packs none.
+func (a *fn) packedPrefix(i, at int, args []model.Operand, base *wiringItem, open *model.Reason) bool {
+	slots, spread, packed := a.packedElements(i, at, args)
+	if !packed || spread || len(slots) == 0 {
+		return false
+	}
+	x := a.throughConversions(a.operand(i, slots[0]))
+	if raw, ok := a.constString(x); ok {
+		base.hasPath, base.raw, base.path = true, raw, raw
+		return true
+	}
+	if t := a.typeOf(x); a.kind(t) == model.TypeBasic && a.b.Types.Basic[t] == model.BasicString {
+		*open = model.ReasonDynamicName
+		base.pathOperand, base.pathDynamic = x, true
+		return true
+	}
+	base.noJoin = true
+	return true
 }
 
 // packedElements are the operand slots of a registration's elements in a language that packs the trailing arguments

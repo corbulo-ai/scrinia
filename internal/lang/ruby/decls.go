@@ -29,6 +29,9 @@ type dctx struct {
 	vis  *visState
 	// ivars is whose instance variables @x names (nil: no class the source fixes)
 	ivars *ns
+	// side is, in a concern's included block, which runs in each class that includes the concern, where what it defines on
+	// the class itself goes: the concern's ClassMethods, which such a class is extended with
+	side *ns
 }
 
 // visState is a class body's visibility for the defs that follow: private, protected or public with no argument
@@ -77,7 +80,9 @@ func (d *decls) walk(n *Node, c dctx) {
 	case "SingletonClassNode":
 		d.walk(n.N("expression"), c)
 		inner := dctx{lex: c.lex, definee: c.definee, loose: true, vis: &visState{def: model.VisibilityPublic}}
-		if e := n.N("expression"); e != nil && e.T == "SelfNode" && c.definee != nil && !c.inDef && !c.loose && !c.single {
+		if e := n.N("expression"); e.T == "SelfNode" && c.side != nil {
+			inner = d.sideBody(c)
+		} else if e.T == "SelfNode" && c.definee != nil && !c.inDef && !c.loose && !c.single {
 			inner = dctx{lex: c.lex, definee: c.definee, single: true, body: true, vis: &visState{def: model.VisibilityPublic},
 				ivars: c.definee.meta}
 		}
@@ -112,7 +117,7 @@ func (d *decls) walk(n *Node, c dctx) {
 			c.ivars.ivars[name] = true
 			if n.T != "InstanceVariableReadNode" {
 				var val *Node
-				if n.T == "InstanceVariableWriteNode" {
+				if n.T == "InstanceVariableWriteNode" || n.T == "InstanceVariableOrWriteNode" { // @x ||= v: v, or what another assignment gave
 					val = n.N("value")
 				}
 				d.u.ivarWrites = append(d.u.ivarWrites, ivarWrite{k: ivarKey{c.ivars, name}, val: val, lex: c.lex})
@@ -148,7 +153,7 @@ func (d *decls) qualify(lex *lexScope, path *Node) string {
 			return path.Str("name")
 		}
 		if h := d.refName(lex, p); h != "" {
-			return h + "::" + path.Str("name")
+			return d.loaded(lex, h, path)
 		}
 	}
 	return ""
@@ -203,6 +208,9 @@ func (d *decls) classBody(n *Node, c dctx) {
 	k := d.space(qn, n.T == "ModuleNode", n)
 	if sup != nil && k.super == nil {
 		k.super = &cref{n: sup, lex: c.lex}
+		if c.body && !c.single {
+			k.super.self = c.definee
+		}
 	}
 	inner := dctx{lex: &lexScope{ns: k, up: c.lex}, definee: k, body: true, vis: &visState{def: model.VisibilityPublic}, ivars: k.meta}
 	if sup != nil {
@@ -210,6 +218,7 @@ func (d *decls) classBody(n *Node, c dctx) {
 			d.members(inner, k, base, mems, kw, sup)
 		}
 	}
+	k.bodies = append(k.bodies, classBody{n: n, lex: inner.lex, f: d.f})
 	d.walk(n.N("body"), inner)
 }
 
@@ -284,7 +293,7 @@ func (d *decls) add(owner *ns, m *method) *method {
 			owner.missing = true
 		}
 	}
-	if isOperator(m.name) {
+	if isOperator(m.name) || m.name == "to_s" {
 		d.u.opDefined[m.name] = true
 	}
 	d.f.methods = append(d.f.methods, m)
@@ -301,6 +310,8 @@ func (d *decls) def(n *Node, c dctx, vis model.Visibility) {
 	case recv == nil && c.single && c.definee != nil:
 		owner = c.definee.meta
 	case recv == nil:
+	case recv.T == "SelfNode" && !c.inDef && c.side != nil:
+		owner = c.side
 	case recv.T == "SelfNode" && !c.inDef && !c.single && c.definee != nil:
 		owner = c.definee.meta
 	default: // def self.x in a method, def obj.x: a singleton method of an object the source does not fix
@@ -343,6 +354,12 @@ func (d *decls) def(n *Node, c dctx, vis model.Visibility) {
 	d.walk(n.N("body"), inner)
 }
 
+// computes notes call n, which defines a method on c under a name that isn't written there (readDefinedNames).
+func (c *ns) computes(n *Node) {
+	c.computed = true
+	c.defining = append(c.defining, n)
+}
+
 // definers are the calls defining methods on their self by the names they are passed.
 var definers = map[string]bool{"define_method": true, "attr_reader": true, "attr_writer": true, "attr_accessor": true, "attr": true,
 	"alias_method": true}
@@ -372,9 +389,9 @@ func (d *decls) call(n *Node, c dctx) bool {
 	if self && !c.body && c.loose && !c.inDef && c.definee != nil && definers[name] && !d.dry {
 		// a definer called in a block of a class body (%i[a b].each { |n| define_method(n) { } }): the block may run
 		// with the class as its self, defining names the source does not write on it
-		c.definee.computed = true
+		c.definee.computes(n)
 		if c.single {
-			c.definee.meta.computed = true
+			c.definee.meta.computes(n)
 		}
 	}
 	if self && c.body && c.definee != nil {
@@ -385,7 +402,7 @@ func (d *decls) call(n *Node, c dctx) bool {
 		switch name {
 		case "attr_reader", "attr_writer", "attr_accessor", "attr":
 			for _, a := range args {
-				d.attr(c, target, name, a, c.vis.def)
+				d.attr(c, target, name, n, a, c.vis.def)
 			}
 			return true
 		case "include", "prepend", "extend":
@@ -394,10 +411,15 @@ func (d *decls) call(n *Node, c dctx) bool {
 				if a.T == "ConstantReadNode" || a.T == "ConstantPathNode" {
 					r.n = a
 				}
+				if name == "extend" && isConcern(a) && !c.single {
+					target.concern = true
+				}
 				if d.dry {
 					continue
 				}
 				switch {
+				case name == "extend" && c.side != nil:
+					c.side.includes = append(c.side.includes, r)
 				case name == "include":
 					target.includes = append(target.includes, r)
 				case name == "prepend":
@@ -410,6 +432,35 @@ func (d *decls) call(n *Node, c dctx) bool {
 		case "private", "public", "protected", "module_function", "private_class_method", "public_class_method":
 			d.visibility(c, target, name, args)
 			return true
+		case "class_methods", "included", "prepended":
+			if b := n.N("block"); target.concern && len(args) == 0 && b != nil && b.T == "BlockNode" {
+				d.concernBlock(name, b, c)
+				return true
+			}
+		case "scope":
+			if c.single || len(args) < 2 || literalName(args[0]) == "" {
+				break
+			}
+			on := target.meta
+			if c.side != nil {
+				on = c.side // what included states, each class that has the concern does
+			}
+			b := scopeBlock(args)
+			if b == nil && on != nil && !d.dry {
+				on.loose[literalName(args[0])] = true // a method of the name, whose code isn't written here
+			}
+			if b != nil {
+				m := d.add(on, &method{name: literalName(args[0]), kind: mDefine, node: blockCall(b), lex: c.lex, vis: model.VisibilityPublic, site: site(b)})
+				if !d.dry {
+					d.u.given[b] = m
+				}
+				d.walkAll(args[2:], c)
+				d.walk(b, dctx{lex: c.lex, definee: c.definee, inDef: true, ivars: on})
+				if more := n.N("block"); more != nil { // what the relation is extended with
+					d.walk(more, dctx{lex: c.lex, definee: c.definee, loose: true})
+				}
+				return true
+			}
 		case "alias_method":
 			if len(args) == 2 && literalName(args[0]) != "" && literalName(args[1]) != "" {
 				d.alias(c, literalName(args[0]), literalName(args[1]), n)
@@ -424,7 +475,7 @@ func (d *decls) call(n *Node, c dctx) bool {
 				}
 			}
 			if !d.dry {
-				target.computed = true // a method of a computed name
+				target.computes(n) // a method of a computed name
 			}
 		case "method_missing":
 		}
@@ -449,12 +500,56 @@ func (d *decls) call(n *Node, c dctx) bool {
 	return true
 }
 
+// isConcern reports the constant ActiveSupport::Concern.
+func isConcern(n *Node) bool {
+	if n.T != "ConstantPathNode" || n.Str("name") != "Concern" {
+		return false
+	}
+	p := n.N("parent")
+	return p != nil && (p.T == "ConstantReadNode" || p.T == "ConstantPathNode" && p.N("parent") == nil) && p.Str("name") == "ActiveSupport"
+}
+
+// scopeBlock is the block of Active Record's scope :name, -> { … } with these arguments (scoping/named.rb: a class method of the
+// name that runs it with the relation as self; nil: it isn't written there).
+func scopeBlock(args []*Node) *Node {
+	b := args[1]
+	if b.T == "CallNode" && b.N("receiver") == nil && (b.Str("name") == "lambda" || b.Str("name") == "proc") {
+		b = b.N("block")
+	}
+	if b == nil || b.T != "LambdaNode" && b.T != "BlockNode" {
+		return nil
+	}
+	return b
+}
+
+// concernSide is the name of the module a concern extends its includers with (ActiveSupport::Concern: const_get or
+// const_set :ClassMethods).
+const concernSide = "::ClassMethods"
+
+// concernBlock declares what the block b of a concern's class_methods or included defines (ActiveSupport::Concern,
+// active_support/concern.rb): class_methods' block is the body of the concern's module ClassMethods (module_eval), and
+// included's runs as the body of each class that includes the concern (class_eval). What that body defines on the class's
+// instances is found through the concern, one of the class's ancestors; what it defines on the class, through ClassMethods.
+func (d *decls) concernBlock(name string, b *Node, c dctx) {
+	side := d.space(c.definee.qn+concernSide, true, b)
+	inner := dctx{lex: c.lex, definee: c.definee, body: true, vis: &visState{def: model.VisibilityPublic}, side: side}
+	if name == "class_methods" {
+		inner = d.sideBody(dctx{lex: c.lex, side: side})
+	}
+	d.walk(b.N("body"), inner)
+}
+
+// sideBody is where code stands that defines on the classes including a concern (c.side).
+func (d *decls) sideBody(c dctx) dctx {
+	return dctx{lex: c.lex, definee: c.side, body: true, vis: &visState{def: model.VisibilityPublic}, ivars: c.side.meta}
+}
+
 // attr declares the methods attr_reader, attr_writer or attr_accessor (kind) defines for argument a on target.
-func (d *decls) attr(c dctx, target *ns, kind string, a *Node, vis model.Visibility) {
+func (d *decls) attr(c dctx, target *ns, kind string, call, a *Node, vis model.Visibility) {
 	name := literalName(a)
 	if name == "" {
 		if !d.dry {
-			target.computed = true
+			target.computes(call)
 		}
 		d.walk(a, c)
 		return
@@ -504,7 +599,7 @@ func (d *decls) visibility(c dctx, target *ns, call string, args []*Node) {
 			case "attr_reader", "attr_writer", "attr_accessor", "attr":
 				if a.N("receiver") == nil {
 					for _, x := range callArgs(a) {
-						d.attr(c, target, a.Str("name"), x, v)
+						d.attr(c, target, a.Str("name"), a, x, v)
 					}
 					continue
 				}

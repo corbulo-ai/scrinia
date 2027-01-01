@@ -1,0 +1,43 @@
+{
+  "title": "Lock or lease",
+  "asked": [
+    "The guard against",
+    "State shared by",
+    "What a lock",
+    "Tasks that must",
+    "Only the current",
+    "Locks are always",
+    "No task waits",
+    "Nothing is written"
+  ],
+  "effects": ["LockAcquire"],
+  "events": ["LockAcquire", "RLockAcquire", "LockTryAcquire", "RLockTryAcquire"],
+  "lists": ["kept", "made", "unknown"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "functions": ["events.rows.owner"],
+  "byList": {
+    "made": {"named": "events.rows.callee.name"},
+    "unknown": {"named": "owner.name", "functions": ["owner"], "file": "owner.place"}
+  },
+  "counts": {
+    "held": { "members": {"kept": "events.rows", "made": "events.rows"} }
+  },
+  "order": {"text": "first those that most functions take", "by": [{"count": "held", "distinct": ["owner.place"]}]},
+  "behind": [
+    {"text": "taken inside a library", "field": "libraryFact", "is": "given", "lists": ["unknown"], "named": "callee.name"}
+  ],
+  "excluded": [
+    {"reason": "made in a function", "field": "kind", "in": ["Made"], "lists": ["kept"]},
+    {"reason": "a field or variable", "field": "kind", "notIn": ["Made"], "lists": ["made"]},
+    {"reason": "listed by its lock", "field": "events.object.name", "is": "given", "lists": ["unknown"]}
+  ],
+  "unknown": [
+    {"text": "which lock it is", "field": "events.object.name", "is": "empty", "lists": ["unknown"]}
+  ],
+  "search": [
+    "What the lock is there for: the fields that are read and written under it, and the places where they are touched without it.",
+    "A lease kept in a store: columns and keys called lock, lease, owner, expires; a lock across several copies of the program."
+  ]
+}

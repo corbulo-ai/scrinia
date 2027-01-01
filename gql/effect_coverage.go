@@ -88,6 +88,8 @@ var profileRows = []struct{ field, attr string }{
 	{"omittedParameter", "languageProfileOmittedParameter"},
 	{"withoutResult", "languageProfileWithoutResult"},
 	{"characterWidth", "languageProfileCharacterWidth"},
+	{"variableAddress", "languageProfileVariableAddress"},
+	{"subtypes", "languageProfileSubtypes"},
 }
 
 // overviewProfile is Overview.languageProfile: one row per profile the repository's files of code follow (the held

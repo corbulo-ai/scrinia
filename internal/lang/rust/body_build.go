@@ -33,8 +33,8 @@ func (x *bx) unitOperand(n treesitter.Node, v model.ValIx) model.ValIx {
 // tuple is a tuple value: a fresh collection of its type whose slots are written at their indices.
 func (x *bx) tuple(n treesitter.Node, want *rt) model.ValIx {
 	var es []treesitter.Node
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && x.w.kind(c) != "attribute_item" {
+	for _, c := range n.NamedChildren() {
+		if x.w.kind(c) != "attribute_item" {
 			es = append(es, c)
 		}
 	}
@@ -101,8 +101,8 @@ func (x *bx) array(n treesitter.Node, want *rt) model.ValIx {
 		return arr
 	}
 	var es []treesitter.Node
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && x.w.kind(c) != "attribute_item" {
+	for _, c := range n.NamedChildren() {
+		if x.w.kind(c) != "attribute_item" {
 			es = append(es, c)
 		}
 	}
@@ -148,11 +148,7 @@ type owner struct {
 // unownedFields evaluates the field values and base of a struct literal whose type does not resolve (another
 // crate's, not read): their calls, moves and closures are the body's whatever the object is.
 func (x *bx) unownedFields(body treesitter.Node) {
-	for i := range body.NamedChildCount() {
-		c, ok := body.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, c := range body.NamedChildren() {
 		switch x.w.kind(c) {
 		case "field_initializer":
 			x.exprWant(x.must(c, "value"), nil)
@@ -354,11 +350,7 @@ func (x *bx) structLit(n treesitter.Node) model.ValIx {
 	var inits []init
 	var base treesitter.Node
 	hasBase := false
-	for i := range body.NamedChildCount() {
-		c, ok := body.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, c := range body.NamedChildren() {
 		switch x.w.kind(c) {
 		case "field_initializer":
 			f := x.must(c, "field")

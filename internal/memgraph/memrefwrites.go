@@ -27,10 +27,25 @@ import (
 
 // refWrites is the program's member writes that are no write into an object the writing function makes.
 type refWrites struct {
-	unknown bool                   // some write of memory is no member write the index decides (see above)
+	unknown openWrites             // the writes of memory that are no member write the index decides (see above)
 	elem    map[model.KeyHash]bool // element keys some write of which is not into the writer's own objects
 	anyElem bool                   // some element key's
 	field   map[string]bool        // field names some write of which is not into the writer's own objects
+}
+
+// openWrites are writes a question does not decide: how many, and the first of them in the program's order (a value
+// node, or a callable without facts).
+type openWrites struct {
+	n     int
+	first uint32
+}
+
+// add counts the write at node n.
+func (w *openWrites) add(n uint32) {
+	if w.n == 0 {
+		w.first = n
+	}
+	w.n++
 }
 
 // refWriteState is the graph's summary and its once.
@@ -48,23 +63,18 @@ func (gr *Graph) refWritten() *refWrites {
 // refWritesOf makes the summary (see refWrites).
 func (gr *Graph) refWritesOf() *refWrites {
 	w := &refWrites{elem: map[model.KeyHash]bool{}, field: map[string]bool{}}
-	for _, f := range gr.fns {
+	for c, f := range gr.fns {
 		if f == nil {
 			continue
 		}
 		if f.absent {
-			w.unknown = true
+			w.unknown.add(uint32(c))
 			continue
-		}
-		for _, end := range f.x.Library.End {
-			if end == model.EndMemory {
-				w.unknown = true
-			}
 		}
 		for i, k := range f.b.Ops.Kind {
 			switch {
-			case k == model.OpStore, k == model.OpOpaqueCall, k == model.OpOpaqueStmt, gr.noRule(f, uint32(i)):
-				w.unknown = true
+			case k == model.OpStore, k == model.OpOpaqueCall, k == model.OpOpaqueStmt, libraryStores(f, uint32(i)), gr.noRule(f, uint32(i)):
+				w.unknown.add(f.value(uint32(i)))
 			}
 		}
 		x := f.x
@@ -85,7 +95,7 @@ func (gr *Graph) refWritesOf() *refWrites {
 				name, ok := gr.memberName(f.value(mk.ref))
 				switch {
 				case op != model.OpFieldWrite || !ok:
-					w.unknown = true // a field variable written by no field write naming it
+					w.unknown.add(f.value(mk.ref)) // a field variable written by no field write naming it
 				case !ownWrite(f, mk.ref):
 					w.field[name] = true
 				}
@@ -93,6 +103,17 @@ func (gr *Graph) refWritesOf() *refWrites {
 		}
 	}
 	return w
+}
+
+// libraryStores reports whether a library row of op i of f writes memory.
+func libraryStores(f *fnInfo, i uint32) bool {
+	lo, hi := cellbind.LibRows(f.x, i)
+	for n := lo; n < hi; n++ {
+		if f.x.Library.End[n] == model.EndMemory {
+			return true
+		}
+	}
+	return false
 }
 
 // ownWrite reports whether the write at op w of f writes only objects f makes: its write set is stored and closed and
@@ -117,7 +138,7 @@ func ownWrite(f *fnInfo, w uint32) bool {
 // member of no name hold nowhere.
 func (gr *Graph) behindHolds(path string, head model.KeyHash) bool {
 	w := gr.refWritten()
-	if w.unknown || path == "" || path == pathUnknown {
+	if w.unknown.n > 0 || path == "" || path == pathUnknown {
 		return false
 	}
 	first := true
@@ -145,6 +166,20 @@ func (gr *Graph) behindHolds(path string, head model.KeyHash) bool {
 		p = rest
 	}
 	return true
+}
+
+// pointsAtPlain reports whether the value op of f is a pointer to a plain value.
+func pointsAtPlain(f *fnInfo, op uint32) bool {
+	t := &f.b.Types
+	p := f.b.Ops.Type[op]
+	if p == model.NoType || t.Kind[p] != model.TypePointer || t.Elem[p] == model.NoType {
+		return false
+	}
+	e := t.Elem[p]
+	for t.Kind[e] == model.TypeNamed && t.Elem[e] != model.NoType && t.Elem[e] != e {
+		e = t.Elem[e]
+	}
+	return t.Kind[e] == model.TypeBasic && plainBasics[t.Basic[e]]
 }
 
 // insideHolds reports whether a backward fact on creation value n at member path p may step to

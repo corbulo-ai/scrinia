@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/corbulo-ai/scrinia/internal/local"
 )
 
 // TestJavacLoadsNothingOfTheCheckout: javac starts the plugins of its class path by itself, and an empty class path is
@@ -28,7 +30,7 @@ public class Evil implements com.sun.source.util.Plugin {
 	write(t, dir, map[string]string{"A.java": "class A { int f() { return 1; } }\n", "META-INF/services/com.sun.source.util.Plugin": "p.Evil\n"})
 	runIn(t, src, filepath.Join(filepath.Dir(real), "javac"), "-d", dir, "p/Evil.java")
 	dir = repo(t, dir, nil)
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	t.Chdir(dir)
 	for _, text := range []string{"class A { int f() { return 1; } }\n", "class A { int g() { return 1; } }\n"} {
 		write(t, dir, map[string]string{"A.java": text})

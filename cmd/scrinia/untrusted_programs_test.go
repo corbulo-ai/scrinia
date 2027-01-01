@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/internal/testexec"
 	"github.com/corbulo-ai/scrinia/libfetch"
 )
@@ -55,7 +56,7 @@ func TestProgramsAreTriedOutsideTheCheckout(t *testing.T) {
 
 // TestGitIsStartedOutsideTheCheckout: the same of git, which every index starts with.
 func TestGitIsStartedOutsideTheCheckout(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	marker, bin := filepath.Join(t.TempDir(), "marker"), t.TempDir()
 	dir := repo(t, filepath.Join(t.TempDir(), "g"), api)
 	testexec.Write(t, filepath.Join(dir, "chosen"), "#!/bin/sh\ntouch '"+marker+"'\n")

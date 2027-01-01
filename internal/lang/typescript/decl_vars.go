@@ -27,7 +27,9 @@ func (w *declWalker) variables(n nid, c ctx) {
 				v.flags |= model.DeclReadOnly
 			}
 			if s.child(d, "name") == id {
-				v.typ, v.typeNode = annotated(s, d)
+				if v.typ, v.typeNode = annotated(s, d); v.typ == tyNone && readOnly {
+					v.typ, v.typeNode = w.madeType(value, 0)
+				}
 				v.value = initialValue(s, value)
 			}
 			w.add(v)
@@ -150,6 +152,9 @@ func (w *declWalker) exportStatement(n nid, c ctx) {
 	}
 	for _, ch := range s.children(n) {
 		switch {
+		case s.k(ch) == "export_clause" && c.parent >= 0 && w.decls[c.parent].kind == model.DeclNamespace && s.child(n, "source") == noNode:
+			w.m.namespaceExport(c.recv, ch)
+			return
 		case s.token(n, "=") && s.k(ch) != "export_clause" && w.ambientModuleBody(c) && isEntityName(s, ch):
 			// export = x in a declare module "m" body (@types/node's path, assert, events, stream, module): the
 			// module's value is the declaration the name x states there, as a re-export of it under export=, so the

@@ -30,6 +30,23 @@ func (t *unitTrans) libraryToRepositoryInterface(src, target types.Type) bool {
 	return !repo[sn.Obj().Pkg().Path()] && repo[tn.Obj().Pkg().Path()]
 }
 
+// interfaceTurn notes that a value of interface type src is used where interface type target is expected: no conversion op says it, and what stands
+// behind the one then stands behind the other (model.InterfaceTurns). A type parameter is no interface here: its values are of the type it is given.
+func (f *fn) interfaceTurn(src, target types.Type) {
+	if src == nil || target == nil || isInvalid(src) || isInvalid(target) || !types.IsInterface(src) || !types.IsInterface(target) ||
+		types.Identical(src, target) {
+		return
+	}
+	for _, t := range []types.Type{src, target} {
+		if _, tp := types.Unalias(t).(*types.TypeParam); tp {
+			return
+		}
+	}
+	if from, to := f.typ(src), f.typ(target); from != to {
+		f.b.Ops().AddInterfaceTurn(from, to)
+	}
+}
+
 // repoPackages are the import paths of the repository's packages among the unit and the units its type check
 // loads, transitively: a unit no library version and no vendored copy provides. A package no unit provides (the
 // standard library, a stub's) is no repository package.

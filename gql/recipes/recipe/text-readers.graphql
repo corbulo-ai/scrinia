@@ -1,0 +1,8 @@
+# Which places compare one text, and does one of them ignore case or look at another form of it?
+# words: compare path url guard router case insensitive prefix decode normalize bypass mismatch two readers pattern startsWith
+# read: `case` is Exact, Ignored, or NotRead with the value that decides it. `changes` is what was done to the text before, the last first. Two rows about one text that differ in either let through what the other refuses.
+# trap: a pattern's own text may say (?i) where it is no constant: read `with`. byName rows know the method's name alone. Operators (==) are in the second list.
+# next: narrow with in: to the directory that decides who may pass, then to the one that decides what is served.
+{ calls: ops(text: [Compares]) { total complete rows(first: 20) { place owner { name } compares { how case byName caseFrom { place source } with { literal source }
+      text { source origins { complete rows(first: 3) { kind input at { place } } } } changes { kind part { literal } at { place } } } } }
+  operators: ops(operator: ["Eq", "Ne", "LooseEq", "LooseNe", "In"], op: [Operator]) { total rows(first: 20) { place compares { how with { literal } text { source } changes { kind at { place } } } } } }

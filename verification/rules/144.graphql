@@ -1,0 +1,8 @@
+# rule 144: While something is being changed, code it calls cannot come back into it: the new state is written before control is handed over.
+# kind: proof
+# names: none of a repository; the callees are the usual ways to send coins or tokens. A call to a contract of the project's own (any row with runsAs Call) is not in the list and has to be added by its name.
+# limits: any write of a field or an element after the call counts, also one that a reentrancy guard makes when it unlocks, one of a value in memory, and the arguments of an event or an error; read the way before calling it broken.
+# limits: a contract with many writes in its callees takes long: 41 rows of Polygon were not done in 300 s, also not one folder of it.
+# limits: calls into code outside the repository are taken to return, and a function of the same contract that reads the old state while the call runs is not looked at. Solidity only.
+{ calls: ops(callee: ["address.call", "address.transfer", "address.send", "transfer", "transferFrom", "safeTransfer", "safeTransferFrom", "sendValue", "functionCall", "functionCallWithValue", "safeMint"], match: EndsWith, op: [Call, OpaqueCall], language: "Solidity") { total complete rows(first: 500) { id place runsAs callee { name }
+    never_state: then(op: [FieldWrite, ElemWrite], claim: SomePath, assume: [OutsideReturns]) { result witness } } } }

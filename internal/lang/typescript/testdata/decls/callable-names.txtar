@@ -31,14 +31,14 @@ export const gf = function* () {};
 file a.ts package a.ts class Source cond - dialect 1
 d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
 d1 Variable.Global f [Exported ReadOnly] (Syntax, Exact)
-d2 Callable.Closure f : func() ? parent d0 [Exported HasBody] (Syntax, Exact)
+d2 Callable.Closure f : func() ? parent d0 [Exported HasBody UnimportedExport] (Syntax, Exact)
 d3 Variable.Global obj [ReadOnly] (Syntax, Exact)
 d4 Callable.Closure m recv obj : func() ? parent d0 [HasBody] (Syntax, Exact)
 d5 Callable.Closure quoted-key recv obj : func() ? parent d0 [HasBody] (Syntax, Exact)
-d6 Callable.Closure [k] recv obj : func() ? parent d0 [HasBody] (Syntax, Exact)
+d6 Callable.Closure [k] recv obj : func() ? parent d0 [HasBody LanguageCalls] (Syntax, Exact)
 d7 Callable.Closure $x recv obj : func() ? parent d0 [HasBody Async] (Syntax, Exact)
 d8 Field.Accessor g recv obj order 0 (Syntax, Exact)
-d9 Callable.Getter g recv obj : func() ? parent d8 [HasBody] (Syntax, Exact)
+d9 Callable.Getter g recv obj : func() ? parent d8 [HasBody LanguageCalls] (Syntax, Exact)
 d10 Callable.Closure inner recv obj.nested : func() ? parent d0 [HasBody] (Syntax, Exact)
 d11 TypeDecl.Class K (Syntax, Exact)
 d12 Field.Named arrow recv K parent d11 order 0 [Exported] (Syntax, Exact)
@@ -58,7 +58,7 @@ d25 Result.Unnamed _ parent d24 order 0 (Syntax, Exact)
 d26 Callable.Closure inner : func() ? parent d24 [HasBody] (Syntax, Exact)
 d27 Callable.Closure _ : func(?) ? parent d24 [HasBody] (Syntax, Exact)
 d28 Variable.Global gf [Exported ReadOnly] (Syntax, Exact)
-d29 Callable.Closure gf : func() ? parent d0 [Exported HasBody Generator] (Syntax, Exact)
+d29 Callable.Closure gf : func() ? parent d0 [Exported HasBody Generator UnimportedExport] (Syntax, Exact)
 attr Export d1 f ""
 attr Export d2 f ""
 attr Export d28 gf ""

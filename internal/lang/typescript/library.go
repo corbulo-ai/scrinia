@@ -13,6 +13,7 @@ import (
 
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/lang/npm"
+	"github.com/corbulo-ai/scrinia/internal/lang/prismaschema"
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
 
@@ -78,6 +79,7 @@ type libPackage struct {
 // libFile is one library source file: where its bytes are.
 type libFile struct {
 	disk string    // a held file's absolute path; "" for a file of the checkout
+	made []byte    // what a tool writes there as the program is built (generated_client.go); nil for every other file
 	row  lang.File // a checkout file's census row
 }
 
@@ -93,6 +95,8 @@ type libraries struct {
 	heldAt   map[string]*libPackage // "name@version" → the held package (nil: not held)
 	planned  lang.LibraryPlan       // every version looked for in the held directory, held or not
 	checkout []lang.File            // the checkout's library files, in path order
+	schemas  []*prismaschema.Schema // those that the clients of databases are written from
+	client   string                 // the file of the first client's declarations
 	err      error                  // the first failure reading a library (the plan fails with it)
 }
 
@@ -119,6 +123,7 @@ func newLibraries(m *manifests, src lang.Source, libs *lang.Libraries, checkout 
 			}
 		}
 	}
+	x.writeClients(m)
 	return x
 }
 
@@ -318,15 +323,36 @@ func (x *libraries) hold(m *manifests, p npm.Pin) *libPackage {
 }
 
 // read is the content of library file p.
-func (x *libraries) read(p string) ([]byte, error) {
+func (x *libraries) read(p string) ([]byte, error) { return x.opener(p)() }
+
+// opener is read of p for one that reads beside others: it looks nothing up when it is called.
+func (x *libraries) opener(p string) func() ([]byte, error) {
 	f := x.files[p]
 	switch {
 	case f == nil:
-		return nil, fmt.Errorf("%s: no such library file in the run", p)
+		return func() ([]byte, error) { return nil, fmt.Errorf("%s: no such library file in the run", p) }
+	case f.made != nil:
+		return func() ([]byte, error) { return f.made, nil }
 	case f.disk != "":
-		return os.ReadFile(f.disk)
+		return func() ([]byte, error) { return os.ReadFile(f.disk) }
 	}
-	return x.src.Read(p)
+	return func() ([]byte, error) { return x.src.Read(p) }
+}
+
+// size is how many bytes library file p holds (0: it is gone).
+func (x *libraries) size(p string) int64 {
+	f := x.files[p]
+	if f == nil {
+		return 0
+	}
+	if f.disk == "" {
+		return f.row.Size
+	}
+	at, err := os.Stat(f.disk)
+	if err != nil {
+		return 0
+	}
+	return at.Size()
 }
 
 // file is library file p as a file of the run: classed vendored, its content digest its census row's or (a held

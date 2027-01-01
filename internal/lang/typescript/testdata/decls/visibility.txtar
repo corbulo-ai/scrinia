@@ -34,7 +34,7 @@ d13 Result.Unnamed _ parent d11 order 0 (Syntax, Exact)
 d14 Callable.Method ps recv V : func() ? parent d1 [HasBody Static] (Syntax, Exact)
 d15 Param.Receiver this : type[a.ts.V] parent d14 order 0 (Syntax, Exact)
 d16 Result.Unnamed _ parent d14 order 0 (Syntax, Exact)
-d17 Callable.Constructor constructor recv V : func() parent d1 [Exported HasBody] (Syntax, Exact)
+d17 Callable.Constructor constructor recv V : func() parent d1 [Exported HasBody UnimportedExport] (Syntax, Exact)
 d18 Param.Receiver this : a.ts.V parent d17 order 0 (Syntax, Exact)
 attr Export d1 V ""
 visibility d1 Public

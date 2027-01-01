@@ -81,7 +81,7 @@ func Value(name, text string) Reason {
 	switch {
 	case Peers(text):
 		return No
-	case named && !plain(text) && !quantity(words, text):
+	case named && !plain(text) && !quantity(words, text) && !keyOfMap(words, text):
 		return ByName
 	case formed(text, !named && has(words, hashes)):
 		return ByForm
@@ -117,6 +117,48 @@ func quantity(words []string, text string) bool {
 	measures := func(w string) bool { return has([]string{w}, quantities) || slices.Contains(periods, w) }
 	one, several := strings.CutSuffix(words[last], "S")
 	return slices.ContainsFunc(words[last+1:], measures) || several && secrets(one) && slices.ContainsFunc(words[:last], measures)
+}
+
+// whereKey are the words after KEY that say a key's place or name among others, as that of a map, is meant: key_path, key_name.
+var whereKey = []string{"PATH", "NAME", "PREFIX", "FIELD", "COLUMN"}
+
+// part is small words with _ between them, each with a number of up to three digits after it or alone (28d).
+const part = `[a-z]+[0-9]{0,3}(_([a-z]+[0-9]{0,3}|[0-9]{1,3}[a-z]?))*`
+
+var (
+	dotted   = regexp.MustCompile(`^` + part + `(\.` + part + `)+$`)
+	letters  = regexp.MustCompile(`[a-z]+`)
+	spoken   = regexp.MustCompile(`[aeiouy]`)
+	stumbles = regexp.MustCompile(`[bcdfghjklmnpqrstvwxz]{6}`)
+)
+
+// keyOfMap reports text as the place of a key among others (key_path: counts_monthly.deployments), where the name of it says so and has no
+// other word of a secret: small words parted by dots, each of which could be said. Anything that looks drawn at random is none, and neither
+// is a word alone, which may be a password.
+func keyOfMap(words []string, text string) bool {
+	at := slices.Index(words, "KEY")
+	if at < 0 || at+1 >= len(words) || !slices.Contains(whereKey, words[at+1]) || joined(words) {
+		return false
+	}
+	for i, w := range words {
+		if i != at && (has([]string{w}, secret) || w == "API" || w == "ACCESS" || w == "SIGNING" || w == "ENCRYPTION") {
+			return false
+		}
+	}
+	if !dotted.MatchString(text) {
+		return false
+	}
+	said := 0
+	for _, w := range letters.FindAllString(text, -1) {
+		switch {
+		case len(w) <= 4:
+		case !spoken.MatchString(w) || stumbles.MatchString(w):
+			return false
+		default:
+			said++
+		}
+	}
+	return said > 0
 }
 
 // peer is an entry of a node's list of others: the hash of the other's public key, or in an enode that key itself, and where it

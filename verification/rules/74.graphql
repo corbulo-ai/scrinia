@@ -1,0 +1,10 @@
+# rule 74: Text from outside is escaped for the place in the page where it stands.
+# kind: proof
+# names: fiber/v2.Ctx.* is the web library of an example (versity/versitygw): replace it by the request readers of yours; the other callees are of the Go library
+# limits: asks that text from outside passes some escape before it is written out; not that it is the right one for the place (attribute, script, address). Answers that are no page (plain text, JSON) count as well.
+# limits: templates that escape by themselves (html/template) are no row, nor is their unescaped part (template.HTML); most rows were Not finished on the example. Browser code (innerHTML, dangerouslySetInnerHTML) needs its own names.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ given: ops(callRole: [source], op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_unescaped: then(callee: ["net/http.ResponseWriter.Write", "fmt.Fprintf", "fmt.Fprint", "io.WriteString", "fiber/v2.Ctx.SendString", "fiber/v2.Ctx.Send"], match: EndsWith, same: Result, claim: SomePath, before: {callee: ["html.EscapeString", "html/template.HTMLEscapeString", "url.QueryEscape", "encoding/json.Marshal", "encoding/xml.Marshal"], match: EndsWith, same: Result}) { result witness } } }
+  read: ops(callee: ["fiber/v2.Ctx.Params", "fiber/v2.Ctx.Query", "fiber/v2.Ctx.Get", "fiber/v2.Ctx.Body", "fiber/v2.Ctx.FormValue", "fiber/v2.Ctx.Path"], match: EndsWith, op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_unescaped: then(callee: ["net/http.ResponseWriter.Write", "fmt.Fprintf", "fmt.Fprint", "io.WriteString", "fiber/v2.Ctx.SendString", "fiber/v2.Ctx.Send"], match: EndsWith, same: Result, claim: SomePath, before: {callee: ["html.EscapeString", "html/template.HTMLEscapeString", "url.QueryEscape", "encoding/json.Marshal", "encoding/xml.Marshal"], match: EndsWith, same: Result}) { result witness } } } }

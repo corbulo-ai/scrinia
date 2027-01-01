@@ -32,10 +32,8 @@ func (x *bx) syntaxGaps(n treesitter.Node) {
 			Site: s, Sym: model.NoSym}, open(model.ReasonParseRecovery))
 		return
 	}
-	for i := range n.ChildCount() {
-		if c, ok := n.Child(i); ok {
-			x.syntaxGaps(c)
-		}
+	for _, c := range n.Children() {
+		x.syntaxGaps(c)
 	}
 }
 

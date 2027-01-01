@@ -1,0 +1,8 @@
+# rule 189: Both sides of an exchange mean the same names, fields and types.
+# kind: graph
+# (both sides of an exchange are in different programs or behind a topic made at run time; the graph lists what is sent and the types that each receiver reads, and the comparison is done by a reader)
+# names: none
+# limits: a topic that is not a constant gives no receiver (invokes is then not complete), which was the usual case on the example; arguments 0 and 1 are topic and body of most libraries, not of all.
+# limits: names in JSON tags and the types of a schema file (OpenAPI, protobuf) are not in the answer.
+{ sent: ops(effect: [Publish], op: [Call]) { total complete rows(first: 300) { place callee { name } owner { name } topic: origins(argument: 0) { complete rows { kind at { literal } } } body: origins(argument: 1) { complete rows { kind at { place op type } } } invokes { total complete rows { name place } } } }
+  taken: functions(entry: Consumer) { total complete rows(first: 300) { name place reads: ops(callee: ["encoding/json.Unmarshal"], op: [Call]) { rows { place arguments { position op { type } } } } } } }

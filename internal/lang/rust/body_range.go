@@ -35,11 +35,7 @@ func (x *bx) rangeParts(n treesitter.Node) (start treesitter.Node, hasS bool, en
 		return treesitter.Node{}, false, e, true, true
 	}
 	seenOp := false
-	for i := range n.ChildCount() {
-		c, ok := n.Child(i)
-		if !ok {
-			continue
-		}
+	for _, c := range n.Children() {
 		if !c.IsNamed() {
 			t := x.w.text(c)
 			if t == ".." || t == "..=" || t == "..." {

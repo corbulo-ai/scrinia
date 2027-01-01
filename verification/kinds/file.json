@@ -1,0 +1,31 @@
+{
+  "title": "File or folder",
+  "asked": [
+    "A file that",
+    "A temporary file",
+    "A path from",
+    "What is reported",
+    "Only allowed kinds",
+    "The file that",
+    "A reader of"
+  ],
+  "effects": ["File"],
+  "lists": ["calls"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"calls": "owner.callers.rows"} }
+  },
+  "order": {"text": "first those that most calls lead to", "by": [{"count": "callers", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "done inside a library", "field": "libraryFact", "is": "given", "named": "callee.name"}
+  ],
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "search": [
+    "Uploaded files, names that come from a request or an archive, temporary files.",
+    "By name: open, Path, shutil, tempfile in Python; java.io.File, java.nio.file.Files; fopen in C."
+  ]
+}

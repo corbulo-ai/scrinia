@@ -1,0 +1,8 @@
+# rule 54: Two numbers that are added, compared or passed on have the same unit, scale and currency (seconds, milliseconds, cents, shares, decimals).
+# kind: proof
+# names: none; the callees are of Go's time package
+# limits: Only time: a number of seconds, milliseconds or nanoseconds taken out of a time is not converted again (to a time.Duration, which counts nanoseconds). Any conversion counts, also a harmless one to int, so a Broken row is a place to read.
+# limits: Money, shares and decimals are not asked: the graph has no unit of a number. A number that goes through a field or into another function is not followed.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ taken_out: ops(callee: ["time.Duration.Seconds", "time.Duration.Milliseconds", "time.Duration.Microseconds", "time.Duration.Minutes", "time.Duration.Hours", "time.Time.Unix", "time.Time.UnixMilli", "time.Time.UnixNano"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_taken_as_duration: then(op: [Convert], claim: SomePath, same: Result) { result witness } } } }

@@ -2,6 +2,7 @@ package solidity
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/translate"
@@ -86,8 +87,8 @@ func (x *bx) translate() (*model.Body, error) {
 
 // closing is a block's closing brace: the anchor of the return its end falls into.
 func (x *bx) closing(n treesitter.Node) treesitter.Node {
-	for i := n.ChildCount() - 1; i >= 0; i-- {
-		if c, ok := n.Child(i); ok && !c.IsNamed() && x.w.kind(c) == "}" {
+	for _, c := range slices.Backward(n.Children()) {
+		if !c.IsNamed() && x.w.kind(c) == "}" {
 			return c
 		}
 	}
@@ -177,8 +178,8 @@ func (x *bx) params(n treesitter.Node) {
 // declType is the type a parameter or variable declaration writes, with its data location.
 func (x *bx) declType(n treesitter.Node) *st {
 	loc := ""
-	for i := range n.ChildCount() {
-		if c, _ := n.Child(i); !c.IsNamed() && locations[x.w.kind(c)] != 0 {
+	for _, c := range n.Children() {
+		if !c.IsNamed() && locations[x.w.kind(c)] != 0 {
 			loc = x.w.kind(c)
 		}
 	}

@@ -1,0 +1,146 @@
+-- main.py --
+class Box:
+    def __init__(self, n):
+        self.n = n
+
+
+def same(x, b):
+    if b.n != 0:
+        return x / b.n  # Gap MODEL Eq(n@8, 0) if Ne(n@7, 0)
+    return 0
+
+
+def guarded(x, y):
+    if y:
+        return x / y  # Safe MODEL Eq(y, 0) if Ne(y, 0)
+    return 0
+
+
+def text(x, y, a: str, n: int):
+    if y == "0":
+        return x / y  # Gap MODEL Eq(y, 0) if Operator Eq@19
+    if y == 0:
+        return "%s" % x
+    x = x % (1, 2)  # Safe MODEL false if not Operator Eq@19 and not Eq(y, 0)
+    s = "a%s"
+    x = s % x  # Safe MODEL false if not Operator Eq@19 and not Eq(y, 0)
+    x = a % n  # Gap MODEL Eq(n, 0) if not Operator Eq@19 and not Eq(y, 0)
+    x = x / True  # Safe MODEL Neither(true) if not Operator Eq@19 and not Eq(y, 0)
+    x = x / 0.5  # Safe MODEL Eq(0.5, 0) if not Operator Eq@19 and not Eq(y, 0)
+    x = x / (n > 1)  # Gap MODEL Neither(Gt(n, 1)) if not Operator Eq@19 and not Eq(y, 0)
+    x = x / (n or 1)  # Safe MODEL Eq(Meet(n, 1), 0)
+    x = x / max(n, 1)  # Gap MODEL Eq(Call@31, 0)
+    return x // (3 - 2)  # Safe MODEL Eq(Sub(3, 2), 0)
+
+
+def caught(x, y):
+    n = 0
+    try:
+        n = int(x)
+        n = n + 1
+    except ValueError:
+        y = y / n  # Gap MODEL Eq(ByRaise n@38, 0) if Untold @40
+        n = 2
+    return y / n  # Gap MODEL Eq(Meet(Which(Operator Add@39, Which(Call@38, 0)), Which(2, ByRaise n@38)), 0)
+
+
+def chosen(x, y):
+    n = 1 if y else 2
+    return x / n  # Safe MODEL Eq(Meet(1, 2), 0)
+
+
+def replaced(x, xs):
+    n = len(xs)
+    if n == 0:
+        n = 1
+    return x / n  # Gap, else Safe MODEL Eq(Meet(Call@52, Which(1, Call@52)), 0)
+
+
+def branches(x, y):
+    if y > 3:
+        n = y
+    else:
+        n = 4
+    return x / n  # Safe MODEL Eq(Meet(y, 4), 0)
+
+
+def loops(xs):
+    n = 0
+    for v in xs:
+        n += v
+    while n < 5:
+        n = n + 1
+    return 1 / n  # Safe MODEL Eq(ByLoop n@70, 0) if not Untold @68 and not Lt(ByLoop n@70, 5)
+
+
+def last(x, xs):
+    for v in xs:
+        n = v
+    return x / n  # Gap MODEL Eq(ByLoop n@76, 0) if not Untold @76
+
+
+def enclosed(x, ok):
+    n = 1
+
+    def clear():
+        nonlocal n
+        n = 0
+
+    if ok:
+        clear()
+    else:
+        n = 2
+    return x / n  # Gap MODEL Eq(OtherCode n@92, 0)
+
+
+
+def nothing(x, y, z):
+    if not y:
+        if y != 0:
+            return x / z  # Gap MODEL Eq(z, 0) if Neither(Ne(y, 0)) and Ne(y, 0)
+        return x / y  # Gap MODEL Eq(y, 0) if Neither(Ne(y, 0)) and not Ne(y, 0)
+    return x / y  # Safe MODEL Eq(y, 0) if not Neither(Ne(y, 0))
+
+
+print(nothing(1, None, 0))
+SIZE = 1
+
+
+def clear(xs):
+    global SIZE
+    SIZE = 0
+    xs[0] = 0
+
+
+def further(xs):
+    clear(xs)
+
+
+def shared(x, xs, ys):
+    if SIZE != 0:
+        x = x / SIZE  # Gap MODEL Eq(python/program.main.SIZE@120, 0) if Ne(python/program.main.SIZE@119, 0)
+        further(ys)
+        x = x / SIZE  # Gap MODEL Eq(python/program.main.SIZE@122, 0) if Ne(python/program.main.SIZE@119, 0)
+    if xs[0] != 0:
+        x = x / xs[0]  # Gap MODEL Eq([]@124, 0) if Ne([]@123, 0)
+        ys[0] = 0
+        x = x / xs[0]  # Gap MODEL Eq([]@126, 0) if Ne([]@123, 0)
+    if xs[1] != 0:
+        further(ys)
+        x = x / xs[1]  # Gap MODEL Eq([]@129, 0) if Ne([]@127, 0)
+    return x
+
+
+async def waited(x, b, other):
+    if b.n != 0:
+        await other
+        x = x / b.n  # Gap MODEL Eq(n@136, 0) if Ne(n@134, 0)
+    if SIZE != 0:
+        await other
+        x = x / SIZE  # Gap MODEL Eq(python/program.main.SIZE@139, 0) if Ne(python/program.main.SIZE@137, 0)
+    return x
+
+
+print(shared(1, [1, 1], [1, 1]), waited(1, Box(1), None))
+print(enclosed(1, True))
+print(same(1, Box(1)), guarded(1, 2), text(1, 2, "", 1), caught(1, 2), chosen(1, 2), replaced(1, []), branches(1, 2), loops([1]), last(1, [2]))

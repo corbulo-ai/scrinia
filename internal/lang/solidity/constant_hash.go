@@ -32,8 +32,7 @@ func (w *walker) callOfOne(e treesitter.Node) (name string, arg treesitter.Node,
 		return "", e, false
 	}
 	n := 0
-	for i := range e.NamedChildCount() {
-		c, _ := e.NamedChild(i)
+	for _, c := range e.NamedChildren() {
 		switch {
 		case w.kind(c) == "comment":
 		case name == "":
@@ -57,8 +56,8 @@ func (w *walker) operand(e treesitter.Node) treesitter.Node {
 // stringText is the text of a string literal, its adjacent parts joined and their escapes decoded.
 func (w *walker) stringText(e treesitter.Node) string {
 	var b strings.Builder
-	for i := range e.NamedChildCount() {
-		if c, ok := e.NamedChild(i); ok && w.kind(c) == "string" {
+	for _, c := range e.NamedChildren() {
+		if w.kind(c) == "string" {
 			b.WriteString(decodeString(w.text(c)))
 		}
 	}

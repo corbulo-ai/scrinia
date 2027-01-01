@@ -1,16 +1,25 @@
 {
   "name": "store-reach", "ask": "follow", "direction": "forward",
-  "lanes": ["value", "dispatch", "collection"],
+  "lanes": ["value", "dispatch", "through", "entered", "collection"],
   "rules": [
     {"via": "owns", "family": "owns", "adj": "out", "from": {"kinds": ["callable"]}, "inLanes": ["value"]},
     {"via": "calls", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxNone": ["Creation"]}, "to": {"kinds": ["callable"], "repo": "yes"}, "inLanes": ["value"]},
     {"via": "dispatch node", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxNone": ["Creation"]}, "to": {"kinds": ["callable"], "repo": "no"}, "inLanes": ["value"], "lane": "dispatch"},
-    {"via": "dispatch candidate", "family": "call", "adj": "out", "from": {"kinds": ["callable"], "repo": "no"}, "to": {"kinds": ["callable"], "repo": "yes"}, "inLanes": ["dispatch"], "lane": "value"}
+    {"via": "dispatch candidate", "family": "call", "adj": "out", "from": {"kinds": ["callable"], "repo": "no"}, "to": {"kinds": ["callable"], "repo": "yes"}, "inLanes": ["dispatch"], "lane": "value"},
+    {"via": "called through the value made at", "family": "creation-call", "adj": "in", "from": {"kinds": ["value"]}, "to": {"kinds": ["value"]}, "inLanes": ["value"], "lane": "through"},
+    {"via": "a function value the callee value can be", "family": "callee-value", "adj": "out", "from": {"kinds": ["value"], "all": ["Indirect"]}, "to": {"kinds": ["value"]}, "inLanes": ["value"], "lane": "through"},
+    {"via": "the function of the value", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["callable"], "repo": "yes"}, "inLanes": ["through"], "lane": "value"},
+    {"via": "handed to code outside that calls it", "family": "callback-entry", "adj": "out", "from": {"kinds": ["value"]}, "to": {"kinds": ["value", "block"]}, "inLanes": ["value"], "lane": "entered"},
+    {"via": "in", "family": "owns", "adj": "in", "from": {"kinds": ["value", "block"]}, "to": {"kinds": ["callable"], "repo": "yes", "not": {"entryKind": ["Main", "Init", "TestEntry"]}, "hasNot": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute", "RPC", "Message", "Query", "BlockHook", "Genesis", "Consumer", "Scheduled", "Upgrade", "GovProposal", "Proposer"]}}]}, "inLanes": ["entered"], "lane": "value"}
   ],
   "ends": [
     {"name": "target", "when": {"kinds": ["collection"]}, "inLanes": ["collection"]}
   ],
   "breaks": [
-    {"kind": "open_dispatch", "reason": "OpenDispatch", "detail": "an indirect call: which callable runs is not stored", "when": {"kinds": ["value"], "all": ["Indirect"], "sub": {"query": "callee-query", "closed": "no"}}, "farKey": "self", "far": "none_stored"}
+    {"kind": "open_dispatch", "reason": "OpenDispatch", "detail": "which functions the call can run is not all known: what they store is not listed", "when": {"kinds": ["value"], "ops": ["Call", "OpaqueCall"], "all": ["OpenDispatch"], "not": {"standardCallee": ["yes"]}, "hasNot": [{"family": "store-touch", "adj": "out"}]}, "farKey": "self", "candidates": [{"via": "dispatch node", "family": "link", "adj": "out", "edge": {"kinds": "@call-edge-kinds"}}]},
+    {"kind": "open_dispatch", "reason": "OpenDispatch", "detail": "an indirect call: which callable runs is not stored", "when": {"kinds": ["value"], "all": ["Indirect"], "sub": {"query": "callee-query", "closed": "no"}, "hasNot": [{"family": "store-touch", "adj": "out"}]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "no_rule", "fromAttr": "untoldCall", "detail": "the call leaves the code that is read, and no rule says what it does: whether it touches stored data is not known", "when": {"kinds": ["value"], "none": ["OpenDispatch", "Indirect"], "not": {"untoldCall": ["Closed"]}, "hasNot": [{"family": "store-touch", "adj": "out"}]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "store_call_not_read", "reason": "StatementNotRead", "detail": "a store call of which it is not known, or not wholly, what it touches: Op.storeOpen says why where a statement was read", "when": {"kinds": ["value"], "storeUnread": ["yes"]}, "farKey": "self", "far": "none_stored"},
+    {"kind": "absent", "fromAbsent": true, "when": {"all": ["Absent"]}, "farKey": "self", "far": "none_stored"}
   ]
 }

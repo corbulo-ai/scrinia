@@ -12,11 +12,13 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/localchain"
 	"github.com/corbulo-ai/scrinia/internal/localchain/published"
 	"github.com/corbulo-ai/scrinia/internal/osv"
+	"github.com/corbulo-ai/scrinia/internal/pathlang"
 	"github.com/corbulo-ai/scrinia/internal/query"
 	"github.com/corbulo-ai/scrinia/internal/settingedit"
 	"github.com/corbulo-ai/scrinia/internal/shellline"
 	"github.com/corbulo-ai/scrinia/internal/shellrun"
 	"github.com/corbulo-ai/scrinia/internal/similar"
+	"github.com/corbulo-ai/scrinia/internal/spelling"
 	"github.com/corbulo-ai/scrinia/internal/sqlread"
 	"github.com/corbulo-ai/scrinia/internal/translate"
 	"github.com/corbulo-ai/scrinia/internal/withheld"
@@ -37,11 +39,13 @@ var codePackages = []codeversion.Package{
 	{Path: "internal/localchain", Source: localchain.CodeSource()},
 	{Path: "internal/localchain/published", Source: published.CodeSource()},
 	{Path: "internal/osv", Source: osv.CodeSource()},
+	{Path: "internal/pathlang", Source: pathlang.CodeSource()},
 	{Path: "internal/query", Source: query.CodeSource()},
 	{Path: "internal/settingedit", Source: settingedit.CodeSource()},
 	{Path: "internal/shellline", Source: shellline.CodeSource()},
 	{Path: "internal/shellrun", Source: shellrun.CodeSource()},
 	{Path: "internal/similar", Source: similar.CodeSource()},
+	{Path: "internal/spelling", Source: spelling.CodeSource()},
 	{Path: "internal/sqlread", Source: sqlread.CodeSource()},
 	{Path: "internal/translate", Source: translate.CodeSource()},
 	{Path: "internal/withheld", Source: withheld.CodeSource()},

@@ -13,7 +13,7 @@ import (
 // generation against names the layout it was written in. Nothing in the indexer compares it. A reader and a writer open a
 // generation of any format from NamedFormat on by the names its manifest states (ReadGeneration, OpenGeneration);
 // a blob of any format from NamedFormat on is parsed (Parse).
-const FormatVersion = 206
+const FormatVersion = 248
 
 // storedSets are the table sets whose layout the store defines: the model's fragments and the store's records.
 // A language's own sections are covered by the language version in each blob's header.

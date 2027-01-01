@@ -15,6 +15,7 @@ func (r *run) breaksAt(f fact, steps int, named bool) {
 	r.forwardBreaks(f)
 	r.givenEnds(f)
 	named = r.insideBreak(f, named) || named
+	named = r.pointeeBreak(f, steps) || named
 	r.unstatedBreaks(n)
 	if d.Direction == query.Backward && r.members && gr.memberMade(f.read, n) == madeCopied {
 		head, _, _ := pathHead(gr.memberPath(f.read))
@@ -40,8 +41,21 @@ func (r *run) breaksAt(f fact, steps int, named bool) {
 		if br.UnlessHeldCell && r.heldCell(f) {
 			continue
 		}
+		if ofCallers(br) && cellHolds && r.importable(n) && (!br.Alone || steps == 0) && in(br.InLanes, f.lane) && br.Context.holds(e) && (!br.NoRead || !ocRead) {
+			when := br.When
+			when.OwnerOpen = No
+			if r.holds(&when, n) {
+				r.otherModuleCalls(n) // the index takes the caller set for closed: a main.go stands in the root of the module
+				continue
+			}
+		}
 		if cellHolds && (!br.Alone || steps == 0) && in(br.InLanes, f.lane) && br.Context.holds(e) && (!br.NoRead || !ocRead) &&
-			(!br.Below || ocRead) && (!br.CleanupOpen || r.gr.cleanupOpen(n)) && r.holds(&br.When, n) {
+			(!br.Below || ocRead) && (!br.CleanupOpen || r.gr.cleanupOpen(n)) && r.holdsAt(len(d.Rules)+len(d.Ends)+i, &br.When, n) {
+			if ofCallers(br) && r.othersToo(n) {
+				named = true
+				r.otherModuleCalls(n)
+				continue
+			}
 			if br.Below {
 				dec := r.decideCallFor(n, f.read)
 				if !dec.breaks() {
@@ -51,7 +65,7 @@ func (r *run) breaksAt(f fact, steps int, named bool) {
 				if r.variableStated(f) {
 					continue // whatever the call runs, the variable's own writers are all there are (memvariable.go)
 				}
-				r.writtenBelow(n, f, dec.writers, viaWrittenBelow)
+				r.writtenBelowOnce(n, f, dec.writers)
 				reason := dec.reason
 				if reason == model.ReasonInvalid {
 					reason = br.Reason // writers below, no open decision: the rule's stated reason
@@ -86,12 +100,23 @@ func (r *run) breaksAt(f fact, steps int, named bool) {
 				reason = why
 			}
 			if r.subTabulation() {
-				r.log.broke(f.id, reason, br.Kind)
+				r.log.broke(f.id, reason, breakKindOf(br.Kind, reason, br.Detail))
 				continue
 			}
 			cands := gr.candidates(n, far, br, r.candidateCode())
-			r.brkKey("", ResBreak{At: n, Kind: br.Kind, Reason: reason, Detail: gr.breakDetail(n, br, cands),
-				Candidates: cands, Far: far, NoneStored: br.NoneStored})
+			if br.FromEdge && gr.onlyPrints(n, cands) {
+				reason = model.ReasonPrintedValue
+			}
+			b := ResBreak{At: n, Kind: br.Kind, Reason: reason, Detail: gr.breakDetail(n, br, cands),
+				Candidates: cands, Far: far, NoneStored: br.NoneStored}
+			sub := ""
+			if e, _ := r.entryAt(n, f.read); br.CellEntry == CellEntryOwn && e != nil && e.unruled.n > 0 {
+				if c, ok := gr.cellAt(f.read); ok {
+					b.Unruled, b.Read = e.unruled, c.read
+					sub = fmt.Sprint(c.read) // one gap for each read
+				}
+			}
+			r.brkKey(sub, b)
 		}
 	}
 	if r.fg != nil && r.err == nil && steps == 0 && !named && d.Otherwise != "" && (r.entryDecided(f) || r.provenNone(n)) {

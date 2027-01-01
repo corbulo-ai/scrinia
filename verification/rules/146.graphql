@@ -1,0 +1,9 @@
+# rule 146: What was tested still holds when the code acts on it (limit, balance, permission, existence), though others run or a wait lies in between.
+# kind: proof
+# names: none; the callees are of Go's sync and sync/atomic
+# limits: asks one part: a value read from a sync.Map or an atomic is not followed by a plain Store to the same object, because others may have changed it in between (LoadOrStore and CompareAndSwap do both in one step). A Store that does not depend on the value read is right.
+# limits: for files see rule 148, for locks given back in between rule 168, for the database rule 147. Balances and permissions tested by code of the repository are not rows.
+{ tested_maps: ops(callee: ["sync.Map.Load"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_stored: then(callee: ["sync.Map.Store", "sync.Map.Delete"], match: EndsWith, same: Subject, claim: SomePath) { result witness gaps { reason place } } } }
+  tested_atomics: ops(callee: ["sync/atomic.Bool.Load", "sync/atomic.Int32.Load", "sync/atomic.Int64.Load", "sync/atomic.Uint64.Load"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_set: then(callee: ["sync/atomic.Bool.Store", "sync/atomic.Int32.Store", "sync/atomic.Int64.Store", "sync/atomic.Uint64.Store"], match: EndsWith, same: Subject, claim: SomePath) { result witness gaps { reason place } } } } }

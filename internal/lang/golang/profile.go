@@ -39,5 +39,9 @@ func (*Language) Profile() model.Profile {
 		WithoutResult: model.WithoutResultImpossible,
 		// "String types": "A string value is a (possibly empty) sequence of bytes"; its length and index count bytes
 		CharacterWidth: model.CharacterWidthBits8,
+		// "Address operators": &x gives a pointer to the variable x
+		VariableAddress: model.VariableAddressTaken,
+		// Go spec "Implementing an interface": a type implements an interface by its methods, which nobody has to name
+		Subtypes: model.SubtypesByShape,
 	}
 }

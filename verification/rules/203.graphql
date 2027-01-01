@@ -1,0 +1,10 @@
+# rule 203: After a failure that nobody handled, the program ends or recovers; it does not go on half done.
+# kind: proof
+# names: none
+# limits: asks that a caught panic is told (logged) or ends the program; that the half done work is undone, or that the program may go on at all, is not asked. A panic that is handed on as an error comes out as Broken though it is right.
+# limits: handlers for the rest (Python's bare except, JavaScript's unhandledRejection, Java's uncaught handler) are not rows, and a started task without a recover ends the program: started lists them, recipe goroutines asks each.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ recovered: ops(op: [Recover]) { total complete rows(first: 100) { id place owner { name }
+    must_told: then(effect: [Log, NoReturn], claim: EveryPath) { result witness } } }
+  started: ops(effect: [Spawn], op: [Call]) { total complete rows(first: 200) { place owner { name } callee { name place } } }
+  handlers: functions(calls: ["recover"], match: Exact) { total complete rows(first: 100) { name place } } }

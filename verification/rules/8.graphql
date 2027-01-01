@@ -1,0 +1,9 @@
+# rule 8: A signature or token is verified before its content is used, and the result decides what happens.
+# kind: proof
+# names: encryption.Validate, persistence.decodeTicket and sessions.DecodeSessionState are oauth2-proxy's check and the functions that use the content; put the repository's own in. Verify and ParseWithClaims are of go-oidc and jwt-go.
+# limits: In readers, a function that uses the content and never calls the check is no row, so find those with functions(calls: [the use], notCalls: [the check]). verified shows that the result is tested, not that a failure refuses. A check whose yes or no is a condition by itself (if ok()) has no operator, so it is left out of verified.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ readers: functions(calls: ["encryption.Validate"]) { total complete rows(first: 200) { name place
+    never_used_unverified: then(callee: ["persistence.decodeTicket", "sessions.DecodeSessionState"], claim: SomePath, before: {callee: ["encryption.Validate"]}) { result witness } } }
+  verified: ops(callee: ["go-oidc.IDTokenVerifier.Verify", "jwt-go.ParseWithClaims"], op: [Call]) { total complete rows(first: 200) { id place resultUsed callee { name }
+    must_decide: then(op: [Operator, Extract], same: Result, claim: EveryPath) { result witness } } } }

@@ -26,11 +26,13 @@ func (e *Engine) callees(ctx context.Context, h string) (any, error) {
 // follow from it, less the function itself by its handle (the follow's end predicate holds on its start). The
 // follow's breaks (open caller sets) are the answer's gaps.
 func (e *Engine) transitiveCallers(ctx context.Context, h string, tests bool) (any, error) {
-	walk, err := storedStep("transitive-callers", []string{h}, tests)
+	q := storedQuery("transitive-callers")
+	q["resultsOnly"] = true // as of transitiveCallees
+	walk, err := queryStep(q, []string{h}, tests)
 	if err != nil {
 		return nil, err
 	}
-	self, err := selfStep(h, "callable")
+	self, err := selfStep([]string{h}, "callable")
 	if err != nil {
 		return nil, err
 	}
@@ -42,12 +44,12 @@ func (e *Engine) transitiveCallers(ctx context.Context, h string, tests bool) (a
 // function itself. The follow's breaks (open dispatches, indirect calls no stored row closes) are the answer's gaps.
 func (e *Engine) transitiveCallees(ctx context.Context, h string, tests bool) (any, error) {
 	q := storedQuery("calls")
-	q["resultsOnly"] = true
+	q["resultsOnly"], q["breaks+"] = true, unnamedBreaks()
 	walk, err := queryStep(q, []string{h}, tests)
 	if err != nil {
 		return nil, err
 	}
-	self, err := selfStep(h, "callable")
+	self, err := selfStep([]string{h}, "callable")
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +61,7 @@ func (e *Engine) transitiveCallees(ctx context.Context, h string, tests bool) (a
 // reaches serves (a registration naming it, or registering the function value made of it, or a call of a wrapper
 // whose registration it reaches), each such route an end; the ends intersected with the stored routes answer, whose
 // rows are the routes as Query.routes lists them. Its completeness is the climb's (an incomplete
-// input keeps the intersection incomplete).
+// input keeps the intersection incomplete). The routes of an own router whose handler is one of the callers are added.
 func (e *Engine) handlerRoutes(ctx context.Context, h string) (any, error) {
 	route := []string{"HTTPRoute"}
 	climb, err := queryStep(map[string]any{"ask": "follow", "extends": "transitive-callers", "lanes+": []string{"route"},
@@ -82,14 +84,42 @@ func (e *Engine) handlerRoutes(ctx context.Context, h string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return e.routeList(ctx, combined(query.AskIntersect, routes, recipe{climb}), "")
+	callers, err := queryStep(storedQuery("transitive-callers"), []string{h}, false)
+	if err != nil {
+		return nil, err
+	}
+	self, err := selfStep([]string{h}, "callable")
+	if err != nil {
+		return nil, err
+	}
+	own, err := ownRoutes(true, "", "", "")
+	if err != nil {
+		return nil, err
+	}
+	few, err := ownRoutes(false, "", "", "")
+	if err != nil {
+		return nil, err
+	}
+	list := combined(query.AskIntersect, routes, recipe{climb})
+	serve := combined(query.AskUnion, recipe{callers}, recipe{self})
+	mine, n, err := e.ownRoutesServedBy(ctx, own, serve)
+	if err != nil {
+		return nil, err
+	}
+	if few, _, err = e.ownRoutesServedBy(ctx, few, serve); err != nil {
+		return nil, err
+	}
+	if n > 0 {
+		list = combined(query.AskUnion, list, mine)
+	}
+	return e.routeList(ctx, list, "", own, few, n)
 }
 
-// selfStep is the node of handle h alone, of kind: a follow from it taking no edge, whose end holds on its start. A
+// selfStep is the nodes of handles hs alone, those of kind: a follow from it taking no edge, whose end holds on its start. A
 // row's own node is named by its handle this way, never found again over every node by its name.
-func selfStep(h, kind string) (step, error) {
+func selfStep(hs []string, kind string) (step, error) {
 	return queryStep(map[string]any{"ask": "follow", "direction": "forward", "rules": []any{},
-		"ends": []any{map[string]any{"name": "target", "when": map[string]any{"kinds": []string{kind}}}}}, []string{h}, true)
+		"ends": []any{map[string]any{"name": "target", "when": map[string]any{"kinds": []string{kind}}}}}, hs, true)
 }
 
 // hopBatch is the rows of one page whose one-hop reads are read together: the first hop of a family and direction
@@ -98,12 +128,16 @@ func selfStep(h, kind string) (step, error) {
 // its breaks each time: 1,423,110 breaks and 10 GB for the owners of a pull request's changed lines on Lido, 2.3 M
 // for readScopeCallEdges.
 type hopBatch struct {
-	rows  []string
-	known map[string]bool
-	read  map[hopKey]map[string][]hopEdge // per hop, the rows read so far and what each reaches
-	far   *hopBatch                       // the nodes the rows' callbacks begin at: their owners are read together (callbacksOf)
+	rows   []string
+	known  map[string]bool
+	read   map[hopKey]map[string][]hopEdge // per hop, the rows read so far and what each reaches
+	below  *hopBatch                       // the operands of the rows: their own hops are read together (operandsOf)
+	spread int                             // how many of rows have their operands in below
+	far    *hopBatch                       // the nodes the rows' callbacks begin at: their owners are read together (callbacksOf)
 	// rowsRead is read for the hops asked with the rows from a row to itself (hopRows)
-	rowsRead map[hopKey]map[string][]hopEdge
+	rowsRead          map[hopKey]map[string][]hopEdge
+	defined, returned *definitions // what the values of the rows are taken from, and what the blocks among them return (batched)
+	parts             *batchParts  // of a document with a time bound; nil: every row is read at once
 }
 
 // hopEdge is one edge of a hop: the node at its other end, what the edge states of it, its kind, and whether it is an
@@ -114,6 +148,8 @@ type hopEdge struct {
 	kind string // the edge's own kind: a guard's side (CTrue, CFalse)
 	slot uint32
 	self bool
+	// exposure is, of an operand, how the operation may hand it on
+	exposure string
 }
 
 type hopKey struct {
@@ -194,7 +230,7 @@ func (b *hopBatch) hop(ctx context.Context, read map[hopKey]map[string][]hopEdge
 			starts = append(starts, r)
 		}
 	}
-	got, err := of(ctx, starts, k.family, k.dir)
+	got, err := of(ctx, b.parts.next("hop "+k.family+string(k.dir), starts, h), k.family, k.dir)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +281,7 @@ func (e *Engine) hopRowsOf(ctx context.Context, hs []string, family string, dir 
 		if !ok {
 			continue
 		}
-		out[h] = append(out[h], hopEdge{node: n, form: ed.Form, kind: ed.EdgeKind, slot: ed.Slot, self: ed.To == ed.From})
+		out[h] = append(out[h], hopEdge{node: n, form: ed.Form, kind: ed.EdgeKind, slot: ed.Slot, self: ed.To == ed.From, exposure: ed.Exposure})
 	}
 	return out, nil
 }
@@ -309,7 +345,7 @@ func (e *Engine) ownerVerdict(ctx context.Context, b *hopBatch, h string) (*obj,
 	if n == nil {
 		return nil, refuse("the operation has no owning function")
 	}
-	return e.verdict(ctx, "reachable", n.Handle)
+	return e.reachable(ctx, n.Handle, nil)
 }
 
 // calleeBatch is the calls of one page whose callees are read together: the first callee asked of any of them reads
@@ -320,6 +356,7 @@ type calleeBatch struct {
 	pending []string
 	known   map[string]bool
 	read    map[string]*callees
+	parts   *batchParts // as a hopBatch's
 }
 
 // add puts call h among the calls read with the next callee asked.
@@ -366,11 +403,15 @@ func (e *Engine) calleeOf(ctx context.Context, b *calleeBatch, h string) (*calle
 		return c, nil
 	}
 	b.add(h)
-	hs := b.pending
-	b.pending = nil
+	hs := b.parts.next("callees", b.pending, h)
 	got, err := e.calleesOfOps(ctx, hs)
 	if err != nil {
-		return nil, err
+		return nil, err // the calls stay to be read: the page may go on when the time of the others is over
+	}
+	if len(hs) == len(b.pending) {
+		b.pending = nil
+	} else {
+		b.pending = slices.DeleteFunc(b.pending, func(p string) bool { _, is := got[p]; return is })
 	}
 	if b.read == nil {
 		b.read = map[string]*callees{}
@@ -389,18 +430,27 @@ type callees struct {
 // opCalleesQuery is the stored callees question (memgraph/queries/callees.json) from calls, with one rule of its own:
 // the dispatch nodes the call's rows name (lane named, followed no further), whose method the call names and whose
 // candidates (or the methods of the type its receiver is created as) stand for it, so the method is never listed by
-// name.
+// name (a library's method beside which the program's are candidates, ownBehind, runs itself and is listed); and the function that an operation which makes a function value makes it of, whether a call of it is asked
+// with it or not.
 var opCalleesQuery = map[string]any{"ask": "follow", "extends": "callees", "lanes+": []string{"named"},
 	"rules+": []any{map[string]any{"via": "names the dispatch node", "family": "link", "adj": "out",
 		"from": map[string]any{"kinds": []string{"value"}}, "edge": map[string]any{"kinds": "@call-edge-kinds", "auxNone": []string{"Creation"}},
-		"to":      map[string]any{"kinds": []string{"callable"}, "repo": "no", "has": []any{map[string]any{"family": "call", "adj": "out"}}},
-		"inLanes": []string{"value"}, "lane": "named", "stop": true}},
+		"to":      map[string]any{"kinds": []string{"callable"}, "repo": "no", "ownBehind": []string{"no"}, "has": []any{map[string]any{"family": "call", "adj": "out"}}},
+		"inLanes": []string{"value"}, "lane": "named", "stop": true},
+		map[string]any{"via": functionOfValue, "family": "link", "adj": "out",
+			"from": map[string]any{"kinds": []string{"value"}, "not": map[string]any{"ops": callOps}},
+			"edge": map[string]any{"kinds": "@call-edge-kinds", "auxAll": []string{"Creation"}}, "to": map[string]any{"kinds": []string{"callable"}},
+			"inLanes": []string{"value"}, "lane": "callee", "stop": true}},
 	"ends+": []any{map[string]any{"name": "called", "when": map[string]any{"kinds": []string{"callable"}}, "inLanes": []string{"named"}}}}
 
 // calleeEnds are the rules of the callees question (memgraph/queries/callees.json) whose far end is a callee; the
 // other rules lead to one (a dispatch node, a function value, the value a creation made).
 var calleeEnds = map[string]bool{"calls": true, "a method of the type the receiver is created as": true, "dispatch candidate": true,
-	"the function of the value": true}
+	"a method of what it prints": true, "a function that the library runs": true,
+	functionOfValue: true}
+
+// functionOfValue is the rule from the operation that makes a function value to the function it is made of.
+const functionOfValue = "the function of the value"
 
 // calleesOfOps are the callees of each call of hs, by its handle: one run of the stored callees question from every
 // call (its rules from a call's value: the call rows it names, the candidates of the dispatch node a row names, the
@@ -432,23 +482,15 @@ func (e *Engine) calleesOfOps(ctx context.Context, hs []string) (map[string]*cal
 	}
 	w := wrap(sec)
 	ids := startIDs(sec, hs)
-	starts := map[string]bool{}
-	for _, id := range ids {
-		starts[id] = true
-	}
 	at := map[string]int{}
 	for i, id := range w.Result {
 		at[id] = i
 	}
-	// the answer's edges by the node they leave, in the rules' direction: a creation → call row is answered in its
-	// stored direction or against it, the call the end that is a start
+	// the answer's edges by the node they leave. Each has the question's direction (query.Edge), whatever its stored row
+	// has: a call leads to the operation that made what it calls, also where that one is asked too
 	next := map[string][]query.Edge{}
 	for _, ed := range sec.Edges {
-		from := ed.From
-		if ed.Kind == "called through the value made at" && starts[ed.To] {
-			from, ed.From, ed.To = ed.To, ed.To, ed.From
-		}
-		next[from] = append(next[from], ed)
+		next[ed.From] = append(next[ed.From], ed)
 	}
 	breaks := map[string][]query.Break{}
 	for _, b := range sec.Breaks {
@@ -463,10 +505,16 @@ func (e *Engine) calleesOfOps(ctx context.Context, hs []string) (map[string]*cal
 		dispatchers := map[string]bool{} // the names of the dispatch nodes the call's rows name
 		seen := map[string]bool{id: true}
 		queue := []string{id}
+		calls := slices.Contains(callOps, attr(&ns[i], "op"))
 		for len(queue) > 0 {
 			n := queue[0]
 			queue = queue[1:]
 			for _, ed := range next[n] {
+				// a call may itself make the function that another one runs: what it is made of is then no callee of the
+				// call that makes it, and what that call runs is none of the other
+				if ed.Kind == functionOfValue && n == id && calls || ed.Kind != functionOfValue && n != id && isValue(w.byID[n]) {
+					continue
+				}
 				if ed.Kind == "names the dispatch node" {
 					if d, ok := w.byID[ed.To]; ok {
 						dispatchers[d.Name] = true
@@ -507,7 +555,8 @@ func (e *Engine) calleesOfOps(ctx context.Context, hs []string) (map[string]*cal
 			c.fs = append(c.fs, o)
 		}
 		// the names the call states with no node among its callees: code outside the repository, a method declared
-		// without a body; never the method a dispatch node stands for, whose candidates are listed
+		// without a body; never the method a dispatch node stands for: it is no function that runs, and where none of its
+		// candidates is listed (none is known, or test code's alone) the call's gap names it
 		ks := slices.Clone(attrs(&ns[i], "callee"))
 		slices.Sort(ks)
 		for _, k := range slices.Compact(ks) {
@@ -524,6 +573,8 @@ func (e *Engine) calleesOfOps(ctx context.Context, hs []string) (map[string]*cal
 	}
 	return out, nil
 }
+
+func isValue(n *query.Node) bool { return n != nil && n.Kind == query.NodeValue }
 
 // startIDs are the node ids of the starts hs in answer s, by handle.
 func startIDs(s *query.Section, hs []string) map[string]string {
@@ -557,7 +608,7 @@ func namedOnly(name string) *obj {
 		"recovered", "then", "regions", "exits", "loops", "returned", "reachedByInput", "advisories", "types",
 		"entries", "startedBy", "callerTests"} {
 		o.lazy[f] = func(context.Context, call) (any, error) {
-			return nil, refuse("%s is a callee's name the graph holds no function of (code outside the repository, or a method declared without a body): it has no %s", name, f)
+			return nil, &nameOnlyError{name, f}
 		}
 	}
 	return o

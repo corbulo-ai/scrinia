@@ -1,0 +1,20 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query lines($after: String, $in: String) {
+  lineTexts(in: $in) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { name place kind tested cut owner { ...function } field { readers { total complete rows(first: 10000) { owner { ...function } } } } }
+  }
+}
+
+query handed($name: String = "", $in: String = "") {
+  uses: fields(named: $name, match: Exact) {
+    total complete
+    rows(first: 100) { name place writers { total complete rows(first: 10000) { place owner { name } } } readers { total complete rows(first: 10000) { place owner { name } } } }
+  }
+  calls: ops(owner: $name, match: Exact, in: $in, op: [Call]) {
+    total complete
+    rows(first: 10000) { place op callee { name } effect resultUsed arguments { position op { op literal local field { name } } } }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

@@ -1,0 +1,13 @@
+# rule 243: A comparison function given to a sort or a tree gives a proper order: never "before" in both directions.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks one part: the answer of a comparison function does not hang on chance, time or anything outside. That it never says "before" in both directions is not proven: under or_equal, a sub of Le or Ge is the sign of it.
+# limits: only functions written at the sort call and Less methods; Java's Comparator and JavaScript's sort callbacks need their own callees.
+# checked: on one repository, no Broken and no Safe if: 3 results, all Safe.
+{ sorts: ops(callee: ["sort.Slice", "sort.SliceStable", "slices.SortFunc"], match: Exact, op: [Call]) { total complete rows(first: 100) { id place
+    callbacks { function { name place
+      never_changing: then(effect: [RandomRead, TimeRead, File, Network, Store], claim: SomePath) { result witness }
+      or_equal: ops(op: [Operator]) { complete rows(first: 20) { place sub } } } } } }
+  less: functions(implements: "sort.Interface.Less") { total complete rows(first: 100) { name place
+    never_changing: then(effect: [RandomRead, TimeRead, File, Network, Store], claim: SomePath) { result witness }
+    or_equal: ops(op: [Operator]) { complete rows(first: 20) { place sub } } } } }

@@ -131,6 +131,43 @@ func boundTo(name string) map[string]any {
 		"to": map[string]any{"kinds": []string{"callable"}, "in": map[string]any{"answer": name}}}
 }
 
+// calledThrough holds of a call that runs a callable of the answer name through a value made of it.
+func calledThrough(name string) map[string]any {
+	return map[string]any{"has": []any{map[string]any{"family": "creation-call", "adj": "in",
+		"to": map[string]any{"kinds": []string{"value"}, "has": []any{boundTo(name)}}}}}
+}
+
+// ranByLibrary are the families of the rows from a library call to a function of the program that it runs before it returns: one that it is
+// given (run-by), and a method of a value that it prints (printed). Such a function is a callee of the call (memgraph/queries/callees.json),
+// so the calls of a callee are found by these too. The attribute callee leaves them out: the roles of their arguments are not the call's.
+var ranByLibrary = []string{"run-by", "printed"}
+
+// ranThrough holds of a call that runs a callable of the answer name by a row of family.
+func ranThrough(name, family string) map[string]any {
+	return map[string]any{"has": []any{map[string]any{"family": family, "adj": "out",
+		"to": map[string]any{"kinds": []string{"callable"}, "in": map[string]any{"answer": name}}}}}
+}
+
+// callOps are the operations that call.
+var callOps = []string{"Call", "OpaqueCall"}
+
+// makesFunctionValue holds of an operation that makes a function a value (it is named, assigned, passed on): the
+// function does not run there. Where the value is called, that call is an operation of its own.
+func makesFunctionValue() map[string]any {
+	return map[string]any{"family": "link", "adj": "out", "edge": map[string]any{"kinds": callEdgeKinds, "auxAll": []string{"Creation"}}}
+}
+
+// givenOutside are the calls into code outside with an argument that is a function, made a value there where that where says holds:
+// what such code does with it is not known. Code of the repository is followed to where it runs the value.
+func givenOutside(where map[string]any) map[string]any {
+	made := map[string]any{"kinds": []string{"value"}, "has": []any{makesFunctionValue()}}
+	maps.Copy(made, where)
+	return map[string]any{"kinds": []string{"value"}, "ops": callOps,
+		"has": []any{map[string]any{"family": "operand", "adj": "in", "to": made}},
+		"hasNot": []any{map[string]any{"family": "link", "adj": "out", "edge": map[string]any{"kinds": callEdgeKinds, "auxNone": []string{"Creation"}},
+			"to": map[string]any{"kinds": []string{"callable"}, "repo": "yes"}}}}
+}
+
 // functionNames are the names xs, each with the functions a type it names has from a base after it, marked exactName.
 func (e *Engine) functionNames(ctx context.Context, xs []string) ([]string, []*obj, error) {
 	var out []string
@@ -168,7 +205,10 @@ func (e *Engine) functionNames(ctx context.Context, xs []string) ([]string, []*o
 // functions named and may run another: it is no proof that one runs, and none that none does.
 type askedCall struct {
 	name map[string]any   // the callee name of every call that runs one, or may
+	fns  map[string]any   // the name of the functions themselves, and of the methods that a dispatch runs them by
 	may  []map[string]any // what a call that may run another too has: a relation each
+	// where set, the calls into code outside that are given one of the functions, and may run it
+	given []map[string]any
 	// the gaps of the names asked that no function and no call has, beside others that some have: alternatives, of which
 	// the claim is about those there are
 	unknown []*obj
@@ -193,7 +233,11 @@ func (e *Engine) askedCall(ctx context.Context, xs []string) (askedCall, error) 
 	other := map[string]any{"kinds": []string{"callable"}, "not": map[string]any{"name": nameOf("callable", anyRegex(slices.Concat(fns, nodes)))}}
 	made := map[string]any{"kinds": []string{"value"}, "has": []any{map[string]any{"family": "link", "adj": "out",
 		"edge": map[string]any{"kinds": callEdgeKinds, "auxAll": []string{"Creation"}}, "to": other}}}
-	out := askedCall{unknown: gaps, name: nameOf("callee", anyRegex(slices.Concat(fns, nodes))), may: []map[string]any{
+	// a call through an interface that code outside may implement, or one whose callee is not known, is undecided only where
+	// it may run one of those asked: it runs a function of its own method's name
+	name := nameOf("callee", anyRegex(slices.Concat(fns, nodes)))
+	name["open"] = openFor(eachWithBases(fns), false)
+	out := askedCall{unknown: gaps, name: name, fns: nameOf("callable", anyRegex(slices.Concat(fns, nodes))), may: []map[string]any{
 		{"family": "creation-call", "adj": "in", "to": made}, {"family": "callee-value", "adj": "out", "to": made}}}
 	// a dispatch named by the name asked, which no function has (an interface's method), is what is asked, whatever it runs
 	whole, err := e.interfaceMethods(ctx, fns)
@@ -219,7 +263,8 @@ func (c askedCall) runs(w map[string]any) map[string]any {
 		return w
 	}
 	out := maps.Clone(w)
-	var none []any
+	none, _ := w["hasNot"].([]any)
+	none = slices.Clone(none)
 	for _, m := range c.may {
 		none = append(none, m)
 	}
@@ -227,14 +272,15 @@ func (c askedCall) runs(w map[string]any) map[string]any {
 	return out
 }
 
-// mayRun are w, a predicate of the calls of c, for those that may run another function: one predicate per relation.
+// mayRun are w, a predicate of the calls of c, for those that may run another function, one predicate per relation, and
+// the calls that are given one of the functions.
 func (c askedCall) mayRun(w map[string]any) []map[string]any {
 	out := make([]map[string]any, len(c.may))
 	for i, m := range c.may {
 		out[i] = maps.Clone(w)
 		out[i]["has"] = []any{m}
 	}
-	return out
+	return append(out, c.given...)
 }
 
 // breaks are the breaks of a follow at the calls mayRun of w names: at, where given, is the predicate of the node the

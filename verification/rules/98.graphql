@@ -1,0 +1,6 @@
+# rule 98: The contract or program that is called is a known one, not one the caller names.
+# kind: proof
+# names: none of a repository; the callee list has Solidity's and OpenZeppelin's raw calls. One of them has to exist in the repository.
+# limits: Solidity only, and raw calls only: a call through an interface (IERC20(asset).transfer) needs its function added to callee. An address that is first looked up in a list of allowed ones comes out the same as an unchecked one. Parameters of internal functions are rows too, so read who calls them. An address inside a struct or an array, or used behind a modifier, mostly gives Safe if.
+{ named: ops(op: [Param], language: "Solidity") { total complete rows(first: 1000) { id place local type owner { name exported }
+    never_run: then(callee: ["address.call", "address.delegatecall", "address.staticcall", "functionCall", "functionDelegateCall", "functionCallWithValue"], same: Result, claim: SomePath) { result witness } } } }

@@ -36,7 +36,7 @@ var entries = []entry{
 }
 
 // Table is the table a reader is given (gql.Config.CallRoles): the calls that take a key, the options a program takes a
-// secret by, and the files package managers read settings from. It is built once.
+// secret by, the files package managers read settings from, and the versions libraries were read at. It is built once.
 var Table = sync.OnceValues(func() (*gql.CallRoleTable, error) {
 	var es []gql.CallRoleEntry
 	for _, e := range entries {
@@ -51,7 +51,11 @@ var Table = sync.OnceValues(func() (*gql.CallRoleTable, error) {
 	for _, l := range later {
 		since = append(since, gql.LaterSettings(l))
 	}
-	return t.WithManagerFiles(files, manifests, since).KeysOnly(), nil
+	readAt, err := registry.ReadAt()
+	if err != nil {
+		return nil, fmt.Errorf("keycalls: %w", err)
+	}
+	return t.WithManagerFiles(files, manifests, since).WithReadAt(readAt).KeysOnly(), nil
 })
 
 // libraries are the libraries whose functions sign for a script.

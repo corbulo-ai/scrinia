@@ -37,6 +37,7 @@ func walkExpr(e *Expr, fn func(*Expr) bool) {
 	for _, x := range []*Expr{e.Recv, e.X, e.Y, e.Then, e.Else, e.Target} {
 		walkExpr(x, fn)
 	}
+	walkExpr(e.Length, fn)
 	for i, a := range e.Args {
 		if i < len(e.Keys) {
 			walkExpr(e.Keys[i], fn) // a map display's entry: its key, then its value

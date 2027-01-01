@@ -133,6 +133,7 @@ type LibraryRules interface {
 // wiring).
 type LibraryRule struct {
 	HasSummary bool
+	Contract   bool // it states what every implementation of the interface's method does (catalog.Entry.Contract)
 	Flows      []RuleFlow
 	Writes     []RulePos
 	Callbacks  []RuleCallback

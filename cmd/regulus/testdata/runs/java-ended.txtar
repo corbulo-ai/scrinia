@@ -1,0 +1,89 @@
+-- Main.java --
+import java.util.concurrent.locks.ReentrantLock;
+
+public class Main {
+    private final ReentrantLock mu = new ReentrantLock();
+    private int n;
+
+    int adds(int k) {
+        mu.lock(); // = Safe
+        try {
+            n += k;
+            return n;
+        } finally {
+            mu.unlock();
+        }
+    }
+
+    int leaves(int k) {
+        mu.lock(); // = Broken
+        if (k > 3) {
+            return 0;
+        }
+        mu.unlock();
+        return k;
+    }
+
+    int throwsHeld(int k) {
+        mu.lock(); // = Broken
+        if (k > 3) {
+            throw new IllegalStateException();
+        }
+        mu.unlock();
+        return k;
+    }
+
+    void tries() {
+        if (mu.tryLock()) { // = Safe
+            n++;
+            mu.unlock();
+        }
+    }
+
+    void calls(Runnable f) {
+        mu.lock(); // = Gap
+        f.run();
+        mu.unlock();
+    }
+
+    int inBlock(int k) {
+        synchronized (this) { // = Safe
+            if (k > 3) {
+                return 0;
+            }
+            n += k;
+        }
+        return n;
+    }
+
+    static class Pair {
+        private final ReentrantLock mu = new ReentrantLock();
+
+        void lock() {
+            mu.lock(); // = Safe
+        }
+
+        void unlock() {
+            mu.unlock();
+        }
+
+        void uses(Runnable f) {
+            lock();
+            try {
+                f.run();
+            } finally {
+                unlock();
+            }
+        }
+    }
+
+    public static void main(String[] args) {
+        new Main().adds(1);
+        new Main().leaves(4);
+        new Main().tries();
+        new Main().calls(() -> System.out.println(1));
+        new Main().inBlock(4);
+        new Pair().uses(() -> System.out.println(2));
+        new Main().throwsHeld(4);
+    }
+}

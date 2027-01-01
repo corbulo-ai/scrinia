@@ -82,6 +82,25 @@ func (l *linker) dispatchedLabels(f *fn, i int, t target) {
 	l.label(f, i, callee, es, model.CompletenessOpen)
 }
 
+// calledTypeLabels labels indirect call op i of a value whose type is a library's named function type with the labels a contract
+// rule of the type states: what every value of the type does when it is called (a client's request functions). The labels are Open:
+// which function the value is, is not the type's to say. The lookup is one of the unit's, hit or miss.
+func (l *linker) calledTypeLabels(f *fn, i int) {
+	pkg, name, ok := f.body.CalledType(model.OpIx(i))
+	if l.cat == nil || !ok {
+		return
+	}
+	callee := catalog.Fn(model.PackageImportPath(pkg), name)
+	l.looked(callee)
+	var es []*catalog.Entry
+	for _, e := range l.rules(callee).Entries {
+		if e.Contract {
+			es = append(es, e)
+		}
+	}
+	l.label(f, i, callee, es, model.CompletenessOpen)
+}
+
 // looked records the lookups callee's rules are found by: its own key and its type's rule for every member.
 func (l *linker) looked(callee catalog.Callee) {
 	key := catalog.Key(callee.String())
@@ -97,7 +116,14 @@ func (l *linker) label(f *fn, i int, callee catalog.Callee, es []*catalog.Entry,
 	seen := map[model.LabelKind]bool{} // labels are a set: two rules naming one label label the op once
 	for _, e := range es {
 		ref := e.RuleRef()
-		for _, k := range e.Labels {
+		for _, k := range e.LabelsAt(func(at catalog.Endpoint) (string, bool, bool) {
+			slot := uint32(1) // the receiver
+			if at.Kind == model.PositionArg {
+				slot = 3 + uint32(at.Index)
+			}
+			v, passed := f.body.CallOperand(model.OpIx(i), slot)
+			return f.body.VariableRead(v), passed, passed && f.body.WrittenText(v)
+		}) {
 			if seen[k] {
 				continue
 			}

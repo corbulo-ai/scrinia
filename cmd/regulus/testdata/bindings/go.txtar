@@ -1,0 +1,322 @@
+Each division tests what one operator, conversion or type means: with the numbers that are passed, it divides by 0 exactly
+if the entry after the mark means what the table says.
+-- go.mod --
+module example.com/meaning
+
+go 1.21
+-- main.go --
+package main
+
+import "os"
+
+func addBroken(a int) int {
+	return 100 / int(a+3) // = Broken: Add
+}
+
+func addSafe(a int) int {
+	return 100 / int(a+4) // = Safe: Add
+}
+
+func subBroken(a int) int {
+	return 100 / int(a-3) // = Broken: Sub
+}
+
+func subSafe(a int) int {
+	return 100 / int(a-4) // = Safe: Sub
+}
+
+func mulBroken(a int) int {
+	return 100 / int(a*7-21) // = Broken: Mul
+}
+
+func mulSafe(a int) int {
+	return 100 / int(a*7-10) // = Safe: Mul
+}
+
+func quoBroken(a int) int {
+	return 100 / int(a/5-2) // = Broken: Quo
+}
+
+func quoSafe(a int) int {
+	return 100 / int(a/5-3) // = Safe: Quo
+}
+
+func remBroken(a int) int {
+	return 100 / int(a%5-3) // = Broken: Rem
+}
+
+func remSafe(a uint) int {
+	return 100 / int(a%5-2) // = Safe: Rem
+}
+
+func andBroken(a int) int {
+	return 100 / int((a&10)-8) // = Broken: And
+}
+
+func andSafe(a int) int {
+	return 100 / int((a&10)-14) // = Safe: And
+}
+
+func orBroken(a int) int {
+	return 100 / int((a|10)-14) // = Broken: Or
+}
+
+func orSafe(a int) int {
+	return 100 / int((a|10)-8) // = Safe: Or
+}
+
+func xorBroken(a int) int {
+	return 100 / int((a^10)-6) // = Broken: Xor
+}
+
+func xorSafe(a int) int {
+	return 100 / int((a^10)-14) // = Safe: Xor
+}
+
+func andNotBroken(a int) int {
+	return 100 / int((a&^10)-4) // = Broken: AndNot
+}
+
+func andNotSafe(a int) int {
+	return 100 / int((a&^10)-8) // = Safe: AndNot
+}
+
+func shlBroken(a int) int {
+	return 100 / int((a<<2)-12) // = Broken: Shl
+}
+
+func shlSafe(a int) int {
+	return 100 / int((a<<2)-3) // = Safe: Shl
+}
+
+func shrBroken(a int) int {
+	return 100 / int((a>>1)+4) // = Broken: Shr
+}
+
+func shrSafe(a int) int {
+	return 100 / int((a>>1)+8) // = Safe: Shr
+}
+
+func negBroken(a int) int {
+	return 100 / int(-a+3) // = Broken: Neg
+}
+
+func negSafe(a int) int {
+	return 100 / int(-a-3) // = Safe: Neg
+}
+
+func bitNotBroken(a int) int {
+	return 100 / int(^a+4) // = Broken: BitNot
+}
+
+func bitNotSafe(a int) int {
+	return 100 / int(^a+3) // = Safe: BitNot
+}
+
+func minBroken(a int) int {
+	return 100 / int(min(a, 4)-4) // = Broken: Min
+}
+
+func minSafe(a int) int {
+	return 100 / int(min(a, 4)-9) // = Safe: Min
+}
+
+func maxBroken(a int) int {
+	return 100 / int(max(a, 4)-9) // = Broken: Max
+}
+
+func maxSafe(a int) int {
+	return 100 / int(max(a, 4)-4) // = Safe: Max
+}
+
+func eqBroken(a int) int {
+	if a == 0 {
+		return 100 / int(a) // = Broken: Eq
+	}
+	return 0
+}
+
+func eqSafe(a int) int {
+	if a == 5 {
+		return 100 / int(a) // = Safe: Eq
+	}
+	return 0
+}
+
+func neBroken(a int) int {
+	if a != 5 {
+		return 100 / int(a) // = Broken: Ne
+	}
+	return 0
+}
+
+func neSafe(a int) int {
+	if a != 0 {
+		return 100 / int(a) // = Safe: Ne
+	}
+	return 0
+}
+
+func ltBroken(a int) int {
+	if a < 12 {
+		return 100 / int(a-11) // = Broken: Lt
+	}
+	return 0
+}
+
+func ltSafe(a int) int {
+	if a < 12 {
+		return 100 / int(a-12) // = Safe: Lt
+	}
+	return 0
+}
+
+func leBroken(a int) int {
+	if a <= 12 {
+		return 100 / int(a-12) // = Broken: Le
+	}
+	return 0
+}
+
+func leSafe(a int) int {
+	if a <= 12 {
+		return 100 / int(a-13) // = Safe: Le
+	}
+	return 0
+}
+
+func gtBroken(a int) int {
+	if a > 12 {
+		return 100 / int(a-13) // = Broken: Gt
+	}
+	return 0
+}
+
+func gtSafe(a int) int {
+	if a > 12 {
+		return 100 / int(a-12) // = Safe: Gt
+	}
+	return 0
+}
+
+func geBroken(a int) int {
+	if a >= 12 {
+		return 100 / int(a-12) // = Broken: Ge
+	}
+	return 0
+}
+
+func geSafe(a int) int {
+	if a >= 12 {
+		return 100 / int(a-11) // = Safe: Ge
+	}
+	return 0
+}
+
+func lenSafe(a []string) int {
+	return 100 / int(len(a)+1) // = Safe: Len
+}
+
+func lenGap(a []string) int {
+	return 100 / int(len(a)) // = Gap: Len
+}
+
+func capSafe(a []string) int {
+	return 100 / int(cap(a)+1) // = Safe: Cap
+}
+
+func capGap(a []string) int {
+	return 100 / int(cap(a)) // = Gap: Cap
+}
+
+func valueBroken(a int) int {
+	return 100 / int(uint8(a)) // = Broken: Value
+}
+
+func valueSafe(a int) int {
+	return 100 / int(uint8(a)) // = Safe: Value
+}
+
+func intBroken(a int8) int {
+	return 100 / int(a+1) // = Broken: Int
+}
+
+func intSafe(a int) int {
+	if a < 0 {
+		return 100 / int(a) // = Safe: Int
+	}
+	return 0
+}
+
+func uintBroken(a uint8) int {
+	return 100 / int(a+1) // = Broken: Uint
+}
+
+func uintSafe(a uint8) int {
+	return 100 / int(int(a)+1) // = Safe: Uint
+}
+
+func unsignedShrBroken(a uint8) int {
+	return 100 / int((a>>1)-124) // = Broken: Shr
+}
+
+func unsignedShrSafe(a uint8) int {
+	return 100 / int((a>>1)+4) // = Safe: Shr
+}
+
+func main() {
+	unsignedShrBroken(248)
+	unsignedShrSafe(248)
+	addBroken(-3)
+	addSafe(-3)
+	subBroken(3)
+	subSafe(3)
+	mulBroken(3)
+	mulSafe(3)
+	quoBroken(13)
+	quoSafe(13)
+	remBroken(13)
+	remSafe(13)
+	andBroken(12)
+	andSafe(12)
+	orBroken(12)
+	orSafe(12)
+	xorBroken(12)
+	xorSafe(12)
+	andNotBroken(12)
+	andNotSafe(12)
+	shlBroken(3)
+	shlSafe(3)
+	shrBroken(-8)
+	shrSafe(-8)
+	negBroken(3)
+	negSafe(3)
+	bitNotBroken(3)
+	bitNotSafe(3)
+	minBroken(9)
+	minSafe(9)
+	maxBroken(9)
+	maxSafe(9)
+	eqBroken(0)
+	eqSafe(os.Getpid())
+	neBroken(0)
+	neSafe(os.Getpid())
+	ltBroken(11)
+	ltSafe(os.Getpid())
+	leBroken(12)
+	leSafe(os.Getpid())
+	gtBroken(13)
+	gtSafe(os.Getpid())
+	geBroken(12)
+	geSafe(os.Getpid())
+	lenSafe(os.Args)
+	lenGap(os.Args)
+	capSafe(os.Args)
+	capGap(os.Args)
+	valueBroken(256)
+	valueSafe(257)
+	intBroken(-1)
+	intSafe(-1)
+	uintBroken(255)
+	uintSafe(uint8(os.Getpid()))
+}

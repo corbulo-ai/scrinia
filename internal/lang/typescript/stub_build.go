@@ -64,7 +64,7 @@ func (l *Language) BuildStubs(ctx context.Context, pkgs []StubPackage) ([]StubOu
 	}
 	// never an earlier artifact, and no translator version: the records (a callable's body key) rest on their
 	// content only, so a front-end edit leaves the artifact as it is
-	l = &Language{grammars: l.grammars, std: l.std}
+	l = &Language{grammars: l.grammars, std: l.std, seen: &seenLibraries{}}
 	b := &stubBuild{pkgs: pkgs, src: memSource{}, entries: map[string][]stubEntry{}, decls: map[string][]string{},
 		dropped: map[string][]string{}}
 	if err := b.checkout(); err != nil {

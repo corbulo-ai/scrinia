@@ -1,0 +1,28 @@
+{
+  "title": "Test on a text, or its cleaning",
+  "asked": [
+    "Text is decoded",
+    "A filter catches",
+    "A check of",
+    "Text that is",
+    "A pattern (regular"
+  ],
+  "lists": ["cleaned"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"cleaned": "owner.callers.rows"} }
+  },
+  "order": {"text": "first those that most calls lead to", "by": [{"count": "callers", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "it only reads a number out of the text", "field": "callRoles.kind", "only": ["numeric_parse"]}
+  ],
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "search": [
+    "Tests that a text begins with, ends with or holds something, and lists of what is allowed or forbidden.",
+    "By name: HasPrefix, HasSuffix, Contains, startsWith, endsWith, includes, in; regexp, re, RegExp, Pattern."
+  ]
+}

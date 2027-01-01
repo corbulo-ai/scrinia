@@ -23,9 +23,8 @@ type generics struct {
 func (fw *fragWriter) genericsOf(n treesitter.Node, owner string) generics {
 	g := generics{names: map[string]string{}}
 	if tp, ok := fw.child(n, "type_parameters"); ok {
-		for i := range tp.NamedChildCount() {
-			c, ok := tp.NamedChild(i)
-			if !ok || fw.w.kind(c) != "type_parameter" && fw.w.kind(c) != "const_parameter" {
+		for _, c := range tp.NamedChildren() {
+			if fw.w.kind(c) != "type_parameter" && fw.w.kind(c) != "const_parameter" {
 				continue
 			}
 			nm := fw.must(c, "name")
@@ -33,10 +32,10 @@ func (fw *fragWriter) genericsOf(n treesitter.Node, owner string) generics {
 			g.names[fw.w.text(nm)] = owner
 		}
 	}
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && fw.w.kind(c) == "where_clause" {
-			for j := range c.NamedChildCount() {
-				if p, ok := c.NamedChild(j); ok && fw.w.kind(p) == "where_predicate" {
+	for _, c := range n.NamedChildren() {
+		if fw.w.kind(c) == "where_clause" {
+			for _, p := range c.NamedChildren() {
+				if fw.w.kind(p) == "where_predicate" {
 					g.where = append(g.where, p)
 				}
 			}
@@ -153,9 +152,8 @@ func (fw *fragWriter) fields(body treesitter.Node, owner string, parent model.De
 		order++
 	}
 	ordered := fw.w.kind(body) == "ordered_field_declaration_list"
-	for i := range body.NamedChildCount() {
-		c, ok := body.NamedChild(i)
-		if !ok || c.IsError() || c.IsMissing() {
+	for _, c := range body.NamedChildren() {
+		if c.IsError() || c.IsMissing() {
 			continue
 		}
 		switch k := fw.w.kind(c); {
@@ -233,9 +231,8 @@ func (fw *fragWriter) enumItem(n treesitter.Node, ic itemCtx) {
 	}
 	var notes []treesitter.Node
 	next, known := int64(0), true
-	for i := range body.NamedChildCount() {
-		c, ok := body.NamedChild(i)
-		if !ok || c.IsError() || c.IsMissing() {
+	for _, c := range body.NamedChildren() {
+		if c.IsError() || c.IsMissing() {
 			continue
 		}
 		switch k := fw.w.kind(c); {
@@ -400,8 +397,8 @@ func (fw *fragWriter) macroItem(n treesitter.Node, ic itemCtx) {
 
 // hasMut reports a mutable_specifier child (`mut`).
 func (ty *typer) hasMut(n treesitter.Node) bool {
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && ty.w.kind(c) == "mutable_specifier" {
+	for _, c := range n.NamedChildren() {
+		if ty.w.kind(c) == "mutable_specifier" {
 			return true
 		}
 	}

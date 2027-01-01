@@ -1,0 +1,8 @@
+# rule 66: Text is decoded and brought into one form before it is checked, and not changed afterwards.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks that a text is not decoded once more after it was cleaned or tested; the decoder first and the test after it is right. A result of a test is a yes or no, so what follows it is only seen through the cleaned value.
+# limits: letters of other alphabets that look or count alike (Unicode forms), character sets, and changes other than decoding are not asked. On the example nothing was decoded at all, so every row was Safe if.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ formed: ops(callee: ["net/url.PathUnescape", "net/url.QueryUnescape", "path.Clean", "path/filepath.Clean", "path/filepath.Join", "strings.HasPrefix", "strings.Contains"], match: Exact, op: [Call]) { total complete rows(first: 500) { id place callee { name }
+    never_decoded: then(callee: ["net/url.PathUnescape", "net/url.QueryUnescape", "html.UnescapeString"], match: Exact, same: Result, claim: SomePath) { result witness } } } }
