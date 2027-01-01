@@ -1,9 +1,12 @@
 package front
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/kit/ctree"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/model"
@@ -17,7 +20,30 @@ const (
 	secNames = store.SecLanguage + 1
 	// secFileCounts is a fileCounts: the translation counters of a file's bodies, in its bodies sub-unit's output.
 	secFileCounts = store.SecLanguage + 2
+	// secFailedBodies is a failedBodies: the file's callables whose translation failed, in its bodies sub-unit's
+	// output (none failed: no section).
+	secFailedBodies = store.SecLanguage + 3
 )
+
+// failedBodies are a file's callables whose translation failed: each one's Callables row, its name in the unit, why,
+// and the stack of a panic ("" for none).
+type failedBodies struct {
+	Row     []uint32
+	Name    []model.StrIx
+	Message []model.StrIx
+	Stack   []model.StrIx
+	Strings model.Strings
+}
+
+func (f *failedBodies) add(in *model.Interner, tk *task) {
+	stack := ""
+	var pe *capacity.PanicError
+	if errors.As(tk.failed, &pe) {
+		stack = string(pe.Stack)
+	}
+	f.Row, f.Name = append(f.Row, tk.row), append(f.Name, in.Intern(tk.name))
+	f.Message, f.Stack = append(f.Message, in.Intern(tk.failed.Error())), append(f.Stack, in.Intern(stack))
+}
 
 // callableNames are a file's callables with a body: each one's Callables row, name in the unit and line, which the
 // unit's publication record holds (lang.UnitFile Names, LineOf).
@@ -53,6 +79,105 @@ type fileTranslation struct {
 	decl, bodies run.Result
 	hasBodies    bool
 	names        callableNames
+	failed       []run.Result // the callables whose translation failed, each its own failed sub-unit
+}
+
+// translatedFile is what the unit takes of a translated file, beside its sub-units: its counters and its classes.
+type translatedFile struct {
+	file    *lang.UnitFile
+	total   lang.Counters
+	classes methodSets // empty for a language that states none, and for a file whose declarations failed
+}
+
+// translateFiles translates every file of the unit from its tree (trees: by the file's place in s.files, nil for a file
+// that has none; each is let go once its file is written), and adds what the unit takes of each in path order: to total, and
+// to sets where the language has them. The files are translated side by side at the run's width: a file's translation reads
+// its own tree, what trees share is only read, and it holds its fragment and bodies, which are smaller than the tree the unit
+// is charged for already, so each costs nothing more.
+func (s *steps) translateFiles(ctx context.Context, ru run.Unit, src lang.Source, trees []*ctree.File, failed map[string]error,
+	sets *methodSets, total *lang.Counters) ([]*lang.UnitFile, error) {
+	units := make([]capacity.Unit, len(s.files))
+	for i, f := range s.files {
+		units[i].Name = f.Path
+	}
+	files := make([]*lang.UnitFile, 0, len(s.files))
+	err := capacity.Ordered(ctx, s.lim, capacity.ResolveMemory, s.l.h.Name()+" translate", units, nil,
+		func(ctx context.Context, i int) (*translatedFile, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			tree := trees[i]
+			trees[i] = nil
+			return s.translated(ru, src, i, tree, failed[s.files[i].Path])
+		},
+		func(_ int, t *translatedFile) error {
+			files = append(files, t.file)
+			total.Add(&t.total)
+			if sets != nil {
+				sets.join(&t.classes)
+			}
+			return nil
+		})
+	return files, err
+}
+
+// translated is file i of the unit, translated from its tree; emitErr is its emit failure.
+func (s *steps) translated(ru run.Unit, src lang.Source, i int, tree *ctree.File, emitErr error) (*translatedFile, error) {
+	f := s.files[i]
+	content, err := src.Read(f.Path)
+	if err != nil {
+		return nil, &run.ToolError{Err: err}
+	}
+	uf, err := newUnitFile(f, i, content)
+	if err != nil {
+		return nil, err
+	}
+	if tree == nil {
+		tree = &ctree.File{Path: f.Path}
+		if u, ok := s.l.h.(Unread); ok {
+			tree.Opaque = []ctree.FileOpaque{u.UnreadFile(f.Path)}
+		}
+	}
+	dw := &declWriter{ru: ru, l: s.l, pkg: s.l.h.Package(), file: f, content: content}
+	if tn, ok := s.l.h.(TagNames); ok {
+		dw.tags = tn.TagNames()
+	}
+	out := &translatedFile{file: uf, total: lang.NewCounters(), classes: methodSets{declared: map[string]bool{}}}
+	total := &out.total
+	for _, o := range tree.Opaque { // the file's not-modelled parts outside every callable
+		total.NotModeled[s.l.rows[o.Row].Name]++
+		total.Opaque[o.Reason.String()]++
+	}
+	ft, err := s.translateFile(ru, dw, tree, emitErr, total)
+	if err != nil {
+		return nil, err
+	}
+	if ft.decl.State == run.StateFailed {
+		// the file fails alone: the unit's record names it (store.FailedRows), so its absence is the
+		// generation's and every answer that could hold its facts says so
+		total.Calls[lang.TranslateFailures]++
+		uf.Failed = append(uf.Failed, ft.decl)
+		return out, nil
+	}
+	uf.Subs = append(uf.Subs, ft.decl)
+	out.classes.add(tree)
+	for k, row := range ft.names.Row {
+		uf.Names[row] = ft.names.Strings.At(ft.names.Name[k])
+		uf.LineOf[row] = ft.names.Line[k]
+	}
+	if !ft.hasBodies {
+		return out, nil
+	}
+	if ft.bodies.State == run.StateFailed {
+		total.Calls[lang.TranslateFailures]++
+		uf.Failed = append(uf.Failed, ft.bodies)
+		return out, nil
+	}
+	uf.Subs = append(uf.Subs, ft.bodies)
+	// a callable whose translation failed: the unit's record names it, and its absence is its file's
+	total.Calls[lang.TranslateFailures] += int64(len(ft.failed))
+	uf.Failed = append(uf.Failed, ft.failed...)
+	return out, nil
 }
 
 // translateFile settles file dw.file's translate sub-units from its checked tree. Both are keyed by what they are made
@@ -135,7 +260,39 @@ func (s *steps) translateFile(ru run.Unit, dw *declWriter, tree *ctree.File, emi
 		counted = c
 	}
 	total.Add(counted)
-	return ft, nil
+	ft.failed, err = failBodies(ru, f.Path, dk, ft.bodies.Output)
+	return ft, err
+}
+
+// failBodies settles each callable the file's bodies output names as failed (failedBodies) as a failed translate
+// sub-unit of its own, named by the file and the callable, so the run's report and the unit's record name it.
+func failBodies(ru run.Unit, path string, dk run.Key, bodies []byte) ([]run.Result, error) {
+	b, err := store.Parse(bodies)
+	if err != nil {
+		return nil, fmt.Errorf("%s: its bodies: %w", path, err)
+	}
+	i, ok := b.First(secFailedBodies)
+	if !ok {
+		return nil, nil
+	}
+	var f failedBodies
+	if err := b.View(i, secFailedBodies, &f); err != nil {
+		return nil, fmt.Errorf("%s: its failed callables: %w", path, err)
+	}
+	var out []run.Result
+	for k, row := range f.Row {
+		id := run.UnitID{Step: model.StageTranslate, Kind: run.UnitFunction, Name: path + ":" + f.Strings.At(f.Name[k])}
+		res, err := ru.Sub(id, run.KeyOf([]byte("failed body"), dk[:], []byte(strconv.FormatUint(uint64(row), 10))), func() ([]byte, error) {
+			ue := run.Fail(run.ClassInternal, model.ReasonInternalFailure, "%s", f.Strings.At(f.Message[k]))
+			ue.Stack = f.Strings.At(f.Stack[k])
+			return nil, ue
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
 }
 
 // namesOf are tasks' callables: each one's row, name and line in content.

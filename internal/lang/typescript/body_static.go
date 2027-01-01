@@ -122,7 +122,7 @@ func (f *fn) staticIdent(n nid, c *sctx) model.TypeIx {
 	if t, ok := c.params[b]; ok {
 		return t
 	}
-	pl := f.placeOf(b)
+	pl := f.readPlace(b)
 	switch pl.kind {
 	case plImport:
 		t, _ := f.importValue(pl)

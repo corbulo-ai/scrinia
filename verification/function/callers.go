@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/verification"
+	"github.com/corbulo-ai/scrinia/verification/bindings"
 )
 
 // The graph's words this reads of a call and of who calls.
@@ -43,7 +44,8 @@ type (
 		}] `json:"ops"`
 		Callers struct {
 			list[*callRow]
-			Gaps []struct {
+			OnlyOtherModules []string `json:"onlyOtherModules"` // all callers but those of a module that imports this one are known
+			Gaps             []struct {
 				Kind   string  `json:"kind"`
 				Reason *string `json:"reason"`
 			} `json:"gaps"`
@@ -156,6 +158,7 @@ type asked struct {
 	lacks    []verification.Missing
 	outside  bool
 	noCaller *verification.Found // the graph knows that nobody does
+	noOther  *verification.Found // all who do are known but for other modules: what is found rests on none of them doing so
 }
 
 // follow is what is found of the place in the function f as each of its callers calls it, where found is what is found of
@@ -190,6 +193,9 @@ func (n *asked) stands() []verification.Found {
 	out := slices.DeleteFunc(slices.Clone(n.found), func(f verification.Found) bool { return f.Asks })
 	if n.noCaller != nil {
 		out = append(out, *n.noCaller)
+	}
+	if n.noOther != nil {
+		out = append(out, *n.noOther)
 	}
 	if len(n.lacks) == 0 {
 		return out
@@ -475,7 +481,11 @@ func (c *chase) others(ctx context.Context, n *asked, called *calledRow, known b
 		lack("what comes in where it is an entry: " + strings.Join(entries, ", "))
 	}
 	outside := holds(called.Outside)
-	switch whole := called.Callers.Complete && !outside; {
+	here := len(called.Callers.OnlyOtherModules) > 0 && !outside // the graph takes the program for one that nobody imports, and says so
+	if here {
+		n.noOther = &verification.Found{As: n.id, Never: true, RestsOn: []verification.Assumption{{Text: bindings.NoOtherCalls(called.Callers.OnlyOtherModules), Places: at}}}
+	}
+	switch whole := (called.Callers.Complete || here) && !outside; {
 	case !whole:
 		var why []string
 		only := outside && known && len(n.lacks) == 0

@@ -1,6 +1,8 @@
 package java
 
 import (
+	"bytes"
+
 	"github.com/corbulo-ai/scrinia/internal/kit/ctree"
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
@@ -449,6 +451,12 @@ func (fn *fnTr) call(n *Node) *ctree.Expr {
 	site, row := nodeSite(n), tableRow(n.K)
 	r := fn.ft.d.ref(n.Ref)
 	if n.Unresolved || r == nil || (r.Kind != "METHOD" && r.Kind != "CONSTRUCTOR") || fn.ft.d.ref(r.Owner) == nil {
+		if e := fn.importedCall(n); e != nil {
+			return e
+		}
+		if e := fn.inheritedCall(n); e != nil {
+			return e
+		}
 		var recv *ctree.Expr
 		if n.Recv != nil && !fn.isTypeName(n.Recv) {
 			recv = fn.expr(n.Recv)
@@ -484,6 +492,7 @@ func (fn *fnTr) call(n *Node) *ctree.Expr {
 	default:
 		e.Recv = fn.expr(n.Recv)
 		e.Panics = deref(n.Recv)
+		fn.worksOn(e, n, fn.ft.d.ref(r.Owner).Q)
 	}
 	if effect != nil {
 		return &ctree.Expr{Kind: ctree.ExprSeq, Site: site, Type: e.Type, X: effect, Y: e}
@@ -572,12 +581,39 @@ func (fn *fnTr) newArray(n *Node) *ctree.Expr {
 	if len(n.Dims) == 0 {
 		return e
 	}
-	e.Panics = model.PanicMakeSize
-	for i := len(n.Dims) - 1; i >= 0; i-- {
-		d := n.Dims[i]
-		e = &ctree.Expr{Kind: ctree.ExprSeq, Site: site, Type: e.Type, X: fn.coerce(fn.expr(d), d.T, fn.ft.primitiveRow(d.T)), Y: e}
+	// every length is computed before the first array is made (JLS 15.10.2); with several, a temporary holds each
+	list := make([]*ctree.Stmt, len(n.Dims))
+	lengths := make([]*ctree.Expr, len(n.Dims))
+	for i, d := range n.Dims {
+		if lengths[i] = fn.coerce(fn.expr(d), d.T, fn.ft.primitiveRow(d.T)); len(n.Dims) > 1 {
+			var id ctree.LocalID
+			list[i], id = fn.temp(d.T, lengths[i], nodeSite(d))
+			lengths[i] = fn.use(id, d.T, nodeSite(d))
+		}
 	}
-	return e
+	e.Panics, e.Length = sizePanics(n.Dims[0]), lengths[0]
+	if len(n.Dims) == 1 {
+		return e
+	}
+	in := e
+	for i, l := range lengths[1:] { // the arrays an array of arrays is made with, one standing for all, each at its length
+		in.Args = []*ctree.Expr{{Kind: ctree.ExprCollection, Site: l.Site, Type: fn.ft.typeRef(elem), Panics: sizePanics(n.Dims[i+1]), Length: l}}
+		in = in.Args[0]
+		if t := fn.ft.d.typ(elem); t != nil {
+			elem = t.Arr
+		}
+	}
+	return &ctree.Expr{Kind: ctree.ExprBlock, Site: site, Type: e.Type, X: e,
+		Stmt: &ctree.Stmt{Kind: ctree.StmtBlock, Site: site, Group: true, List: list}}
+}
+
+// sizePanics is the failure of an array creation of length d: none where the length is known as it is compiled, and is not negative
+// (javac takes new int[-1], which always throws).
+func sizePanics(d *Node) model.MayPanic {
+	if d.CV != nil && !bytes.Contains(d.CV, []byte("-")) {
+		return 0
+	}
+	return model.PanicMakeSize
 }
 
 // cast is a cast: a primitive conversion, a boxing or unboxing, or a reference cast, checked at run time when the
@@ -708,7 +744,7 @@ func (fn *fnTr) memberRef(n *Node) *ctree.Expr {
 	case n.Mode == "NEW" && n.RefKind == "ARRAY_CTOR":
 		body = &ctree.Expr{Kind: ctree.ExprCollection, Site: site, Row: row, Type: fn.ft.typeRef(sam.Result), Panics: model.PanicMakeSize}
 		if len(params) > 0 {
-			body = &ctree.Expr{Kind: ctree.ExprSeq, Site: site, Type: body.Type, X: params[0], Y: body}
+			body.Length = params[0]
 		}
 	case n.Mode == "NEW":
 		body = c.newObject(r, c.refArgs(params, sam.Params, ptypes, n.VarargsT, site), nil, n.X.T, site, row)

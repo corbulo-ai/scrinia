@@ -28,7 +28,9 @@ import (
 type Output struct {
 	Path  string
 	Bytes []byte
-	Err   error // the file did not compile: its own sub-unit fails with it, the unit's other files stand
+	// Decoded is what the language's Decoder made of Bytes, which are then nil; nil: Bytes are as the emitter wrote them
+	Decoded any
+	Err     error // the file did not compile: its own sub-unit fails with it, the unit's other files stand
 }
 
 // Compiler emits one file of a checkout materialised at dir. Emit is called for several files at once (the unit's
@@ -66,6 +68,32 @@ type EmitMemory interface {
 type Streamed interface {
 	Reader() Reader
 }
+
+// Decoder is what a language that reads its unit's outputs together (no Streamed) implements when each output is first read
+// into a form of its own, by itself. A batch's outputs (Batched) are then decoded where they are emitted, so side by side at
+// the width of the emit's fan-out, and handed on in that form (Output.Decoded), their bytes released. Decode is called for
+// several files at once; an output it cannot read is the language's to record in what it returns, which is not nil.
+type Decoder interface {
+	Decode(b []byte) any
+}
+
+// ConfigReader is a Reader that also reads the unit's build files (Configured): it is given them, by path, before the first
+// output.
+type ConfigReader interface {
+	ReadConfig(config map[string][]byte)
+}
+
+// Unreadable is a Reader that can say, once its trees are made, which functions it read only in part, and the headers
+// whose absence is why: the run's coverage states both (UnreadFunctions, AbsentHeader), and its last lines.
+type Unreadable interface {
+	Unreadable() (functions int, headers []string)
+}
+
+// The coverage lines of an Unreadable: the first's number is of functions, each of the second ends in a header's name.
+const (
+	UnreadFunctions = "functions with a part that was not read"
+	AbsentHeader    = "header not found: "
+)
 
 // Reader reads one unit's emitter outputs into its checked trees.
 type Reader interface {
@@ -123,6 +151,14 @@ type Dependencies interface {
 	// Dependency is the dependency module library package pkg belongs to, at the selected version; ok false when
 	// the files name none.
 	Dependency(contents map[string][]byte, pkg string) (d Dependency, ok bool)
+}
+
+// NamesManifests is a language whose manifests name others (a pom its modules and its parent): paths that no file of the language
+// stands below.
+type NamesManifests interface {
+	Dependencies
+	// MoreManifests are the checkout-relative paths that the manifests read so far name; one that is read or absent is passed over.
+	MoreManifests(contents map[string][]byte) []string
 }
 
 // Dependency is a dependency module at its selected version ("" when no lock entry selects one). Reason, when set,
@@ -351,15 +387,8 @@ func (s *steps) Resolve(_ context.Context, files []lang.File, parsed []run.Resul
 		for i, f := range s.files {
 			paths[i] = f.Path
 		}
-		for _, p := range d.Manifests(paths) {
-			b, err := src.Read(p)
-			switch {
-			case noFile(err):
-			case err != nil:
-				return run.Step{}, fmt.Errorf("reading manifest %s: %w", p, err)
-			default:
-				s.manifests[p] = b
-			}
+		if err := s.readManifests(src, d, d.Manifests(paths)); err != nil {
+			return run.Step{}, err
 		}
 	}
 	st := run.Step{Stage: model.StageResolve, Memory: capacity.ResolveMemory}
@@ -392,6 +421,34 @@ func (s *steps) Resolve(_ context.Context, files []lang.File, parsed []run.Resul
 		Work:     func(ctx context.Context, ru run.Unit, _ []run.Result) ([]byte, error) { return s.work(ctx, ru, src) },
 	})
 	return st, nil
+}
+
+// readManifests reads the manifests at paths, and those that they name (NamesManifests).
+func (s *steps) readManifests(src lang.Source, d Dependencies, paths []string) error {
+	named, _ := d.(NamesManifests)
+	tried := map[string]bool{}
+	for len(paths) > 0 {
+		read := false
+		for _, p := range paths {
+			if tried[p] {
+				continue
+			}
+			tried[p] = true
+			b, err := src.Read(p)
+			switch {
+			case noFile(err):
+			case err != nil:
+				return fmt.Errorf("reading manifest %s: %w", p, err)
+			default:
+				s.manifests[p], read = b, true
+			}
+		}
+		if named == nil || !read {
+			return nil
+		}
+		paths = named.MoreManifests(s.manifests)
+	}
+	return nil
 }
 
 // unitKey is the unit's key: the language's own version and every file the unit holds. No stored version (model shape,

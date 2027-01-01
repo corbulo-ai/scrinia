@@ -157,7 +157,7 @@ question starts at once. [docs/agents.md](docs/agents.md) has the prompt to past
 
 ## Regulus: what there is to verify
 
-Regulus is a second program that works on Scrinia's graph. `regulus map` lists the places in a codebase where one of 273 rules
+Regulus is a second program that works on Scrinia's graph. `regulus map` lists the places in a codebase where one of 274 rules
 should be checked, such as "a total equals the sum of its parts". `regulus model` collects every operation on a piece of data,
 each with its line, as the start of a formal proof. [How to run it](docs/verification/running.md).
 

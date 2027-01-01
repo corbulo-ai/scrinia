@@ -18,10 +18,13 @@ type mod struct {
 	format        moduleFormat
 	s             *syntax
 	b             *bindings
+	library       bool // a library's file, whose declarations alone are read
 	script        bool // no module syntax: a script, whose top-level declarations are global
 	cjs           bool // CommonJS exports are read (a CommonJS module, or no ES module syntax)
 	es            []esEntry
-	stars         []int // export * facts
+	nsExports     []nsExport     // what the export clauses of its namespaces export
+	esAt          map[string]int // the first entry of each name in es
+	stars         []int          // export * facts
 	cjsOut        map[string]*cjsExport
 	cjsAt         map[nid]*cjsExport  // the first assignment of each CommonJS export
 	cjsFactory    map[nid]*cjsExport  // the value of an export a UMD factory returns (factoryValue), by its node
@@ -32,6 +35,9 @@ type mod struct {
 	proto         map[nid]protoMember // the functions of a class stated without class syntax, by node
 	cjsClass      map[*cjsExport]nid  // an export that is such a class: its constructor function
 	protoCtor     map[nid]string      // the constructor function of such a class → the class's name
+	loadFacts     map[uint32]int      // the header's import() facts by the start of their call (loadFact)
+	loadedAt      map[int]loaded      // the bindings that hold a module loaded in place, or an export of one (loadedBindings)
+	writesAt      map[int][]nid       // per binding, the names that write it (heldValue), made on first use
 	reqFacts      map[uint32]int      // the header's require facts by the start of their call (requireFact)
 	imports       map[string][2]int   // import binding name → (header fact, fact binding)
 	ambientImport map[int][2]int      // an ambient module body's import binding → (header fact, fact binding)
@@ -50,19 +56,31 @@ type mod struct {
 // analyze parses a member file and runs phases B and D's declaration walk (the declarations need only syntax and
 // bindings; their types are resolved when the fragment is written).
 func (l *Language) analyze(ctx context.Context, path string, fi int, h *header, format moduleFormat, content []byte, res []outcome) (*mod, error) {
+	return l.analyzeAs(ctx, path, fi, h, format, content, res, false)
+}
+
+// analyzeAs is analyze of a module that is, or is not, a library's.
+func (l *Language) analyzeAs(ctx context.Context, path string, fi int, h *header, format moduleFormat, content []byte, res []outcome, library bool) (*mod, error) {
 	s, err := l.parseSyntax(ctx, h.Dialect, content)
 	if err != nil {
 		return nil, fmt.Errorf("parsing %s: %w", path, err)
 	}
-	m := &mod{path: path, file: fi, h: h, format: format, s: s, b: bindFile(s), cjsOut: map[string]*cjsExport{},
+	return boundModule(path, fi, h, format, s, bindFile(s), res, library), nil
+}
+
+// boundModule is the module of a file parsed and bound (analyze). It changes neither its syntax nor its bindings, so the
+// modules of one file under several configurations share them.
+func boundModule(path string, fi int, h *header, format moduleFormat, s *syntax, b *bindings, res []outcome, library bool) *mod {
+	m := &mod{path: path, file: fi, h: h, format: format, s: s, b: b, cjsOut: map[string]*cjsExport{},
 		cjsAt: map[nid]*cjsExport{}, cjsFactory: map[nid]*cjsExport{}, imports: map[string][2]int{}, ambientImport: map[int][2]int{}, require: map[uint32]bool{},
-		none: map[int]bool{}, cjsWhole: -1}
+		none: map[int]bool{}, cjsWhole: -1, library: library}
 	for k, o := range res {
 		if o.kind == outNone {
 			m.none[k] = true
 		}
 	}
 	m.importBindings()
+	m.loadedBindings()
 	m.exportEntries()
 	w := &declWalker{m: m, s: s, ords: map[[2]string]uint32{}, of: map[int]int{}}
 	w.walkFile()
@@ -72,7 +90,7 @@ func (l *Language) analyze(ctx context.Context, path string, fi int, h *header, 
 	m.decls, m.of, m.decor = w.decls, w.of, w.decor
 	m.indexDecls()
 	m.markExported()
-	return m, nil
+	return m
 }
 
 // importBindings maps every import binding to its header fact, and finds the module-level require facts that are

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/verification/model"
@@ -36,6 +37,8 @@ type Made struct {
 	Models  []*model.Model `json:"models"`
 	Without []Without      `json:"without"`
 	Failed  []Without      `json:"failed,omitempty"` // no model could be made: an error, not an answer
+	// Unfinished are the rows whose model was not made in the time there was (Making.RowTime, or the end of the run).
+	Unfinished []Without `json:"unfinished,omitempty"`
 
 	mu     sync.Mutex
 	chains map[*model.Model]*chain // of the models that grow
@@ -147,8 +150,35 @@ func (c *Code) Models(ctx context.Context, lim *capacity.Limits, rows []Row, of 
 		models []*model.Model
 		why    string
 		failed string
+		late   string // it was not finished, and why
 	}
-	models, err := together(ctx, by, "models", units, func(ctx context.Context, ask Ask, i int) (made, error) {
+	partly, all := c.Making.Ready != nil, ctx
+	if partly { // the end of the run ends the models that are being made, and not what is made of the others
+		all = context.WithoutCancel(ctx)
+	}
+	var ready sync.Mutex
+	models, err := together(all, by, "models", units, func(_ context.Context, ask Ask, i int) (is made, err error) {
+		ctx := ctx
+		if most := c.Making.RowTime; most > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, most)
+			defer cancel()
+		}
+		if partly {
+			defer func() {
+				switch {
+				case err != nil && ctx.Err() != nil:
+					is, err = made{late: notFinished(ctx, c.Making.RowTime)}, nil
+				case err == nil && len(is.models) > 0:
+					ready.Lock()
+					defer ready.Unlock()
+					c.Making.Ready(is.models)
+				}
+			}()
+			if ctx.Err() != nil {
+				return made{}, ctx.Err()
+			}
+		}
 		ended := begun(starts[i].named())
 		chains, why, err := c.chains(ctx, by, ask, starts[i], grows)
 		functions, models := 0, make([]*model.Model, len(chains))
@@ -168,7 +198,9 @@ func (c *Code) Models(ctx context.Context, lim *capacity.Limits, rows []Row, of 
 	for i, m := range models {
 		if len(m.models) == 0 {
 			for _, f := range starts[i].from {
-				if m.failed != "" {
+				if m.late != "" {
+					out.Unfinished = append(out.Unfinished, Without{Row: f.Row[0], Why: m.late})
+				} else if m.failed != "" {
 					out.Failed = append(out.Failed, Without{Row: f.Row[0], Why: m.failed})
 				} else {
 					out.Without = append(out.Without, Without{Row: f.Row[0], Why: m.why})
@@ -184,6 +216,14 @@ func (c *Code) Models(ctx context.Context, lim *capacity.Limits, rows []Row, of 
 		}
 	}
 	return out, nil
+}
+
+// notFinished says why a model was not: its own time was over, or that of the run.
+func notFinished(ctx context.Context, most time.Duration) string {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) && most > 0 {
+		return fmt.Sprintf("its model takes more than %v", most)
+	}
+	return "the run was ended before its model was made"
 }
 
 // many are those who ask side by side: as many as the capacity allows, each with an Ask of its own.

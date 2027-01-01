@@ -89,6 +89,14 @@ func (gr *Graph) linkRows(ctx context.Context, ur *unitRows, u uint32) error {
 			}
 		}
 		for i, r := range t.Names.Unit {
+			if units[r] == model.NoIndex && (t.Names.Tier[i] == model.TierBuiltin || t.Names.Tier[i] == model.TierStandard) {
+				if c, ok := gr.ext[extKey{kind: t.Units.Kind[r], key: t.Keys[t.Names.Key[i]]}]; ok {
+					if ur.standard == nil {
+						ur.standard = map[uint32]bool{}
+					}
+					ur.standard[c] = true
+				}
+			}
 			if t.Names.Overload[i] == model.NoStr {
 				continue
 			}

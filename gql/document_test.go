@@ -119,6 +119,7 @@ func TestRun_leftOut(t *testing.T) {
 	pin := pinned(t, chainFiles)
 	const plain, whole = `{ functions { total } }`, `{ functions { total complete } }`
 	const named, callers = `{ functions { rows { name } } }`, `{ functions { rows { name callers { total } } } }`
+	answered(t, pin, callers, gql.JSON) // what is kept for as long as the graph is held (memberCalls) is there for every document below
 	for _, c := range []struct{ doc, as string }{
 		{`{ functions { total complete @include(if: false) } }`, plain},
 		{`{ functions { total complete @skip(if: true) } }`, plain},

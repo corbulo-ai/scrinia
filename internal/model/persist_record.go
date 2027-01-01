@@ -41,8 +41,12 @@ type PersistRecord struct {
 	ConsUpdate  []RefAction            // ConstraintKindReference: what they undergo when the referenced key changes
 	ConsValues  []Span                 // ConstraintKindAllowed: a run of ConsValue
 	ConsFlags   []ConstraintFlags      // the constraint's properties
-	ConsField   []uint32               `none:"index"` // field rows of the spans above (NoIndex: a field the collection does not have)
-	ConsValue   []StrIx                // allowed values
+	// ConsCondition is a check's condition as written, or the condition on the rows of a partial index or unique constraint; NoStr for none
+	ConsCondition []StrIx
+	ConsPath      []StrIx  // the source file that states it; NoStr when no one line does (the values of an enum type)
+	ConsLine      []uint32 // its line there (1-based); 0 with no path
+	ConsField     []uint32 `none:"index"` // field rows of the spans above (NoIndex: a field the collection does not have)
+	ConsValue     []StrIx  // allowed values
 	// the steps that made and changed each collection and field (provenance)
 	StepColl  []uint32         // the collection
 	StepField []uint32         `none:"index"` // the field; NoIndex for a step of the collection
@@ -167,7 +171,7 @@ const (
 )
 
 // AccessFlags are an access's properties.
-type AccessFlags uint8
+type AccessFlags uint16
 
 // Access flags.
 const (
@@ -179,6 +183,7 @@ const (
 	AccessOutsideTx                          // the call may run outside every transaction its receiver may be (a pool's, a connection's own statement)
 	AccessTxNotKnown                         // which transaction the call runs in is not known: it has no receiver, the executor is a later call's (sqlx's fetch_one(&mut tx))
 	AccessBuiltText                          // the statement's text is built at run time from constant parts and values: read with each value spliced in place
+	AccessByName                             // the front end knows the collection by the names in the call alone (sqlread.ByName): the type of what the call is on is not known
 )
 
 // StoreRole is what a field is to an access.

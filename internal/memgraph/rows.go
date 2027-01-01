@@ -20,8 +20,10 @@ type unitRows struct {
 	published map[uint32]string
 	// overloads are those of them that share their name with others (model.LinkNames.Overload)
 	overloads map[uint32]overload
-	tables    int
-	clock     *famClock
+	// standard are those of them that the language or its standard library declares (model.LinkNames.Tier)
+	standard map[uint32]bool
+	tables   int
+	clock    *famClock
 }
 
 // famClock charges the time between marks to the family marked last (a profile's; nil: no clock).

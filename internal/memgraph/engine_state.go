@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/query"
 )
@@ -69,6 +70,7 @@ type factKey struct {
 
 type run struct {
 	gr      *Graph
+	fuse    *capacity.Limit // the steps the run may take (scanSteps), looked at every 1,024 expansions; nil: no bound
 	d       *Desc
 	live    *liveCounters // kept current for an observed query's heartbeat; nil when unobserved
 	mask    *mask         // the earlier answer the question runs on (on.go); nil: the whole held graph
@@ -77,6 +79,7 @@ type run struct {
 	none    bool          // the flow met a node proven to yield nothing (provenNone)
 	// openRefused: the edge holdsEdgeTo last tested was refused at an open dispatch whose callee query names none (narrowed)
 	openRefused bool
+	lastFlow    lastFlow // flowAnswerAgain
 	// storedCallers: a sub-query run that steps a parameter's stored indirect callers (SubQuery.StoredCallers)
 	storedCallers bool
 	declShapes    declShapes // the edge shapes its predicates tested at declarations (has)
@@ -87,7 +90,8 @@ type run struct {
 	classed       map[uint32]bool    // the reached nodes whose breaks are recorded
 	edges         map[ResEdge]uint32 // each its position in the result\'s
 	routes        *routeLog          // how each fact was first reached, when asked (route_log.go)
-	breaks        map[[2]string]int  // (node, kind, sub, reason, far side: brkKey) → index in res.Breaks
+	breaks        map[breakID]int    // index in res.Breaks
+	memo          *runMemo           // what the question works out once for all facts that ask it (run_memo.go)
 	inc           map[entryKey][]incoming
 	incSite       map[entryKey]*incomingIndex       // inc by site, made as it is looked up (incomingAt)
 	slotEdges     map[slotKey]map[uint32][]slotEdge // a node's edges of a family by slot (edgesAtSlot)
@@ -166,8 +170,12 @@ type run struct {
 	// containedAt is, per value read asked, whether it reads a call's fresh result no other code reached (memcontained.go)
 	containedAt map[uint32]bool
 	// fg is the record of the facts of a cohort's run (cohort_alone.go); nil: none
-	fg        *factGraph
-	gateBasic bool // every start is a composite value: a read of a basic type is not taken (typegate.go)
+	fg *factGraph
+	// told are the calls whose callees the sites that entered an entry tell (run_told.go); stopped: the question stops early
+	told      toldCalls
+	stopped   bool
+	last      lastLanes // the facts in the lanes followed after all others (run_last.go)
+	gateBasic bool      // every start is a composite value: a read of a basic type is not taken (typegate.go)
 	// expanding is the node of the fact the run's loop expands; chained is set when that expansion reaches a fact on
 	// the memory chain of a cell read at it (stopsAt)
 	expanding uint32
@@ -175,6 +183,9 @@ type run struct {
 	// members: some rule of the question carries a forward fact's member path (Rule.Member): its facts and written
 	// cells carry paths (memmember.go); a question with none follows every value as before paths were followed
 	members bool
+	// lostInside: the last callee a written cell was bound to copies the object the cell is in, and the cell's place in it is
+	// not known (entryCells, enterCallee)
+	lostInside bool
 	// inside: a rule of a forward question goes from an object to the references to it (MemberInside): a value
 	// written into an object made here is followed through every reference to it, wherever the reference goes
 	inside bool
@@ -210,7 +221,7 @@ func (gr *Graph) newRun(d *Desc) *run {
 		inside = inside || d.Rules[i].Member == MemberInside && d.Direction == query.Forward
 	}
 	return &run{gr: gr, d: d, res: &Result{Desc: d, Ends: map[uint32][]string{}, ByName: map[uint32]bool{}}, seen: map[factKey]bool{}, declShapes: declShapes{},
-		reached: map[uint32]bool{}, classed: map[uint32]bool{}, edges: map[ResEdge]uint32{}, breaks: map[[2]string]int{}, inc: map[entryKey][]incoming{},
+		reached: map[uint32]bool{}, classed: map[uint32]bool{}, edges: map[ResEdge]uint32{}, breaks: map[breakID]int{}, memo: newRunMemo(d), inc: map[entryKey][]incoming{},
 		summary: map[entryKey][]popAt{}, sumSeen: map[popKey]bool{}, scope: map[uint32]bool{}, members: members, inside: inside,
 		stored: true, objects: d.Direction == query.Forward, factEntry: rootEntry}
 }

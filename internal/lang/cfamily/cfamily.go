@@ -165,10 +165,10 @@ func (l *Language) Compiled(p string) bool {
 // Rows is the unit's construct table: the last dialect's.
 func (l *Language) Rows() []translate.Row { return l.ds[len(l.ds)-1].table.Rows() }
 
-// FunctionRow is FunctionDecl's row (one number in every dialect's table): the anchor of a callable stored Absent
-// at the MaxOpsPerCallable fuse; 0, which no table holds, when the pinned clang has no such class.
+// FunctionRow is the row of a function's body (one number in every dialect's table), the anchor of a callable stored
+// Absent: a function itself is a declaration, of which clang's list of statement classes has none.
 func (l *Language) FunctionRow() uint16 {
-	r, ok := l.ds[len(l.ds)-1].table.Row("FunctionDecl")
+	r, ok := l.ds[len(l.ds)-1].table.Row("CompoundStmt")
 	if !ok {
 		return 0
 	}

@@ -31,7 +31,7 @@ type node struct {
 	qual  string // nColumn, nStar: the qualifier ("" none)
 	name  string // nColumn: the column; nParam: the placeholder's name ("" for a numbered one)
 	param int    // nParam: its number (1-based)
-	text  string // nLiteral: the text; nFunc: the function's name (lower-cased, qualified as written)
+	text  string // nLiteral: the text; IS [NOT] NULL: "NULL" or "NOT NULL"; nFunc: the function's name (lower-cased, qualified as written)
 	args  []*node
 	sub   *stmtAST // nSub, nExists, nIn over a sub-query
 	// any: an = ANY(x) / IN-like comparison of nBinary

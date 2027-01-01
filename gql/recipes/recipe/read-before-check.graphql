@@ -1,0 +1,14 @@
+# Is something read before the check that decides whether it may be, or read again after it?
+# words: read load get before after check late early order state status time permission authorization race toctou stale changed twice again
+# next: `checks` lists what this project checks with, by its names, the most used first. Pick one of them for `callee` of `then`, and the project's reads for `callee` of `ops`.
+# read: `late`, under Holds: a read at `place`, and a check that runs after it at `reached`. `givenToIt` false comes first: the check knows nothing of what was read, so it could have stood before. Is the value kept, answered or acted on after it? true comes last: the check is about what was read, and has to come after it.
+# read: `again`, under Holds: the same read twice on one way, at `place` and at `reached`. Where that row is in `late` too, the check stands on what was read first: is the second one used as if it had been checked? It may have changed in between. Ask this of one read by its whole name: of several, one follows the other almost everywhere.
+# read: Unresolved is mostly a read with no check after it that the graph sees, and a call on the way that may run one.
+# trap: `intoPassed: false` leaves a check in a function that was passed, as into a transaction, under Unresolved. Where the project checks there, drop it: shared code that runs what it is given then adds rows of other callers.
+# trap: where the store is wrapped in another one (rights, metrics), a read finds itself in `again`, one layer down: `reached` is then in the wrapper.
+# trap: where the store checks within each read, a first read is followed by the check of the second: those rows are no mistake.
+{ checks: ops(callee: ["*.*llow*", "*.*uthoriz*", "*.*ermission*", "*.*ermit*", "*.*orbid*", "*.*heck*", "*.*erify*", "*.*equire*", "*.*nsure*", "*.*alidat*"], op: [Call, OpaqueCall]) { total groups(by: callee, first: 25) { key count } }
+  late: ops(callee: ["Orders.Status"], op: [Call, OpaqueCall]) { total
+    then(callee: ["os.Getenv"], claim: SomePath, intoPassed: false, assume: [CallsReturn]) { key count rows(first: 50) { place name reached givenToIt } } }
+  again: ops(callee: ["Orders.Status"], op: [Call, OpaqueCall]) { total
+    then(callee: ["Orders.Status"], claim: SomePath, intoPassed: false, assume: [CallsReturn]) { key count rows(first: 50) { place name reached } } } }

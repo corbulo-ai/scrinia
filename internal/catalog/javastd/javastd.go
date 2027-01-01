@@ -21,7 +21,7 @@ const (
 	lang   = "java:java.lang"
 	obj    = "java.lang.Object"
 	source = "Java SE 21 API: java.util (Collection, List, Set, Deque, Map and their implementations, Optional, " +
-		"Arrays), java.lang.String"
+		"Arrays), java.lang.String, java.util.regex (Pattern, Matcher), java.net (URLDecoder, URLEncoder)"
 )
 
 // Package is the JDK values catalogue package.
@@ -138,9 +138,30 @@ func entries() []c.Entry {
 			{sig: "concat(java.lang.String)", result: made, flows: deriveTo(r0, self, a0)},
 			{sig: "replace(java.lang.CharSequence,java.lang.CharSequence)", result: made, flows: deriveTo(r0, self, a1)},
 			{sig: "replace(char,char)", result: made, flows: deriveTo(r0, self, a1)},
-			{sig: "split(java.lang.String)", result: made, flows: deriveTo(r0.Elem(), self)},
+			{sig: "split(java.lang.String)", result: made, flows: deriveTo(r0.Elem(), self), panics: true},
+			{sig: "split(java.lang.String,int)", result: made, flows: deriveTo(r0.Elem(), self), panics: true},
+			{sig: "stripLeading()", result: made, flows: deriveTo(r0, self)},
+			{sig: "stripTrailing()", result: made, flows: deriveTo(r0, self)},
+			{sig: "toLowerCase(java.util.Locale)", result: made, flows: deriveTo(r0, self)},
+			{sig: "toUpperCase(java.util.Locale)", result: made, flows: deriveTo(r0, self)},
+			// the replacement is content, the pattern is not; a pattern that is none throws (PatternSyntaxException)
+			{sig: "replaceAll(java.lang.String,java.lang.String)", result: made, flows: deriveTo(r0, self, a1), panics: true},
+			{sig: "replaceFirst(java.lang.String,java.lang.String)", result: made, flows: deriveTo(r0, self, a1), panics: true},
 			{sig: "toString()", result: made, flows: copyTo(r0, self)},
 			{sig: "formatted(java.lang.Object[])", result: made, flows: deriveTo(r0, self, a0.Elem())},
+		}},
+		// a pattern holds the text it is made of, a matcher the text it looks at, and its groups are parts of that
+		{"java:java.util.regex", []string{"Pattern"}, []method{
+			{sig: "matcher(java.lang.CharSequence)", result: made, flows: deriveTo(r0, a0)},
+			{sig: "pattern()", result: made, flows: deriveTo(r0, self)},
+		}},
+		{"java:java.util.regex", []string{"Matcher"}, []method{
+			{sig: "matches()", result: flag}, {sig: "find()", result: flag}, {sig: "lookingAt()", result: flag},
+			{sig: "group()", result: made, flows: deriveTo(r0, self), panics: true},
+			{sig: "group(int)", result: maybe, flows: deriveTo(r0, self), panics: true},
+			{sig: "group(java.lang.String)", result: maybe, flows: deriveTo(r0, self), panics: true},
+			{sig: "replaceAll(java.lang.String)", result: made, flows: deriveTo(r0, self, a0), panics: true},
+			{sig: "replaceFirst(java.lang.String)", result: made, flows: deriveTo(r0, self, a0), panics: true},
 		}},
 	}
 	var out []c.Entry
@@ -163,6 +184,10 @@ func entries() []c.Entry {
 	fresh := func(flows ...c.Flow) *c.Summary {
 		return &c.Summary{Results: []c.Result{{Slot: 0, Fresh: true, Nil: c.NilNever}}, Flows: flows}
 	}
+	mayThrow := func(s *c.Summary) *c.Summary {
+		s.Panics = true
+		return s
+	}
 	for _, class := range []string{"List", "Set"} {
 		out = append(out, static(util, class, "of(java.lang.Object[])", fresh(copyTo(r0.Elem(), a0.Elem())...)))
 		args := ""
@@ -182,6 +207,12 @@ func entries() []c.Entry {
 		static(util, "Optional", "of("+obj+")", fresh(copyTo(r0.Elem(), a0)...)),
 		static(util, "Optional", "ofNullable("+obj+")", fresh(copyTo(r0.Elem(), a0)...)),
 		static(lang, "String", "valueOf("+obj+")", fresh(deriveTo(r0, a0)...)),
+		static("java:java.util.regex", "Pattern", "compile(java.lang.String)", mayThrow(fresh(deriveTo(r0, a0)...))),
+		static("java:java.util.regex", "Pattern", "compile(java.lang.String,int)", mayThrow(fresh(deriveTo(r0, a0)...))),
+		static("java:java.net", "URLDecoder", "decode(java.lang.String,java.lang.String)", mayThrow(fresh(deriveTo(r0, a0)...))),
+		static("java:java.net", "URLDecoder", "decode(java.lang.String,java.nio.charset.Charset)", mayThrow(fresh(deriveTo(r0, a0)...))),
+		static("java:java.net", "URLEncoder", "encode(java.lang.String,java.lang.String)", mayThrow(fresh(deriveTo(r0, a0)...))),
+		static("java:java.net", "URLEncoder", "encode(java.lang.String,java.nio.charset.Charset)", fresh(deriveTo(r0, a0)...)),
 		static(lang, "String", "format(java.lang.String,java.lang.Object[])", fresh(deriveTo(r0, a0, a1.Elem())...)),
 		static(lang, "String", "join(java.lang.CharSequence,java.lang.CharSequence[])", fresh(deriveTo(r0, a0, a1.Elem())...)),
 		static(lang, "String", "join(java.lang.CharSequence,java.lang.Iterable)", fresh(deriveTo(r0, a0, a1.Elem())...)),

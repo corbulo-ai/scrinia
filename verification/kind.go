@@ -78,7 +78,7 @@ type KindWays struct {
 }
 
 // Tally is what is counted of a row: Members has, by list of the kind, the way to a list in its rows, or "" for the row
-// itself. What is a member of one of its members is of the innermost, and "of" is the one that it is in, as with Each.
+// itself, or several such ways with commas between them. What is a member of one of its members is of the innermost, and "of" is the one that it is in, as with Each.
 // Members where one of But holds do not count.
 type Tally struct {
 	Members map[string]string `json:"members"`
@@ -134,7 +134,7 @@ type Searched struct {
 }
 
 // kindFiles are the kinds, groups.json with their order, searched.json with what has no kind, code.json with what is none
-// of the application's own code, and sentences.txt with a sentence a line.
+// of the application's own code, reach.json with what puts the candidates in order, and sentences.txt with a sentence a line.
 //
 //go:embed kinds
 var kindFiles embed.FS
@@ -164,6 +164,7 @@ type kindSet struct {
 	groups    []kindGroup
 	searched  []Searched
 	code      codeClasses
+	reach     *reachRules // who comes in and what falls, for the order; nil: the kinds have their own order alone
 }
 
 // kindGroup is a Group with its kinds.
@@ -194,6 +195,11 @@ func loadKinds(files fs.FS) (*kindSet, error) {
 			err = strictly(text, &groups)
 		case e.Name() == searchedFile:
 			err = strictly(text, &set.searched)
+		case e.Name() == reachFile:
+			set.reach = &reachRules{}
+			if err = strictly(text, set.reach); err == nil {
+				err = set.reach.check()
+			}
 		case e.Name() == codeFile:
 			err = strictly(text, &set.code)
 		case e.Name() == sentencesFile:
@@ -426,9 +432,13 @@ func (t Tally) of(list string, p map[string]any) ([]map[string]any, error) {
 	}
 	members := []map[string]any{p}
 	if way != "" {
-		var err error
-		if members, err = membersOf(p, way); err != nil {
-			return nil, err
+		members = nil
+		for _, one := range strings.Split(way, ",") {
+			more, err := membersOf(p, strings.TrimSpace(one))
+			if err != nil {
+				return nil, err
+			}
+			members = append(members, more...)
 		}
 	}
 	var out []map[string]any

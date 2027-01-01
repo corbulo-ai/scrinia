@@ -85,8 +85,16 @@ func (u unseen) named(field string) bool { return u.memberPointers || u.names[fi
 // unseenNames reads unseen from every declaration's code.
 func (p *program) unseenNames() unseen {
 	u := unseen{names: map[string]bool{}}
+	for _, t := range p.gaps.unread {
+		for _, name := range t.Text.Members {
+			u.names[name] = true
+		}
+	}
 	for _, d := range p.decls {
 		eachDeclNode(d, func(n *Node) bool {
+			for _, name := range n.Members { // of text clang did not read
+				u.names[name] = true
+			}
 			switch {
 			case n.T != nil && n.T.Class == "MemberPointer":
 				u.memberPointers = true
@@ -143,7 +151,7 @@ func eachDeclNode(d *Decl, visit func(*Node) bool) bool {
 		}
 		kids := append([]*Node{n.Init, n.CondVar, n.Cond, n.Then, n.Else, n.Inc, n.Body, n.Value, n.RHS}, n.N...)
 		for _, v := range n.Vars {
-			kids = append(kids, v.Init)
+			kids = append(append(kids, v.Init), v.Lengths...)
 		}
 		if n.LoopVar != nil {
 			kids = append(kids, n.LoopVar.Init)

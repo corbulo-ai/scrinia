@@ -75,6 +75,9 @@ func (r *fakeRegistry) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.NotFound(w, req)
 		return
 	}
+	if strings.HasPrefix(req.URL.Path, "/simple/") {
+		w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
+	}
 	_, _ = w.Write(b)
 }
 

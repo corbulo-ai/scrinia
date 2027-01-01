@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -58,6 +59,13 @@ func rulesFit(command string) error {
 	row := command
 	if of, is := proves(command); is {
 		row = of
+	} else if of, is := models(command); is {
+		row = of
+	}
+	if row == allRules && row != command {
+		if _, is := models(command); is {
+			return errors.New("model takes one rule: model rule <number>")
+		}
 	}
 	if !ofRules(row) {
 		return nil
@@ -76,7 +84,12 @@ func runRules(ctx context.Context, o options, pin *held.Pin, kept *readcmd.Answe
 		return readcmd.ExitFault
 	}
 	if row == allRules {
-		return runEachRule(ctx, o, all, to, func(ctx context.Context, r verification.RuleFile) ruleRun { return runInShort(ctx, o, pin, r, scratch) })
+		return runEachRule(ctx, o, all, to, func(ctx context.Context, r verification.RuleFile) ruleRun {
+			start := time.Now()
+			is := runInShort(ctx, o, pin, r, scratch)
+			is.Seconds = max(0.1, time.Since(start).Seconds())
+			return is
+		})
 	}
 	r, err := ruleNamed(all, row)
 	if err != nil {
@@ -84,6 +97,18 @@ func runRules(ctx context.Context, o options, pin *held.Pin, kept *readcmd.Answe
 		return readcmd.ExitRefused
 	}
 	text := fmt.Sprintf("rule %d: %s\n", r.Number, r.Text)
+	if r.Names != "" && len(o.names) == 0 {
+		says, err := foreign(r)
+		if err != nil {
+			program.Tell("prove:", err)
+			return readcmd.ExitFault
+		}
+		text += says
+	}
+	if r, err = withNames(r, o.names); err != nil {
+		program.Tell(err)
+		return readcmd.ExitRefused
+	}
 	if r.Kind == verification.ByGraph {
 		text += "this rule is answered by the graph, and no model is run\n"
 	}
@@ -104,7 +129,7 @@ func runDocument(ctx context.Context, o options, pin *held.Pin, kept *readcmd.An
 		program.Tell(err)
 		return readcmd.ExitFault
 	}
-	cfg.Written = true
+	cfg.Written, cfg.RefuseAbsent = true, o.typed
 	form := gql.Text
 	if o.JSON {
 		form = gql.JSON
@@ -124,6 +149,8 @@ type ruleRun struct {
 	// More says of the lists that may have more rows than were looked at why.
 	More  []string `json:"more,omitempty"`
 	Error string   `json:"error,omitempty"`
+	// Seconds is how long the rule took, reading the code for it included; 0: not measured.
+	Seconds float64 `json:"seconds,omitempty"`
 }
 
 // runInShort runs the rule as "prove rule" does, and keeps of it what fits a line.
@@ -204,6 +231,9 @@ func (r ruleRun) text() string {
 	if r.Error != "" {
 		says = append(says, "failed: "+r.Error)
 	}
+	if r.Seconds > 0 {
+		says = append(says, fmt.Sprintf("%.1f s", r.Seconds))
+	}
 	return fmt.Sprintf("%d %s: %s\n", r.Rule, r.Kind, strings.Join(says, ", "))
 }
 
@@ -214,6 +244,10 @@ type rulesSum struct {
 	NoLocations int `json:"noLocations"`
 	NotChecked  int `json:"notChecked,omitempty"` // they have locations, and none of these has a result
 	Failed      int `json:"failed"`
+	// NeedNames and NeedCallRoles are how many rules were not run, since they need the repository's own names or the table of call roles; one
+	// that needs both counts for the names.
+	NeedNames     int `json:"needNames,omitempty"`
+	NeedCallRoles int `json:"needCallRoles,omitempty"`
 }
 
 func (s *rulesSum) add(r ruleRun) {
@@ -235,14 +269,28 @@ func (s *rulesSum) text() string {
 	if s.NotChecked > 0 {
 		text += fmt.Sprintf(", %d had locations of which none was checked", s.NotChecked)
 	}
+	if s.NeedNames > 0 {
+		text += fmt.Sprintf("; %d not run, as they need names of this repository (prove rule <number> says which)", s.NeedNames)
+	}
+	if s.NeedCallRoles > 0 {
+		text += fmt.Sprintf("; %d not run, as they need the table of call roles", s.NeedCallRoles)
+	}
 	return text + "\n"
 }
 
 // runEachRule writes a line for each rule as soon as it was run, one after the other, since each takes the whole width, and the sum at
-// the end. One that fails does not stop the others.
+// the end. One that fails does not stop the others. A rule that cannot run as it is, is only counted.
 func runEachRule(ctx context.Context, o options, all []verification.RuleFile, to io.Writer, run func(context.Context, verification.RuleFile) ruleRun) int {
 	sum := &rulesSum{}
 	for _, r := range all {
+		switch {
+		case r.Names != "":
+			sum.NeedNames++
+			continue
+		case r.CallRoles:
+			sum.NeedCallRoles++
+			continue
+		}
 		is := run(ctx, r)
 		if ctx.Err() != nil {
 			program.Tell(fmt.Sprintf("prove: stopped at rule %d, after %d of %d rules: %v", r.Number, sum.Rules, len(all), context.Cause(ctx)))

@@ -2214,3 +2214,95 @@ import something from 'foo.css' assert { type: 'css' }
           (property_identifier)
           (string
             (string_fragment)))))))
+
+=======================================
+Import types as the element of an array and under keyof
+=======================================
+
+let a: import('ai').Message[];
+let b: readonly import('ai').Message[] = c;
+type K = keyof import('ai').Message;
+
+---
+
+(program
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (type_annotation
+        (array_type
+          (member_expression
+            (call_expression
+              (import)
+              (arguments
+                (string
+                  (string_fragment))))
+            (property_identifier))))))
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (type_annotation
+        (readonly_type
+          (array_type
+            (member_expression
+            (call_expression
+              (import)
+              (arguments
+                (string
+                  (string_fragment))))
+            (property_identifier)))))
+      (identifier)))
+  (type_alias_declaration
+    (type_identifier)
+    (index_type_query
+      (member_expression
+            (call_expression
+              (import)
+              (arguments
+                (string
+                  (string_fragment))))
+            (property_identifier)))))
+
+=======================================
+A variable with a keyword's name under typeof in parentheses
+=======================================
+
+let a: (typeof type)[];
+let b = (x as (typeof module.kind)[]
+).includes(type);
+let c = (typeof type);
+
+---
+
+(program
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (type_annotation
+        (array_type
+          (parenthesized_type
+            (type_query
+              (identifier)))))))
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (call_expression
+        (member_expression
+          (parenthesized_expression
+            (as_expression
+              (identifier)
+              (array_type
+                (parenthesized_type
+                  (type_query
+                    (member_expression
+                      (identifier)
+                      (property_identifier)))))))
+          (property_identifier))
+        (arguments
+          (identifier)))))
+  (lexical_declaration
+    (variable_declarator
+      (identifier)
+      (parenthesized_expression
+        (unary_expression
+          (identifier))))))

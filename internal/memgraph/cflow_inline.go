@@ -151,6 +151,7 @@ func (r *run) inlineReturn(n, m, site uint32, lane uint8, read uint32) {
 			}
 			r.inc[me] = append(r.inc[me], ent)
 			r.incoming++
+			r.enteredAgain(me)
 			r.reresolve(me)
 			for _, p := range r.summary[me] {
 				r.pops(p, ent)

@@ -368,3 +368,28 @@ func TestRuns_onlyWhatMatters(t *testing.T) {
 		t.Errorf("computed: %v, want the two ways of each of three: whether the call gave nothing, test and isQuiet", computed)
 	}
 }
+
+// TestTogether_full: where many ways meet, a value is made of each state for each of them. Where the memory of the program is used up
+// meanwhile, the run ends there and not behind it.
+func TestTogether_full(t *testing.T) {
+	const states, ways, most = 2000, 60, 10000
+	of := &model.Model{State: make([]model.State, states), Procedures: []*model.Procedure{{}}}
+	first := memory{is: map[held2]int{}}
+	for s := range states {
+		first.is[held2{s, none}] = 0
+	}
+	in := []arrival{{memory: first}}
+	for range ways {
+		in = append(in, arrival{memory: memory{lost: map[int]loss{model.None: {why: model.ReadAgain}}}})
+	}
+	for _, full := range []bool{false, true} {
+		r := &running{runs: &runs{of: of, room: 1 << 40, holds: make([]Domain, states)}, run: &run{Function: &Function{}, shut: map[string]bool{}}, held: map[held2]int{}, equal: map[[2]int]int{}}
+		r.full = func() bool { return full && len(r.Values) > most }
+		f := &frame{running: r, p: of.Procedures[0]}
+		f.add(Value{Does: Unknown})
+		f.together(f.addBlock(Block{}), in)
+		if made := len(r.Values); (made < states*ways) != full || full && made > 2*most || (r.grew != nil) != full {
+			t.Errorf("full %v: %d values, ended %v", full, made, r.grew != nil)
+		}
+	}
+}

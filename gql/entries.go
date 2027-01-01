@@ -56,6 +56,20 @@ func (e *Engine) entries(ctx context.Context, a map[string]any, of *query.Node) 
 		if g != nil {
 			gaps = append(gaps, g)
 		}
+		own, err := ownRoutes(true, "", "", in)
+		if err != nil {
+			return nil, err
+		}
+		ns, err := e.nodesOf(ctx, own)
+		if err != nil {
+			return nil, err
+		}
+		if len(ns) > 0 {
+			g = newObj("Gap")
+			g.vals["kind"], g.vals["reason"], g.vals["place"], g.vals["at"] = "no_rule", "NotBuilt", place(ns[0]), nil
+			g.vals["read"] = fmt.Sprintf("%d routes registered with a router of the program's own are not entries here: ask `routes`", len(ns))
+			gaps = append(gaps, g)
+		}
 	}
 	o := pagedList("EntryList", rows, gaps, e.entryRow)
 	o.vals["testCodeLeftOut"] = left

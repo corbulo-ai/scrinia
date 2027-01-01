@@ -218,6 +218,21 @@ func (c *Census) Files(id model.LanguageID) []lang.File {
 	return out
 }
 
+// Along returns the files of other languages and formats that one reads beside its own (lang.ReadsAlong), as manifests, in path order.
+func (c *Census) Along(l lang.Claimer) []lang.File {
+	along, ok := l.(lang.ReadsAlong)
+	if !ok {
+		return nil
+	}
+	var out []lang.File
+	for _, r := range c.Rows {
+		if r.Lang != l.ID() && r.Skip == SkipNone && along.ReadsAlong(r.Path) {
+			out = append(out, lang.File{Path: r.Path, Size: r.Size, Content: model.Hash(r.Content), Class: model.CodeClassConfig, Role: lang.RoleManifest})
+		}
+	}
+	return out
+}
+
 // ThirdParty returns the files of one language withheld from the repository's source as third-party code, in path
 // order: those the run's scope names third-party and those its classifier finds minified or bundled. Library code,
 // read only where the repository's code uses it.

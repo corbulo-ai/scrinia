@@ -66,7 +66,7 @@ func (e *Engine) controlFields(o *obj, n *query.Node) {
 			if err != nil {
 				return nil, err
 			}
-			self, err := selfStep(h, "block")
+			self, err := selfStep([]string{h}, "block")
 			if err != nil {
 				return nil, err
 			}

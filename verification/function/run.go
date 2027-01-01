@@ -49,7 +49,8 @@ func ofCallers(shut string) bool { return strings.HasPrefix(shut, theCallers) }
 type runs struct {
 	of      *model.Model
 	check   model.Check
-	room    int64                     // the bytes that a run may take
+	room    int64                     // the bytes that a run may take, by its own count, which knows its values and blocks alone
+	full    func() bool               // whether the memory of the program is used up, whatever was counted; nil: nobody says it
 	into    [][]call                  // the calls of each procedure
 	back    map[[2]int]bool           // the calls, by who calls whom, that close a circle
 	rank    []int                     // of a procedure: one that leads to the check comes before those it calls, but by back
@@ -80,6 +81,12 @@ type returning struct {
 	raises  bool
 	quits   bool
 	refuses bool // whether it comes back is decided by what the model has
+}
+
+// within is the runs with what says that no more memory is to be had.
+func (r *runs) within(full func() bool) *runs {
+	r.full = full
+	return r
 }
 
 func prepared(m *model.Model, c model.Check, room int64) *runs {
@@ -609,6 +616,7 @@ type running struct {
 	lengths map[int]int       // of a collection that keeps its length, how many elements it has
 	into    map[int][]arrival // into each procedure on the way
 	size    int64
+	looked  int64          // the size when it was last looked whether there is room
 	equal   map[[2]int]int // whether two are one, by the two
 	nothing int            // the constant that is no value, once it is used
 }
@@ -621,6 +629,21 @@ func (r *running) add(v Value) int {
 
 // takes counts the bytes of the run; a run without room for more grows no further.
 func (r *running) takes(bytes int64) { r.size += bytes }
+
+// lookEach is after how many more bytes a run looks within a block whether there is room: one where many ways meet may take most of it.
+const lookEach = 1 << 20
+
+// ends says whether the run has no more room, by its own count or for the program: it then ends, in this procedure.
+func (f *frame) ends() bool {
+	f.looked = f.size
+	if f.size <= f.room && (f.full == nil || !f.full()) {
+		return false
+	}
+	if f.grew == nil {
+		f.grew = f.p
+	}
+	return true
+}
 
 func open(of model.Subject, why model.Reason) *model.Open {
 	return &model.Open{Form: model.AValue, About: []model.Subject{of}, Reason: why, Why: string(why)}
@@ -774,10 +797,7 @@ func (f *frame) goes(from []arrival) {
 		if len(f.into[b]) == 0 {
 			continue
 		}
-		if f.size > f.room {
-			if f.grew == nil {
-				f.grew = f.p
-			}
+		if f.ends() {
 			return
 		}
 		here := f.block(f.p.Blocks[b], f.into[b])
@@ -1123,6 +1143,9 @@ func (f *frame) together(block int, in []arrival) memory {
 		}
 	}
 	for _, at := range slices.SortedFunc(maps.Keys(known), func(x, y held2) int { return cmp.Or(x.state-y.state, x.object-y.object) }) {
+		if f.size-f.looked > lookEach && f.ends() {
+			break // the run is not whole, and nothing is read from it
+		}
 		each, of := make([]int, len(in)), f.of.State[at.state]
 		for i, a := range in {
 			each[i] = f.holding(at, a.memory)
@@ -1257,6 +1280,7 @@ func (f *frame) as(v int, of model.Subject, is Domain) int {
 }
 
 func (f *frame) unknown(of model.Subject, is Domain, why *model.Open) int {
+	f.running.takes(int64(reflect.TypeFor[model.Open]().Size() + reflect.TypeFor[model.Subject]().Size())) // most have a reason of their own
 	return f.add(Value{Does: Unknown, Of: is, Name: of.Name, Source: of.Type, ID: of.ID, Places: placesOf(of.Place), Open: why})
 }
 

@@ -40,7 +40,7 @@ fragment owners on OpList { total complete rows(first: 10000) { owner { name fil
 
 fragment callers on Function { name place entry reached testOnly
   entries { total complete rows(first: 10000) { concurrent exact } }
-  callers { total complete rows(first: 10000) { id owner { name fileClass reached testOnly } } }
+  callers { total complete onlyOtherModules rows(first: 10000) { id owner { name fileClass reached testOnly } } }
 }
 
 fragment called on Function { name place ops(op: [Call, OpaqueCall]) { total complete rows(first: 100000) { ...call } } }
@@ -61,6 +61,7 @@ fragment call on Op {
   id place mode ownCall
   callee { name place }
   calleeComplete
+  calleeOnlyOtherModules
   calleeGaps { reason }
   library { gaps }
   callbacks { when function { name place } }

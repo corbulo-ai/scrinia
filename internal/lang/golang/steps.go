@@ -65,7 +65,7 @@ func (s *steps) Resolve(ctx context.Context, files []lang.File, parsed []run.Res
 	if err != nil {
 		return run.Step{}, err
 	}
-	p := &plan{lang: s.lang, files: files, headers: make([]header, len(files)), mods: mods,
+	p := &plan{lang: s.lang, lim: lim, files: files, headers: make([]header, len(files)), mods: mods,
 		generated: map[int]generatedInput{}, ctx: ctx, libMods: map[string]*module{}, libDirs: map[string]bool{}, libFiles: map[string]heldFile{}, checkout: checkout, libUses: map[int]*fileUses{},
 		libNeeds: map[string]map[string]bool{}, linkNeeds: map[string]map[string]bool{}, libPlanned: map[string][]int{}, libQueued: map[int]bool{}}
 	if s.lang.libs != nil && !s.lang.libs.Valid() {

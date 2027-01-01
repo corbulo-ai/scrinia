@@ -78,7 +78,7 @@ func TestBases_rejects(t *testing.T) {
 		{"base with a flag", func(f *FileFragment) { f.Decls.Flags[bImplJ] = DeclExported }, "no flags, value or target"},
 		{"bases out of order", func(f *FileFragment) { f.Decls.Order[bImplI], f.Decls.Order[bImplJ] = 1, 0 }, "base order 1, want 0"},
 		{"base order skipping a position", func(f *FileFragment) { f.Decls.Order[bExtends] = 1 }, "base order 1, want 0"},
-		{"undefined base kind", func(f *FileFragment) { f.Decls.Sub[bExtends] = 5 }, "sub-kind 5 is not a defined value"},
+		{"undefined base kind", func(f *FileFragment) { f.Decls.Sub[bExtends] = uint8(BasePrepends) + 1 }, "sub-kind 6 is not a defined value"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

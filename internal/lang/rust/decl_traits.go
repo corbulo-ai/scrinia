@@ -79,9 +79,8 @@ func (fw *fragWriter) members(n treesitter.Node, ic itemCtx, mc memberCtx, tc tc
 func (fw *fragWriter) memberItems(body treesitter.Node, ic itemCtx, mc memberCtx, tc tctx) {
 	var notes []treesitter.Node
 	fw.w.markGates(body)
-	for i := range body.NamedChildCount() {
-		c, ok := body.NamedChild(i)
-		if !ok || c.IsError() || c.IsMissing() {
+	for _, c := range body.NamedChildren() {
+		if c.IsError() || c.IsMissing() {
 			continue
 		}
 		if m, ok := semiMacro(c, fw.w.kind); ok {
@@ -147,8 +146,8 @@ func (fw *fragWriter) memberItems(body treesitter.Node, ic itemCtx, mc memberCtx
 // declarations) and are owned by <Type as Trait>, rustc's qualified form, so an inherent member and a trait's of one
 // name never share an owner. A negative impl (impl !Trait for T) declares nothing.
 func (fw *fragWriter) implItem(n treesitter.Node, ic itemCtx) {
-	for i := range n.ChildCount() {
-		if c, ok := n.Child(i); ok && !c.IsNamed() && fw.w.text(c) == "!" {
+	for _, c := range n.Children() {
+		if !c.IsNamed() && fw.w.text(c) == "!" {
 			return
 		}
 	}
@@ -305,11 +304,7 @@ func (fw *fragWriter) traitArgsText(n treesitter.Node, tt *rt) string {
 	}
 	var out []string
 	k := 0
-	for i := range args.NamedChildCount() {
-		c, ok := args.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, c := range args.NamedChildren() {
 		switch fw.w.kind(c) {
 		case "lifetime", "line_comment", "block_comment":
 			continue

@@ -47,13 +47,20 @@ type chain struct {
 	// an actor may wait for while it has one of these.
 	everywhere  map[string]bool
 	waitedUnder map[string]map[string]bool
-	mark        *mark // of a rule at one of its rows, which has a chain of its own; nil of any other
+	mark        *mark  // of a rule at one of its rows, which has a chain of its own; nil of any other
+	onlyHere    others // the interfaces of which it takes the implementations in the application for all
 }
 
 // next is something to follow: the function it leads into, where that is known before, and what is then done.
 type next struct {
 	into *named
 	do   func(ctx context.Context) error
+	// ahead asks what do will ask, so that it is there by then: what is wrong with an answer is said where it is needed.
+	ahead func(ctx context.Context, ask Ask)
+	about string // the function that it asks about, for an error
+	// back is asked of the functions to before that (Code.comesBack): whether they may lead to a wait for the object back.
+	back string
+	to   []named
 }
 
 // getting is a call that gets a value of the set, and one of its callees: whether it leaves for what it gets, or whether its
@@ -206,7 +213,7 @@ func (c *chain) begins(p *part) {
 	}
 	p.starts = true
 	if len(p.params) > 0 && !c.grows {
-		c.later(func(ctx context.Context) error { return c.up(ctx, p, "") })
+		c.asking(p, c.callersOf(p), func(ctx context.Context) error { return c.up(ctx, p, "") })
 	}
 	for _, key := range slices.Sorted(maps.Keys(c.states)) {
 		if !c.follows(key) {
@@ -223,13 +230,27 @@ func (c *chain) run(ctx context.Context) error {
 		for len(c.todo) > 0 {
 			round := c.todo
 			c.todo = nil
-			var into []named
+			var asks []func(ctx context.Context, ask Ask)
+			var about []string
+			into := map[string]bool{}
 			for _, n := range round {
-				if n.into != nil {
-					into = append(into, *n.into)
+				if n.ahead != nil {
+					asks, about = append(asks, n.ahead), append(about, n.about)
+				}
+				if n.into != nil && c.by[n.into.key()] == nil && !into[n.into.key()] {
+					into[n.into.key()] = true
+					asks, about = append(asks, func(ctx context.Context, ask Ask) { _, _ = c.code.function(ctx, ask, *n.into) }), append(about, n.into.Name)
 				}
 			}
-			if err := c.ahead(ctx, into); err != nil {
+			if len(asks) > 1 { // all at once, for the round waits for the longest of them
+				if _, err := together(aheadOfNeed(ctx), c.many, "what a chain asks next", unitsOf(about), func(ctx context.Context, ask Ask, i int) (bool, error) {
+					asks[i](ctx, ask)
+					return true, ctx.Err()
+				}); err != nil {
+					return err
+				}
+			}
+			if err := c.comingBack(ctx, round); err != nil {
 				return err
 			}
 			for _, n := range round {
@@ -267,6 +288,32 @@ func (c *chain) run(ctx context.Context) error {
 
 func (c *chain) later(do func(ctx context.Context) error) { c.todo = append(c.todo, next{do: do}) }
 
+// asking is later for what begins with a question.
+func (c *chain) asking(p *part, ahead func(ctx context.Context, ask Ask), do func(ctx context.Context) error) {
+	c.todo = append(c.todo, next{do: do, ahead: ahead, about: p.row.Name})
+}
+
+// callersOf asks for the callers of the function ahead, and where all of them are brought in for the steps of each.
+func (c *chain) callersOf(p *part) func(ctx context.Context, ask Ask) {
+	return func(ctx context.Context, ask Ask) {
+		callers, err := c.code.callersOf(ctx, ask, p.row.named)
+		if err != nil || p.above { // made keeps the error for who needs it
+			return
+		}
+		var into []named
+		for _, by := range callers.Callers.Rows {
+			if p.only == nil || p.only[by.ID] {
+				into = append(into, by.Owner)
+			}
+		}
+		if len(into) == 1 {
+			_, _ = c.code.function(ctx, ask, into[0])
+			return
+		}
+		_ = c.ahead(ctx, into)
+	}
+}
+
 // ahead asks for the functions that are not in the chain yet, side by side.
 func (c *chain) ahead(ctx context.Context, functions []named) error {
 	return c.many.each(ctx, "functions of a chain", slices.DeleteFunc(functions, func(f named) bool { return c.by[f.key()] != nil }), func(ctx context.Context, ask Ask, f named) error {
@@ -286,6 +333,7 @@ func (c *chain) more(name string, do func()) string {
 
 // grow follows what is asked for, by the names that its last model has.
 func (c *chain) grow(ctx context.Context, what []string) (*model.Model, error) {
+	ctx = c.onlyHere.in(ctx)
 	for _, name := range what {
 		do := c.offers[name]
 		if do == nil {
@@ -352,7 +400,7 @@ func (c *chain) given(p *part) {
 func (c *chain) known(p *part, s int) {
 	is := p.states[s]
 	c.states[is.key] = is.Of
-	c.later(func(ctx context.Context) error {
+	c.asking(p, func(ctx context.Context, ask Ask) { _, _ = c.code.writes(ctx, ask, p, is) }, func(ctx context.Context) error {
 		if err := c.askWriters(ctx, p, is); err != nil {
 			return err
 		}
@@ -400,7 +448,7 @@ func (c *chain) want(p *part, v int) {
 			c.want(in.from, p.passed(in.from.calls[in.at], n))
 		}
 		if !c.grows {
-			c.later(func(ctx context.Context) error { return c.up(ctx, p, "") })
+			c.asking(p, c.callersOf(p), func(ctx context.Context) error { return c.up(ctx, p, "") })
 		}
 	case model.OfStep:
 		at := at{is.By.Block, is.By.Step}
@@ -807,7 +855,7 @@ func (c *chain) wantState(p *part, s int) {
 		return
 	}
 	c.states[is.key] = is.Of
-	c.later(func(ctx context.Context) error {
+	c.asking(p, func(ctx context.Context, ask Ask) { _, _ = c.code.writes(ctx, ask, p, is) }, func(ctx context.Context) error {
 		if err := c.askWriters(ctx, p, is); err != nil {
 			return err
 		}
@@ -820,17 +868,22 @@ func (c *chain) wantState(p *part, s int) {
 
 // askWriters asks who writes the state of the function; of one that the graph does not say it of nothing is noted.
 func (c *chain) askWriters(ctx context.Context, p *part, is state) error {
-	var w *touchers
-	var err error
-	if i := slices.IndexFunc(p.shared, func(v *variable) bool { return v.key == is.key }); i >= 0 {
-		w, err = c.code.writersOf(ctx, c.ask, p.shared[i])
-	} else if is.Of.Type == "Field" && is.key == "Field "+is.Of.Name+" "+is.Of.Place || is.Of.Type == syncObject {
-		w, err = c.code.touching(ctx, c.ask, is.Of)
-	}
+	w, err := c.code.writes(ctx, c.ask, p, is)
 	if err == nil && w != nil {
 		c.writers[is.key] = w
 	}
 	return err
+}
+
+// writes are those who write the state of the function; nil where the graph does not say it.
+func (c *Code) writes(ctx context.Context, ask Ask, p *part, is state) (*touchers, error) {
+	if i := slices.IndexFunc(p.shared, func(v *variable) bool { return v.key == is.key }); i >= 0 {
+		return c.writersOf(ctx, ask, p.shared[i])
+	}
+	if is.Of.Type == "Field" && is.key == "Field "+is.Of.Name+" "+is.Of.Place || is.Of.Type == syncObject {
+		return c.touching(ctx, ask, is.Of)
+	}
+	return nil, nil
 }
 
 // askLeading asks what leads to those who write the state by its calls.
@@ -839,15 +892,17 @@ func (c *chain) askLeading(ctx context.Context, key string) error {
 	if w == nil || c.leading[key] != nil {
 		return nil
 	}
-	leads := map[string]bool{}
+	var by []named
+	seen := map[string]bool{}
 	for _, t := range w.writers {
-		by, err := c.code.leading(ctx, c.ask, t.Owner, true)
-		if err != nil {
-			return err
+		if !seen[t.Owner.key()] {
+			seen[t.Owner.key()] = true
+			by = append(by, t.Owner)
 		}
-		unsure := leads[anyFunction] || by[anyFunction]
-		maps.Copy(leads, by)
-		leads[anyFunction] = unsure
+	}
+	leads, err := c.code.leadingToAny(ctx, c.ask, by)
+	if err != nil {
+		return err
 	}
 	c.leading[key] = leads
 	return nil
@@ -867,7 +922,9 @@ func (c *chain) written(p *part, of func(on int) bool) {
 // inPart looks for a state of the set in a function of the chain: what it writes to it, and what those that call it have
 // written before. What its calls write is followed with what comes after them (changed).
 func (c *chain) inPart(p *part, key string) {
-	c.written(p, func(on int) bool { return p.states[on].key == key })
+	if slices.ContainsFunc(p.states, func(s state) bool { return s.key == key }) { // most functions have few of the states, and many steps
+		c.written(p, func(on int) bool { return p.states[on].key == key })
+	}
 	if !c.follows(key) {
 		return
 	}
@@ -1004,7 +1061,7 @@ func (c *chain) stops(ctx context.Context, p *part, at at) error {
 
 // above brings in who calls the function, and goes on with each call of it.
 func (c *chain) above(p *part, then func(by into)) {
-	c.later(func(ctx context.Context) error {
+	c.asking(p, c.callersOf(p), func(ctx context.Context) error {
 		if err := c.up(ctx, p, ""); err != nil {
 			return err
 		}

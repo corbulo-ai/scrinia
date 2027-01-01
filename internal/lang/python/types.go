@@ -20,7 +20,9 @@ var builtinScalars = map[string]*ctree.TypeRef{"int": ctree.Basic(model.BasicInt
 // typing forms by the dotted path their name resolves to (typing's, or the builtin generic's own name).
 var typingForms = map[string]string{"typing.Optional": "optional", "typing.Union": "union", "typing.List": "list",
 	"typing.Dict": "dict", "typing.Set": "set", "typing_extensions.Optional": "optional", "list": "list", "dict": "dict",
-	"set": "set", "typing.Callable": "callable", "collections.abc.Callable": "callable"}
+	"set": "set", "typing.Callable": "callable", "collections.abc.Callable": "callable",
+	"typing.Final": "of its first", "typing_extensions.Final": "of its first", "typing.ClassVar": "of its first", "typing.Annotated": "of its first",
+	"typing_extensions.Annotated": "of its first"}
 
 func unknownType() *ctree.TypeRef { return ctree.Unknown(model.ReasonMissingType) }
 
@@ -73,6 +75,8 @@ func (u *unit) annot(m *module, local map[string]binding, n *Node) *ctree.TypeRe
 			if len(args) == 2 {
 				return ctree.MapOf(u.annot(m, local, args[0]), u.annot(m, local, args[1]))
 			}
+		case "of its first": // Final[C], ClassVar[C], Annotated[C, …] declare C
+			return u.annot(m, local, args[0])
 		case "set":
 			if len(args) == 1 {
 				return containerType("set")
@@ -231,7 +235,12 @@ func (u *unit) selfFieldTypes(m *module, c *class) {
 			switch n.C {
 			case "AnnAssign":
 				if t := n.Node("target"); isSelfAttr(t, self) {
-					c.fieldTypes[t.Str("attr")] = u.annot(m, nil, n.Node("annotation"))
+					ft := u.annot(m, nil, n.Node("annotation"))
+					if v := n.Node("value"); ft.Kind == ctree.TypeUnknown && v != nil && meth.Str("name") == "__init__" {
+						from[t.Str("attr")] = u.valueType(m, params, v) // what it is assigned: the annotation names no type (Final), or none that is read
+						return
+					}
+					c.fieldTypes[t.Str("attr")] = ft
 				}
 			case "Assign":
 				if ts := n.List("targets"); meth.Str("name") == "__init__" && len(ts) == 1 && isSelfAttr(ts[0], self) {
@@ -376,6 +385,18 @@ func (x *fn) typeOf(v *Node) *ctree.TypeRef {
 			if t := x.u.fieldType(cls, v.Str("attr")); t != nil {
 				return t
 			}
+		} else if t := x.typeOf(v.Node("value")); v.Str("attr") == "parent" && isPath(t) {
+			return t // the path of the directory it is in
+		} else if pkg, cls := libraryClassOf(t); pkg == pyPkg("django.http") && cls == "HttpRequest" && requestParts[v.Str("attr")] {
+			return ctree.PointerTo(ctree.LibraryNamed(pkg, "QueryDict")) // a part of a request that is read by name
+		}
+	case "BinOp": // path / name
+		if v.Node("op").C == "Div" {
+			for _, side := range []string{"left", "right"} {
+				if t := x.typeOf(v.Node(side)); isPath(t) {
+					return t
+				}
+			}
 		}
 	case "Call":
 		return x.resultType(v)
@@ -408,12 +429,19 @@ func (x *fn) resultType(call *Node) *ctree.TypeRef {
 				}
 				return unknownType()
 			}
+			// a method of a library's object that gives an object of its class (a logger's getChild)
+			if pkg, cls := libraryClassOf(x.typeOf(f.Node("value"))); pkg != "" && pkg != builtinsPkg {
+				return libraryMethodResult(pkg, cls, f.Str("attr"))
+			}
 		}
 		if f.C == "Name" && (x.isLocal(f.Str("id")) || x.captured(f.Str("id"))) {
 			return unknownType()
 		}
 		if f.C == "Name" && (libraryClasses[f.Str("id")] || builtinExceptions[f.Str("id")]) && x.u.unbound(x.m, x.local, f.Str("id")) {
 			return ctree.PointerTo(libraryType(f.Str("id")))
+		}
+		if c, ok := libraryResults[f.Str("id")]; ok && f.C == "Name" && x.u.unbound(x.m, x.local, f.Str("id")) { // open
+			return ctree.PointerTo(libraryType(c))
 		}
 		switch b := x.u.dotted(x.m, x.local, f); b.kind {
 		case kClass:
@@ -458,8 +486,9 @@ func mutableContainer(t *ctree.TypeRef) string {
 }
 
 // moduleTypes types the module variables bound exactly once — by any binding form at module level or a function's
-// global store (bindings.go) — and that by a plain top-level assignment from a value whose type the source fixes
-// (app = Flask(__name__)). One that is a builtin container and changed in place besides is told apart (changedGlobals): what an
+// global store (bindings.go) — and that by an assignment of the module's own code from a value whose type the source fixes
+// (app = Flask(__name__)), or else by what the assignment is annotated with (the value's own class is the more exact
+// of the two, and an annotation such as Final names none). One that is a builtin container and changed in place besides is told apart (changedGlobals): what an
 // operator, a test or a loop on it runs is known (plain), but a method called on it is not named on the container, as
 // two reads of a module variable are not known to give one object: a write by the method would be one into any list.
 func (u *unit) moduleTypes(m *module) {
@@ -471,11 +500,17 @@ func (u *unit) moduleTypes(m *module) {
 	}
 	inPlace := inPlaceCounts(m.doc.Module.List("body"))
 	from := map[string]*ctree.TypeRef{}
-	for _, s := range m.doc.Module.List("body") {
-		if ts := s.List("targets"); s.C == "Assign" && len(ts) == 1 && ts[0].C == "Name" {
-			from[ts[0].Str("id")] = x.typeOf(s.Node("value"))
+	scopeWalk(m.doc.Module.List("body"), func(s *Node) { // below an if or a try too
+		target, value := assignedName(s)
+		if target == nil || value == nil {
+			return
 		}
-	}
+		t := x.typeOf(value)
+		if s.C == "AnnAssign" && t.Kind == ctree.TypeUnknown {
+			t = u.annot(m, nil, s.Node("annotation"))
+		}
+		from[target.Str("id")] = t
+	})
 	for name, t := range from {
 		b, ok := m.names[name]
 		if !ok || b.kind != kGlobal || t.Kind == ctree.TypeUnknown {

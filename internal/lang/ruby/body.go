@@ -66,11 +66,14 @@ func (x *fn) into(n *Node, k cont) *ctree.Stmt {
 	case "NextNode":
 		return x.nextStmt(n, k)
 	case "RetryNode":
-		if len(x.retry) > 0 {
-			return &ctree.Stmt{Kind: ctree.StmtContinue, Site: at, Row: x.row(n), Name: x.retry[len(x.retry)-1]}
+		if x.retry != "" {
+			return &ctree.Stmt{Kind: ctree.StmtContinue, Site: at, Row: x.row(n), Name: x.retry}
 		}
 		return &ctree.Stmt{Kind: ctree.StmtOpaque, Site: at, Row: x.row(n), Reason: model.ReasonUnsupportedConstruct}
 	case "RedoNode":
+		if x.redo != "" {
+			return &ctree.Stmt{Kind: ctree.StmtContinue, Site: at, Row: x.row(n), Name: x.redo}
+		}
 		return &ctree.Stmt{Kind: ctree.StmtOpaque, Site: at, Row: x.row(n), Reason: model.ReasonUnsupportedConstruct}
 	case "RescueModifierNode":
 		return x.rescueModifier(n, k)
@@ -270,7 +273,7 @@ func (x *fn) loop(n *Node) (*ctree.Stmt, *ctree.Expr) {
 		cond = &ctree.Expr{Kind: ctree.ExprOperator, Site: cond.Site, Type: libType("TrueClass"), Op: model.OperatorNot, X: cond}
 	}
 	x.loops = append(x.loops, label)
-	body := x.stmt(n.N("statements"))
+	body := x.round(n.N("statements"))
 	x.loops = x.loops[:len(x.loops)-1]
 	kind := ctree.StmtWhile
 	if n.Has("begin_modifier") {
@@ -284,19 +287,46 @@ func (x *fn) loop(n *Node) (*ctree.Stmt, *ctree.Expr) {
 	return s, nilLit(at)
 }
 
+// round is one round of a loop whose body is n.
+func (x *fn) round(n *Node) *ctree.Stmt {
+	return x.redoable(n, func() *ctree.Stmt { return x.stmt(n) })
+}
+
+// redoable is run of a loop's or a block's body n: where a redo of its own is in it, a loop that the redo starts
+// again and the body's end leaves, so the loop's condition and next element, and the block's arguments, are not asked
+// for again.
+func (x *fn) redoable(n *Node, run func() *ctree.Stmt) *ctree.Stmt {
+	saved := x.redo
+	defer func() { x.redo = saved }()
+	x.redo = ""
+	if !ownNode(n, func(c *Node) bool { return c.T == "RedoNode" }) {
+		return run()
+	}
+	at, label := site(n), x.label("redo")
+	x.redo = label
+	return &ctree.Stmt{Kind: ctree.StmtLabel, Site: at, Name: label, Breakable: true, Body: &ctree.Stmt{Kind: ctree.StmtFor, Site: at,
+		Body: block(at, run(), &ctree.Stmt{Kind: ctree.StmtBreak, Site: at, Name: label})}}
+}
+
 // breaksWithValue reports a break with a value in a loop's body, outside its blocks and inner loops.
 func breaksWithValue(n *Node) bool {
+	return ownNode(n, func(c *Node) bool { return c.T == "BreakNode" && c.N("arguments") != nil })
+}
+
+// ownNode reports a node is holds for in a loop's or a block's body n, outside its blocks, inner loops and definitions.
+func ownNode(n *Node, is func(*Node) bool) bool {
 	if n == nil {
 		return false
 	}
 	switch n.T {
-	case "BreakNode":
-		return n.N("arguments") != nil
-	case "BlockNode", "LambdaNode", "WhileNode", "UntilNode", "ForNode", "DefNode", "ClassNode", "ModuleNode":
+	case "BlockNode", "LambdaNode", "WhileNode", "UntilNode", "ForNode", "DefNode", "ClassNode", "ModuleNode", "SingletonClassNode":
 		return false
 	}
+	if is(n) {
+		return true
+	}
 	for _, c := range children(n) {
-		if breaksWithValue(c) {
+		if ownNode(c, is) {
 			return true
 		}
 	}
@@ -312,7 +342,7 @@ func (x *fn) forStmt(n *Node, k cont) *ctree.Stmt {
 	elem := &ctree.Local{ID: x.id(), Type: unknown(), Site: site(n.N("index"))}
 	x.loops = append(x.loops, label)
 	body := block(at, x.assignTarget(n.N("index"), &ctree.Expr{Kind: ctree.ExprLocal, Site: elem.Site, Type: unknown(), Local: elem.ID})...)
-	body.List = append(body.List, x.stmt(n.N("statements")))
+	body.List = append(body.List, x.round(n.N("statements")))
 	x.loops = x.loops[:len(x.loops)-1]
 	loop := &ctree.Stmt{Kind: ctree.StmtLabel, Site: at, Name: label, Breakable: true,
 		Body: &ctree.Stmt{Kind: ctree.StmtForEach, Site: at, Row: x.row(n), X: tv(), Local: elem, Body: body}}
@@ -332,20 +362,21 @@ func (x *fn) isKernelLoop(n *Node) bool {
 }
 
 // kernelLoop is Kernel#loop's block run in place until a break, or a StopIteration its body raises: its locals are
-// fresh each time round.
+// fresh each time round. The label stands on the while itself, inside the rescue of StopIteration: next continues the
+// loop the label is on.
 func (x *fn) kernelLoop(n *Node, k cont) *ctree.Stmt {
 	at := site(n)
 	b := n.N("block")
 	label := x.label("loop")
 	x.loops = append(x.loops, label)
 	body := block(site(b), x.openScope(b, nil, false)...)
-	body.List = append(body.List, x.stmt(b.N("body")))
+	body.List = append(body.List, x.round(b.N("body")))
 	x.closeScope()
 	x.loops = x.loops[:len(x.loops)-1]
-	tru := &ctree.Expr{Kind: ctree.ExprLit, Site: at, Type: libType("TrueClass"), Lit: model.LitBool, Text: "true", Bits: 1}
-	loop := &ctree.Stmt{Kind: ctree.StmtTry, Site: at, Body: &ctree.Stmt{Kind: ctree.StmtWhile, Site: at, Row: x.row(n), X: tru, Body: body},
+	loop := &ctree.Stmt{Kind: ctree.StmtLabel, Site: at, Name: label, Breakable: true,
+		Body: &ctree.Stmt{Kind: ctree.StmtFor, Site: at, Row: x.row(n), Body: body}}
+	s := &ctree.Stmt{Kind: ctree.StmtTry, Site: at, Body: loop,
 		Catches: []*ctree.Catch{{Types: []*ctree.TypeRef{libType("StopIteration")}, Body: block(at), Site: at}}}
-	s := &ctree.Stmt{Kind: ctree.StmtLabel, Site: at, Name: label, Breakable: true, Body: loop}
 	v := nilLit(at)
 	if breaksWithValue(b.N("body")) {
 		v = x.opaqueValue(at, x.row(n), model.ReasonUnsupportedConstruct)
@@ -389,6 +420,9 @@ func (x *fn) brk(n *Node) *ctree.Stmt {
 	if len(x.loops) > 0 {
 		return block(at, exprStmt(v), &ctree.Stmt{Kind: ctree.StmtBreak, Site: at, Row: x.row(n), Name: x.loops[len(x.loops)-1]})
 	}
+	if x.lambdaBody {
+		return &ctree.Stmt{Kind: ctree.StmtReturn, Site: at, Row: x.row(n), X: v}
+	}
 	if x.closure {
 		// a break in a block ends the call it is passed to, with this value: the block's exit and the call's value are
 		// open (nonLocal)
@@ -405,7 +439,7 @@ func (x *fn) nextStmt(n *Node, _ cont) *ctree.Stmt {
 	if len(x.loops) > 0 {
 		return block(at, exprStmt(v), &ctree.Stmt{Kind: ctree.StmtContinue, Site: at, Row: x.row(n), Name: x.loops[len(x.loops)-1]})
 	}
-	if x.closure { // next v ends the block's run with v
+	if x.closure || x.lambdaBody { // next v ends the block's run with v
 		return &ctree.Stmt{Kind: ctree.StmtReturn, Site: at, Row: x.row(n), X: v}
 	}
 	return &ctree.Stmt{Kind: ctree.StmtOpaque, Site: at, Row: x.row(n), Reason: model.ReasonUnsupportedConstruct, Exprs: []*ctree.Expr{v}}
@@ -423,32 +457,12 @@ func (x *fn) begin(n *Node, k cont) *ctree.Stmt {
 		}
 		return block(at, x.stmt(n.N("statements")), x.into(els, k))
 	}
-	retryLabel := ""
-	if resc != nil && retries(resc) {
-		retryLabel = x.label("retry")
-	}
 	var inner *ctree.Stmt
 	switch {
 	case resc != nil:
-		try := &ctree.Stmt{Kind: ctree.StmtTry, Site: at, Row: x.row(n)}
-		if els != nil {
-			try.Body, try.Else = x.stmt(n.N("statements")), x.into(els, k)
-		} else {
-			try.Body = x.into(n.N("statements"), k)
-		}
-		if retryLabel != "" {
-			x.retry = append(x.retry, retryLabel)
-		}
-		for r := resc; r != nil; r = r.N("subsequent") {
-			try.Catches = append(try.Catches, x.rescue(r, k))
-		}
-		if retryLabel != "" {
-			x.retry = x.retry[:len(x.retry)-1]
-			tru := &ctree.Expr{Kind: ctree.ExprLit, Site: at, Type: libType("TrueClass"), Lit: model.LitBool, Text: "true", Bits: 1}
-			try = &ctree.Stmt{Kind: ctree.StmtLabel, Site: at, Name: retryLabel, Breakable: true, Body: &ctree.Stmt{Kind: ctree.StmtWhile, Site: at,
-				Row: x.row(resc), X: tru, Body: block(at, try, &ctree.Stmt{Kind: ctree.StmtBreak, Site: at, Name: retryLabel})}}
-		}
-		inner = try
+		inner = x.retrying(at, x.row(resc), x.retries(resc), func(handler func(func())) *ctree.Stmt {
+			return x.protected(n, k, handler)
+		})
 	case els != nil:
 		inner = block(at, x.stmt(n.N("statements")), x.into(els, k))
 	default:
@@ -460,28 +474,76 @@ func (x *fn) begin(n *Node, k cont) *ctree.Stmt {
 	return &ctree.Stmt{Kind: ctree.StmtTry, Site: at, Row: x.row(ens), Body: inner, Finally: x.stmt(ens.N("statements"))}
 }
 
-// retries reports a retry in rescue clause r or the ones after it, outside their blocks and nested begins' own.
-func retries(r *Node) bool {
-	var walk func(n *Node) bool
-	walk = func(n *Node) bool {
-		if n == nil {
-			return false
+// protected is begin node n's part under its rescue clauses, with its else part; handler translates what a retry is
+// written in.
+func (x *fn) protected(n *Node, k cont, handler func(func())) *ctree.Stmt {
+	try := &ctree.Stmt{Kind: ctree.StmtTry, Site: site(n), Row: x.row(n)}
+	if els := n.N("else_clause"); els != nil {
+		try.Body, try.Else = x.stmt(n.N("statements")), x.into(els, k)
+	} else {
+		try.Body = x.into(n.N("statements"), k)
+	}
+	handler(func() {
+		for r := n.N("rescue_clause"); r != nil; r = r.N("subsequent") {
+			try.Catches = append(try.Catches, x.rescue(r, k))
 		}
-		switch n.T {
-		case "RetryNode":
+	})
+	return try
+}
+
+// retrying is the protected statement try builds, whose handlers are translated in handler: where one of them retries,
+// a loop whose next round the retry starts and the statement's end leaves.
+func (x *fn) retrying(at ctree.Site, row uint16, retries bool, try func(handler func(func())) *ctree.Stmt) *ctree.Stmt {
+	label := ""
+	if retries {
+		label = x.label("retry")
+	}
+	s := try(func(handlers func()) {
+		saved := x.retry
+		x.retry = label
+		handlers()
+		x.retry = saved
+	})
+	if !retries {
+		return s
+	}
+	return &ctree.Stmt{Kind: ctree.StmtLabel, Site: at, Name: label, Breakable: true, Body: &ctree.Stmt{Kind: ctree.StmtFor, Site: at,
+		Row: row, Body: block(at, s, &ctree.Stmt{Kind: ctree.StmtBreak, Site: at, Name: label})}}
+}
+
+// retries reports a retry in rescue clause r or the ones after it.
+func (x *fn) retries(r *Node) bool {
+	for ; r != nil; r = r.N("subsequent") {
+		if x.ownRetry(r.N("statements")) {
 			return true
-		case "BlockNode", "LambdaNode", "DefNode", "BeginNode", "ClassNode", "ModuleNode":
-			return false
 		}
-		for _, c := range children(n) {
-			if walk(c) {
-				return true
-			}
-		}
+	}
+	return false
+}
+
+// ownRetry reports a retry in n, part of a rescue clause, that runs the clause's begin again: outside n's definitions
+// and blocks (loop's runs in place), and outside the rescue clauses of the begins in it, whose retries are their own.
+func (x *fn) ownRetry(n *Node) bool {
+	if n == nil {
 		return false
 	}
-	for ; r != nil; r = r.N("subsequent") {
-		if walk(r.N("statements")) {
+	parts := children(n)
+	switch n.T {
+	case "RetryNode":
+		return true
+	case "BlockNode", "LambdaNode", "DefNode", "ClassNode", "ModuleNode", "SingletonClassNode":
+		return false
+	case "BeginNode":
+		parts = []*Node{n.N("statements"), n.N("else_clause"), n.N("ensure_clause")}
+	case "RescueModifierNode":
+		parts = []*Node{n.N("expression")}
+	case "CallNode":
+		if x.isKernelLoop(n) {
+			parts = []*Node{n.N("block").N("body")}
+		}
+	}
+	for _, c := range parts {
+		if x.ownRetry(c) {
 			return true
 		}
 	}
@@ -527,11 +589,16 @@ func (x *fn) exceptionType(e *Node) *ctree.TypeRef {
 
 func (x *fn) rescueModifier(n *Node, k cont) *ctree.Stmt {
 	at := site(n)
-	x.handlers++
-	h := x.into(n.N("rescue_expression"), k)
-	x.handlers--
-	return &ctree.Stmt{Kind: ctree.StmtTry, Site: at, Row: x.row(n), Body: x.into(n.N("expression"), k),
-		Catches: []*ctree.Catch{{Types: []*ctree.TypeRef{libType("StandardError")}, Body: h, Site: at}}}
+	return x.retrying(at, x.row(n), x.ownRetry(n.N("rescue_expression")), func(handler func(func())) *ctree.Stmt {
+		var h *ctree.Stmt
+		handler(func() {
+			x.handlers++
+			h = x.into(n.N("rescue_expression"), k)
+			x.handlers--
+		})
+		return &ctree.Stmt{Kind: ctree.StmtTry, Site: at, Row: x.row(n), Body: x.into(n.N("expression"), k),
+			Catches: []*ctree.Catch{{Types: []*ctree.TypeRef{libType("StandardError")}, Body: h, Site: at}}}
+	})
 }
 
 // isRaise reports Kernel's raise or fail called with no receiver and no block.

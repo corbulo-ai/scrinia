@@ -21,8 +21,8 @@ func (x *bx) match(n treesitter.Node, want *rt) model.ValIx {
 	vt := x.typeOf(v)
 	body := x.must(n, "body")
 	var arms []treesitter.Node
-	for i := range body.NamedChildCount() {
-		if c, ok := body.NamedChild(i); ok && x.w.kind(c) == "match_arm" {
+	for _, c := range body.NamedChildren() {
+		if x.w.kind(c) == "match_arm" {
 			arms = append(arms, c)
 		}
 	}
@@ -210,8 +210,8 @@ func (x *bx) iterElem(t *rt) *rt {
 func (x *bx) breakExpr(n treesitter.Node) {
 	label := x.labelOf(n)
 	v := model.NoOp
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && x.w.kind(c) != "label" {
+	for _, c := range n.NamedChildren() {
+		if x.w.kind(c) != "label" {
 			var w *rt
 			if b := x.breakableOf(label); b != nil {
 				w = b.typ

@@ -28,8 +28,8 @@ func (x *bx) matchPat(p treesitter.Node, v model.ValIx, vt *rt, fail model.Block
 		x.bindValue(p, x.w.text(p), v, vt)
 	case "_":
 	case "mut_pattern", "ref_pattern":
-		for i := range p.NamedChildCount() {
-			if c, ok := p.NamedChild(i); ok && x.w.kind(c) != "mutable_specifier" {
+		for _, c := range p.NamedChildren() {
+			if x.w.kind(c) != "mutable_specifier" {
 				x.matchPat(c, v, vt, fail)
 			}
 		}
@@ -51,8 +51,8 @@ func (x *bx) matchPat(p treesitter.Node, v model.ValIx, vt *rt, fail model.Block
 	case "slice_pattern":
 		x.slicePat(p, v, vt, fail)
 	case "reference_pattern":
-		for i := range p.NamedChildCount() {
-			if c, ok := p.NamedChild(i); ok && x.w.kind(c) != "mutable_specifier" {
+		for _, c := range p.NamedChildren() {
+			if x.w.kind(c) != "mutable_specifier" {
 				lv := x.load(p, v)
 				x.matchPat(c, lv, x.typeOf(lv), fail)
 			}
@@ -397,9 +397,8 @@ func (x *bx) patLiteral(p treesitter.Node, want *rt) model.ValIx {
 // comments left out.
 func (x *bx) patChildren(p treesitter.Node) []treesitter.Node {
 	var out []treesitter.Node
-	for i := range p.ChildCount() {
-		c, ok := p.Child(i)
-		if !ok || c.IsExtra() || !c.IsNamed() && x.w.text(c) != "_" {
+	for _, c := range p.Children() {
+		if c.IsExtra() || !c.IsNamed() && x.w.text(c) != "_" {
 			continue
 		}
 		if k := x.w.kind(c); k == "line_comment" || k == "block_comment" {

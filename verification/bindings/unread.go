@@ -31,7 +31,7 @@ var gapLists = map[string]string{"gaps": "complete", "calleeGaps": "calleeComple
 func (u *unread) through(ask Ask) Ask {
 	return func(ctx context.Context, document, operation string, variables []byte) ([]byte, error) {
 		text, err := ask(ctx, document, operation, variables)
-		if err != nil || !bytes.Contains(text, []byte(`aps":[{`)) {
+		if err != nil || !bytes.Contains(text, []byte(`aps":[{`)) && !bytes.Contains(text, []byte(onlyOthers+`":["`)) {
 			return text, err
 		}
 		d := json.NewDecoder(bytes.NewReader(text))
@@ -56,6 +56,7 @@ func (u *unread) leaveOut(ctx context.Context, ask Ask, in any) error {
 			}
 		}
 	case map[string]any:
+		restsOnOthers(ctx, takesForWhole(in))
 		for _, v := range in {
 			if err := u.leaveOut(ctx, ask, v); err != nil {
 				return err
@@ -64,8 +65,13 @@ func (u *unread) leaveOut(ctx context.Context, ask Ask, in any) error {
 		for list, whole := range gapLists {
 			gaps, _ := in[list].([]any)
 			var stay []any
-			said := map[string]bool{}
+			said, others := map[string]bool{}, 0
 			for _, g := range gaps {
+				if all := takenAt(in, list, g); len(all) > 0 {
+					restsOnOthers(ctx, all)
+					others++
+					continue
+				}
 				why, err := u.gap(ctx, ask, g)
 				if err != nil {
 					return err
@@ -76,10 +82,13 @@ func (u *unread) leaveOut(ctx context.Context, ask Ask, in any) error {
 					said[why] = true
 				}
 			}
-			if len(said) == 0 {
+			if len(said) == 0 && others == 0 {
 				continue
 			}
-			in[list], in[leftOut] = stay, slices.Sorted(maps.Keys(said))
+			in[list] = stay
+			if len(said) > 0 {
+				in[leftOut] = slices.Sorted(maps.Keys(said))
+			}
 			if len(stay) == 0 {
 				in[whole] = true
 			}

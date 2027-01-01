@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/verification/model"
 )
 
@@ -25,7 +26,7 @@ func (w *waited) add(by *waited) {
 
 // waitedIn is what the function, or one that its calls lead to, may wait for.
 func (c *Code) waitedIn(ctx context.Context, ask Ask, of named) (*waited, error) {
-	waiting, err := made(ctx, c, c.waiting, "", func() (*waitsRow, error) { return c.whereWaits(ctx, ask) })
+	waiting, err := made(ctx, c, c.waiting, "", func(ctx context.Context) (*waitsRow, error) { return c.whereWaits(ctx, ask) })
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +45,7 @@ func (c *Code) waitedIn(ctx context.Context, ask Ask, of named) (*waited, error)
 }
 
 func (c *Code) belowOf(ctx context.Context, ask Ask, of named) (*belowRow, error) {
-	return made(ctx, c, c.below, of.key(), func() (*belowRow, error) {
+	return made(ctx, c, c.below, of.key(), func(ctx context.Context) (*belowRow, error) {
 		var data struct {
 			Functions list[belowRow] `json:"functions"`
 		}
@@ -136,7 +137,7 @@ type meanwhile struct {
 }
 
 func (c *Code) whileHad(ctx context.Context, ask Ask, id string) (*meanwhile, error) {
-	return made(ctx, c, c.meanwhiles, id, func() (*meanwhile, error) {
+	return made(ctx, c, c.meanwhiles, id, func(ctx context.Context) (*meanwhile, error) {
 		out := &meanwhile{waited: waited{objects: map[string]bool{}}}
 		all, err := c.syncObjects(ctx, ask)
 		if err != nil {
@@ -259,43 +260,106 @@ type back struct {
 	functions, objects map[string]bool
 }
 
-// backTo goes from the object back, for few lead to one, and one that leads anywhere leads to nearly all.
-func (c *Code) backTo(ctx context.Context, ask Ask, id string) (*back, error) {
-	return made(ctx, c, c.backs, id, func() (*back, error) {
+// backTo goes from the object back, for few lead to one, and one that leads anywhere leads to nearly all. It is done in rounds: what a
+// round needs of the code is asked side by side, and what it finds is taken up one after the other. A round only adds, so what is there
+// when one adds nothing is the same in whatever order they are looked at.
+func (c *Code) backTo(ctx context.Context, many *many, ask Ask, id string) (*back, error) {
+	return made(ctx, c, c.backs, id, func(ctx context.Context) (*back, error) {
 		all, err := c.syncObjects(ctx, ask)
 		if err != nil {
 			return nil, err
 		}
 		out := &back{map[string]bool{}, map[string]bool{}}
-		if err := c.leadingTo(ctx, ask, id, out); err != nil {
+		if err := c.leadingTo(ctx, many, ask, []string{id}, out); err != nil {
 			return nil, err
 		}
 		for more := true; more; {
-			more = false
-			for _, o := range slices.Sorted(maps.Keys(all)) {
-				if out.objects[o] {
-					continue
+			rest := slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(o string) bool { return out.objects[o] })
+			may, err := together(ctx, many, "who acts on a lock", unitsOf(rest), func(ctx context.Context, ask Ask, i int) (bool, error) {
+				return c.mayLead(ctx, ask, all[rest[i]].writers, out.functions)
+			})
+			if err != nil {
+				return nil, err
+			}
+			var near []string
+			for i, o := range rest {
+				if may[i] {
+					near = append(near, o)
 				}
-				if near, err := c.mayLead(ctx, ask, all[o].writers, out.functions); err != nil {
-					return nil, err
-				} else if !near {
-					continue
-				}
+			}
+			if err := c.aheadOf(ctx, many, near, all); err != nil {
+				return nil, err
+			}
+			var led []string
+			for _, o := range near {
 				had, err := c.whileHad(ctx, ask, o)
 				if err != nil {
 					return nil, err
 				}
-				if !slices.ContainsFunc(had.calls, func(f named) bool { return out.functions[f.key()] }) && !shares(had.objects, out.objects) {
-					continue
+				if slices.ContainsFunc(had.calls, func(f named) bool { return out.functions[f.key()] }) || shares(had.objects, out.objects) {
+					led = append(led, o)
 				}
-				if err := c.leadingTo(ctx, ask, o, out); err != nil {
-					return nil, err
+			}
+			more = len(led) > 0
+			c.mu.Lock()
+			for _, o := range led { // whatever leads to a wait for that one leads to one for this
+				if known := c.ledBack[o]; known != nil && !out.objects[o] {
+					maps.Copy(out.functions, known.functions)
+					maps.Copy(out.objects, known.objects)
+					restsOnOthers(ctx, c.backs[o].rests.all())
 				}
-				more = true
+			}
+			c.mu.Unlock()
+			led = slices.DeleteFunc(led, func(o string) bool { return out.objects[o] })
+			if err := c.leadingTo(ctx, many, ask, led, out); err != nil {
+				return nil, err
 			}
 		}
+		c.mu.Lock()
+		c.ledBack[id] = out
+		c.mu.Unlock()
 		return out, nil
 	})
+}
+
+// aheadOf asks for what is done while each of the objects is had, before it is needed: first for the functions that act on them, which are most
+// of it and shared among them, then for the rest.
+func (c *Code) aheadOf(ctx context.Context, many *many, objects []string, all map[string]*touchers) error {
+	var by []named
+	seen := map[string]bool{}
+	for _, o := range objects {
+		c.mu.Lock()
+		known := c.meanwhiles[o] != nil
+		c.mu.Unlock()
+		if known {
+			continue
+		}
+		for _, t := range all[o].writers {
+			if !seen[t.Owner.key()] {
+				seen[t.Owner.key()] = true
+				by = append(by, t.Owner)
+			}
+		}
+	}
+	if err := many.each(aheadOfNeed(ctx), "functions that act on a lock", by, func(ctx context.Context, ask Ask, f named) error {
+		_, err := c.function(ctx, ask, f)
+		return err
+	}); err != nil {
+		return err
+	}
+	_, err := together(aheadOfNeed(ctx), many, "what is done while a lock is had", unitsOf(objects), func(ctx context.Context, ask Ask, i int) (bool, error) {
+		_, err := c.whileHad(ctx, ask, objects[i])
+		return err == nil, ctx.Err() // what is wrong with one is said where it is needed
+	})
+	return err
+}
+
+func unitsOf(names []string) []capacity.Unit {
+	units := make([]capacity.Unit, len(names))
+	for i, name := range names {
+		units[i].Name = name
+	}
+	return units
 }
 
 // mayLead says whether one of those who act on an object, or a caller that may be left with it, is among the functions. Where none is,
@@ -346,39 +410,101 @@ func shares(a, b map[string]bool) bool {
 	return false
 }
 
-// leadingTo adds the object and the functions that lead to one that takes it. The graph goes from an entry to nobody who calls it, so
-// from one that takes the object its callers are asked for too.
-func (c *Code) leadingTo(ctx context.Context, ask Ask, id string, out *back) error {
-	out.objects[id] = true
-	had, err := c.whileHad(ctx, ask, id)
-	if err != nil {
+// leadingTo adds the objects and the functions that lead to one that takes one of them. The graph goes from an entry to nobody who calls it, so
+// from one that takes an object its callers are asked for too. Whoever leads to a function that is there already is there too.
+func (c *Code) leadingTo(ctx context.Context, many *many, ask Ask, objects []string, out *back) error {
+	var from []named
+	seen := map[string]bool{}
+	add := func(f named) {
+		if key := f.key(); !seen[key] && !out.functions[key] {
+			seen[key] = true
+			from = append(from, f)
+		}
+	}
+	var takers []named
+	for _, id := range objects {
+		out.objects[id] = true
+		had, err := c.whileHad(ctx, ask, id)
+		if err != nil {
+			return err
+		}
+		takers = append(takers, had.takers...)
+	}
+	if err := many.each(aheadOfNeed(ctx), "callers of those who take a lock", slices.Clone(takers), func(ctx context.Context, ask Ask, f named) error {
+		_, err := c.callersOf(ctx, ask, f)
+		return err
+	}); err != nil {
 		return err
 	}
-	for _, f := range had.takers {
+	for _, f := range takers {
 		callers, err := c.callersOf(ctx, ask, f)
 		if err != nil {
 			return err
 		}
-		from := []named{f}
+		add(f)
 		for _, by := range callers.Callers.Rows {
-			from = append(from, by.Owner)
-		}
-		for i, g := range from {
-			if i > 0 && out.functions[g.key()] {
-				continue
-			}
-			leading, err := c.leading(ctx, ask, g, true)
-			if err != nil {
-				return err
-			}
-			for key := range leading {
-				if key != anyFunction {
-					out.functions[key] = true
-				}
-			}
+			add(by.Owner)
 		}
 	}
+	all, err := c.leadingToAny(ctx, ask, from)
+	if err != nil {
+		return err
+	}
+	delete(all, anyFunction)
+	maps.Copy(out.functions, all)
 	return nil
+}
+
+// leadingToAny are the functions, by their keys, that lead to one of these by their calls, and these: leading of all of them in one
+// question, for what leads to one of many leads mostly to the others too. anyFunction is among them where these are not all.
+func (c *Code) leadingToAny(ctx context.Context, ask Ask, of []named) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(of) == 0 {
+		return out, nil
+	}
+	var keys []string
+	for _, f := range of {
+		if f.Key == "" { // code that is here and that nothing tells from another of its name, or a library's
+			return c.leadingToEach(ctx, ask, of)
+		}
+		keys = append(keys, f.Key)
+	}
+	var data struct {
+		Functions list[struct {
+			named
+			Kind string `json:"kind"`
+		}] `json:"functions"`
+	}
+	if err := read(ctx, ask, "leadingToAny", map[string]any{"keys": keys}, &data); err != nil {
+		return nil, fmt.Errorf("what leads to %d functions: %w", len(of), err)
+	}
+	all := data.Functions.Complete
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, f := range data.Functions.Rows {
+		out[f.key()], c.names[f.key()] = true, f.named
+		if ofObject(f.Kind) {
+			c.ofObject[f.key()] = true
+		}
+		all = all && (f.Key != "" || f.Place == "")
+	}
+	out[anyFunction] = !all
+	return out, nil
+}
+
+// leadingToEach is leadingToAny with a question for each.
+func (c *Code) leadingToEach(ctx context.Context, ask Ask, of []named) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, f := range of {
+		leading, err := c.leading(ctx, ask, f, true)
+		if err != nil {
+			return nil, err
+		}
+		unsure := out[anyFunction] || leading[anyFunction]
+		maps.Copy(out, leading)
+		out[anyFunction] = unsure
+	}
+	return out, nil
 }
 
 // apart are the steps to which no way that is known in the function leads: what an actor has there is not known, so it may be
@@ -405,8 +531,8 @@ func (f *function) apart() (out []at) {
 
 // comesBack says of a call that is made while the object is had whether it may lead to a wait for that object, over whoever has what is
 // waited for there; and where it does not, why it is not known, if it is not.
-func (c *Code) comesBack(ctx context.Context, ask Ask, to named, id string) (leads bool, why because, err error) {
-	back, err := c.backTo(ctx, ask, id)
+func (c *Code) comesBack(ctx context.Context, many *many, ask Ask, to named, id string) (leads bool, why because, err error) {
+	back, err := c.backTo(ctx, many, ask, id)
 	if err != nil {
 		return false, because{}, err
 	}
@@ -431,6 +557,14 @@ func (c *Code) comesBack(ctx context.Context, ask Ask, to named, id string) (lea
 			return false, because{}, err
 		}
 		all := &waited{objects: maps.Clone(had.objects), other: had.other, open: had.open}
+		if !all.open && !all.other {
+			if err := many.each(aheadOfNeed(ctx), "what may be waited for while a lock is had", had.calls, func(ctx context.Context, ask Ask, f named) error {
+				_, err := c.waitedIn(ctx, ask, f)
+				return err
+			}); err != nil {
+				return false, because{}, err
+			}
+		}
 		for _, f := range had.calls {
 			if all.open || all.other {
 				break

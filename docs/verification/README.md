@@ -16,7 +16,7 @@ A result is the solver's answer about a model of the code. It is not a statement
 
 | Word | Meaning |
 |---|---|
-| **rule** | One statement about code that should be true. There are 273 |
+| **rule** | One statement about code that should be true. There are 274 |
 | **category** | A group of rules about one area, such as "At the same time" for locks, tasks and channels. There are 9 |
 | **target** | A class of things that a rule is about, such as a route, a table or a lock. There are 39 |
 | **location** | One spot in a repository where a rule applies |
@@ -109,9 +109,9 @@ The same run also reports that both functions can return after a failed statemen
 
 ## What it covers today
 
-There are 273 rules. 207 have a rule file whose models a solver decides, 10 are built into the program, and 56 are answered by the graph only: they list facts for a reader and give no result.
+There are 274 rules. 206 have a rule file whose models a solver decides, 10 are built into the program, and 58 are answered by the graph only: they list facts for a reader and give no result.
 
-**Not all of them run here.** 15 rule files choose their locations by what a library call is to security, and Scrinia has no table of that. The graph refuses them: 14 solver rules and one graph rule. The built-in rule 63 is not asked for the same reason. That leaves 202 rules that a solver decides and 55 that the graph answers. [running.md](running.md#what-needs-the-table-of-call-roles) lists them.
+**Not all of them run here.** 14 rule files choose their locations by what a library call is to security, and Scrinia has no table of that. The graph refuses them: 13 solver rules and one graph rule. The built-in rule 63 is not asked for the same reason. That leaves 202 rules that a solver decides and 57 that the graph answers. [running.md](running.md#what-needs-the-table-of-call-roles) lists them.
 
 Results need reading. A Broken is a location to look at, not yet a confirmed bug, and a Safe if can hide a real problem. [How far to trust it today](results.md#how-far-to-trust-it-today) has the numbers.
 
@@ -119,7 +119,7 @@ Results need reading. A Broken is a location to look at, not yet a confirmed bug
 
 | Page | Read it to |
 |---|---|
-| [catalog.md](catalog.md) | find a rule: all 273, by category |
+| [catalog.md](catalog.md) | find a rule: all 274, by category |
 | [running.md](running.md) | run the program: commands, flags, solvers, exit status |
 | [results.md](results.md) | understand a result, and how far to trust it |
 | [rules.md](rules.md) | read, adapt or write a rule file |

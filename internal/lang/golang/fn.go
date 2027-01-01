@@ -93,7 +93,7 @@ func (f *fn) overBudget(ast.Node) bool { return f.fuse.Over(f.b.NumOps(), f.t.ru
 // (translate.AbsentBody, anchored on Go's construct row D14), counted in st. Its exit is Open: nothing translated
 // shows whether the function returns.
 func (t *unitTrans) absentBody(n ast.Node, st *stats) (*model.Body, error) {
-	body, err := translate.AbsentBody(ID, rowByNo(rD14), t.offset(n.Pos()), t.offset(n.End()),
+	body, err := translate.AbsentBody(ID, rowByNo(rD14), t.offset(n.Pos()), t.offset(t.end(n)),
 		model.ProvOpen(model.BasisSyntax, model.ReasonBudget))
 	if err != nil {
 		return nil, err
@@ -106,7 +106,7 @@ func (f *fn) site(n ast.Node) model.Site {
 	if n == nil {
 		return model.Site{}
 	}
-	return f.b.Site(f.t.offset(n.Pos()), f.t.offset(n.End()))
+	return f.b.Site(f.t.offset(n.Pos()), f.t.offset(f.t.end(n)))
 }
 
 // typ maps a type for an op: untyped constants take their default type; an unknown type is unresolved.

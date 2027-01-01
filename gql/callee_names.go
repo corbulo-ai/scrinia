@@ -131,6 +131,23 @@ func boundTo(name string) map[string]any {
 		"to": map[string]any{"kinds": []string{"callable"}, "in": map[string]any{"answer": name}}}
 }
 
+// calledThrough holds of a call that runs a callable of the answer name through a value made of it.
+func calledThrough(name string) map[string]any {
+	return map[string]any{"has": []any{map[string]any{"family": "creation-call", "adj": "in",
+		"to": map[string]any{"kinds": []string{"value"}, "has": []any{boundTo(name)}}}}}
+}
+
+// ranByLibrary are the families of the rows from a library call to a function of the program that it runs before it returns: one that it is
+// given (run-by), and a method of a value that it prints (printed). Such a function is a callee of the call (memgraph/queries/callees.json),
+// so the calls of a callee are found by these too. The attribute callee leaves them out: the roles of their arguments are not the call's.
+var ranByLibrary = []string{"run-by", "printed"}
+
+// ranThrough holds of a call that runs a callable of the answer name by a row of family.
+func ranThrough(name, family string) map[string]any {
+	return map[string]any{"has": []any{map[string]any{"family": family, "adj": "out",
+		"to": map[string]any{"kinds": []string{"callable"}, "in": map[string]any{"answer": name}}}}}
+}
+
 // callOps are the operations that call.
 var callOps = []string{"Call", "OpaqueCall"}
 
@@ -140,12 +157,13 @@ func makesFunctionValue() map[string]any {
 	return map[string]any{"family": "link", "adj": "out", "edge": map[string]any{"kinds": callEdgeKinds, "auxAll": []string{"Creation"}}}
 }
 
-// givenOutside are the calls into code outside with an argument that is one of the functions called name, made a value there:
+// givenOutside are the calls into code outside with an argument that is a function, made a value there where that where says holds:
 // what such code does with it is not known. Code of the repository is followed to where it runs the value.
-func givenOutside(name map[string]any) map[string]any {
+func givenOutside(where map[string]any) map[string]any {
+	made := map[string]any{"kinds": []string{"value"}, "has": []any{makesFunctionValue()}}
+	maps.Copy(made, where)
 	return map[string]any{"kinds": []string{"value"}, "ops": callOps,
-		"has": []any{map[string]any{"family": "operand", "adj": "in",
-			"to": map[string]any{"kinds": []string{"value"}, "name": name, "has": []any{makesFunctionValue()}}}},
+		"has": []any{map[string]any{"family": "operand", "adj": "in", "to": made}},
 		"hasNot": []any{map[string]any{"family": "link", "adj": "out", "edge": map[string]any{"kinds": callEdgeKinds, "auxNone": []string{"Creation"}},
 			"to": map[string]any{"kinds": []string{"callable"}, "repo": "yes"}}}}
 }
@@ -187,6 +205,7 @@ func (e *Engine) functionNames(ctx context.Context, xs []string) ([]string, []*o
 // functions named and may run another: it is no proof that one runs, and none that none does.
 type askedCall struct {
 	name map[string]any   // the callee name of every call that runs one, or may
+	fns  map[string]any   // the name of the functions themselves, and of the methods that a dispatch runs them by
 	may  []map[string]any // what a call that may run another too has: a relation each
 	// where set, the calls into code outside that are given one of the functions, and may run it
 	given []map[string]any
@@ -218,7 +237,7 @@ func (e *Engine) askedCall(ctx context.Context, xs []string) (askedCall, error) 
 	// it may run one of those asked: it runs a function of its own method's name
 	name := nameOf("callee", anyRegex(slices.Concat(fns, nodes)))
 	name["open"] = openFor(eachWithBases(fns), false)
-	out := askedCall{unknown: gaps, name: name, may: []map[string]any{
+	out := askedCall{unknown: gaps, name: name, fns: nameOf("callable", anyRegex(slices.Concat(fns, nodes))), may: []map[string]any{
 		{"family": "creation-call", "adj": "in", "to": made}, {"family": "callee-value", "adj": "out", "to": made}}}
 	// a dispatch named by the name asked, which no function has (an interface's method), is what is asked, whatever it runs
 	whole, err := e.interfaceMethods(ctx, fns)

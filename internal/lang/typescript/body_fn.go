@@ -21,7 +21,8 @@ type fn struct {
 	node     nid             // its function node (the program for a module init)
 	scope    int             // the scope it runs (its function context)
 	kind     model.CallableKind
-	result   bool // it returns a value (every callable but a constructor, a setter and a module init)
+	result   bool                                    // it returns a value (every callable but a constructor, a setter and a module init)
+	heldBy   map[translate.SymSpec]translate.SymSpec // the closure that a constant another module exports holds, by the constant (moduleMember)
 	locals   map[localKey]model.LocalIx
 	ltype    map[model.LocalIx]model.TypeIx
 	over     map[int]model.LocalIx        // a per-iteration copy of a for (let …) binding, while its body runs
@@ -41,9 +42,12 @@ type fn struct {
 	closures map[model.ValIx]int          // the closure each Closure op makes (contextual typing of its parameters)
 	reading  map[translate.SymSpec]bool   // the values whose declared types are being read (a type query cycle)
 	typing   map[int]bool                 // the bindings whose initialisers the static typer is typing (a cyclic initialiser)
+	expects  map[nid]model.TypeIx         // the types expected of the expressions asked for (expected)
 	sizes    map[model.TypeIx]int         // typeSize of the body's types (expansion)
 	fuse     lang.Fuse                    // the MaxOpsPerCallable fuse of the body
 	err      error
+	// evaluated are the values of the members of object literals, where the program has a database's generated client (keep)
+	evaluated map[nid]model.ValIx
 }
 
 // localKey names a local slot by what it holds: a binding of the file, the this or arguments of a function scope,

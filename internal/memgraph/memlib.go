@@ -54,7 +54,7 @@ func (r *run) libCellEdges(f fact) (made *Adj, keys []uint32) {
 			ks = append(ks, cc.add(from, FamLibCell, fn.value(mk.ref), aux, compl))
 		}
 		for _, mc := range r.cellsAtCall(fn, o, f.read) {
-			libraryWrites(fn, o, mk.ref, mc, add)
+			gr.libraryWrites(fn, o, mk.ref, mc, add)
 		}
 	}
 	cc.lib[key] = ks
@@ -73,8 +73,9 @@ func (gr *Graph) resultOf(f *fnInfo, i uint32) uint32 {
 // into what the call's result points at: the variable flag.Int returns the address of): the row's source
 // operand's value, or the call's value when it states no input (Aux AuxLibExternal when the row says the value comes
 // from outside the program). Exact when the operand's objects are the cell's (no open binding) and the row writes a
-// stated field path; a candidate otherwise (a write of the whole pointee, or of an operand that may hold the cell).
-func libraryWrites(f *fnInfo, o *objFn, c uint32, cell callCell, add func(from, aux uint32, compl model.Completeness)) {
+// stated field path; a candidate otherwise (a write of the whole pointee, or of an operand that may hold the cell). What a write of bytes
+// through an operand of unknown objects may hold is no cell an address is read from (C's vsnprintf(msg + len, …) writes no element of argv).
+func (gr *Graph) libraryWrites(f *fnInfo, o *objFn, c uint32, cell callCell, add func(from, aux uint32, compl model.Completeness)) {
 	x, b := f.x, f.b
 	l := &x.Library
 	lo, hi := cellbind.LibRows(x, c)
@@ -100,6 +101,9 @@ func libraryWrites(f *fnInfo, o *objFn, c uint32, cell callCell, add func(from, 
 			if cell.apart {
 				bs = slices.DeleteFunc(bs, func(b cellbind.Binding) bool { return b.Kind == cellbind.BindBelow })
 			}
+			if len(bs) == 0 && open && writesBytes(b, c, l.To[n]) && gr.readsAddress(cell.read) {
+				continue
+			}
 			if len(bs) == 0 && !open && (!cell.whole || !inPlace(x, a, cell.Set)) {
 				continue
 			}
@@ -114,6 +118,35 @@ func libraryWrites(f *fnInfo, o *objFn, c uint32, cell callCell, add func(from, 
 		}
 		add(from, libExternal(l, n)|columnWritten(f, c, l.To[n]), compl)
 	}
+}
+
+// writesBytes reports whether what operand slot of call op c of b points at is a byte: a C text or buffer.
+func writesBytes(b *model.Body, c, slot uint32) bool {
+	v, ok := b.CallOperand(model.OpIx(c), slot)
+	return ok && pointsAtByte(b, v)
+}
+
+// pointsAtByte reports whether value v of b is, by its type, a pointer to a byte.
+func pointsAtByte(b *model.Body, v model.Operand) bool {
+	if uint32(v) >= uint32(len(b.Ops.Type)) {
+		return false
+	}
+	t := &b.Types
+	if p := b.Ops.Type[v]; uint32(p) < uint32(len(t.Kind)) && t.Kind[p] == model.TypePointer {
+		e := t.Elem[p]
+		return uint32(e) < uint32(len(t.Kind)) && t.Kind[e] == model.TypeBasic && t.Bits[e] == 8
+	}
+	return false
+}
+
+// readsAddress reports whether the value that cell read read gives is an address by its type.
+func (gr *Graph) readsAddress(read uint32) bool {
+	f, i, ok := gr.opOf(read)
+	if !ok {
+		return false
+	}
+	t := f.b.Ops.Type[i]
+	return uint32(t) < uint32(len(f.b.Types.Kind)) && f.b.Types.Kind[t] == model.TypePointer
 }
 
 // otherField reports whether read is a library call's read of a declared cell for its own use (EndRead) other than cell.
@@ -762,6 +795,43 @@ func (gr *Graph) invokedMadeFrom(f *fnInfo, c, slot uint32, seen map[[2]uint32]b
 	if set, ok := cellbind.OriginSet(f.x, c, slot); ok {
 		gr.setCallables(f, set, seen, visit)
 	}
+	gr.constantFunctions(f, c, slot, visit)
+}
+
+// constantFunctions visits the function that operand slot of op c of f is, where it is read from a variable of a module that one operation
+// writes, with a function made there: const Row = () => …, handed to a library as Row. Its making is in the function that writes the
+// variable, so no set of f has it.
+func (gr *Graph) constantFunctions(f *fnInfo, c, slot uint32, visit func(g *fnInfo, made uint32)) {
+	v, held := f.b.CallOperand(model.OpIx(c), slot)
+	if !held || int(v) >= len(f.b.Ops.Kind) || f.b.Ops.Kind[v] != model.OpGlobalRead {
+		return
+	}
+	gr.Rev.Edges(f.value(uint32(v)), graphaccess.FamLink, func(k uint32) {
+		d := gr.Rev.To[k]
+		if gr.Rev.Kind[k] != model.EdgeVGlobalRead || gr.Kinds[d] != KindDecl {
+			return
+		}
+		writes, by := 0, uint32(0)
+		gr.Rev.Edges(d, graphaccess.FamLink, func(w uint32) {
+			if kind := gr.Rev.Kind[w]; kind == model.EdgeVGlobalWrite || kind == model.EdgeVGlobalInit {
+				writes, by = writes+1, gr.Rev.To[w]
+			}
+		})
+		wf, wi, ok := gr.opOf(by)
+		if writes != 1 || !ok || wf.absent || wf.b.Ops.Kind[wi] != model.OpGlobalWrite {
+			return
+		}
+		made, held := wf.b.CallOperand(model.OpIx(wi), 1)
+		if !held || int(made) >= len(wf.b.Ops.Kind) || wf.b.Ops.Kind[made] != model.OpClosure && wf.b.Ops.Kind[made] != model.OpFuncRef {
+			return
+		}
+		n := wf.value(uint32(made))
+		gr.Fwd.Edges(n, graphaccess.FamLink, func(k uint32) {
+			if t := gr.Fwd.To[k]; gr.Fwd.Kind[k] == model.EdgeKStatic && gr.Fwd.Aux[k]&model.AuxCreation != 0 && gr.Fn(t) {
+				visit(gr.fns[t], n)
+			}
+		})
+	})
 }
 
 // invokedRow is invokedMade for library row n of f (a callback, method, parameter or result row): the callables the

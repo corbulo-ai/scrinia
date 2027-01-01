@@ -139,6 +139,9 @@ func parse(document string, answer []byte) (*node, []answerError, error) {
 }
 
 func fill(schema *ast.Schema, n *node, ss ast.SelectionSet, data map[string]any) error {
+	if v, ok := data["assumedTotal"]; ok && n.typ == "Verdict" { // an answer has it unasked (gql: executor.object)
+		n.scalars["assumedTotal"] = v
+	}
 	for _, f := range gql.Fields(ss) {
 		key := f.Alias
 		if key == "" {

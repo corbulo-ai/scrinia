@@ -12,7 +12,7 @@
   "place": "owner.place",
   "functions": ["owner"],
   "counts": {
-    "deciding": { "members": {"readings": "owner.ops.rows"}, "but": [
+    "deciding": { "members": {"readings": "owner.tests.rows, owner.yesOrNo.rows, owner.stores.rows"}, "but": [
       {"field": "type", "notIn": ["Bool"], "with": {"field": "effect", "notIn": ["Store"], "with": {"field": "sub", "notIn": ["Eq", "Ne", "Lt", "Le", "Gt", "Ge", "LooseEq", "LooseNe"]}}},
       {"field": "operands.op.valueIdentity", "notAs": "of.valueIdentity", "with": {"field": "operands.op.operands.op.valueIdentity", "notAs": "of.valueIdentity", "with":
         {"field": "operands.op.operands.op.operands.op.valueIdentity", "notAs": "of.valueIdentity", "with": {"field": "operands.op.operands.op.operands.op.operands.op.valueIdentity", "notAs": "of.valueIdentity"}}}}

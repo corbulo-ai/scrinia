@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"sort"
+	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/store"
@@ -194,15 +195,20 @@ func (l *linker) methodPostings(scan *model.LinkScan) *model.MethodPostings {
 			}
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
+	// a function its bodies write to an interface's method: a candidate of that method's calls (memberValue)
+	for _, h := range l.memberValues {
+		r := row{key: memberValueKey(h.of.pkg, h.of.recv, h.of.name), match: h.of.name, pkg: h.of.pkg, typ: h.of.recv, resolved: true,
+			key2: h.to.key, decl: l.lk.unitID(h.to.unit), recv: h.to.recv, name: h.to.name}
+		rows = append(rows, r)
+	}
+	rows = stableSorted(rows, func(a, b *row) int {
 		if c := bytes.Compare(a.key[:], b.key[:]); c != 0 {
-			return c < 0
+			return c
 		}
-		if a.pkg != b.pkg {
-			return a.pkg < b.pkg
+		if c := strings.Compare(a.pkg, b.pkg); c != 0 {
+			return c
 		}
-		return a.typ < b.typ
+		return strings.Compare(a.typ, b.typ)
 	})
 	mp := &model.MethodPostings{}
 	in := model.NewInterner(&mp.Strings)

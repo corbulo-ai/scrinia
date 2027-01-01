@@ -1,6 +1,7 @@
 package bindings
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -8,8 +9,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/verification/model"
 )
 
@@ -112,7 +113,8 @@ func (c *chain) while(p *part, from *at, key string) {
 		c.meanwhile(p, nil, key, nil)
 		return
 	}
-	c.later(func(ctx context.Context) error {
+	id := c.states[key].ID
+	c.asking(p, func(ctx context.Context, ask Ask) { _, _ = c.code.givingBack(ctx, ask, p.function, id, key) }, func(ctx context.Context) error {
 		back, err := c.code.givingBack(ctx, c.ask, p.function, c.states[key].ID, key)
 		if err == nil {
 			c.meanwhile(p, from, key, back)
@@ -132,10 +134,10 @@ func (c *chain) meanwhile(p *part, from *at, key string, back map[at]string) {
 		if p.calls[at] == nil || st.Does != model.Enter {
 			continue
 		}
-		c.later(func(ctx context.Context) error {
+		n := next{do: func(ctx context.Context) error {
 			return c.into(p, at, func(i int, to named) (bool, error) {
 				if is := c.states[key]; is.Type == syncObject {
-					leads, why, err := c.code.comesBack(ctx, c.ask, to, is.ID)
+					leads, why, err := c.code.comesBack(ctx, c.many, c.ask, to, is.ID)
 					if why != (because{}) {
 						p.refuse(at, i, why)
 					}
@@ -147,7 +149,16 @@ func (c *chain) meanwhile(p *part, from *at, key string, back map[at]string) {
 				}
 				return err == nil && (by.other || len(by.objects) > 0), err
 			}, func(q *part) { c.while(q, nil, key) })
-		})
+		}}
+		if is := c.states[key]; is.Type == syncObject {
+			n.back = is.ID
+			for i, to := range p.calls[at].callees {
+				if p.calls[at].inside[i] {
+					n.to = append(n.to, to)
+				}
+			}
+		}
+		c.todo = append(c.todo, n)
 	}
 	if leaves && from != nil {
 		c.above(p, func(by into) {
@@ -156,6 +167,61 @@ func (c *chain) meanwhile(p *part, from *at, key string, back map[at]string) {
 			}
 		})
 	}
+}
+
+// comingBack asks side by side what the steps of a round ask of the calls that are made while an object is had: first what leads to each
+// of the objects, which all that is asked of one waits for. What is wrong with an answer is said where it is needed.
+func (c *chain) comingBack(ctx context.Context, round []next) error {
+	type asked struct {
+		to   named
+		back string
+	}
+	var objects []string
+	var calls []asked
+	for _, n := range round {
+		if n.back != "" && !slices.Contains(objects, n.back) {
+			objects = append(objects, n.back)
+		}
+		for _, to := range n.to {
+			calls = append(calls, asked{to, n.back})
+		}
+	}
+	if len(calls) < 2 {
+		return nil
+	}
+	slices.SortFunc(calls, func(a, b asked) int { return cmp.Or(cmp.Compare(a.to.key(), b.to.key()), cmp.Compare(a.back, b.back)) })
+	calls = slices.CompactFunc(calls, func(a, b asked) bool { return a.to.key() == b.to.key() && a.back == b.back })
+	c.code.mu.Lock()
+	known := maps.Clone(c.code.ledBack)
+	c.code.mu.Unlock()
+	if anew := slices.DeleteFunc(slices.Clone(objects), func(o string) bool { return known[o] != nil }); len(known) > 0 && len(anew) > 0 {
+		// It is no longer about one lock alone. Whoever leads to a wait for it waits for the others that were found with it, so these are
+		// asked about next, and one after the other each would take as long as all of them together.
+		for _, id := range slices.Sorted(maps.Keys(known)) {
+			for _, o := range slices.Sorted(maps.Keys(known[id].objects)) {
+				if known[o] == nil && !slices.Contains(objects, o) {
+					objects = append(objects, o)
+				}
+			}
+		}
+	}
+	for _, of := range [][]string{objects[:1], objects[1:]} { // the first alone: the others take from it what leads to them too
+		if _, err := together(aheadOfNeed(ctx), c.many, "what leads to a wait for a lock", unitsOf(of), func(ctx context.Context, ask Ask, i int) (bool, error) {
+			_, err := c.code.backTo(ctx, c.many, ask, of[i])
+			return err == nil, ctx.Err()
+		}); err != nil {
+			return err
+		}
+	}
+	units := make([]capacity.Unit, len(calls))
+	for i, of := range calls {
+		units[i].Name = of.to.Name
+	}
+	_, err := together(aheadOfNeed(ctx), c.many, "calls that are made while a lock is had", units, func(ctx context.Context, ask Ask, i int) (bool, error) {
+		_, _, err := c.code.comesBack(ctx, c.many, ask, calls[i].to, calls[i].back)
+		return err == nil, ctx.Err()
+	})
+	return err
 }
 
 func (c *chain) under(key, waited string) {
@@ -241,7 +307,7 @@ func (c *Code) givingBack(ctx context.Context, ask Ask, f *function, id, key str
 	out := map[at]string{}
 	for at, call := range f.calls {
 		if !call.whole || len(call.callees) != 1 || !call.inside[0] || call.begun ||
-			!slices.ContainsFunc(all[id].writers, func(t touch) bool { return t.Owner.key() == call.callees[0].key() }) {
+			!all[id].write[call.callees[0].key()] {
 			continue
 		}
 		g, err := c.function(ctx, ask, call.callees[0])
@@ -347,9 +413,9 @@ func (c *chain) fromTheStart(p *part, way map[string]bool) {
 			c.wantState(p, s)
 		}
 	}
-	c.later(func(ctx context.Context) error {
+	c.asking(p, func(ctx context.Context, ask Ask) { _, _ = c.code.callersOf(ctx, ask, p.row.named) }, func(ctx context.Context) error {
 		if way == nil && c.ways[p.row.key()] == nil { // for all of this round
-			ways, err := c.code.waysTo(ctx, c.ask, c.unreached)
+			ways, err := c.code.waysTo(ctx, c.many, c.unreached)
 			if err != nil {
 				return err
 			}
@@ -397,52 +463,48 @@ func (c *chain) fromTheStart(p *part, way map[string]bool) {
 }
 
 // waysTo are, for each of the functions, by its key, the calls on a way by which an entry comes to it; none where the graph knows no way,
-// or where the function is itself the entry. It is one question for all that nobody has asked for yet.
-func (c *Code) waysTo(ctx context.Context, ask Ask, of []named) (map[string]map[string]bool, error) {
-	out := map[string]map[string]bool{}
-	var anew []named
-	c.mu.Lock()
+// or where the function is itself the entry. Those that nobody has asked for yet are asked side by side.
+func (c *Code) waysTo(ctx context.Context, many *many, of []named) (map[string]map[string]bool, error) {
+	var each []named
+	seen := map[string]bool{}
 	for _, f := range of {
-		if way, there := c.reached[f.key()]; there {
-			out[f.key()] = way
-		} else if !slices.ContainsFunc(anew, func(g named) bool { return g.key() == f.key() }) {
-			anew = append(anew, f)
+		if !seen[f.key()] {
+			seen[f.key()] = true
+			each = append(each, f)
 		}
 	}
-	c.mu.Unlock()
-	if len(anew) == 0 {
-		return out, nil
+	units := make([]capacity.Unit, len(each))
+	for i, f := range each {
+		units[i].Name = f.Name
 	}
-	type reachedRow struct {
-		named
-		Reachable struct {
-			Path []struct {
-				ID string `json:"id"`
-			} `json:"path"`
-		} `json:"reachable"`
-	}
-	var given, asked strings.Builder
-	variables, data := map[string]string{}, map[string]struct {
-		list[reachedRow]
-	}{}
-	for i, f := range anew {
-		file, _, _ := strings.Cut(f.Place, ":")
-		fmt.Fprintf(&given, "$n%d: String! $f%d: String ", i, i)
-		fmt.Fprintf(&asked, "  a%d: functions(named: $n%d, in: $f%d, match: Exact, tests: true) { ...reached }\n", i, i, i)
-		variables[fmt.Sprint("n", i)] = f.Name
-		if file != "" {
-			variables[fmt.Sprint("f", i)] = file
-		}
-	}
-	text, err := json.Marshal(variables)
+	ways, err := together(ctx, many, "ways from an entry", units, func(ctx context.Context, ask Ask, i int) (map[string]bool, error) { return c.wayTo(ctx, ask, each[i]) })
 	if err != nil {
-		return nil, fmt.Errorf("asking for the ways from an entry: %w", err)
+		return nil, err
 	}
-	if err := answer(ctx, ask, "query reached("+given.String()+") {\n"+asked.String()+"}\n"+reachedFragment, "reached", text, &data); err != nil {
-		return nil, fmt.Errorf("by which way an entry comes to %d functions: %w", len(anew), err)
+	out := map[string]map[string]bool{}
+	for i, f := range each {
+		out[f.key()] = ways[i]
 	}
-	for i, f := range anew {
-		row, err := one(data[fmt.Sprint("a", i)].Rows, f, func(r *reachedRow) named { return r.named })
+	return out, nil
+}
+
+func (c *Code) wayTo(ctx context.Context, ask Ask, of named) (map[string]bool, error) {
+	return made(ctx, c, c.reached, of.key(), func(ctx context.Context) (map[string]bool, error) {
+		type reachedRow struct {
+			named
+			Reachable struct {
+				Path []struct {
+					ID string `json:"id"`
+				} `json:"path"`
+			} `json:"reachable"`
+		}
+		var data struct {
+			Functions list[reachedRow] `json:"functions"`
+		}
+		if err := read(ctx, ask, "reached", of.asked(), &data); err != nil {
+			return nil, fmt.Errorf("by which way an entry comes to %s: %w", of.Name, err)
+		}
+		row, err := one(data.Functions.Rows, of, func(r *reachedRow) named { return r.named })
 		if err != nil {
 			return nil, err
 		}
@@ -450,15 +512,9 @@ func (c *Code) waysTo(ctx context.Context, ask Ask, of []named) (map[string]map[
 		for _, o := range row.Reachable.Path {
 			way[o.ID] = true
 		}
-		out[f.key()] = way
-	}
-	c.mu.Lock()
-	maps.Copy(c.reached, out)
-	c.mu.Unlock()
-	return out, nil
+		return way, nil
+	})
 }
-
-const reachedFragment = `fragment reached on FunctionList { total complete rows(first: 100000) { name place stableKey reachable { path { id } } } }`
 
 // handover is a call by which a function gives another one to who runs it later.
 type handover struct {

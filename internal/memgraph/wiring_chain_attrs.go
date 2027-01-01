@@ -2,8 +2,11 @@ package memgraph
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
+	"github.com/corbulo-ai/scrinia/internal/query"
 )
 
 // chainFacts is what a route's chain as a whole is, apart from what each wrapped-by row says of its own item (a row
@@ -45,6 +48,32 @@ func init() {
 					for _, k := range slices.Sorted(slices.Values(f.keys)) {
 						visit(k)
 					}
+				}
+			},
+			Unknown: (*Graph).wiringUnknown},
+		// front, on a route: a text per function or library's thing that certainly runs in front of it, in the order it runs: the
+		// function's handle, the library's name, where it is put there, whether it can refuse (FrontRefuses) and where, parted by
+		// query.FrontPart
+		&heldAttr{Name: "front", Carriers: kinds(KindWiring), Has: (*Graph).wiringChained, Joined: true,
+			Keys: func(gr *Graph, n uint32, visit func(string)) {
+				x, ok := gr.wiringItem(n)
+				w := gr.wiring.rec
+				if !ok || int(x) >= len(w.Front) {
+					return
+				}
+				for k := w.Front[x].Off; k < w.Front[x].Off+w.Front[x].N; k++ {
+					handle := ""
+					text := func(s model.StrIx) string {
+						if s == model.NoStr {
+							return ""
+						}
+						return w.Strings.At(s)
+					}
+					if w.FrontFn[k] != model.NoIndex {
+						handle = gr.handle(w.FrontFn[k]).String()
+					}
+					visit(strings.Join([]string{strconv.Itoa(int(k - w.Front[x].Off)), handle, text(w.FrontName[k]), text(w.FrontAt[k]), w.FrontRefuse[k].String(),
+						text(w.FrontHow[k])}, query.FrontPart))
 				}
 			},
 			Unknown: (*Graph).wiringUnknown},

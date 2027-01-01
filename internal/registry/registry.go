@@ -5,10 +5,13 @@ package registry
 import (
 	stdcontext "context"
 	"fmt"
+	"github.com/corbulo-ai/scrinia/internal/catalog/spring"
 	osexec "os/exec"
 	"slices"
+	"strings"
 	gosync "sync"
 
+	"github.com/corbulo-ai/scrinia/internal/catalog/activerecord"
 	"github.com/corbulo-ai/scrinia/internal/catalog/addressbook"
 	"github.com/corbulo-ai/scrinia/internal/catalog/anchor"
 	"github.com/corbulo-ai/scrinia/internal/catalog/apscheduler"
@@ -19,6 +22,7 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/catalog/pyasyncio"
 	"github.com/corbulo-ai/scrinia/internal/catalog/pybuiltins"
 	"github.com/corbulo-ai/scrinia/internal/catalog/pyprocess"
+	"github.com/corbulo-ai/scrinia/internal/catalog/pysystem"
 	"github.com/corbulo-ai/scrinia/internal/catalog/pytesting"
 	"github.com/corbulo-ai/scrinia/internal/catalog/pythreading"
 	"github.com/corbulo-ai/scrinia/internal/catalog/pytransform"
@@ -31,6 +35,7 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/catalog/fastapi"
 	"github.com/corbulo-ai/scrinia/internal/catalog/flask"
 	"github.com/corbulo-ai/scrinia/internal/catalog/libc"
+	"github.com/corbulo-ai/scrinia/internal/catalog/starlette"
 
 	"github.com/corbulo-ai/scrinia/internal/catalog"
 	"github.com/corbulo-ai/scrinia/internal/catalog/asynq"
@@ -46,6 +51,7 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/catalog/cosmos"
 	"github.com/corbulo-ai/scrinia/internal/catalog/cron"
 	"github.com/corbulo-ai/scrinia/internal/catalog/docker"
+	"github.com/corbulo-ai/scrinia/internal/catalog/docstore"
 	"github.com/corbulo-ai/scrinia/internal/catalog/echo"
 	"github.com/corbulo-ai/scrinia/internal/catalog/env"
 	"github.com/corbulo-ai/scrinia/internal/catalog/envfile"
@@ -59,6 +65,8 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/catalog/godotenv"
 	"github.com/corbulo-ai/scrinia/internal/catalog/goredis"
 	"github.com/corbulo-ai/scrinia/internal/catalog/gorilla"
+	"github.com/corbulo-ai/scrinia/internal/catalog/grape"
+	"github.com/corbulo-ai/scrinia/internal/catalog/graphqlruby"
 	"github.com/corbulo-ai/scrinia/internal/catalog/grpc"
 	"github.com/corbulo-ai/scrinia/internal/catalog/hardhatdeploy"
 	"github.com/corbulo-ai/scrinia/internal/catalog/http"
@@ -66,7 +74,11 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/catalog/hunted"
 	"github.com/corbulo-ai/scrinia/internal/catalog/ignition"
 	"github.com/corbulo-ai/scrinia/internal/catalog/javaconc"
+	"github.com/corbulo-ai/scrinia/internal/catalog/javalib"
 	"github.com/corbulo-ai/scrinia/internal/catalog/javastd"
+	"github.com/corbulo-ai/scrinia/internal/catalog/javastore"
+	"github.com/corbulo-ai/scrinia/internal/catalog/javasystem"
+	"github.com/corbulo-ai/scrinia/internal/catalog/jaxrs"
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/axios"
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/bullmq"
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/config"
@@ -83,6 +95,7 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/nodecron"
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/orm"
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/playwright"
+	"github.com/corbulo-ai/scrinia/internal/catalog/js/programs"
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/query"
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/react"
 	"github.com/corbulo-ai/scrinia/internal/catalog/js/router"
@@ -96,6 +109,7 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/catalog/kubernetes"
 	"github.com/corbulo-ai/scrinia/internal/catalog/kvstore"
 	"github.com/corbulo-ai/scrinia/internal/catalog/lambda"
+	"github.com/corbulo-ai/scrinia/internal/catalog/logs"
 	"github.com/corbulo-ai/scrinia/internal/catalog/machinery"
 	makecat "github.com/corbulo-ai/scrinia/internal/catalog/make"
 	"github.com/corbulo-ai/scrinia/internal/catalog/nats"
@@ -109,15 +123,21 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/catalog/pqxx"
 	procfilerules "github.com/corbulo-ai/scrinia/internal/catalog/procfile"
 	"github.com/corbulo-ai/scrinia/internal/catalog/pubsub"
+	"github.com/corbulo-ai/scrinia/internal/catalog/querytext"
+	"github.com/corbulo-ai/scrinia/internal/catalog/rails"
+	"github.com/corbulo-ai/scrinia/internal/catalog/railsjobs"
 	"github.com/corbulo-ai/scrinia/internal/catalog/reflect"
 	"github.com/corbulo-ai/scrinia/internal/catalog/roles"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rubycore"
+	"github.com/corbulo-ai/scrinia/internal/catalog/rubysystem"
+	"github.com/corbulo-ai/scrinia/internal/catalog/runtimecode"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/actix"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/asyncrt"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/axum"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/diesel"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/logging"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/pgclient"
+	rustprograms "github.com/corbulo-ai/scrinia/internal/catalog/rust/programs"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/reqwest"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/rtesting"
 	"github.com/corbulo-ai/scrinia/internal/catalog/rust/rusqlite"
@@ -155,10 +175,12 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/lang/dockerfile"
 	"github.com/corbulo-ai/scrinia/internal/lang/dotenv"
 	"github.com/corbulo-ai/scrinia/internal/lang/golang"
+	gostd "github.com/corbulo-ai/scrinia/internal/lang/golang/stdlib"
 	langjava "github.com/corbulo-ai/scrinia/internal/lang/java"
 	"github.com/corbulo-ai/scrinia/internal/lang/java/javaemit"
 	"github.com/corbulo-ai/scrinia/internal/lang/jsonfile"
 	"github.com/corbulo-ai/scrinia/internal/lang/makefile"
+	"github.com/corbulo-ai/scrinia/internal/lang/prismafile"
 	"github.com/corbulo-ai/scrinia/internal/lang/procfile"
 	langpython "github.com/corbulo-ai/scrinia/internal/lang/python"
 	"github.com/corbulo-ai/scrinia/internal/lang/python/pyemit"
@@ -199,7 +221,11 @@ func buildLanguages() ([]lang.Language, error) {
 	if err != nil {
 		return nil, fmt.Errorf("go language: %w", err)
 	}
-	ts, err := typescript.New()
+	puts, err := typescriptPuts()
+	if err != nil {
+		return nil, fmt.Errorf("typescript language: %w", err)
+	}
+	ts, err := typescript.New(puts...)
 	if err != nil {
 		return nil, fmt.Errorf("typescript language: %w", err)
 	}
@@ -267,11 +293,40 @@ func buildFormats() ([]lang.Format, error) {
 	if err != nil {
 		return nil, fmt.Errorf("toml format: %w", err)
 	}
-	return []lang.Format{d, q, y, b, m, p, u, j, a, s}, nil // a script is last: of the names without an ending it takes those no other format does
+	ps, err := prismafile.New()
+	if err != nil {
+		return nil, fmt.Errorf("prisma schema format: %w", err)
+	}
+	return []lang.Format{d, q, ps, y, b, m, p, u, j, a, s}, nil // a script is last: of the names without an ending it takes those no other format does
 }
 
 // CommandOptions are the options a command gives a secret by: what a script's command is stored without, what the link stage copies none of, and what no answer shows.
 func CommandOptions() withheld.Options { return shell.Options }
+
+// ReadAt is what the library of the callee key names was read at: the library, "std" for Go's own, and the versions of it. "" for a callee
+// the catalogue has no versioned rule of, unless Go's library declares it: that is read whole at one version.
+func ReadAt() (func(key string) (library string, versions []string), error) {
+	cat, err := Catalogue()
+	if err != nil {
+		return nil, err
+	}
+	std, err := gostd.Load()
+	if err != nil {
+		return nil, fmt.Errorf("loading Go's library: %w", err)
+	}
+	ruled := cat.ReadAt()
+	return func(key string) (string, []string) {
+		if r, ok := ruled[key]; ok {
+			return r.Module, r.Versions
+		}
+		dir := strings.LastIndex(key, "/") + 1
+		name, _, _ := strings.Cut(key[dir:], ".")
+		if std.IsStd(key[:dir] + name) {
+			return catalog.StandardModule, []string{std.Header.Go}
+		}
+		return "", nil
+	}, nil
+}
 
 // ManagerFiles are the names of the files package managers read settings from, those of the manifests that state some beside their requirements, and
 // the settings an older index does not hold.
@@ -384,7 +439,7 @@ func solidityPackages() []*catalog.Package {
 // vocabulary, the direction of std's File effects, std's string conversions and its panic set, and reqwest's client.
 func rustPackages() []*catalog.Package {
 	return []*catalog.Package{actix.Package, axum.Package, stdsync.Package, stdtime.Package, tokio.Package, asyncrt.Package, logging.Package, rtesting.Package,
-		stdfs.Package, stdstring.Package, stdpanic.Package, reqwest.Package, rusqlite.Package, sqlx.Package, pgclient.Package, diesel.Package}
+		stdfs.Package, stdstring.Package, stdpanic.Package, reqwest.Package, rusqlite.Package, sqlx.Package, pgclient.Package, diesel.Package, rustprograms.Package, runtimecode.Rust}
 }
 
 // cFamilyPackages are C/C++'s catalogue packages (on the front-end kit): the C library (POSIX threads among it),
@@ -397,20 +452,27 @@ func cFamilyPackages() []*catalog.Package {
 // pythonPackages are Python's catalogue packages (on the front-end kit): its builtins, threading, queue and asyncio
 // modules and test frameworks, its process hooks (atexit, signal), Flask, FastAPI, Django's URL configuration, the
 // task queues and schedulers (Celery, RQ, Dramatiq, Huey, APScheduler, Temporal's Python SDK), the Requests HTTP
-// client, and the text transforms of paths, URLs and encodings (pytransform).
+// client, the text transforms of paths, URLs and encodings (pytransform), and what the standard library does with files, programs and the
+// network (pysystem).
 func pythonPackages() []*catalog.Package {
-	return []*catalog.Package{pybuiltins.Package, pythreading.Package, pyasyncio.Package, pytesting.Package, flask.Package, fastapi.Package, django.Package,
+	return []*catalog.Package{pybuiltins.Package, pythreading.Package, pyasyncio.Package, pytesting.Package, flask.Package, fastapi.Package, starlette.Package, django.Package,
 		celery.Package, pyprocess.Package, rq.Package, dramatiq.Package, huey.Package, apscheduler.Package, temporalio.Package,
-		requests.Package, dbapi.Package, pytransform.Package}
+		requests.Package, dbapi.Package, pytransform.Package, pysystem.Package, logs.Python, docstore.Python, runtimecode.Python}
 }
 
 // javaPackages are Java's catalogue packages (on the front-end kit): threads, executors, CompletableFuture, monitors
-// and locks; the collections', Optional's and String's values and the environment read.
-func javaPackages() []*catalog.Package { return []*catalog.Package{javaconc.Package, javastd.Package} }
+// and locks; the collections', Optional's and String's values and the environment read; what the JDK does with files and programs (javasystem).
+func javaPackages() []*catalog.Package {
+	return []*catalog.Package{javaconc.Package, javastd.Package, javalib.Package, logs.Java, javasystem.Package, spring.Package, jaxrs.Package, javastore.Package}
+}
 
 // rubyPackages are Ruby's catalogue packages (on the front-end kit): its core classes (threads, mutexes, queues,
-// the values of arrays, hashes and strings, the environment read) and Sinatra's modular routes.
-func rubyPackages() []*catalog.Package { return []*catalog.Package{rubycore.Package, sinatra.Package} }
+// the values of arrays, hashes and strings, the environment read), what its library does with files, programs and the network, Sinatra's modular routes, and the libraries whose
+// calls lang/ruby reads itself (web.go).
+func rubyPackages() []*catalog.Package {
+	return []*catalog.Package{rubycore.Package, sinatra.Package, logs.Ruby, docstore.Ruby, querytext.Ruby, grape.Package, rails.Package,
+		graphqlruby.Package, railsjobs.Package, activerecord.Package, rubysystem.Package}
+}
 
 // dataPackages are the document-kind and platform packages of the data-file formats (no language).
 func dataPackages() []*catalog.Package {
@@ -436,7 +498,7 @@ func goPackages() ([]*catalog.Package, error) {
 		env.Package, godotenv.Package, pgx.Package, testify.Package, sdk.Package, sync.Package, errgroup.Package, time.Package,
 		semaphore.Package, waits.Package, gorilla.Package, gin.Package, echo.Package, fiber.Package, httprouter.Package, tags.Package, container.Package,
 		context.Package, roles.Package, builtin.Package, cobra.Package, pflag.Package, viper.Package, urfavecli.Package, consensus.Package, cosmos.Package, kvstore.Package, cron.Package, grpc.Package, netrpc.Package, reflect.Package, neturl.Package, fmtrules.Package,
-		goredis.Package, nats.Package, asynq.Package, machinery.Package, pubsub.Package, lambda.Package, kafkago.Package}
+		goredis.Package, nats.Package, asynq.Package, machinery.Package, pubsub.Package, lambda.Package, kafkago.Package, logs.Go, docstore.Go, runtimecode.Go, querytext.Go}
 	return append([]*catalog.Package{std, p}, neverNil(hand)...), nil
 }
 
@@ -455,7 +517,7 @@ func typeScriptPackages() []*catalog.Package {
 	return []*catalog.Package{ecma.Package, web.Package, node.New(typescript.StandardModules()), react.Package, router.Package,
 		query.Package, zustand.Package, vitest.Package, jest.Package, testinglib.Package, playwright.Package, express.Package,
 		nestjs.Package, nextjs.Package, orm.Package, config.Package, axios.Package, dompurify.Package, nodecron.Package, bullmq.Package,
-		fastify.Package, koarouter.Package, kafkajs.Package, temporal.Package, sqldriver.Package}
+		fastify.Package, koarouter.Package, kafkajs.Package, temporal.Package, sqldriver.Package, logs.TypeScript, docstore.TypeScript, programs.Package, runtimecode.TypeScript}
 }
 
 // ClangLanguages is C/C++ on the front-end kit (one language, C and C++ its dialects), compiled by the given clang drivers with the code index's
@@ -500,7 +562,7 @@ func JavaLanguages(ctx stdcontext.Context, java, emitDir string) ([]lang.Languag
 	if err != nil {
 		return nil, err
 	}
-	l, err := langjava.New(em)
+	l, err := langjava.New(em, registers())
 	if err != nil {
 		return nil, fmt.Errorf("java language: %w", err)
 	}
@@ -562,6 +624,26 @@ func PythonLanguages(ctx stdcontext.Context, python string) ([]lang.Language, er
 	return []lang.Language{l}, nil
 }
 
+// typescriptPuts are the fields that the rules of npm packages say a call writes by their name (catalog Entry.Puts), which the
+// TypeScript front end reads as writes.
+func typescriptPuts() ([]typescript.Put, error) {
+	ps, err := Packages()
+	if err != nil {
+		return nil, err
+	}
+	var out []typescript.Put
+	for _, p := range ps {
+		for _, e := range p.Entries {
+			if module, ok := strings.CutPrefix(e.Callee.Pkg, "npm:"); ok {
+				for _, x := range e.Puts {
+					out = append(out, typescript.Put{Module: module, Recv: e.Callee.Recv, Call: e.Callee.Name, Of: x.Of, Name: int(x.Name), Value: int(x.Value)})
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
 // pythonModulePaths are the arguments the Python catalogue packages' rules name as modules (catalog
 // Entry.ModulePaths), which the Python front end makes module objects where it resolves the module.
 func pythonModulePaths() []langpython.ModulePath {
@@ -584,4 +666,13 @@ func pythonModulePaths() []langpython.ModulePath {
 func PythonLibraryManifests() (ecosystem string, manifest func(p string) bool, view func(p string, raw []byte) []byte) {
 	py := &langpython.Language{}
 	return py.LibraryEcosystem(), func(p string) bool { return slices.Contains(py.Manifests([]string{p}), p) }, langpython.PlanView
+}
+
+// registers is what the Java front end reads of a program's classes for the rules of libraries.
+func registers() langjava.Registers {
+	r, rest := spring.Registers(), jaxrs.Registers()
+	r.Annotations, r.Callbacks = append(r.Annotations, rest.Annotations...), append(r.Callbacks, rest.Callbacks...)
+	r.Locator, r.Entity, r.Injected = rest.Locator, rest.Entity, rest.Injected
+	r.Repositories = javastore.Repositories()
+	return r
 }

@@ -60,7 +60,8 @@ func buildGo(t *testing.T, folders ...string) {
 			to := lasts{t}.TempDir()
 			ok(t, b.write(to, string(calls), all, way.goesOn))
 			b.in[way], b.of[way] = to, filepath.Join(to, "calls")
-			build := exec.CommandContext(t.Context(), "go", "test", "-c", "-vet=off", "-o", b.of[way], ".")
+			// its panics are read by the file's place: not as a GOFLAGS with -trimpath would have it
+			build := exec.CommandContext(t.Context(), "go", "test", "-c", "-trimpath=false", "-vet=off", "-o", b.of[way], ".")
 			build.Dir, build.Env = to, append(os.Environ(), "GOWORK=off")
 			if way.architecture != "" {
 				build.Env = append(build.Env, "GOARCH="+way.architecture, "CGO_ENABLED=0")

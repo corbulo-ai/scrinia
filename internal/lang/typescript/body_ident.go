@@ -41,7 +41,7 @@ func (f *fn) ident(n nid) model.ValIx {
 	if rf.dynamic {
 		p = syntaxOpen(model.ReasonDynamicName) // a direct eval or a with may bind the name at run time
 	}
-	pl := f.placeOf(rf.binding)
+	pl := f.readPlace(rf.binding)
 	switch pl.kind {
 	case plLocal, plCapture:
 		if f.m.objectless(rf.binding) {

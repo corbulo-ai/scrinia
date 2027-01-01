@@ -33,6 +33,7 @@ func TestServe(t *testing.T) {
 		with("ask", "-in", "api", `{ nothing }`),
 		with("ask", "-in", "api", "-graph", "7", callers),
 		with("code", "-in", "api", "main.go:12"),
+		with("ask", "-json", "-in", "api", "-limit", "1ns", `{ functions { total complete rows { name } } }`),
 	}
 	ask := func() (all []answer) {
 		for _, a := range asks {

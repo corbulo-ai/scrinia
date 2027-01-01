@@ -305,7 +305,11 @@ func (gr *Graph) localParamRows(rows *[]row) {
 // paramDeclRow appends the FamParamDecl row of parameter declaration n (facts p, flags fl) of callable c: from the
 // Param op of its position (the receiver's op for a receiver); a parameter no position binds has none.
 func (gr *Graph) paramDeclRow(c, n uint32, p *paramFact, fl model.DeclFlags, rows *[]row) {
-	if int(c) >= len(gr.fns) || gr.fns[c] == nil || fl&model.DeclSignatureOnly != 0 {
+	if int(c) >= len(gr.fns) || gr.fns[c] == nil {
+		return
+	}
+	if fl&model.DeclSignatureOnly != 0 {
+		gr.fns[c].unplacedParam(p)
 		return
 	}
 	f := gr.fns[c]

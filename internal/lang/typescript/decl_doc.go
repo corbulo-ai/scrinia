@@ -32,11 +32,16 @@ func (s *syntax) docComment(n nid) nid {
 	if p == noNode {
 		return noNode
 	}
-	prev := noNode
-	for c := s.first[p]; c != noNode && c != n; c = s.next[c] {
-		prev = c
+	// The nodes are numbered depth first: what stands before n is the last node of the sibling before it, or p.
+	prev := n - 1
+	for prev != p && s.parent[prev] != p {
+		s.siblingReads.Add(1)
+		prev = s.parent[prev]
 	}
-	if prev == noNode || s.k(prev) != "comment" || !strings.HasPrefix(s.text(prev), "/**") {
+	if prev == p {
+		return noNode
+	}
+	if s.k(prev) != "comment" || !strings.HasPrefix(s.text(prev), "/**") {
 		return noNode
 	}
 	if strings.TrimSpace(string(s.src[s.end[prev]:s.start[n]])) != "" {

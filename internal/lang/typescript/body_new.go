@@ -39,7 +39,7 @@ func (f *fn) classTarget(e nid) (classRef, bool) {
 			return classRef{}, false
 		}
 		bd := &f.m.b.binds[rf.binding]
-		pl := f.placeOf(rf.binding)
+		pl := f.readPlace(rf.binding)
 		switch {
 		case pl.kind == plImport:
 			sym, p = pl.sym, pl.prov
@@ -57,7 +57,9 @@ func (f *fn) classTarget(e nid) (classRef, bool) {
 	case "member_expression":
 		var ok bool
 		if sym, p, ok = f.staticName(s.child(e, "object"), propName(s, e)); !ok {
-			return classRef{}, false
+			if sym, p, ok = f.loadedMember(s.child(e, "object"), propName(s, e)); !ok {
+				return classRef{}, false
+			}
 		}
 	default:
 		return classRef{}, false
@@ -91,6 +93,11 @@ func (f *fn) newExpr(n nid) model.ValIx {
 	f.g.st.call("constructor")
 	if c, ok := f.classTarget(ctorNode); ok {
 		f.kindRow(ctorNode)
+		if e := s.unwrapParens(ctorNode); s.k(e) == "member_expression" {
+			if _, _, ok := f.loadedMember(s.child(e, "object"), propName(s, e)); ok {
+				f.expr(s.child(e, "object")) // new (await import('m')).C(…): the module is loaded
+			}
+		}
 		if fc, rt, ok := f.functionNew(c, n); ok {
 			// a function another module declares to return an object, run by new: the function itself runs with a
 			// fresh object (of no class) as this, and the object it returns is the value of new

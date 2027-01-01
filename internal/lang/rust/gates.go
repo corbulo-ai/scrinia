@@ -25,11 +25,7 @@ func (w *walker) markGates(scope treesitter.Node) {
 	groups := map[[2]string][]entry{}
 	var order [][2]string
 	var attrs []treesitter.Node
-	for i := range scope.NamedChildCount() {
-		c, ok := scope.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, c := range scope.NamedChildren() {
 		if w.kind(c) == "attribute_item" {
 			attrs = append(attrs, c)
 			continue

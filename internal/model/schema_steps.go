@@ -72,13 +72,18 @@ type SchemaConstraintKind uint8
 
 // Schema constraint kinds.
 const (
-	ConstraintKindInvalid   SchemaConstraintKind = iota // zero value; never stored
-	ConstraintKindKey                                   // the fields identify a row (a primary key)
-	ConstraintKindUnique                                // no two rows hold the same values of the fields
-	ConstraintKindReference                             // the fields hold the values of RefFields of a row of RefCollection
-	ConstraintKindAllowed                               // the field holds one of Values only
-	ConstraintKindCheck                                 // a condition over the fields that rows must meet, not read further
-	ConstraintKindIndex                                 // an index over the fields (no constraint: StepAddIndex's fields)
+	ConstraintKindInvalid    SchemaConstraintKind = iota // zero value; never stored
+	ConstraintKindKey                                    // the fields identify a row (a primary key)
+	ConstraintKindUnique                                 // no two rows hold the same values of the fields
+	ConstraintKindReference                              // the fields hold the values of RefFields of a row of RefCollection
+	ConstraintKindAllowed                                // the field holds one of Values only
+	ConstraintKindCheck                                  // a condition over the fields that rows must meet, not read further: Condition is its text
+	ConstraintKindIndex                                  // an index over the fields (no constraint: StepAddIndex's fields)
+	ConstraintKindFilled                                 // each of the fields holds a value (a check; a field's own NOT NULL is FieldRequired)
+	ConstraintKindExactlyOne                             // exactly one of the fields holds a value: the row is of one or of another
+	ConstraintKindAtLeastOne                             // one or more of the fields hold a value
+	ConstraintKindAtMostOne                              // none or one of the fields holds a value
+	ConstraintKindAllOrNone                              // all of the fields hold a value, or none
 )
 
 // RefAction is what a reference does to the referencing rows when the referenced row is deleted or its key changed.
@@ -102,6 +107,7 @@ const (
 	ConstraintPartial        ConstraintFlags = 1 << iota // unique among the rows a condition selects (a partial unique index)
 	ConstraintDeferrable                                 // checked at commit
 	ConstraintEnforcedByCode                             // enforced by the program's library (an ORM), not by the store
+	ConstraintNotValid                                   // rows that were there before it may not meet it (NOT VALID)
 )
 
 // SchemaSteps are the schema steps a file states, in its order: one row per step.
@@ -130,6 +136,8 @@ type SchemaConstraints struct {
 	OnUpdate      []RefAction            // ConstraintKindReference: on the referenced key's change
 	Values        []Span                 // ConstraintKindAllowed: the values allowed, a run of SchemaNames
 	Flags         []ConstraintFlags      // its properties
+	Condition     []StrIx                // a check's condition as written, a partial index's or unique constraint's condition on the rows; NoStr for none
+	Line          []uint32               // on which line of its statement it stands, the first being 0
 }
 
 // SchemaStepSpec is the builder input for one SchemaSteps row.
@@ -158,6 +166,8 @@ type SchemaConstraintSpec struct {
 	OnUpdate      RefAction            // ConstraintKindReference: on the referenced key's change
 	Values        []string             // ConstraintKindAllowed: the values allowed
 	Flags         ConstraintFlags      // the constraint's properties
+	Condition     string               // a check's condition, or that of a partial index; "" for none
+	Line          uint32               // on which line of its statement it stands, the first being 0
 }
 
 // AddSchemaStep appends a schema step (and its constraint).
@@ -188,6 +198,8 @@ func (b *FileBuilder) AddSchemaStep(s SchemaStepSpec) {
 		t.OnUpdate = append(t.OnUpdate, c.OnUpdate)
 		t.Values = append(t.Values, names(c.Values))
 		t.Flags = append(t.Flags, c.Flags)
+		t.Condition = append(t.Condition, str(c.Condition))
+		t.Line = append(t.Line, c.Line)
 	}
 	t := &b.f.Schema
 	t.Kind = append(t.Kind, s.Kind)

@@ -1,0 +1,11 @@
+# From which ways in does the program get to this, and which of them never make a given check?
+# words: who may access permission authorization ability policy check missing way in route mutation job handler before_action filter
+# read: `routes` are the requests that get to it, `transitiveCallers` whose `entry` has Registered the other ways in: a field of a query language, a job, a consumer, a command. `entries(kind: [RPC, Consumer])` has their names. A route's `middleware` runs before its handler: a check may stand there.
+# read: `cohorts`, of the functions that get to it, the ways in among them: `reached` makes the check itself or in what it calls, `none` never does, `incomplete` is not known.
+# trap: that a handler makes the check does not say that it makes it first, or on every way. Ask it from the handler: function(name: …) { function { then(callee: ["store.Remove"], before: {callee: ["os.Getenv"]}, claim: SomePath) { result path { place } } } }.
+# trap: a check that only the middleware makes leaves the handler under `none`: look at `middleware` too, and ask `cohorts` of those.
+# next: what gives an ability, in a policy of Ruby's declarative_policy: { functions(named: "enables update_item") { rows { name exits { rows { decidedBy { side condition { place source } } } } } } }
+{ function(name: "store.Remove") { function { name
+    routes { total complete rows(first: 500) { method path place handler { name place } middleware { name place } middlewareComplete } }
+    transitiveCallers { total complete rows(first: 2000) { name place entry }
+      cohorts(along: Calls, target: {callee: "os.Getenv"}) { key count exact rows(first: 200) { place name reached } } } } } }

@@ -22,10 +22,10 @@ type Interpreter struct {
 }
 
 // Versions are the Pythons the emitter and the construct table (lang/python's class list) are written for: their
-// parsers' node classes are the table's rows (3.11 adds TryStar, 3.12 TypeAlias), and the emitter reads their scopes
-// alike (3.12's inlined comprehensions and type parameter scopes, src/pyemit.py). A newer parser may hold classes no
+// parsers' node classes are the table's rows (3.11 adds TryStar, 3.12 TypeAlias, 3.14 TemplateStr and Interpolation), and the emitter reads their scopes
+// alike (3.12's inlined comprehensions and type parameter scopes, 3.14's annotation scopes, src/pyemit.py). A newer parser may hold classes no
 // row names, and is refused.
-var Versions = []string{"3.10", "3.11", "3.12", "3.13"}
+var Versions = []string{"3.10", "3.11", "3.12", "3.13", "3.14"}
 
 // New is interpreter path, its version read once: it must be one of Versions.
 func New(ctx context.Context, path string) (Interpreter, error) {

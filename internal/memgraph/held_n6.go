@@ -8,7 +8,8 @@ import (
 
 // The N6 held attributes, on wiring items (AcrossWiring, the stored form of an entry's route):
 // entryMethod, a route's RequestMethod; entryPath, its path without a method token, exactly as stored (a constant
-// path only: a path that is no constant is stored NoStr and has none).
+// path only: a path that is no constant is stored NoStr and has none); pathParts, the path of a registration that is no
+// constant, model.DynamicPart in the place of its parts that are none.
 func init() {
 	registerAttrs(
 		&heldAttr{Name: "entryMethod", Carriers: kinds(KindWiring), Vocab: enumVocab(model.RequestMethodValues()),
@@ -21,6 +22,12 @@ func init() {
 		&heldAttr{Name: "entryPath", Carriers: kinds(KindWiring), Keys: func(gr *Graph, n uint32, visit func(string)) {
 			if w, i, ok := gr.wiringOf(n); ok && w.Path[i] != model.NoStr {
 				visit(gr.fns[gr.Owner[n]].x.Strings.At(w.Path[i]))
+			}
+		}},
+		&heldAttr{Name: "pathParts", Carriers: kinds(KindWiring), Keys: func(gr *Graph, n uint32, visit func(string)) {
+			if w, i, ok := gr.wiringOf(n); ok && int(i) < len(w.PathParts) && w.PathParts[i] != model.NoStr {
+				text, _ := model.ResolveDynamic(gr.fns[gr.Owner[n]].x.Strings.At(w.PathParts[i]), nil)
+				visit(text)
 			}
 		}},
 	)

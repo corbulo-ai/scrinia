@@ -34,7 +34,12 @@ func (e *Engine) signatureFields(o *obj, n *query.Node) {
 				return nil, err
 			}
 			if family == "result" && attr(n, "resultsUnrecorded") == "yes" {
-				return nil, refuse("%s: a function value whose language declares its signature in its body: its result types are not recorded (its parameters are)", name)
+				o, err := e.signatureList(ctx, h, family)
+				if err != nil {
+					return nil, err
+				}
+				addGaps(o, []*obj{buildGap("NotBuilt", place(n), "a function value: the result types that its text declares are not recorded; the operations it returns have theirs: exits { rows { returned { type } } }")})
+				return o, nil
 			}
 			return e.signatureList(ctx, h, family)
 		}
@@ -49,7 +54,7 @@ func (e *Engine) signatureFields(o *obj, n *query.Node) {
 
 // signatureList is the follow of family (parameter, result) from function h, its rows in signature order: the
 // receiver first, then by position (a result by its slot, the order its declaration rows were held in).
-func (e *Engine) signatureList(ctx context.Context, h, family string) (any, error) {
+func (e *Engine) signatureList(ctx context.Context, h, family string) (*obj, error) {
 	r, err := relationRecipe(h, []typeRule{{family: family, adj: "out", to: []string{"decl", "value"}}}, false)
 	if err != nil {
 		return nil, err
@@ -122,6 +127,7 @@ func (e *Engine) arguments(ctx context.Context, n *query.Node) (any, error) {
 		a := newObj("Argument")
 		a.vals["position"], a.vals["form"], a.vals["keyword"] = j, "Positional", nil
 		a.vals["binds"], a.vals["exact"], a.vals["op"] = []*obj{}, false, (*obj)(nil)
+		a.vals["role"] = []string{}
 		args[j] = a
 	}
 	for _, f := range attrs(n, "argForm") {
@@ -156,10 +162,50 @@ func (e *Engine) arguments(ctx context.Context, n *query.Node) (any, error) {
 		a.vals["binds"] = append(a.vals["binds"].([]*obj), e.parameterRow(d, w))
 		candidate[ed.Slot] = candidate[ed.Slot] || ed.Form == "candidate"
 	}
+	if err := e.argumentRoles(ctx, n, args); err != nil {
+		return nil, err
+	}
 	for j, a := range args {
 		a.vals["exact"] = len(a.vals["binds"].([]*obj)) == 1 && !candidate[j]
 	}
 	return args, nil
+}
+
+// argumentRoles sets what each of call n's arguments args is to the effect of the call, by the rule that states its effect.
+func (e *Engine) argumentRoles(ctx context.Context, n *query.Node, args []*obj) error {
+	s, err := e.rn.run(ctx, recipe{{Do: doNeighbours, Starts: []string{n.Handle}, Family: "effect-operand", Dir: query.Forward}})
+	if err != nil {
+		return err
+	}
+	for _, ed := range s.Edges {
+		// a role past the call's own arguments is of an element of the last one, the list that holds the arguments of a variadic
+		// parameter (model.PackedSlot)
+		role, j := e.argumentRole(ed.Form), min(int(ed.Slot)-firstArgument, len(args)-1)
+		if role == "" || !ed.HasSlot || j < 0 {
+			continue
+		}
+		if of := args[j].vals["role"].([]string); !slices.Contains(of, role) {
+			args[j].vals["role"] = append(of, role)
+		}
+	}
+	return nil
+}
+
+// argumentRole is the ArgumentRole of a stored effect role; "" for one that is no part of what a call does beyond the program.
+func (e *Engine) argumentRole(form string) string {
+	role := strings.TrimPrefix(form, "Effect")
+	switch role {
+	case "TemplateText":
+		role = "Template"
+	case "QueryPart":
+		role = "Query"
+	}
+	for _, v := range e.schema.Types["ArgumentRole"].EnumValues {
+		if v.Name == role {
+			return role
+		}
+	}
+	return ""
 }
 
 // argumentValues sets the operation each of call n's arguments args passes: its RoleArg operands in slot order, the last ones where the

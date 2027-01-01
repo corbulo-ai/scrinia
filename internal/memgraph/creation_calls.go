@@ -13,7 +13,8 @@ import (
 //   - across functions, the reach run's stored answer to who calls a function through a value of it
 //     (model.ReachRecord Creations, CreationCalls, CallSites, Sites): on a creation every trajectory of whose value
 //     closed (CreationClosed) Exact when it names one call and ClosedSet when it names several, Open on one whose
-//     trajectories break. A generation without a reach record (the
+//     trajectories break; a call that reads its function from a field of an object that is not told apart is stored on
+//     neither side, and its rows are made where a question steps them (field_calls.go). A generation without a reach record (the
 //     reach run's own load) holds none of these: its JoinReach adds them once the record is stored.
 const FamCreationCall graphaccess.Family = 87
 

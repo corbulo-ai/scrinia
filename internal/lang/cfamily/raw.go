@@ -14,8 +14,16 @@ type unitDoc struct {
 	Errors   []Error   `json:"errors"`
 	Includes []Include `json:"includes"`
 	Absent   []Absent  `json:"absent"`
-	Fatal    bool      `json:"fatal"`
-	Files    []string  `json:"files"`
+	// Swallowed is text of a file that is in no declaration and holds a body: a function whose head clang did not read
+	Swallowed []Swallowed `json:"swallowed"`
+	Fatal     bool        `json:"fatal"`
+	Files     []string    `json:"files"`
+}
+
+// Swallowed is a run of a checkout file's text (unitDoc.Swallowed), as a node of class Lost.
+type Swallowed struct {
+	File string `json:"file"`
+	Text *Node  `json:"text"`
 }
 
 // Error is where clang reported an error in a checkout file (it recovered: the unit's tree was written).
@@ -86,6 +94,9 @@ type Decl struct {
 	Macro      string     `json:"macro"`
 	Invalid    bool       `json:"invalid"` // the declaration's types are not the source's (clang found it invalid, or it names such a declaration)
 	BadRef     bool       `json:"badref"`  // the body or initialiser names a declaration that is invalid
+	Parts      bool       `json:"parts"`   // it was read as C: a body whose unread parts are written in their places (Node.Lost, Node.Unknown), the rest of it the source's
+	Unread     int        `json:"unread"`  // how much of it is not known: a C declaration's Unknown, Lost and Guess; a C++ body given up counts as more than any
+	Varied     bool       `json:"-"`       // set by the language on a record: units read different members of it
 	ArmsDiffer bool       `json:"-"`       // set by the language: units select different arms of an #if inside it, or read different definitions of it
 	// TypeName is set by the language on a record: the name it is declared under (records.name)
 	TypeName    string       `json:"-"`
@@ -143,6 +154,8 @@ type Type struct {
 	Builtin  string  `json:"builtin"`
 	Const    bool    `json:"const"`
 	Dtor     bool    `json:"dtor"`
+	// Guess: it is made on the emitter's stand-in for a type nothing the unit read declares, or on clang's own
+	Guess bool `json:"guess"`
 }
 
 // Param is a function parameter.
@@ -232,30 +245,49 @@ type Var struct {
 	Dtor   *Ref   `json:"dtor"`
 	Ref    *Ref   `json:"ref"`
 	Init   *Node  `json:"init"`
+	// Lengths are, of an array whose length is computed as the declaration runs (C's int a[n]), the lengths, outermost first
+	// (nil: a constant, which the type has)
+	Lengths []*Node `json:"lengths"`
 }
 
 // Node is one node of clang's tree: its class, range, type, the declaration it names and its children.
 type Node struct {
-	C         string  `json:"c"`
-	S         uint32  `json:"s"`
-	E         uint32  `json:"e"`
-	T         *Type   `json:"t"`
-	Ref       *Ref    `json:"ref"`
-	Callee    *Ref    `json:"callee"`
-	Dtor      *Ref    `json:"dtor"`
-	Arrow     bool    `json:"arrow"`
-	Post      bool    `json:"post"` // a postfix increment or decrement
-	LV        bool    `json:"lv"`
-	Qualified bool    `json:"qualified"`
-	Op        string  `json:"op"`
-	Cast      string  `json:"cast"`
-	V         string  `json:"v"`       // a literal's or constant's value; a dependent name's identifier (t.v, T::v; '.'-joined for a designated initialiser's unresolved fields)
-	Invalid   bool    `json:"invalid"` // a sizeof or offsetof of a record clang found invalid: no value is written
-	Bases     int     `json:"bases"`   // an InitListExpr of a record with bases: how many of its first values initialise them
-	Vars      []Var   `json:"vars"`
-	N         []*Node `json:"n"`
-	Init      *Node   `json:"init"`
-	CondVar   *Node   `json:"condvar"`
+	C         string `json:"c"`
+	S         uint32 `json:"s"`
+	E         uint32 `json:"e"`
+	T         *Type  `json:"t"`
+	Ref       *Ref   `json:"ref"`
+	Callee    *Ref   `json:"callee"`
+	Dtor      *Ref   `json:"dtor"`
+	Arrow     bool   `json:"arrow"`
+	Post      bool   `json:"post"` // a postfix increment or decrement
+	LV        bool   `json:"lv"`
+	Qualified bool   `json:"qualified"`
+	Op        string `json:"op"`
+	Cast      string `json:"cast"`
+	V         string `json:"v"`       // a literal's or constant's value; a dependent name's identifier (t.v, T::v; '.'-joined for a designated initialiser's unresolved fields)
+	Invalid   bool   `json:"invalid"` // a sizeof or offsetof of a record clang found invalid: no value is written
+	Bases     int    `json:"bases"`   // an InitListExpr of a record with bases: how many of its first values initialise them
+	Vars      []Var  `json:"vars"`
+	// Array: a new of an array (C++), whose N are the length (nil: none is written), the initialiser where Filled, and what the allocator
+	// is given. Fixed: the length is known as it is compiled. Nullable: a length too large gives a null pointer, as the allocator throws nothing
+	Array    bool    `json:"array"`
+	Filled   bool    `json:"filled"`
+	Fixed    bool    `json:"fixed"`
+	Nullable bool    `json:"nullable"`
+	N        []*Node `json:"n"`
+	// Unknown: a name nothing the unit read declares, or whose declaration is invalid: nothing is known of it
+	Unknown bool `json:"unknown"`
+	// Lost: the node has text clang did not read (class Lost: it is nothing else). They are the functions and the
+	// variables that the text names, Sets on a variable it may set, and Members the members'. Calls: it holds a call;
+	// Through: one of a member, which no name of a function tells
+	Lost    []*Node  `json:"lost"`
+	Sets    bool     `json:"sets"`
+	Members []string `json:"members"`
+	Calls   bool     `json:"calls"`
+	Through bool     `json:"through"`
+	Init    *Node    `json:"init"`
+	CondVar *Node    `json:"condvar"`
 	// Consteval is an if consteval's kind (C++23: "plain" for if consteval, "negated" for if !consteval; "" for an
 	// if of a condition): it has no Cond, and a run of the program takes the branch outside constant evaluation
 	Consteval string    `json:"consteval"`

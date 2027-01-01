@@ -59,8 +59,9 @@ func decorCallsOf(out []byte) ([]decorCall, error) {
 // the file — a local binding's declaration (export function f, export { f as g }, export default f) or an anonymous
 // default's — a row on that declaration keyed by the export name, and on the closure a const binding holds for good
 // (export const GET = async () => …: the callable the export runs); a default of any other expression is the
-// binding default the module declares for it. A type-only entry and an entry re-exporting an import (another file's
-// declaration) have none; CommonJS exports have none.
+// binding default the module declares for it. What the file imports and exports again (import { f } from "m"; export { f }, export
+// default f) has the row on its import, whose target is what is exported; export { f } from "m" is an import declaration of its own
+// (ImportReExport) and has none. A type-only entry has none, nor have CommonJS exports.
 func (w *fragWriter) exportNames() {
 	m, s := w.m, w.m.s
 	type row struct {
@@ -69,7 +70,7 @@ func (w *fragWriter) exportNames() {
 	}
 	seen := map[row]bool{} // an overloaded function's signatures are entries of one binding: one row
 	for _, e := range m.es {
-		if e.typeOnly || e.fact >= 0 {
+		if e.typeOnly || e.fact >= 0 && e.local < 0 {
 			continue
 		}
 		d := -1
@@ -80,6 +81,10 @@ func (w *fragWriter) exportNames() {
 			}
 		case e.declNode != noNode:
 			d = m.declAt(e.declNode)
+		}
+		if d >= 0 && m.decls[d].kind == model.DeclImport && e.at != 0 {
+			w.fb.AddAttribute(model.DeclIx(d), model.AttributeExport, w.fb.String(e.name), model.NoStr, s.site(e.at))
+			continue
 		}
 		if d < 0 || m.decls[d].node == noNode {
 			continue

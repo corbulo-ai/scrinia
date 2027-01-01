@@ -71,7 +71,27 @@ func (c *Catalog) Named(callee Callee) Callee {
 	if len(c.published) == 0 || len(c.byCall[callee]) > 0 || len(c.sets[callee]) > 0 {
 		return callee
 	}
-	return c.Canonical(callee)
+	pub := c.Canonical(callee)
+	if own, ok := c.ownName(callee, pub); ok {
+		return own
+	}
+	return pub
+}
+
+// ownName is pub, a member of a class published as its module's default export, by the name the class has itself, where the rules name
+// it so alone: import Redis from "ioredis" and import { Redis } from "ioredis" are one class, and which of its two names it is
+// published under depends on the imports of the run.
+func (c *Catalog) ownName(callee, pub Callee) (Callee, bool) {
+	static := ""
+	recv, at := pub.Recv, callee.Recv
+	if r, ok := strings.CutPrefix(recv, "typeof "); ok {
+		static, recv, at = "typeof ", r, strings.TrimPrefix(at, "typeof ")
+	}
+	if recv != "default" || at == "" || at == "default" || len(c.byCall[pub]) > 0 || len(c.sets[pub]) > 0 {
+		return Callee{}, false
+	}
+	own := Callee{Pkg: pub.Pkg, Recv: static + at, Name: pub.Name}
+	return own, len(c.byCall[own]) > 0 || len(c.sets[own]) > 0
 }
 
 // statedBeyondSummaries reports whether a rule of callee comes from a package other than the run's summaries.

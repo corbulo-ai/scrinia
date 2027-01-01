@@ -86,7 +86,7 @@ func TestVerificationKinds(t *testing.T) {
 				rd := languageReader(t, name, a.Files)
 				ask := askerOf(t, rd)
 				calleesTogether(t.Context(), t, rd)
-				m, err := verification.ReadKinds(context.Background(), lim, ask)
+				m, err := verification.ReadKinds(context.Background(), lim, verification.Reading{}, ask)
 				require.NoError(t, err)
 				var got []string
 				mu.Lock()
@@ -154,7 +154,7 @@ func sameAlone(t *testing.T, lim *capacity.Limits, asker func(string) (verificat
 							want = append(want, plainCandidate(o))
 						}
 					}
-					alone, err := verification.ReadKind(context.Background(), lim, k.Name, of, asker)
+					alone, err := verification.ReadKind(context.Background(), lim, verification.Reading{}, k.Name, of, asker)
 					require.NoError(t, err, "%s %s", k.Name, of)
 					var got []verification.Candidate
 					for _, o := range alone.Groups[0].Kinds[0].Candidates {

@@ -27,7 +27,7 @@ static void finish(sqlite3 *db, const char *id) { // MAP built-text finish; func
     system(text);
 }
 
-static int first(const char *path) { // MAP program-end first; function first MISSED file first; bytes first; secret first; text-test first
+static int first(const char *path) { // MAP program-end first; function first; file first; secret first MISSED bytes first; text-test first
     char head[LIMIT];
     if (strncmp(path, "..", 2) == 0) {
         exit(1);

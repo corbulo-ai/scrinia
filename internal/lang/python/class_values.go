@@ -190,7 +190,7 @@ func (u *unit) mayDescribe(c *class, name string) bool {
 		return true
 	}
 	switch v.C {
-	case "Constant", "JoinedStr", "List", "Tuple", "Set", "Dict", "ListComp", "SetComp", "DictComp", "GeneratorExp", "Compare", "BinOp", "UnaryOp":
+	case "Constant", "JoinedStr", "TemplateStr", "List", "Tuple", "Set", "Dict", "ListComp", "SetComp", "DictComp", "GeneratorExp", "Compare", "BinOp", "UnaryOp":
 		return false
 	case "Call":
 		b := u.dotted(c.mod, nil, v.Node("func"))

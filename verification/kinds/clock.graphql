@@ -8,11 +8,11 @@ query readings($after: String, $in: String, $effects: [Effect!]) {
       owner {
         ...function
         callers { complete }
-        # A test, a yes or no, or a call of a store: what the reading may decide, with the values it is made of.
-        ops(op: [Operator, Call, OpaqueCall]) {
-          total complete
-          rows(first: 10000) { place type sub effect operands { op { valueIdentity operands { op { valueIdentity operands { op { valueIdentity operands { op { valueIdentity } } } } } } } } }
-        }
+        # A test, a yes or no, or a call of a store: what the reading may decide, with the values it is made of. Each is asked for by itself,
+        # for a function has many more operations than these.
+        tests: ops(op: [Operator, Call, OpaqueCall], operator: ["Eq", "Ne", "Lt", "Le", "Gt", "Ge", "LooseEq", "LooseNe"]) { ...deciding }
+        yesOrNo: ops(op: [Operator, Call, OpaqueCall], basic: ["Bool"]) { ...deciding }
+        stores: ops(op: [Operator, Call, OpaqueCall], effect: [Store]) { ...deciding }
       }
     }
   }
@@ -34,3 +34,8 @@ query handed($name: String = "", $in: String = "", $effects: [Effect!]) {
 }
 
 fragment function on Function { name place language fileClass reached testOnly }
+
+fragment deciding on OpList {
+  total complete
+  rows(first: 10000) { place type sub effect operands { op { valueIdentity operands { op { valueIdentity operands { op { valueIdentity operands { op { valueIdentity } } } } } } } } }
+}

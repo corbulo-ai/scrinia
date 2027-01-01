@@ -36,6 +36,9 @@ type Desc struct {
 	// KeptLane, when set, is a lane whose facts the held graph keeps from one question to the next (kept.go): the answer
 	// is the same, and what the lane reaches is followed once for all the questions. No lane of the starts (0: none).
 	KeptLane uint8
+	// Last are the lanes followed when nothing else is left to follow, and for as much work as the routes question may take
+	// (run_last.go): what the other lanes find is in the answer however long these go on. A tabulation follows them in turn.
+	Last []uint8
 	// Content declares a follow of what the starts hold (the text of a request, a taint) rather than of the start
 	// values themselves: a part read off a value holds what the value holds, so the type gate (typegate.go) does not
 	// cut a part of a basic type.
@@ -81,6 +84,10 @@ type Desc struct {
 	Claim        query.Claim
 	// Assume are the assumptions the verdict may rest on (query.Assumption), each stated on it where taken.
 	Assume []query.Assumption
+	// IfReturns: an unresolved verdict is asked again under AssumeCallsReturn (query.Verdict IfReturns).
+	IfReturns bool
+	// Here: a start whose claim only another module leaves open is in a group of its own (query.HereGroup).
+	Here bool
 	// StartArgument, when set, moves each start, a call, to the value it passes as argument n (0 the first; a
 	// receiver is no argument): the query is asked of that value. A start that is no call is refused; a call with
 	// fewer arguments is answered by a break of its own (reader.go withShort).
@@ -92,6 +99,10 @@ type Desc struct {
 	// RoleBase (a channel op's channel, an access's base) or RoleReceiver (a method call's receiver). A start with
 	// none is refused.
 	StartSubject bool
+	// StartFailing, when set, moves each start, an operation that may fail, to the value that decides whether it does
+	// (reader.go failingOf): a list's size, the value a method is taken of or called on, else what the operation acts on. A start whose
+	// failing value is not stored is answered by a break of its own (reader.go withShort).
+	StartFailing bool
 	// StartEntry, when set, moves each start, a callable with a body, to its entry: the start of its entry block
 	// (its first op, or the block when it holds none), where control flow enters it. A start with no body is refused.
 	StartEntry bool
@@ -111,6 +122,9 @@ type Desc struct {
 	// holds (an origins answer open at a node it reaches). One that records no break is the whole answer, the same
 	// as without the option.
 	StopAtBreak bool
+	// nearest (query.Written NearestWay) stops the traversal once every fact as few steps from the start as the first
+	// that named an end is expanded: the nearest ends are all named then.
+	nearest bool
 	// Contents, when set, makes the question one of what the objects at the ends hold as well: an answer says it is
 	// complete only where nothing may have changed them. Without it a complete answer states which values may arrive,
 	// and says nothing of what an object among them holds since it was made (memvariable.go).
@@ -297,6 +311,9 @@ type EndRule struct {
 	// MemberZero: the end holds only for a fact holding the followed value at a field of an object made with the
 	// zero value (InitZero) that none of the ops building it writes (memmember.go memberMade)
 	MemberZero bool
+	// Reference: the end says what a value itself is (an address, a made object, a zero value), so it does not hold for
+	// a fact asking what a pointer points at (memmember.go derefMember)
+	Reference bool
 	// LibraryInput: the end holds at no node of its own: it is the library call the forward follow of a written cell
 	// meets, given an object holding the cell, whose complete rule hands neither on (memlibgiven.go givenToLibrary).
 	// When is not read

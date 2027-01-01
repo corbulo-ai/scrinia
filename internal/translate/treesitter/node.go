@@ -1,6 +1,8 @@
 package treesitter
 
 import (
+	"fmt"
+
 	sitter "github.com/corbulo-ai/scrinia/internal/third_party/go-tree-sitter"
 )
 
@@ -35,6 +37,21 @@ func (n Node) End() uint32 { return uint32(n.n.EndByte()) }
 
 // ChildCount is the number of children, named and anonymous.
 func (n Node) ChildCount() int { return int(n.n.ChildCount()) }
+
+// Children are the node's children, named and anonymous, in order. To go through them all, ask for them all: Child counts from the first
+// each time.
+func (n Node) Children() []Node { return nodesOf(n.n.ChildValues(false)) }
+
+// NamedChildren are the node's named children in order (Children).
+func (n Node) NamedChildren() []Node { return nodesOf(n.n.ChildValues(true)) }
+
+func nodesOf(of []sitter.Node) []Node {
+	out := make([]Node, len(of))
+	for i, n := range of {
+		out[i] = Node{n: n}
+	}
+	return out
+}
 
 // Child returns child i (named or anonymous).
 func (n Node) Child(i int) (Node, bool) {
@@ -82,3 +99,60 @@ func (c *Cursor) Parent() bool { return c.c.GotoParent() }
 
 // Close frees the cursor.
 func (c *Cursor) Close() { c.c.Close() }
+
+// Columns are a tree's nodes copied out of the parser's memory (sitter.Columns), which outlive the tree; R is the caller's
+// name of a node.
+type Columns[R ~int32] = sitter.Columns[Kind, Field, R]
+
+// Flags of a node in Columns.
+const (
+	ColumnNamed    = sitter.ColumnNamed
+	ColumnExtra    = sitter.ColumnExtra
+	ColumnError    = sitter.ColumnError
+	ColumnMissing  = sitter.ColumnMissing
+	ColumnHasError = sitter.ColumnHasError
+)
+
+// CopyColumns are t's nodes in depth-first order.
+func CopyColumns[R ~int32](t *Tree) (*Columns[R], error) {
+	c, err := sitter.CopyColumns[Kind, Field, R](&t.root.n)
+	if err != nil {
+		return nil, fmt.Errorf("copying a tree of grammar %s: %w", t.g.name, err)
+	}
+	return c, nil
+}
+
+// Found is a node Select gives, with the kind of the innermost scope it is in (InScope: in one).
+type Found struct {
+	Node
+	Scope   Kind
+	InScope bool
+}
+
+// Select are, depth first, the nodes of t whose kind pick says true of by its name, and every ERROR and MISSING node, below
+// which it does not look. A node is in the scope of a kind that scope says true of when it begins before such a node's end, or
+// at it without going past it. It looks at every node in the parser's own memory: a cursor asked from Go takes several calls
+// for each.
+func (t *Tree) Select(pick, scope func(kind string) bool) []Found {
+	kinds := make([]uint8, 0, len(t.g.kinds))
+	for _, k := range t.g.kinds {
+		if k.ID == KindError {
+			continue // always given
+		}
+		for int(k.ID) >= len(kinds) {
+			kinds = append(kinds, 0)
+		}
+		if pick(k.Name) {
+			kinds[k.ID] |= sitter.SelectPick
+		}
+		if scope(k.Name) {
+			kinds[k.ID] |= sitter.SelectScope
+		}
+	}
+	nodes := t.root.n.Select(kinds)
+	out := make([]Found, len(nodes))
+	for i, n := range nodes {
+		out[i] = Found{Node: Node{n: n.Node}, Scope: Kind(n.Scope), InScope: n.Scope >= 0}
+	}
+	return out
+}

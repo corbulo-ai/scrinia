@@ -79,6 +79,9 @@ func (gr *Graph) paramInputs(f *fnInfo) {
 			}
 			if p, _, ok := gr.fns[c].paramFor(w.SubParam[r]); ok {
 				gr.addInput(gr.fns[c].value(p), w.Source[r])
+				if s := w.Path[r]; s != model.NoStr {
+					gr.boundKeys[gr.fns[c].value(p)] = f.x.Strings.At(s)
+				}
 			}
 		}
 	}
@@ -88,6 +91,7 @@ func (gr *Graph) paramInputs(f *fnInfo) {
 // invoked callables are read from its creation rows, as invokeRows reads them).
 func (gr *Graph) holdInputSources() {
 	gr.inputOf, gr.writtenOf = map[uint32][]model.InputSource{}, map[uint32][]model.InputSource{}
+	gr.boundKeys = map[uint32]string{}
 	for u, p := range gr.aggs {
 		if p == nil {
 			continue // an absent portion: its unit holds none, counted at its load (holdAggregates)

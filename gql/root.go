@@ -3,6 +3,7 @@ package gql
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,8 +24,10 @@ func (e *Engine) root() *obj {
 	o.lazy["routes"] = func(ctx context.Context, c call) (any, error) { return e.routes(ctx, c.args) }
 	o.lazy["fields"] = func(ctx context.Context, c call) (any, error) { return e.fields(ctx, c.args) }
 	o.lazy["types"] = func(ctx context.Context, c call) (any, error) { return e.types(ctx, c.args) }
+	o.lazy["ownParts"] = func(ctx context.Context, c call) (any, error) { return e.ownParts(ctx, c.args) }
 	o.lazy["uses"] = func(ctx context.Context, c call) (any, error) { return e.uses(ctx, c.args) }
 	o.lazy["conditions"] = func(ctx context.Context, c call) (any, error) { return e.conditions(ctx, c.args) }
+	o.lazy["sourceLines"] = func(ctx context.Context, c call) (any, error) { return e.sourceLines(ctx, c.args) }
 	o.lazy["files"] = func(ctx context.Context, c call) (any, error) { return e.files(ctx, c.args) }
 	o.lazy["regions"] = func(ctx context.Context, c call) (any, error) { return e.regions(ctx, c.args, nil) }
 	o.lazy["loops"] = func(ctx context.Context, c call) (any, error) { return e.loops(ctx, c.args, nil) }
@@ -52,6 +55,10 @@ func (e *Engine) root() *obj {
 	o.lazy["syncObjects"] = func(ctx context.Context, c call) (any, error) { return e.syncObjects(ctx, c.args) }
 	o.lazy["collections"] = func(ctx context.Context, c call) (any, error) { return e.collections(ctx, c.args) }
 	o.lazy["storeFields"] = func(ctx context.Context, c call) (any, error) { return e.storeFields(ctx, c.args) }
+	o.lazy["sisterTables"] = func(ctx context.Context, _ call) (any, error) { return e.sisterTables(ctx) }
+	o.lazy["changeablePointers"] = func(ctx context.Context, c call) (any, error) { return e.changeablePointers(ctx, c.args) }
+	o.lazy["lookedUpTwice"] = func(ctx context.Context, c call) (any, error) { return e.lookedUpTwice(ctx, c.args) }
+	o.lazy["lineTexts"] = func(ctx context.Context, c call) (any, error) { return e.lineTexts(ctx, c.args) }
 	o.lazy["written"] = func(ctx context.Context, c call) (any, error) { return e.written(ctx, c.args) }
 	o.lazy["storeCallsUnread"] = func(ctx context.Context, _ call) (any, error) { return e.storeCallsUnread(ctx) }
 	o.lazy["__schema"] = func(context.Context, call) (any, error) { return e.schemaObj(), nil }
@@ -63,8 +70,9 @@ func (e *Engine) root() *obj {
 
 // within is r intersected with the answer id names: its recipe replayed, then intersect. An answer
 // of the other row type is converted first by one hop of owns: functions within operations are the functions owning
-// them; operations within functions are the operations they own.
-func (e *Engine) within(id, kind string, r recipe) (recipe, error) {
+// them; operations within functions are the operations they own, of which w (nil: every one) holds as of r's: the functions of an
+// answer may own most of the program.
+func (e *Engine) within(id, kind string, r recipe, w when) (recipe, error) {
 	if id == "" {
 		return r, nil
 	}
@@ -75,10 +83,13 @@ func (e *Engine) within(id, kind string, r recipe) (recipe, error) {
 	base := a.Recipe
 	switch {
 	case a.Kind == kind || a.Kind == "Cohort":
+	case a.Kind == linesKind && (kind == "Op" || kind == "Function"):
+		base = recipe{linesStep(a.Recipe[0].Lines, kind == "Function")}
 	case a.Kind == "Op" && kind == "Function", a.Kind == "Function" && kind == "Op":
 		q := ownersQuery
 		if kind == "Op" {
-			q = ownedQuery
+			q = maps.Clone(ownedQuery)
+			q["ends"] = []any{ownedEnd([]string{"value"}, w)}
 		}
 		st, err := queryStep(q, nil, false)
 		if err != nil {
@@ -93,31 +104,36 @@ func (e *Engine) within(id, kind string, r recipe) (recipe, error) {
 	return combined(query.AskIntersect, base, r), nil
 }
 
-// ownersQuery and ownedQuery are one hop of owns: an operation's function, a function's operations.
+// ownersQuery and ownedQuery are one hop of owns: an operation's function, a function's operations. They are read for their results
+// alone: which row leads to which is not.
 var (
-	ownersQuery = map[string]any{"ask": "follow", "direction": "backward",
+	ownersQuery = map[string]any{"ask": "follow", "direction": "backward", "resultsOnly": true, "startsAsOne": true,
 		"rules": []any{map[string]any{"via": "in function", "family": "owns", "adj": "in", "from": map[string]any{"kinds": []string{"value"}},
 			"to": map[string]any{"kinds": []string{"callable"}}, "stop": true}},
 		"ends": []any{map[string]any{"name": "function", "when": map[string]any{"kinds": []string{"callable"}}}}}
-	ownedQuery = map[string]any{"ask": "follow", "direction": "forward",
+	ownedQuery = map[string]any{"ask": "follow", "direction": "forward", "resultsOnly": true, "startsAsOne": true,
 		"rules": []any{map[string]any{"via": "owns", "family": "owns", "adj": "out", "from": map[string]any{"kinds": []string{"callable"}},
-			"to": map[string]any{"kinds": []string{"value"}}, "stop": true}},
-		"ends": []any{map[string]any{"name": "target", "when": map[string]any{"kinds": []string{"value"}}}}}
+			"to": map[string]any{"kinds": []string{"value"}}, "stop": true}}}
 )
+
+// ownedEnd is the end of a hop of owns at the nodes of kinds that hold w.
+func ownedEnd(kinds []string, w when) map[string]any {
+	end := map[string]any{"kinds": kinds}
+	for k, v := range w {
+		end[k] = v
+	}
+	return map[string]any{"name": "target", "when": end}
+}
 
 // ownedStep is one stored hop of owns forward from the row's node h to the nodes of kinds it owns (value: its
 // operations; block: its blocks) that hold w, the field's own predicates: the hop ends only at what the field lists,
 // never at every node the function owns (a join of two definitions, a block holding no operation: no place in the
 // source to show).
 func ownedStep(h string, kinds []string, w when) (step, error) {
-	end := map[string]any{"kinds": kinds}
-	for k, v := range w {
-		end[k] = v
-	}
 	return queryStep(map[string]any{"ask": "follow", "direction": "forward",
 		"rules": []any{map[string]any{"via": "owns", "family": "owns", "adj": "out", "from": map[string]any{"kinds": []string{"callable"}},
 			"to": map[string]any{"kinds": kinds}, "stop": true}},
-		"ends": []any{map[string]any{"name": "target", "when": end}}}, []string{h}, true)
+		"ends": []any{ownedEnd(kinds, w)}}, []string{h}, true)
 }
 
 // fileDeclaredStep is one stored hop of in-file backward from file node h to the callables declared in it.
@@ -301,7 +317,45 @@ func (e *Engine) functionsFind(ctx context.Context, a map[string]any, sc scope) 
 		}
 		r = combined(query.AskMinus, r, recipe{ns})
 	}
-	return e.within(strArg(a, "within"), "Function", r)
+	if keys := listArg(a, "leadsTo"); len(keys) > 0 {
+		to, err := e.leadingTo(ctx, keys, boolArg(a, "tests"))
+		if err != nil {
+			return nil, err
+		}
+		r = combined(query.AskIntersect, to, r)
+	}
+	return e.within(strArg(a, "within"), "Function", r, nil)
+}
+
+// leadingTo is the recipe of the functions with these stable keys and those whose calls reach one: the stored transitive-callers follow
+// from all of them at once, so what leads to several is gone through once.
+func (e *Engine) leadingTo(ctx context.Context, keys []string, tests bool) (recipe, error) {
+	st, err := findStep([]string{"callable"}, when{"stableKey": keys})
+	if err != nil {
+		return nil, err
+	}
+	of := recipe{st}
+	fns, err := e.found(ctx, of)
+	if err != nil {
+		return nil, fmt.Errorf("gql: the functions with %d stable keys: %w", len(keys), err)
+	}
+	has := map[string]bool{}
+	for _, f := range fns {
+		has[attr(f, "stableKey")] = true
+	}
+	for _, k := range keys {
+		if !has[k] {
+			return nil, refuse("leadsTo: no function has the stableKey %q", k)
+		}
+	}
+	q := storedQuery("transitive-callers")
+	q["resultsOnly"], q["startsAsOne"] = true, true
+	walk, err := queryStep(q, nil, tests)
+	if err != nil {
+		return nil, err
+	}
+	walk.Do, walk.Args = doFrom, []int{0}
+	return append(of, walk, step{Do: string(query.AskUnion), Args: []int{1, 0}}), nil
 }
 
 // ops answers Query.ops and Function.ops (owner: the function's node; nil for Query.ops).
@@ -334,6 +388,16 @@ func (e *Engine) ops(ctx context.Context, a map[string]any, owner *query.Node) (
 		}
 		return e.waitStates(ctx, r, states)
 	}
+	var notKnown func(context.Context, *obj, scope) error
+	if len(listArg(a, "runsAs")) > 0 {
+		calls := maps.Clone(a)
+		if len(listArg(a, "op")) == 0 {
+			calls["op"] = []any{"Call", "OpaqueCall"}
+		}
+		a = calls
+		narrowed, open := e.runningAs(a, find)
+		find, notKnown = func(sc scope) (recipe, error) { return narrowed(ctx, sc) }, open
+	}
 	sc, err := e.bodyScope(ctx, a, owner)
 	if err != nil {
 		return nil, err
@@ -345,6 +409,20 @@ func (e *Engine) ops(ctx context.Context, a map[string]any, owner *query.Node) (
 	o, err := e.list(ctx, r, "Op", e.opRow)
 	if err != nil {
 		return nil, err
+	}
+	if notKnown != nil {
+		if err := notKnown(ctx, o, sc); err != nil {
+			return nil, err
+		}
+	}
+	if restsOnLibrary(a) {
+		gaps, err := e.otherVersionGaps(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		if len(gaps) > 0 {
+			addGaps(o, gaps)
+		}
 	}
 	if n := e.rn.rd.CopiesUnnamed(); n > 0 && len(listArg(a, "callRole")) > 0 {
 		addGaps(o, []*obj{notRecorded(fmt.Sprintf("the generation does not record the library names of %d copied library files: "+
@@ -361,6 +439,12 @@ func (e *Engine) ops(ctx context.Context, a map[string]any, owner *query.Node) (
 			return nil, err
 		}
 	}
+	if err := e.memberGaps(ctx, o, a, owner, sc); err != nil {
+		return nil, err
+	}
+	if err := e.memberCallGaps(ctx, o, a, owner); err != nil {
+		return nil, err
+	}
 	if xs := listArg(a, "effect"); len(xs) > 0 {
 		language := strArg(a, "language")
 		if owner != nil { // a function's operations: its own language's coverage ("" for a library's: it holds none)
@@ -375,6 +459,9 @@ func (e *Engine) ops(ctx context.Context, a map[string]any, owner *query.Node) (
 		if len(gaps) > 0 {
 			addGaps(o, gaps)
 		}
+	}
+	if err := e.untoldEffects(ctx, o, a, owner, sc); err != nil {
+		return nil, err
 	}
 	return o, e.unseenOwner(ctx, o, a, sc)
 }
@@ -394,7 +481,23 @@ func (e *Engine) opsRecipe(a map[string]any, owner *query.Node, sc scope) (recip
 		if err != nil {
 			return nil, err
 		}
-		return among(set, name, r), nil
+		called, err := sc.calledNodes(xs, tests)
+		if err != nil {
+			return nil, err
+		}
+		v, err := e.opsCalling(a, owner, sc, calledThrough(calledSet), nil)
+		if err != nil {
+			return nil, err
+		}
+		out := combined(query.AskUnion, among(set, name, r), among(called, calledSet, v))
+		for _, family := range ranByLibrary {
+			l, err := e.opsCalling(a, owner, sc, ranThrough(calledSet, family), nil)
+			if err != nil {
+				return nil, err
+			}
+			out = combined(query.AskUnion, among(called, calledSet, l), out)
+		}
+		return out, nil
 	}
 	bound, err := sc.dispatchedOps(xs, tests)
 	if err != nil {
@@ -403,6 +506,30 @@ func (e *Engine) opsRecipe(a map[string]any, owner *query.Node, sc scope) (recip
 	out, err := e.opsCalling(a, owner, sc, nil, bound)
 	if err != nil {
 		return nil, err
+	}
+	fns, err := sc.calledNodes(xs, tests)
+	if err != nil {
+		return nil, err
+	}
+	through, err := valueCalls(fns)
+	if err != nil {
+		return nil, err
+	}
+	byValue, err := e.opsCalling(a, owner, sc, nil, through)
+	if err != nil {
+		return nil, err
+	}
+	out = combined(query.AskUnion, byValue, out)
+	for _, family := range ranByLibrary {
+		calls, err := libraryRuns(fns, family)
+		if err != nil {
+			return nil, err
+		}
+		l, err := e.opsCalling(a, owner, sc, nil, calls)
+		if err != nil {
+			return nil, err
+		}
+		out = combined(query.AskUnion, l, out)
 	}
 	for _, call := range sc.namedCalls(openTo(xs, tests)) {
 		if open, ok := call["ops"].([]string); ok {
@@ -442,7 +569,7 @@ func (e *Engine) opsCalling(a map[string]any, owner *query.Node, sc scope, call 
 		if of, ok := call["name"].(map[string]any); ok {
 			preds = append(preds, of)
 		}
-		for _, k := range []string{"has", "not"} {
+		for _, k := range []string{"has", "not", "field", "hasNot"} {
 			if p, ok := call[k]; ok {
 				w[k] = p
 			}
@@ -455,7 +582,12 @@ func (e *Engine) opsCalling(a map[string]any, owner *query.Node, sc scope, call 
 		}
 		preds = append(preds, p)
 	}
-	names(w, preds...)
+	if xs := listArg(a, "text"); len(xs) > 0 {
+		preds = append(preds, textPred(xs, boolArg(a, "tests")))
+	}
+	if err := holding(w, a, "literal", "lit", "literal", preds...); err != nil {
+		return nil, err
+	}
 	w["merge"] = "no" // the join of two definitions is no operation written in the source
 	for arg, pred := range map[string]string{"op": "ops", "mayPanic": "mayPanic", "effect": "labels", "writes": "writes", "reads": "reads",
 		"operator": "opSub", "basic": "opBasic", "width": "opWidth", "mode": "callMode", "noReturn": "noReturn"} {
@@ -468,9 +600,6 @@ func (e *Engine) opsCalling(a map[string]any, owner *query.Node, sc scope, call 
 	}
 	if s := strArg(a, "language"); s != "" {
 		w["language"] = []string{s}
-	}
-	if s, ok := a["literal"].(string); ok {
-		w["lit"] = []any{literalValue(s)}
 	}
 	r, err := opsFind(w, listArg(a, "field"), sc)
 	if err != nil {
@@ -493,7 +622,7 @@ func (e *Engine) opsCalling(a map[string]any, owner *query.Node, sc scope, call 
 		}
 		r = combined(query.AskMinus, r, recipe{has})
 	}
-	r, err = e.within(strArg(a, "within"), "Op", r)
+	r, err = e.within(strArg(a, "within"), "Op", r, w)
 	if err != nil {
 		return nil, err
 	}
@@ -540,11 +669,13 @@ func splitPlace(p string) (file string, line uint32, err error) {
 // function is one function by name, or the candidates (a place names one by its declaration).
 func (e *Engine) function(ctx context.Context, name string) (any, error) {
 	var w *section
+	var asked recipe
 	var fns []*query.Node
 	text, _ := askedName(name)
 	if file, line, err := splitPlace(text); err == nil && strings.Contains(file, ".") {
 		// a place: the callable whose span holds the line (the engine's at answers it beside the line's operations)
-		s, err := e.rn.run(ctx, recipe{{Do: doAt, Path: file, Line: line}})
+		asked = recipe{{Do: doAt, Path: file, Line: line}}
+		s, err := e.rn.run(ctx, asked)
 		if err != nil {
 			return nil, err
 		}
@@ -559,7 +690,8 @@ func (e *Engine) function(ctx context.Context, name string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		s, err := e.rn.run(ctx, recipe{st})
+		asked = recipe{st}
+		s, err := e.rn.run(ctx, asked)
 		if err != nil {
 			return nil, err
 		}
@@ -567,6 +699,8 @@ func (e *Engine) function(ctx context.Context, name string) (any, error) {
 		fns = w.results()
 	}
 	o := newObj("FunctionResult")
+	o.vals["complete"] = w.Complete
+	o.lazy["gaps"] = func(context.Context, call) (any, error) { return e.gapsOf(asked, w), nil }
 	o.vals["function"], o.vals["candidates"], o.vals["nearest"] = (*obj)(nil), []*obj{}, []string{}
 	if len(fns) == 0 {
 		near, err := e.nearest(ctx, text)
@@ -766,28 +900,43 @@ func callers(names []string, sc scope, tests bool) (recipe, error) {
 }
 
 // valueCallers are the functions that call one of the callables set answers through a value made of it (a parameter it is passed
-// as, a variable), by the stored callers question's hops (queries/callers.json "taken as a value at", "called through
-// the value at"): from the callable to the value, to the call made through it, to the function whose call it is.
+// as, a variable, a field): those the calls of valueCalls are in.
 func valueCallers(set recipe) (recipe, error) {
-	value, callable := map[string]any{"kinds": []string{"value"}}, map[string]any{"kinds": []string{"callable"}}
-	r := set
-	for _, hop := range []struct {
-		rules []any
-		end   map[string]any
-	}{{[]any{
-		map[string]any{"via": "taken as a value at", "family": "link", "adj": "in", "from": callable,
-			"edge": map[string]any{"kinds": callEdgeKinds, "auxAll": []string{"Creation"}}, "to": value},
-		map[string]any{"via": "called through the value at", "family": "creation-call", "adj": "out", "from": value, "to": value, "stop": true},
-	}, map[string]any{"kinds": []string{"value"}, "has": []any{map[string]any{"family": "creation-call", "adj": "in", "to": value}}}},
-		{[]any{map[string]any{"via": "a call of", "family": "owns", "adj": "in", "from": value, "to": callable, "stop": true}}, callable}} {
-		// every call, a test's too: which functions the list reads is its find's to say
-		s, err := queryStep(map[string]any{"ask": "follow", "direction": "backward", "rules": hop.rules,
-			"ends": []any{map[string]any{"name": "target", "when": hop.end}}}, nil, true)
-		if err != nil {
-			return nil, err
-		}
-		s.Do, s.Args = doFrom, []int{len(r) - 1}
-		r = r.then(s)
+	r, err := valueCalls(set)
+	if err != nil {
+		return nil, err
 	}
-	return r, nil
+	return backTo(r, map[string]any{"kinds": []string{"callable"}},
+		map[string]any{"via": "a call of", "family": "owns", "adj": "in", "from": map[string]any{"kinds": []string{"value"}},
+			"to": map[string]any{"kinds": []string{"callable"}}, "stop": true})
+}
+
+// valueCalls are the calls that run one of the callables set answers through a value made of it, by the stored callers
+// question's hops (queries/callers.json "taken as a value at", "called through the value at"): from the callable to the
+// value, and to the call made through it.
+func valueCalls(set recipe) (recipe, error) {
+	value := map[string]any{"kinds": []string{"value"}}
+	return backTo(set, map[string]any{"kinds": []string{"value"}, "has": []any{map[string]any{"family": "creation-call", "adj": "in", "to": value}}},
+		map[string]any{"via": "taken as a value at", "family": "link", "adj": "in", "from": map[string]any{"kinds": []string{"callable"}},
+			"edge": map[string]any{"kinds": callEdgeKinds, "auxAll": []string{"Creation"}}, "to": value},
+		map[string]any{"via": "called through the value at", "family": "creation-call", "adj": "out", "from": value, "to": value, "stop": true})
+}
+
+// libraryRuns are the library calls that run one of the callables set answers, by the rows of family (ranByLibrary).
+func libraryRuns(set recipe, family string) (recipe, error) {
+	value := map[string]any{"kinds": []string{"value"}}
+	return backTo(set, value, map[string]any{"via": "run by the library call at", "family": family, "adj": "in",
+		"from": map[string]any{"kinds": []string{"callable"}}, "to": value, "stop": true})
+}
+
+// backTo is r and what rules lead to backward from its answer that end holds of: every one, a test's too, as which of
+// them a list reads is its find's to say.
+func backTo(r recipe, end map[string]any, rules ...any) (recipe, error) {
+	s, err := queryStep(map[string]any{"ask": "follow", "direction": "backward", "rules": rules,
+		"ends": []any{map[string]any{"name": "target", "when": end}}}, nil, true)
+	if err != nil {
+		return nil, err
+	}
+	s.Do, s.Args = doFrom, []int{len(r) - 1}
+	return r.then(s), nil
 }

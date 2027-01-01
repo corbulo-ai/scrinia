@@ -11,6 +11,7 @@ import (
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/model"
+	"github.com/corbulo-ai/scrinia/internal/query"
 	irun "github.com/corbulo-ai/scrinia/internal/run"
 )
 
@@ -78,6 +79,9 @@ func (rl *relLog) reached(id uint32) { rl.last = id }
 
 // checkSubsumers records the subsuming facts a reach (e, n, lane, read) could be subsumed by (subsumed).
 func (rl *relLog) checkSubsumers(r *run, e entryKey, n uint32, lane uint8, read uint32) {
+	if r.d.Direction == query.Backward {
+		return // its demand run subsumes none either (ownPaths)
+	}
 	var ks []factKey
 	for _, id := range r.subsumers(n, read) {
 		if id != read {
@@ -91,6 +95,9 @@ func (rl *relLog) checkSubsumers(r *run, e entryKey, n uint32, lane uint8, read 
 
 // checkEntrySubsumers records the entries a push into m in lane carrying read could be subsumed by (entrySubsumed).
 func (rl *relLog) checkEntrySubsumers(r *run, m uint32, lane uint8, read uint32) {
+	if r.d.Direction == query.Backward {
+		return
+	}
 	var ks []entryKey
 	for _, id := range r.subsumers(m, read) {
 		if id == read {

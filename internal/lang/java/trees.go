@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/corbulo-ai/scrinia/internal/kit/ctree"
 	"github.com/corbulo-ai/scrinia/internal/kit/front"
@@ -23,20 +24,36 @@ func libPkg(p string) string { return libraryPrefix + p }
 // the overload ordinal its owner's declarations give it; a field read in an inner class walks out to the class that
 // declares it).
 type unit struct {
-	classes map[string]*classInfo // by binary name
+	annotations annotationTable
+	classes     map[string]*classInfo // by binary name
+	// bySimpleName are their binary names by their own, "" where several have one (classNamed), made once: files are translated side by side
+	bySimpleName map[string]string
+	bySimple     sync.Once
+	// implements are the library types that are not there which a class of the unit names among its supertypes, by their full names
+	implements map[string]bool
+	served     resources // the ways to the classes that serve requests (resources.go)
+	filters    struct {
+		once sync.Once
+		all  []boundFilter
+	}
+	named map[string]bool // the classes whose fields code outside can name (fieldOutside), once asked
 }
 
 // classInfo is a class of the unit.
 type classInfo struct {
-	bin, pkg  string
-	kind      string // CLASS, INTERFACE, ENUM, RECORD, ANNOTATION_TYPE
-	super     string // the superclass's binary name ("": none, or a library class)
-	ifaces    []string
-	outer     string // the enclosing class's binary name ("": a top-level class)
-	inner     bool   // it holds an enclosing instance (an inner, local or anonymous class in an instance context)
-	local     bool   // declared in a method's body (a local or anonymous class)
-	final     bool
-	overloads map[string][]string // per member name, its declarations' erased signatures in order (their ordinals)
+	bin, pkg string
+	kind     string // CLASS, INTERFACE, ENUM, RECORD, ANNOTATION_TYPE
+	super    string // the superclass's binary name ("": none, or a library class)
+	ifaces   []string
+	// superMissing: a supertype it names is not there, so it may have members that nobody knows
+	superMissing bool
+	outer        string // the enclosing class's binary name ("": a top-level class)
+	inner        bool   // it holds an enclosing instance (an inner, local or anonymous class in an instance context)
+	local        bool   // declared in a method's body (a local or anonymous class)
+	outside      bool   // code outside the repository can name it (ctree.Type.Outside)
+	final        bool
+	abstract     bool
+	overloads    map[string][]string // per member name, its declarations' erased signatures in order (their ordinals)
 	// components are a record's components in order: its accessors' names, which a record pattern calls
 	components []string
 	// implicit are the components whose accessor the record does not declare: javac generates it after attribution
@@ -48,6 +65,13 @@ type classInfo struct {
 	// generated: the class or one of its fields carries an annotation whose processor declares members (generators),
 	// which javac, running none, does not see
 	generated bool
+	// anns are its annotations, methods its methods, as the annotations callable reads them (annotations.go)
+	anns    []written
+	methods []*annotated
+	// libraryBases are the library types it extends and implements (libraryBasesOf)
+	libraryBases []string
+	// holds is, by library type it extends, the simple name of the class it is given as its first type argument (holdsOf)
+	holds map[string]string
 }
 
 // subclassOf reports whether class c is a or derives from it through the unit's classes.
@@ -96,8 +120,8 @@ func (u *unit) ordinal(owner, name, sig string) (overload string, ord uint32) {
 // readUnit reads the emitter outputs of the unit's files into their checked trees: the unit's classes are indexed
 // from every file first, then each file is translated. A file whose output cannot be read, or holds a kind the
 // construct table lacks, fails alone (ctree.File.Err).
-func readUnit(outs []front.Output) ([]*ctree.File, error) {
-	u := &unit{classes: map[string]*classInfo{}}
+func readUnit(outs []front.Output, annotations annotationTable) ([]*ctree.File, error) {
+	u := &unit{annotations: annotations, classes: map[string]*classInfo{}, implements: map[string]bool{}}
 	docs := make([]*doc, len(outs))
 	var out []*ctree.File
 	for i, o := range outs {
@@ -150,7 +174,9 @@ func (u *unit) index(d *doc, c *Class, outer string) {
 		return // a class javac did not enter (a syntax error): its file is rejected
 	}
 	info := &classInfo{bin: c.Bin, kind: c.Kind, outer: outer, inner: c.Inner, local: c.Local || c.Anon,
-		final: has(c.Mods, "final") || c.Kind == "RECORD", overloads: map[string][]string{}, fields: map[string]bool{}}
+		final: has(c.Mods, "final") || c.Kind == "RECORD", abstract: has(c.Mods, "abstract"), overloads: map[string][]string{}, fields: map[string]bool{}}
+	v := visibility(c.Mods)
+	info.outside = (v == model.VisibilityPublic || v == model.VisibilityInternal) && !info.local
 	if r := d.ref(c.Self); r != nil {
 		info.pkg = r.Pkg
 	}
@@ -160,8 +186,16 @@ func (u *unit) index(d *doc, c *Class, outer string) {
 			info.ifaces = append(info.ifaces, b)
 		}
 	}
+	info.superMissing = len(c.Missing) > 0
+	for _, w := range c.Missing {
+		if q, ok := d.importedAs(w, false); ok {
+			u.implements[q] = true
+		}
+	}
 	u.classes[c.Bin] = info
 	info.generated = d.generates(c.Anns)
+	info.anns, info.libraryBases = annsOf(d, c.Anns), u.libraryBasesOf(d, c)
+	info.holds = u.holdsOf(d, c)
 	for _, m := range c.Members {
 		if m.M == "field" && d.generates(m.Anns) {
 			info.generated = true
@@ -172,6 +206,7 @@ func (u *unit) index(d *doc, c *Class, outer string) {
 		case "method":
 			if r := d.ref(m.Self); r != nil {
 				info.overloads[m.Name] = append(info.overloads[m.Name], r.Sig)
+				info.methods = append(info.methods, &annotated{d: d, m: m, owner: c.Bin, slots: slotsOf(r)})
 			}
 		case "field":
 			if !has(m.Mods, "static") { // a static field is a global of its own name (field)
@@ -395,6 +430,12 @@ func (ft *fileTr) class(c *Class, encl *fnTr) {
 		ft.copies[c.Bin] = copies
 	}
 	ft.f.Types = append(ft.f.Types, t)
+	if stmts := ft.registers(c); len(stmts) > 0 {
+		at := ctree.Site{Start: c.S, End: c.E}
+		t.Methods = append(t.Methods, &ctree.Func{Name: annotationsName, Owner: c.Bin, Kind: model.CallableMethod, Synthetic: true,
+			Role: model.RoleSynthetic, Site: at, Result: ctree.Void(), Visibility: model.VisibilityPrivate,
+			Body: &ctree.Stmt{Kind: ctree.StmtBlock, Site: at, Row: rowAnnotations, List: stmts}})
+	}
 	var ordinal int64
 	for _, m := range c.Members {
 		switch m.M {
@@ -454,13 +495,39 @@ func (ft *fileTr) base(i int) *ctree.Base {
 // libOwner is a library class's name within its package (Map$Entry).
 func libOwner(r *Ref) string { return strings.TrimPrefix(r.Bin, r.Pkg+".") }
 
+// fieldOutside reports that code outside the repository can name a field of class t that has visibility v: it is public or
+// protected, and so is t or a class deriving from t, through which it is named where t itself isn't.
+func (u *unit) fieldOutside(t *ctree.Type, v model.Visibility) bool {
+	if v != model.VisibilityPublic && v != model.VisibilityInternal {
+		return false
+	}
+	if u.named == nil {
+		u.named = map[string]bool{}
+		for bin, info := range u.classes {
+			if !info.outside {
+				continue
+			}
+			for c := bin; c != "" && !u.named[c]; {
+				u.named[c] = true
+				up := u.classes[c]
+				if up == nil {
+					break
+				}
+				c = up.super
+			}
+		}
+	}
+	return u.named[t.Name]
+}
+
 // field declares an instance field on t, or a static field as a global with its initialiser in the class's static
 // initialisation.
 func (ft *fileTr) field(t *ctree.Type, c *Class, m *Member) {
 	site := ctree.Site{Start: m.S, End: m.E}
 	ty := ft.typeRef(m.T)
 	if !has(m.Mods, "static") {
-		t.Fields = append(t.Fields, &ctree.Field{Name: m.Name, Type: ty, Site: site, Visibility: visibility(m.Mods), ReadOnly: has(m.Mods, "final")})
+		t.Fields = append(t.Fields, &ctree.Field{Name: m.Name, Type: ty, Site: site, Visibility: visibility(m.Mods), ReadOnly: has(m.Mods, "final"),
+			Outside: ft.u.fieldOutside(t, visibility(m.Mods))})
 		return
 	}
 	g := &ctree.Global{Name: c.Bin + "." + m.Name, Type: ty, Site: site, Visibility: visibility(m.Mods), ReadOnly: has(m.Mods, "final")}
@@ -553,6 +620,9 @@ func (ft *fileTr) method(t *ctree.Type, c *Class, m *Member, encl *fnTr) {
 		f.Params = append(f.Params, &ctree.Param{Name: p.Name, Local: fn.declare(p), Type: ft.typeRef(p.T), Site: ctree.Site{Start: p.S, End: p.E}})
 	}
 	fn.result = m.Result
+	if b := ft.queryBody(c, m, f, fn); b != nil {
+		f.Body, f.Abstract, f.Kind = b, false, model.CallableMethod
+	}
 	if m.Body != nil {
 		if m.Ctor {
 			f.Body = fn.constructorBody(c, m)

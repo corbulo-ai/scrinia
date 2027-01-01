@@ -133,18 +133,10 @@ func (a *fn) tc39Metadata(apply int, kind string) model.Operand {
 // applyingCall is the one live call whose callee is op i's value (the call applying the decorator op i returns); -1
 // when there is none, or more than one.
 func (a *fn) applyingCall(i int) int {
-	o := &a.b.Ops
-	apply := -1
-	for c, k := range o.Kind {
-		a.w.Add(1)
-		if k == model.OpCall && a.live[c] && o.A[c] == model.Operand(i) {
-			if apply >= 0 {
-				return -1
-			}
-			apply = c
-		}
+	if at := a.appliedAt(i); len(at) == 1 {
+		return at[0]
 	}
-	return apply
+	return -1
 }
 
 // decoratorPath is the path a decorator's call op i gives at endpoint p (a route's or a prefix's argument): its string

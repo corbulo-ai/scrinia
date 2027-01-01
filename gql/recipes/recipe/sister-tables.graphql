@@ -1,0 +1,10 @@
+# Which tables of the same kind are read by different rules: the rights of groups and those of projects, two kinds of token?
+# words: table tables sister twin same kind pair compare rights grants permission token group project user missing check condition forgotten owner blocked
+# next: open the reader of the table whose `asksNot` is longest, and the reader in `ops` of the one that asks. What does the second know that the first takes for granted: that the owner is still the same one, that the user is still active?
+# next: `function(named:) { storeOperations { rows { place storeUses { role field { qualifiedName } } } } }` of the reader shows all that it asks the store for, in the functions it calls too.
+# read: each row is a group of tables with nearly the same columns, each table a line. `asks` has the conditions of its reads that another table of the row doesn't have, `asksNot` what it lacks itself.
+# read: the first rows have a condition on another table, on what the row belongs to. Those where only the table's own columns differ come last.
+# trap: most rows are no mistake. In a project where two such mistakes were known, both stood in one row, the third of twenty, and reading the other nineteen found nothing new. Two smaller projects had two rows and none, without a mistake.
+# trap: a check that the program makes in its own code, before the read or after it, isn't told. Look there before you call it missing.
+# trap: what is asked of a parameter of which nobody says what it is (`user.groups`) isn't told either: then `asksNot` is too long.
+{ sisterTables { total groups notCompared rows(first: 20) { shared neverRead tables { name only reads asks { column opCount ops(first: 3) { place source } } asksNot } } } }

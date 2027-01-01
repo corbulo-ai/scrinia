@@ -29,31 +29,26 @@ func (w *runtimeWorld) declared(ci int, c lang.LibraryCallable) (code *lang.Summ
 	}
 	static := strings.HasPrefix(c.Recv, staticPrefix)
 	path := strings.Split(joinRecv(strings.TrimPrefix(c.Recv, staticPrefix), c.Name), ".")
-	top := path[0]
 	reason, about = model.ReasonDeclarationWithoutBody, "no run-time file of the package is in a library of the run"
-	for _, entry := range w.entries() {
-		sf := w.z.surfaces[entry]
-		if sf == nil {
-			continue
-		}
-		for _, exported := range sf.sortedNames() {
-			t := sf.names[exported]
-			if t.outcome != exExact || t.sym.Pkg != c.Pkg || t.sym.Recv != "" || t.sym.Name != top {
-				continue
+	for _, x := range w.exports[[2]string{c.Pkg, topName(c)}] {
+		for _, rt := range w.pairs[x.entry] {
+			code, why, err := w.exported(ci, rt, x.name, path[1:], static)
+			if err != nil {
+				return nil, model.ReasonInvalid, "", err
 			}
-			for _, rt := range w.pairs[entry] {
-				code, why, err := w.exported(ci, rt, exported, path[1:], static)
-				if err != nil {
-					return nil, model.ReasonInvalid, "", err
-				}
-				if why == model.ReasonInvalid {
-					return code, model.ReasonInvalid, "", nil
-				}
-				reason, about = why, rt+" exports no declared callable as "+strings.Join(append([]string{exported}, path[1:]...), ".")
+			if why == model.ReasonInvalid {
+				return code, model.ReasonInvalid, "", nil
 			}
+			reason, about = why, rt+" exports no declared callable as "+strings.Join(append([]string{x.name}, path[1:]...), ".")
 		}
 	}
 	return nil, reason, about, nil
+}
+
+// topName is the name at the top of its file that callable c is, or is a member of.
+func topName(c lang.LibraryCallable) string {
+	name, _, _ := strings.Cut(joinRecv(strings.TrimPrefix(c.Recv, staticPrefix), c.Name), ".")
+	return name
 }
 
 // exported is the code of what run-time module rt exports as name (members: the member path below it, static: a

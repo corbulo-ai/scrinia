@@ -1,0 +1,30 @@
+Go, a program with a version of its own of a part that a library asks for: it gives it to one of the library's objects and nothing to the
+other. After MAP a line says which kinds have a candidate there, written from the program; what the graph does not show is MISSED.
+Group: Settings, programs, delivery
+-- go.mod --
+module example.com/watch
+
+go 1.22
+
+require github.com/jackc/pgx/v5 v5.8.0 // MAP library com/jackc/pgx/v5 behind
+-- go.sum --
+github.com/jackc/pgx/v5 v5.8.0 h1:TYPDoleBBme0xGSAX3/+NujXXtpZn9HBONkQC7IEZSo=
+-- watch.go --
+package watch
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
+)
+
+type loud struct{}
+
+func (loud) HandleCancel(context.Context) {}
+func (loud) HandleUnwatchAfterCancel()    {}
+
+func Given() *ctxwatch.ContextWatcher { return ctxwatch.NewContextWatcher(loud{}) }
+
+func Forgotten() *ctxwatch.ContextWatcher {
+	return ctxwatch.NewContextWatcher(nil) // MAP library ContextWatcher
+}

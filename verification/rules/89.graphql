@@ -1,10 +1,9 @@
 # rule 89: Text from outside cannot end a line or a field in a log, a protocol or a table file.
-# kind: proof
-# names: fiber/v2.Ctx.* is the web library of an example (versity/versitygw): replace it by the request readers of yours; the other callees are of the Go library
-# limits: asks the log only: a text from outside does not reach a log call before it is quoted or cleaned. A logger that writes JSON quotes by itself, so its rows may be Broken without harm.
-# limits: lines and fields of a protocol (headers, mail, Redis) and of table files (CSV formulas) are not asked: name their writers in callee in place of the effect. Most rows were Not finished on the example.
-# checked: on one repository, no Broken; 2 Safe if read.
-{ given: ops(callRole: [source], op: [Call]) { total complete rows(first: 1000) { id place callee { name }
-    never_a_line: then(effect: [Log], same: Result, claim: SomePath, before: {callee: ["strconv.Quote", "strings.ReplaceAll", "url.QueryEscape", "encoding/json.Marshal"], match: EndsWith, same: Result}) { result witness } } }
-  read: ops(callee: ["fiber/v2.Ctx.Params", "fiber/v2.Ctx.Query", "fiber/v2.Ctx.Get", "fiber/v2.Ctx.Body", "fiber/v2.Ctx.FormValue", "fiber/v2.Ctx.Path"], match: EndsWith, op: [Call]) { total complete rows(first: 1000) { id place callee { name }
-    never_a_line: then(effect: [Log], same: Result, claim: SomePath, before: {callee: ["strconv.Quote", "strings.ReplaceAll", "url.QueryEscape", "encoding/json.Marshal"], match: EndsWith, same: Result}) { result witness } } } }
+# kind: graph (whether a text from outside may hold a line end there is for a reader to judge)
+# names: none
+# limits: a row is a place to read, not a fault: ask whether somebody outside chooses the text, and whether a line end in it gets that far. Rows with cut: true come after the others (code that looks for line ends takes a piece of the text), those with tested: true last. Where kind is null, code that is not in the graph gives the text.
+# limits: of the lines a text comes to, the one with the fewest fields between is shown: ask lines without first for all of them.
+# limits: a field is followed whatever the object, so a way may join two objects. A key that the program itself writes into a map is not followed.
+# limits: only line ends are looked for, not the separators between the fields of a line. A logger that writes JSON quotes by itself, so its rows are without harm.
+{ lines: lineTexts { total complete gaps { reason read } rows(first: 1000) { kind tested cut at { place source callee { name } } field { name place } lineCount lines(first: 1) { tested text { place source owner { name } } through { name } } } }
+  logs: lineTexts(logs: true) { total complete gaps { reason read } rows(first: 1000) { kind tested cut at { place source callee { name } } field { name place } lineCount lines(first: 1) { tested text { place source owner { name } } through { name } } } } }

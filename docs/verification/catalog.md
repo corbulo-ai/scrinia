@@ -1,6 +1,6 @@
 # Catalog of rules
 
-A **rule** is one statement about code that should be true, such as "Nothing is divided by zero." This page lists all 273 rules, one table for each of the 9 **categories** (groups of rules), and one for the 7 rules that have no target.
+A **rule** is one statement about code that should be true, such as "Nothing is divided by zero." This page lists all 274 rules, one table for each of the 9 **categories** (groups of rules), and one for the 7 rules that have no target.
 
 ## How to read the tables
 
@@ -22,7 +22,7 @@ The last column has these values:
 | not read | The rule runs, and nobody has compared its results with source yet |
 | (empty) | A graph only rule has no results to read |
 
-Most rules were read on one project. The `# checked:` line of the rule file has the same counts. The readings were done with a table of call roles; rules 9, 16, 24, 28, 40, 61, 62, 63, 65, 67, 74, 82, 88, 89, 94 and 228 need it and [do not run here](running.md#what-needs-the-table-of-call-roles). [results.md](results.md#how-far-to-trust-it-today) says what these outcomes mean for the rules as a whole.
+Most rules were read on one project. The `# checked:` line of the rule file has the same counts. The readings were done with a table of call roles; rules 9, 16, 24, 28, 40, 61, 62, 63, 65, 67, 74, 82, 88, 94 and 228 need it and [do not run here](running.md#what-needs-the-table-of-call-roles). [results.md](results.md#how-far-to-trust-it-today) says what these outcomes mean for the rules as a whole.
 
 ## Counts
 
@@ -32,13 +32,13 @@ Most rules were read on one project. The `# checked:` line of the rule file has 
 | [Checks and secrets](#checks-and-secrets) | 21 | 19 | 2 | 0 |
 | [State](#state) | 61 | 49 | 11 | 1 |
 | [At the same time](#at-the-same-time) | 18 | 13 | 2 | 3 |
-| [To and from outside](#to-and-from-outside) | 36 | 31 | 4 | 1 |
+| [To and from outside](#to-and-from-outside) | 36 | 30 | 5 | 1 |
 | [Side by side, and the end](#side-by-side-and-the-end) | 11 | 9 | 2 | 0 |
 | [Contracts](#contracts) | 13 | 8 | 5 | 0 |
-| [Settings, programs, delivery](#settings-programs-delivery) | 25 | 9 | 16 | 0 |
+| [Settings, programs, delivery](#settings-programs-delivery) | 26 | 9 | 17 | 0 |
 | [The rest of the code](#the-rest-of-the-code) | 48 | 35 | 8 | 5 |
 | [No target](#no-target) | 7 | 3 | 4 | 0 |
-| All | 273 | 207 | 56 | 10 |
+| All | 274 | 206 | 58 | 10 |
 
 ## Ways in
 
@@ -220,7 +220,7 @@ Most rules were read on one project. The `# checked:` line of the rule file has 
 | [82](../../verification/rules/82.graphql) | Only allowed kinds of files are stored, under a name we choose. | `file` | solver | no Broken |
 | [86](../../verification/rules/86.graphql) | A copy, conversion or merge carries over everything that matters. | `copy` | graph only |  |
 | [88](../../verification/rules/88.graphql) | The browser is redirected only to our own pages or to an allowed address. | `built-text` | solver | no Broken |
-| [89](../../verification/rules/89.graphql) | Text from outside cannot end a line or a field in a log, a protocol or a table file. | `built-text`, `function` | solver | no Broken |
+| [89](../../verification/rules/89.graphql) | Text from outside cannot end a line or a field in a log, a protocol or a table file. | `line`, `function` | graph only |  |
 | [94](../../verification/rules/94.graphql) | Text that is meant literally is not read as a pattern. | `text-test` | solver | not read |
 | [148](../../verification/rules/148.graphql) | The file that was tested is the file that is used. | `file` | solver | Broken: 1 real |
 | [169](../../verification/rules/169.graphql) | A reader of a file sees the old or the new content, never half of it. | `file` | solver | Broken: 2 real, 1 unclear |
@@ -297,6 +297,7 @@ Most rules were read on one project. The `# checked:` line of the rule file has 
 | [271](../../verification/rules/271.graphql) | What is shipped is compiled with the same checks it was tested with. | `library` | graph only |  |
 | [272](../../verification/rules/272.graphql) | The library versions used are the locked ones and fit the range asked for, and shipped code uses no library meant for tests. | `library` | graph only |  |
 | [273](../../verification/rules/273.graphql) | Loading a package has no effect outside the program. | `program` | solver | Broken: 3 real |
+| [274](../../verification/rules/274.graphql) | A part of a library that the program has its own version of is used everywhere the library holds such a part. | `library` | graph only |  |
 
 ## The rest of the code
 
@@ -396,6 +397,7 @@ A **target** is a class of things that a rule is about. There are 39. Each has a
 | `file` | File or folder | To and from outside |
 | `bytes` | Reader or writer of bytes | To and from outside |
 | `built-text` | Text that becomes a command, a query, a page or an address | To and from outside |
+| `line` | Text from outside that is put into a line | To and from outside |
 | `text-test` | Test on a text, or its cleaning | To and from outside |
 | `copy` | Copy or conversion of an object | To and from outside |
 | `program-end` | Place where the program can end, or where a crash is caught | Side by side, and the end |

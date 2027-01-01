@@ -64,9 +64,12 @@ type vfObjFields struct {
 	foreign int64                             // reads and writes on an object of a type that does not declare the field
 	perDecl map[int32]bool                    // read vars that take their field's per-declaration place
 	// per (language, property name), the declared fields of that name some call of that language reads its callee
-	// from (calledDecls): what an object literal's property of that name, in that language, stores lands in their
-	// per-declaration places too
+	// from (calledDecls): what the property of that name of an object literal given to a call, in that language, stores
+	// lands in their per-declaration places too
 	called map[calledKey][]uint32
+	// the object literals given to calls of the function asked of last (givenLiterals)
+	givenOf *fnInfo
+	given   map[uint32]bool
 }
 
 func newVFObjFields() vfObjFields {
@@ -171,10 +174,11 @@ func (vf *valueFlow) objTypes() {
 		}
 	}
 	vf.calledDecls()
+	vf.followedProps()
 }
 
-// calledKey is a language and a property name (calledDecls): a literal's property lands in declarations its own
-// language's calls read, never another language's of the same name.
+// calledKey is a language and a property name (calledDecls, followedProps): a property is its language's, never another's
+// of the same name.
 type calledKey struct {
 	lang model.LanguageID
 	name string
@@ -201,7 +205,7 @@ func (vf *valueFlow) literalWrite(f *fnInfo, i uint32) bool {
 // on a Props interface's member), whose per-declaration place a read through an object not told apart takes (declRead;
 // an object literal is never told apart): a function an object literal of no
 // stated type holds under that name (a property of no declaration: {onHide: hide}) may be what such a read gives,
-// when the literal is handed where the declaration's type is expected, which the language does not check. Only
+// when the literal is given to a call whose parameter's type is not known here (literalGiven). Only
 // the names calls read are kept: a property no call runs through is never asked who runs it.
 func (vf *valueFlow) calledDecls() {
 	of := &vf.objf
@@ -239,6 +243,51 @@ func (vf *valueFlow) calledDecls() {
 			}
 		}
 	}
+}
+
+// literalGiven reports whether field write op i of f is of an object literal given to a call as an argument, itself or inside
+// another literal, whose property no type is known for: the call's code may read it as a member of any type (Redux's
+// bindActionCreators({ close }) gives a component its actions.close). One written as a member of the type the literal is given
+// to (Typed: the front end states which) is that type's alone, as is the literal's own name of it, written just before; and a
+// literal that is returned or kept is followed, or is not (valueflow_props.go), but never matched by a name.
+func (vf *valueFlow) literalGiven(f *fnInfo, i uint32) bool {
+	o := &f.b.Ops
+	if o.Prov[i].Basis == model.BasisTyped {
+		return false
+	}
+	if j := i + 1; int(j) < len(o.Kind) && o.Kind[j] == model.OpFieldWrite && o.A[j] == o.A[i] && o.C[j] == o.C[i] && o.Prov[j].Basis == model.BasisTyped {
+		return false
+	}
+	base, held := f.b.CallOperand(model.OpIx(i), 0)
+	return held && vf.givenLiterals(f)[uint32(base)] && vf.literalWrite(f, i)
+}
+
+// givenLiterals are the object literals of f that a call of it gets as an argument, or that are members of one, found once per
+// function (the last asked of).
+func (vf *valueFlow) givenLiterals(f *fnInfo) map[uint32]bool {
+	of := &vf.objf
+	if of.givenOf == f {
+		return of.given
+	}
+	o := &f.b.Ops
+	given := map[uint32]bool{}
+	for i := len(o.Kind) - 1; i >= 0; i-- { // a member is written before the literal is given
+		switch k := o.Kind[i]; {
+		case k == model.OpCall || k == model.OpOpaqueCall:
+			sp := o.Extra[i]
+			for _, v := range f.b.Operands[sp.Off : sp.Off+sp.N] {
+				if int(v) < len(o.Kind) && o.Kind[v] == model.OpConstructObject {
+					given[uint32(v)] = true
+				}
+			}
+		case k == model.OpFieldWrite && given[uint32(o.A[i])]:
+			if v := o.C[i]; int(v) < len(o.Kind) && o.Kind[v] == model.OpConstructObject {
+				given[uint32(v)] = true
+			}
+		}
+	}
+	of.givenOf, of.given = f, given
+	return given
 }
 
 // interiorVar is the var of interior object o of f when a field read reaches it (an aggregate held in place in a
@@ -303,6 +352,12 @@ func (vf *valueFlow) fieldID(f *fnInfo, i uint32) (uint32, bool) {
 	}
 	if x := vf.anonPlace(f, i); x >= 0 {
 		return vfAnonBit | uint32(x), true
+	}
+	if len(vf.props.places) > 0 {
+		if p, ok := vf.bareProperty(f, i); ok {
+			x, followed := vf.props.places[p]
+			return vfAnonBit | uint32(x), followed // a property of no declaration (valueflow_props.go)
+		}
 	}
 	return 0, false
 }
@@ -420,6 +475,7 @@ func (vf *valueFlow) fieldRead(f *fnInfo, op uint32) int32 {
 
 // objWriteSite adds field write op i of f, storing what e can be, when its field is keyed per object.
 func (vf *valueFlow) objWriteSite(f *fnInfo, i uint32, e vfExpr) {
+	vf.literalSite(f, i, e)
 	id, ok := vf.fieldID(f, i)
 	if !ok || !vf.objf.perObj[id] {
 		return
@@ -495,6 +551,11 @@ func (vf *valueFlow) growObj(s *vfSite, c uint32) {
 		return // nil holds no field: the op does not run past it
 	}
 	t, ident := of.ident[c]
+	if vf.props.ids[s.part] && s.contents != vfObjSpill {
+		vf.growProp(s, c, t == literalKey)
+		return
+	}
+	ident = ident && t != literalKey // a literal is told apart for its properties of no declaration alone
 	switch s.contents {
 	case vfObjRead:
 		switch {
@@ -523,13 +584,17 @@ func (vf *valueFlow) growObj(s *vfSite, c uint32) {
 		if ident {
 			vf.spill(c)
 		}
-	case vfNoContents, vfRead, vfWrite, vfAddressed, vfJoin:
+	case vfNoContents, vfRead, vfWrite, vfAddressed, vfJoin, vfAdopt:
 	}
 }
 
 // objOpen is site s's base being Open: a read reads the declaration's place, a write fills every object's place, a
 // spill of a value not known fills them with its type's fields' declaration places.
 func (vf *valueFlow) objOpen(s *vfSite) {
+	if vf.props.ids[s.part] && s.contents != vfObjSpill {
+		vf.propOpen(s)
+		return
+	}
 	switch s.contents {
 	case vfObjRead:
 		vf.declRead(s)
@@ -539,7 +604,7 @@ func (vf *valueFlow) objOpen(s *vfSite) {
 		for _, id := range slices.Sorted(maps.Keys(vf.objf.fields[s.ftype])) {
 			vf.flow(vf.fieldVar(id), vf.objWild(id))
 		}
-	case vfNoContents, vfRead, vfWrite, vfAddressed, vfJoin:
+	case vfNoContents, vfRead, vfWrite, vfAddressed, vfJoin, vfAdopt:
 	}
 }
 
@@ -585,6 +650,10 @@ func (vf *valueFlow) objPlace(c, id uint32) int32 {
 	of.places[k] = x
 	of.byObj[c] = append(of.byObj[c], id)
 	vf.bytes += 24
+	if vf.props.ids[id] {
+		vf.setOpen(x, model.ReasonNoPointsTo) // written by a name made at run time too
+		return x
+	}
 	vf.flow(vf.objWild(id), x)
 	vf.add(x, vfNil) // the object is a construction or a zero value (identOK): its field starts as the zero value
 	if of.spilled[c] {
@@ -670,6 +739,15 @@ func (vf *valueFlow) emptyObjBases() bool {
 		}
 		v := &vf.vars[s.on]
 		if v.why != model.ReasonInvalid {
+			continue
+		}
+		if vf.props.ids[s.part] && s.contents != vfObjSpill {
+			if len(v.set) == 0 {
+				vf.propOpen(s)
+				of.fell[si] = true
+				vf.bytes += 16
+				changed = true
+			}
 			continue
 		}
 		switch s.contents {

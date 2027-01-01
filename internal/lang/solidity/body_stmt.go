@@ -105,8 +105,7 @@ func (x *bx) gapIn(n treesitter.Node) bool {
 	case "block_statement":
 		return false
 	case "if_statement", "while_statement", "do_while_statement", "for_statement":
-		for i := range n.ChildCount() {
-			c, _ := n.Child(i)
+		for _, c := range n.Children() {
 			if c.HasError() && x.w.kind(c) != "statement" && x.w.kind(c) != "block_statement" {
 				return true
 			}
@@ -184,8 +183,7 @@ func (x *bx) nameIn(n treesitter.Node) string {
 // slots are the components of a parenthesised list, by position: (a, , b) has three, the second omitted (nil).
 func (x *bx) slots(n treesitter.Node) []*treesitter.Node {
 	out := []*treesitter.Node{nil}
-	for i := range n.ChildCount() {
-		c, _ := n.Child(i)
+	for _, c := range n.Children() {
 		switch {
 		case !c.IsNamed() && x.w.kind(c) == ",":
 			out = append(out, nil)

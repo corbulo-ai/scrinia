@@ -143,8 +143,8 @@ func (f *fn) patternRoot(pat nid, c *sctx) model.TypeIx {
 	return f.unknown()
 }
 
-// paramContext is the contextual type of parameter node p of a closure of the group: what the call passing the
-// closure gave its position.
+// paramContext is the contextual type of parameter node p of a closure: what the code around the closure gives its
+// position (context).
 func (f *fn) paramContext(p nid) model.TypeIx {
 	s := f.s
 	list := s.parent[p]
@@ -153,7 +153,7 @@ func (f *fn) paramContext(p nid) model.TypeIx {
 	if !ok {
 		return f.unknown()
 	}
-	ps, ok := f.g.ctx[d]
+	ps, ok := f.context(d)
 	if !ok {
 		return f.unknown()
 	}
@@ -169,5 +169,5 @@ func (f *fn) paramContext(p nid) model.TypeIx {
 	if pos >= len(ps) {
 		return f.unknown()
 	}
-	return f.imported(ps[pos])
+	return ps[pos]
 }

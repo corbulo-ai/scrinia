@@ -100,7 +100,7 @@ func (gr *Graph) fnWiringRows(out []row, f *fnInfo, clock *famClock) []row {
 		sub := w.SubKind[r]
 		if sub == model.WiringSubResult || sub == model.WiringSubBoth {
 			if w.SubSlot[r] == 0 {
-				out = append(out, row{from: item, to: f.value(op), fam: FamMakes})
+				out = append(out, row{from: item, to: f.value(objectMade(b, op)), fam: FamMakes})
 			}
 			for i, k := range b.Ops.Kind {
 				if k == model.OpExtract && uint32(b.Ops.A[i]) == op && uint32(b.Ops.B[i]) == w.SubSlot[r] {
@@ -109,6 +109,11 @@ func (gr *Graph) fnWiringRows(out []row, f *fnInfo, clock *famClock) []row {
 			}
 		}
 		if sub == model.WiringSubCallbackParam || sub == model.WiringSubBoth {
+			if len(handlers) == 0 && w.Callable[r] == zero {
+				if v, ok := b.CallOperand(model.OpIx(w.HandlerOp[r]), w.HandlerSlot[r]); ok && uint32(v) < nops {
+					handlers = gr.functionKept(b, model.OpIx(v))
+				}
+			}
 			for _, c := range handlers {
 				if hf := gr.fns[c]; hf != nil {
 					if p, ok := hf.params[w.SubParam[r]]; ok {
@@ -119,6 +124,72 @@ func (gr *Graph) fnWiringRows(out []row, f *fnInfo, clock *famClock) []row {
 		}
 	}
 	return out
+}
+
+// objectMade is the op whose value is what call op makes: the call, or, where the class is held (Starlette(…)), the object its constructor
+// is run on, which returns nothing.
+func objectMade(b *model.Body, op uint32) uint32 {
+	if b.Ops.Kind[op] != model.OpCall {
+		return op
+	}
+	if o := b.Ops.B[op]; o != model.NoOperand && uint32(o) < op && b.Ops.Kind[o] == model.OpConstructObject {
+		if s := calledSym(b, model.OpIx(op)); symRecv(b, s) == "" || nameOfSym(b, s) == "__init__" {
+			return uint32(o)
+		}
+	}
+	return op
+}
+
+// functionKept is the function that value v of b, a read of a module's global, is: the one the program's only write of the global
+// keeps there (export const routes = async (server) => …).
+func (gr *Graph) functionKept(b *model.Body, v model.OpIx) []uint32 {
+	for b.Ops.Kind[v] == model.OpConvert && b.Ops.A[v] < model.Operand(v) {
+		v = model.OpIx(b.Ops.A[v])
+	}
+	if b.Ops.Kind[v] != model.OpGlobalRead {
+		return nil
+	}
+	gr.functionsOnce.Do(func() {
+		gr.functionsKept = map[model.KeyHash][]uint32{}
+		writes := map[model.KeyHash]int{}
+		for _, f := range gr.fns {
+			if f == nil || f.absent {
+				continue
+			}
+			for i, k := range f.b.Ops.Kind {
+				if k != model.OpGlobalWrite {
+					continue
+				}
+				key := symbolKey(f.b, model.SymIx(f.b.Ops.A[i]))
+				writes[key]++
+				delete(gr.functionsKept, key)
+				x := f.b.Ops.B[i]
+				if writes[key] > 1 || int(x) >= len(f.b.Ops.Kind) || f.b.Ops.Kind[x] != model.OpClosure && f.b.Ops.Kind[x] != model.OpFuncRef {
+					continue
+				}
+				if fs := gr.functionMade(f.b, x); len(fs) == 1 {
+					gr.functionsKept[key] = fs
+				}
+			}
+		}
+	})
+	return gr.functionsKept[symbolKey(b, model.SymIx(b.Ops.A[v]))]
+}
+
+// functionMade is the function that op x of b, a function reference or a closure, makes. A closure's symbol has as its ordinal its
+// place among the closures of its function; the function's own key counts those of its name from 1, so one name of several is none.
+func (gr *Graph) functionMade(b *model.Body, x model.Operand) []uint32 {
+	s := model.SymIx(b.Ops.A[x])
+	if b.Ops.Kind[x] == model.OpFuncRef {
+		return gr.byKey[symbolKey(b, s)]
+	}
+	k := model.StableKey{Package: symText(b, b.Syms.Pkg[s]), Receiver: symText(b, b.Syms.Recv[s]), Name: symText(b, b.Syms.Name[s]), Ordinal: 1}
+	again := k
+	again.Ordinal = 2
+	if len(gr.byKey[again.Hash()]) > 0 {
+		return nil
+	}
+	return gr.byKey[k.Hash()]
 }
 
 // handlerGlobal is row r's HandlerGlobal: zero for a generation stored before the column (model 190), whose items

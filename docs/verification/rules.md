@@ -70,7 +70,7 @@ What counts as a path:
 | Argument | Effect |
 |---|---|
 | `same: Result` | Counts only operations on what the location returned, such as closing the file that this call opened |
-| `same: Subject` | Counts only operations on what the location acts on: its receiver, channel or base |
+| `same: Subject` | Counts only operations on what the location acts on: its receiver, channel or base. `same: Lock` is for questions to the graph alone: no model is made of it |
 | `before: {…}` | Ends each path at the first operation chosen here. For `never`, what comes later is allowed. For `must`, a path that gets here first breaks the condition. An operation that fits both counts as the `before` |
 | `assume: [OutsideReturns]` | Lets the graph go past calls of code outside the repository by taking them to return. It does not make the solver do the same: see [the limits](#limits-of-a-condition) |
 
@@ -140,11 +140,20 @@ Ask `{ result witness }` of each condition. A graph query shows them; a run find
 
 ## Adapting a rule to a repository
 
-1. Print the file: `regulus rule 26`.
-2. Read `# names:`. If it says none, run the rule as it is.
-3. Find the repository's own names for what the line describes, with `functions(named: …)` in a graph query.
-4. Replace the names and run the document directly: `regulus … prove '<document>'` ([running.md](running.md#prove-a-document)).
-5. Read some results of each sort in the source before you rely on the rule there.
+The files of 73 rules have names of another project, which stand for what you have to put in. `regulus rules` marks them with
+`needs names`, and `regulus -ready rules` leaves them out.
+
+1. Print the file: `regulus rule 136`. Its line `# names:` says what each name stands for.
+2. Find the repository's own names for that, with `functions(named: …)` in a graph query.
+3. Put them in with `-name 'OLD=NEW'`, once for each name. `OLD=NEW,NEW` puts several in its place:
+
+   ```sh
+   regulus -name 'LocationCache.Set=Cache.Set' -name 'LocationCache.Delete=Cache.Delete,Cache.Clear' rule 136
+   ```
+
+   This prints the file with your names, to look at. Replaced are the names of functions, fields, types and folders in the document, each only as a whole, and nothing else.
+4. Run it: the same flags before `prove rule 136`, or before `model rule 136` to see the models without a solver.
+5. Read some results of each sort in the source before you rely on the rule there. "no locations", or a list that may have more, can also mean that a name is spelt wrong.
 
 ## Limits of a condition
 

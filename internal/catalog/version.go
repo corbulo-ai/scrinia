@@ -230,6 +230,27 @@ func (s ruleSet) saysToo(e *Entry, es []*Entry) bool {
 	return slices.ContainsFunc(es, func(o *Entry) bool { return s.states(o) && reflect.DeepEqual(said(*o), want) })
 }
 
+// ReadAt is the module a callee's rules are of and the ranges of versions they were read at ("v5.0.12..v5.2.5").
+type ReadAt struct {
+	Module   string
+	Versions []string
+}
+
+// ReadAt are the callees that have versioned rules, by their key (Callee.Key), each with what they were read at.
+func (c *Catalog) ReadAt() map[string]ReadAt {
+	out := make(map[string]ReadAt, len(c.sets))
+	for callee, sets := range c.sets {
+		r := ReadAt{Module: sets[0].Module}
+		for _, s := range sets {
+			if v := s.Versions.String(); !slices.Contains(r.Versions, v) {
+				r.Versions = append(r.Versions, v)
+			}
+		}
+		out[callee.Key()] = r
+	}
+	return out
+}
+
 // NoRuleSet is the typed miss of a versioned lookup: the callee has rule sets, and none is of the required
 // version's major line, or the two on either side of that version agree on nothing, or sets of several modules hold it
 // (or the caller stated none and there are several). A caller states the call as a gap (ReasonStubVersion).

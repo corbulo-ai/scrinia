@@ -76,5 +76,9 @@ func languageProfile(numbers model.WholeNumbers) model.Profile {
 		// "Types", Data location and assignment behavior: an assignment between memory variables, or to a local
 		// storage variable, makes a reference, and a change through one name shows through the other
 		Aliasing: model.AliasingFree,
+		// "Types", Data location and assignment behavior: a local storage variable is a reference to the state variable
+		VariableAddress: model.VariableAddressTaken,
+		// "Contracts", Interfaces: an address is converted to an interface whatever contract stands there
+		Subtypes: model.SubtypesByShape,
 	}
 }

@@ -67,6 +67,8 @@ func vocabulary(t *testing.T) map[string][]string {
 		bindings.LeftOut:          of("OmittedParameter", valueNames(model.OmittedParameterValues())...),
 		bindings.WithoutResult:    of("WithoutResult", valueNames(model.WithoutResultValues())...),
 		bindings.Characters:       of("CharacterWidth", valueNames(model.CharacterWidthValues())...),
+		bindings.Addresses:        of("VariableAddress", valueNames(model.VariableAddressValues())...),
+		bindings.Subtypes:         of("Subtypes", valueNames(model.SubtypesValues())...),
 		bindings.OriginKinds:      of("OriginKind", slices.Collect(maps.Values(gql.OriginKinds()))...),
 		bindings.InputSources:     of("InputSource", valueNames(model.InputSourceValues())...),
 		bindings.EntryKinds:       of("EntryKind", valueNames(model.EntryKindValues())...),

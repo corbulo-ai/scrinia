@@ -48,15 +48,13 @@ func (dw *declWriter) located(ix model.TypeIx, loc string) model.TypeIx {
 
 // overrides states the bases an override specifier names (none named: one row without a base).
 func (dw *declWriter) overrides(d model.DeclIx, n treesitter.Node) {
-	for i := range n.NamedChildCount() {
-		c, ok := n.NamedChild(i)
-		if !ok || dw.w.kind(c) != "override_specifier" {
+	for _, c := range n.NamedChildren() {
+		if dw.w.kind(c) != "override_specifier" {
 			continue
 		}
 		named := false
-		for j := range c.NamedChildCount() {
-			x, ok := c.NamedChild(j)
-			if !ok || dw.w.kind(x) != "user_defined_type" {
+		for _, x := range c.NamedChildren() {
+			if dw.w.kind(x) != "user_defined_type" {
 				continue
 			}
 			named = true
@@ -150,16 +148,14 @@ func (dw *declWriter) using(n treesitter.Node, scope model.DeclIx, contract stri
 	add := func(sym model.SymIx, op model.OperatorKind) {
 		dw.fb.AddUsingFor(model.UsingForSpec{Scope: scope, Attached: sym, Op: op, Target: target, Flags: flags})
 	}
-	for i := range n.NamedChildCount() {
-		c, _ := n.NamedChild(i)
+	for _, c := range n.NamedChildren() {
 		switch dw.w.kind(c) {
 		case "type_alias":
 			add(dw.attachedSym(dw.w.text(c), contract, true), model.OperatorInvalid)
 		case "using_alias":
 			var path string
 			op := model.OperatorInvalid
-			for j := range c.NamedChildCount() {
-				x, _ := c.NamedChild(j)
+			for _, x := range c.NamedChildren() {
 				switch dw.w.kind(x) {
 				case "user_defined_type":
 					path = strings.Join(strings.Fields(dw.w.text(x)), "")

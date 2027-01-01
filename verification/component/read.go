@@ -19,6 +19,7 @@ type group struct {
 	// variable is the variable of the program that holds the lock, by the lock that stands for all that are one with it.
 	variable map[int]*syncObject
 	settling *settling
+	here     []string // the exported functions that are taken to be called by no other module, where a lock above them is relied on
 	funs     map[string][]*fun
 	calling  map[string][]callersOf // by the name of the function they call
 }
@@ -161,7 +162,8 @@ func (g *group) callers(ctx context.Context, r *reader, asked map[string]bool) (
 	for _, name := range changing {
 		for _, c := range g.calling[name] {
 			for _, f := range g.funs[name] {
-				f.callable = f.callable || !c.Callers.Complete || !c.Callers.whole()
+				known, here := c.known()
+				f.callable, f.here = f.callable || !known, append(f.here, here...)
 			}
 			for _, site := range c.Callers.Rows {
 				if site.Owner.runs() && !asked[site.Owner.Name] {

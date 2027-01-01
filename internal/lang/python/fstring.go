@@ -59,3 +59,31 @@ func (x *fn) fstring(n *Node) *ctree.Expr {
 	}
 	return acc
 }
+
+// template is a template string, t"select {name}" (Python 3.14): an object that holds its texts and values apart (string.templatelib.Template),
+// and no text that they are joined into. Who takes it decides what becomes of them, so it is kept as the collection of them.
+func (x *fn) template(n *Node) *ctree.Expr {
+	var parts []*ctree.Expr
+	var add func(vs []*Node)
+	add = func(vs []*Node) {
+		for _, v := range vs {
+			switch v.C {
+			case "Constant":
+				parts = append(parts, x.expr(v))
+			case "Interpolation", "FormattedValue": // a format may hold values of its own, as a formatted string's
+				parts = append(parts, x.expr(v.Node("value")))
+				if spec := v.Node("format_spec"); spec != nil {
+					add(spec.List("values"))
+				}
+			default:
+				v.fail("a part of a template string that is a %s", v.C)
+			}
+		}
+	}
+	add(n.List("values"))
+	return &ctree.Expr{Kind: ctree.ExprCollection, Site: site(n), Type: templateType(), Args: parts}
+}
+
+func templateType() *ctree.TypeRef {
+	return ctree.PointerTo(ctree.LibraryNamed(pyPkg("string.templatelib"), "Template"))
+}

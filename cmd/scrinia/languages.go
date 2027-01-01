@@ -30,8 +30,8 @@ type language struct {
 
 func languages() []language {
 	return []language{
-		{"Python", "Python 3.10 to 3.13", "-python", []string{".py"}, func(ctx context.Context, t *tools, given, _ string) error {
-			return first(candidates(given, "python3.13", "python3.12", "python3.11", "python3.10", "python3"), &t.python, func(p string) error {
+		{"Python", "Python 3.10 to 3.14", "-python", []string{".py"}, func(ctx context.Context, t *tools, given, _ string) error {
+			return first(candidates(given, "python3.14", "python3.13", "python3.12", "python3.11", "python3.10", "python3"), &t.python, func(p string) error {
 				_, err := registry.PythonLanguages(ctx, p)
 				return err
 			})

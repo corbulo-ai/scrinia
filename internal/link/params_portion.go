@@ -257,7 +257,7 @@ func (b *paramPortionBuilder) callee(c calleeRef) uint32 {
 
 // paramPortionOf builds unit u's portion from its link output out and its bodies.
 func paramPortionOf(ctx context.Context, ru run.Unit, in Input, u int, out []byte) (p *paramPortion, err error) {
-	fns, _, release, err := unitBodies(ctx, ru, in.Reader, &in.Units[u])
+	fns, _, release, err := unitBodies(ctx, ru, in, &in.Units[u])
 	if err != nil {
 		return nil, err
 	}

@@ -335,6 +335,15 @@ func (s *steps) emitSome(ctx context.Context, dir string, b Batched, rd Reader, 
 						}
 						e.out.Bytes = nil
 					}
+					if dec, ok := s.l.h.(Decoder); ok && rd == nil && err == nil {
+						if rerr := capacity.Recover(func() error {
+							e.out.Decoded, e.out.Bytes = dec.Decode(e.out.Bytes), nil
+							return nil
+						}); rerr != nil {
+							cbErr = rerr
+							return rerr
+						}
+					}
 					got = append(got, e)
 					return nil
 				})

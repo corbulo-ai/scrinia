@@ -1,0 +1,15 @@
+# Can a function wait for a lock that it holds itself, because the same lock is taken again?
+# words: lock mutex deadlock itself self reentrant recursive twice same again hang stuck rlock rwmutex plugin callback
+# read: Holds: the lock that the row takes is taken again before it is given back, at the places under `ends`, in callees too. `same: Lock` tells a lock by its field or variable: read whether it is the same object too, since two values of one type have a lock each.
+# read: Unresolved: first the rows where `candidates` names the row's own function (the text says `may come back to this function`), or another one that takes this lock. A call through an interface or a function value may come back to it. The others can wait.
+# read: Refuted: no way takes it again. absent: it is not known which lock the row takes.
+# read: a read lock taken twice also blocks, if a writer waits in between. In Go this is so for every sync.RWMutex.
+# trap: Java's `synchronized` and ReentrantLock, Python's RLock and Ruby's Monitor may be taken again by the thread that holds them: such a row is no fault. Python's Lock, Ruby's Mutex and Rust's Mutex may not.
+# trap: a helper that takes the lock given to it (`func take(m *sync.Mutex)`) counts for every lock that some caller gives it.
+# trap: a lock taken by a loop variable may be shown as taken again in the next round though it was released: read those.
+# trap: where another object is read again between lock and unlock (`s.Server.mu`), the unlock may not be known for the same lock's: read whether one stands before the end.
+# trap: TypeScript, JavaScript and Solidity have no locks that the graph knows.
+# next: for the callers of such a function that hold the lock already: `scrinia recipes nested-locks`.
+{ ops(effect: [LockAcquire], without: [LockRelease], op: [Call]) { total complete
+    then(effect: [LockAcquire], same: Lock, claim: SomePath, before: {effect: [LockRelease], same: Subject}, assume: [OutsideReturns]) {
+      key count rows(first: 100) { place name ends gaps { reason place read candidates { total rows(first: 200) { name place } } } } } } }

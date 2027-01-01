@@ -15,6 +15,8 @@ type partReader struct {
 	rd    store.Reader
 	m     *Merged
 	views map[[2]int]*portionView
+	// nominal is what its nominal readers read (nominalReader)
+	nominal *nominalRead
 }
 
 func newPartReader(ctx context.Context, rd store.Reader, m *Merged) *partReader {
@@ -64,6 +66,16 @@ func (pr *partReader) methodRun(match string, sig model.KeyHash) (postingRun, er
 		}
 	}
 	return r, nil
+}
+
+// run is the method-posting run of posting key k alone.
+func (pr *partReader) run(k model.KeyHash) (postingRun, error) {
+	v, absent, err := pr.at(structMethods, k)
+	if err != nil || v == nil {
+		return postingRun{absent: absent}, err
+	}
+	lo, hi := store.KeyRange{Prefix: k, Depth: uint8(8 * len(k))}.Rows(v.methods.Key)
+	return postingRun{p: v.methods, lo: lo, hi: hi}, nil
 }
 
 // methodDigest is what a key holds of the method-posting run of k.
@@ -252,7 +264,7 @@ func (pr *partReader) virtualNode(n nodeRef, class, target model.KeyHash, mods *
 					taken = r.reason
 				}
 			case model.HierarchyInvalid, model.HierarchyMethod, model.HierarchyOverride, model.HierarchyBase,
-				model.HierarchyMember, model.HierarchySlot, model.HierarchyImpl, model.HierarchyHidden:
+				model.HierarchyMember, model.HierarchySlot, model.HierarchyImpl, model.HierarchyHidden, model.HierarchyBefore:
 			}
 		}
 	}
@@ -310,7 +322,7 @@ func (pr *partReader) virtualNode(n nodeRef, class, target model.KeyHash, mods *
 					}
 				}
 			case model.HierarchyInvalid, model.HierarchyContract, model.HierarchySub, model.HierarchyBase,
-				model.HierarchyMember, model.HierarchySlot, model.HierarchyImpl, model.HierarchyHidden:
+				model.HierarchyMember, model.HierarchySlot, model.HierarchyImpl, model.HierarchyHidden, model.HierarchyBefore:
 			}
 		}
 	}

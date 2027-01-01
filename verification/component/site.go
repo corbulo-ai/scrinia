@@ -39,6 +39,7 @@ type fun struct {
 	sum      summary
 	before   map[*site]holding // what may be held before the site runs
 	callable bool              // by callers that are not known
+	here     []string          // the functions that are taken to be called by no other module, so that it is not callable
 }
 
 // site is a call that takes or gives back a lock, runs functions of the application, or runs what is not known.
@@ -64,6 +65,7 @@ type site struct {
 	own      bool          // the function called has the receiver of its caller, or neither has one
 	receiver string        // the instance the function is called on, by the names of the caller
 	rests    []declaration // that these names rest on: each keeps its value
+	others   []string      // the interfaces for which another module may have a type that it runs too
 	unknown  string        // why it may run more than runs
 }
 

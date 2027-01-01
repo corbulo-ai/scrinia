@@ -79,7 +79,9 @@ var nameSources = map[string]*nameSource{
 	"callable": {attr: "decl", carriers: kinds(KindCallable), fromOwner: ownedK},
 	"local":    {attr: "local", carriers: kinds(KindValue)},
 	"callee":   {attr: "callee", carriers: kinds(KindValue)},
-	"literal":  {attr: "lit", carriers: kinds(KindValue)},
+	"literal":  {attr: "lit", carriers: kinds(KindValue, KindPred)},
+	// value is the literal value a declaration states (variables.go)
+	"value": {attr: "declValue", carriers: kinds(KindDecl)},
 	// opType is a value's stored type key (a named type's symbol key, a pointer's "*" and its element's: held_n2.go
 	// typeKey); a value whose type has no key has none
 	"opType": {attr: "opType", carriers: kinds(KindValue)},
@@ -94,6 +96,8 @@ var nameSources = map[string]*nameSource{
 	// route is a registration's path: its full path where mounts join it, else the path it registers
 	"route": {attr: "fullPath", carriers: kinds(KindWiring), has: (*Graph).hasFullPath,
 		also: &nameSource{attr: "entryPath", carriers: kinds(KindWiring), also: &nameSource{attr: "instPath", carriers: valueK}}},
+	// ownRoute is the path a call registers a route at with a router of the program's own (own_routes.go)
+	"ownRoute": {attr: "ownRoutePath", carriers: kinds(KindValue, KindCallable, KindDecl)},
 }
 
 // allCarriers are the kinds a predicate on the name may name.

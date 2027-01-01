@@ -93,6 +93,7 @@ func TestDigestCoversRolesAndContract(t *testing.T) {
 		"roles":          func(e *Entry) { e.Roles = []OperandRole{{Role: model.EffectRole(1), At: Arg(0)}} },
 		"roles complete": func(e *Entry) { e.RolesComplete = true },
 		"roles variadic": func(e *Entry) { e.RolesVariadic = true },
+		"beside":         func(e *Entry) { e.Beside = true },
 		"contract":       func(e *Entry) { e.Contract = true },
 	} {
 		got := digests(t, pkgWith(func(p *Package) { mutate(&p.Entries[1]) }))

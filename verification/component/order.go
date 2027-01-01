@@ -25,6 +25,7 @@ func (g *group) order() *Order {
 		lock := o.Locks[index[root]]
 		lock.Objects = append(lock.Objects, Object{ID: l.ID, Name: l.Name, Place: text(l.Place)})
 		lock.AllTaken = lock.AllTaken && l.Taken.Complete
+		lock.Here = append(lock.Here, g.here...)
 	}
 	held := map[*site]map[int][]under{}
 	hold := func(t taken, at *site) {
@@ -125,6 +126,7 @@ func (g *group) whileHeld(lock *Lock, a *site, t taken, places []under, index ma
 		if same {
 			g.rest(lock, rests)
 		}
+		lock.Others = append(lock.Others, s.others...)
 		if s.unknown != "" {
 			unknown(s.place, s.unknown, way)
 		}
@@ -144,6 +146,9 @@ func (g *group) whileHeld(lock *Lock, a *site, t taken, places []under, index ma
 			unknown(f.place, f.unknown, nil)
 		}
 		for left := range f.sum.leaves {
+			if left.at == a {
+				lock.Here = append(lock.Here, f.here...)
+			}
 			if left.at == a && f.callable {
 				unknown(f.place, "it returns with the lock taken, and its callers are not all known", nil)
 			}
@@ -247,6 +252,10 @@ func (l *Lock) tidy() {
 	l.Taken = slices.Compact(l.Taken)
 	slices.SortFunc(l.Early, func(a, b Write) int { return cmp.Or(cmp.Compare(a.Place, b.Place), cmp.Compare(a.Because, b.Because)) })
 	l.Early = slices.Compact(l.Early)
+	slices.Sort(l.Others)
+	l.Others = slices.Compact(l.Others)
+	slices.Sort(l.Here)
+	l.Here = slices.Compact(l.Here)
 	slices.Sort(l.MaybeFreed)
 	l.MaybeFreed = slices.Compact(l.MaybeFreed)
 }

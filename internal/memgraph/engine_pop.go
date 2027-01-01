@@ -160,6 +160,20 @@ func (r *run) writtenBelow(n uint32, f fact, writers []uint32, via string) {
 	}
 }
 
+// writtenBelowOnce is writtenBelow at a call's decision for the read f carries, once for all facts that carry it there: the
+// writers are stepped to from any caller, so no other entry of the call adds to it. A run that records what each fact
+// reaches (a tabulation, a cohort's, one that keeps its routes) or that may stop early takes them for each.
+func (r *run) writtenBelowOnce(n uint32, f fact, writers []uint32) {
+	if !r.tabulating() && r.fg == nil && r.routes == nil && r.keeps == nil && len(r.d.StopUnlessEnds) == 0 {
+		k := belowStep{n, f.read, f.lane}
+		if r.memo.below[k] {
+			return
+		}
+		r.memo.below[k] = true
+	}
+	r.writtenBelow(n, f, writers, viaWrittenBelow)
+}
+
 // arrivalEntry is the entry of the fact an edge n → m of label l reaches from entry e, as follow makes it (a Pop under
 // an entry arrives through popTo, under the entry of the site that entered it).
 func (r *run) arrivalEntry(e entryKey, n, m uint32, l Label) entryKey {
@@ -179,6 +193,11 @@ func (r *run) arrivalEntry(e entryKey, n, m uint32, l Label) entryKey {
 // context, or of a question that matches no sites: expand takes every other Pop).
 func (r *run) follow(e entryKey, n, m uint32, l Label, site uint32, lane uint8, read uint32) {
 	gr := r.gr
+	if mm := r.memo; mm.recording {
+		mm.steps = append(mm.steps, follows{to: m, site: site, read: read, label: l, lane: lane})
+		mm.recording = false
+		defer mm.resume(true)
+	}
 	if !r.d.MatchSites {
 		l = Plain
 	}
@@ -208,6 +227,7 @@ func (r *run) follow(e entryKey, n, m uint32, l Label, site uint32, lane uint8, 
 		r.enter(me, e, m, site, lane, read)
 		r.inc[me] = append(r.inc[me], incoming{entry: e, site: site, fact: r.src(), objIn: me.obj, objCaller: caller})
 		r.incoming++
+		r.enteredAgain(me)
 		r.reresolve(me) // the entry's calls resolved by its entered sites gain this one
 		ent := r.inc[me][len(r.inc[me])-1]
 		for _, p := range r.summaryOf(me) {
@@ -298,6 +318,7 @@ func (r *run) expandThrough(ru *Rule, f fact, lane uint8, steps *int) {
 		}
 		r.candidateGap(n, m, ca, ck)
 		if ru.Label == Pop && d.MatchSites && e != rootEntry {
+			r.entryAsked()
 			pa := popAt{node: n, lane: f.lane, read: f.read, state: r.routeState()} // a step through a hub carries no object (objects.go)
 			if pk := (popKey{e, pa}); !r.sumSeen[pk] {
 				r.sumSeen[pk] = true

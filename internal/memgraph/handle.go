@@ -90,7 +90,10 @@ func (gr *Graph) handleOf(d *Desc, f ResFrontier, testCode bool, on *onAnswer) (
 		h.Inc = append(h.Inc, he)
 	}
 	if on != nil {
-		h.On = on.hash
+		var err error
+		if h.On, err = on.name(); err != nil {
+			return "", err
+		}
 	}
 	// the entries in a stable order: a handle's text does not depend on map order
 	sort.Slice(h.Inc, func(i, j int) bool {
@@ -141,6 +144,9 @@ func (gr *Graph) resume(ctx context.Context, d *Desc, s string, earlier *query.S
 	var byName []uint32
 	if earlier != nil {
 		if on, byName, err = gr.onAnswerOf(earlier); err != nil {
+			return nil, err
+		}
+		if _, err = on.name(); err != nil {
 			return nil, err
 		}
 	}

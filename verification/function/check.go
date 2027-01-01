@@ -20,7 +20,9 @@ const noRun = "no run comes here"
 type Checking struct {
 	Engine
 	Room int64 // the bytes that one run may take
-	All  bool  // opens all that there is, and not what a failure rests on alone: no result may be another for it
+	// Full says that the memory of the program is used up: a run ends then whatever it has counted. nil: nobody says it.
+	Full func() bool
+	All  bool // opens all that there is, and not what a failure rests on alone: no result may be another for it
 	// Grower gives what a model does not have yet; nil where it has all.
 	Grower
 	Time time.Duration // what one check may take; 0: as long as it takes
@@ -65,7 +67,7 @@ func (k Checking) Check(ctx context.Context, m *model.Model, c model.Check) (out
 	if c.Form == model.CheckEnded && !ofRule(m, c) {
 		x, err = k.ends(bounded, m, c)
 	} else {
-		x = &checking{Checking: k, runs: prepared(m, c, k.Room), check: slices.IndexFunc(m.Checks, func(is model.Check) bool { return reflect.DeepEqual(is, c) }),
+		x = &checking{Checking: k, runs: prepared(m, c, k.Room).within(k.Full), check: slices.IndexFunc(m.Checks, func(is model.Check) bool { return reflect.DeepEqual(is, c) }),
 			next: []beginning{{c.At[0].Procedure, whatever}}}
 		err = x.all(bounded)
 		x.out.Alone = len(x.runs.leads) == 0
@@ -363,7 +365,7 @@ func (x *checking) opens(ctx context.Context, r *run, names []string) (bool, err
 		return false, &noModel{err}
 	}
 	before := x.runs
-	x.runs = prepared(m, m.Checks[x.check], x.Room)
+	x.runs = prepared(m, m.Checks[x.check], x.Room).within(x.Full)
 	x.runs.leads, x.runs.opened, x.opening = before.leads, before.opened, nil
 	clear(x.done)
 	return true, nil

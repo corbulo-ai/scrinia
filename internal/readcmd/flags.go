@@ -16,6 +16,7 @@ type Flags struct {
 	Claim                      int64
 	Width                      int
 	JSON                       bool
+	Layer                      string // a file of layers over the store (held.ReadLayers); "": none
 	cpuProfile, memProfile     string
 	memEvery                   time.Duration
 }
@@ -29,6 +30,7 @@ func (f *Flags) Register(fs *flag.FlagSet) {
 	fs.Int64Var(&f.Claim, "claim", 0, "memory claim in bytes the held generation is charged to")
 	fs.IntVar(&f.Width, "width", 0, "CPU width")
 	fs.BoolVar(&f.JSON, "json", false, "write JSON instead of text")
+	fs.StringVar(&f.Layer, "layer", "", "a file that says which calls of the project are a layer over its store, so that its tables are known")
 	fs.StringVar(&f.cpuProfile, "cpuprofile", "", "write a CPU profile of the session to this file")
 	fs.StringVar(&f.memProfile, "memprofile", "", "write heap profiles of the session to <this>.<n> (n counts from 1), one every -memprofile-every, and <this>.final at the end (for \"why does it hold so much\" when a session is killed before it ends)")
 	fs.DurationVar(&f.memEvery, "memprofile-every", 30*time.Second, "with -memprofile: how often a heap profile is written")

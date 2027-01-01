@@ -67,15 +67,25 @@ func readLock(p string, raw []byte) *lockfile {
 	return l
 }
 
-// entry finds the lock entry of a package of the workspace (no source) by name and version.
+// entry finds the lock entry of a package of the workspace (no source) by name and version, else the only one of its name: a
+// release that raises a package's version and does not write the lock leaves the version before in it, and Cargo builds such a
+// workspace with the lock's library versions (it refuses under --locked alone). Of several of the name with other versions none is
+// the package's for certain.
 func (l *lockfile) entry(name, version string) (*lockPackage, bool) {
+	var only *lockPackage
+	own := 0
 	for i := range l.Packages {
 		e := &l.Packages[i]
-		if e.Name == name && e.Source == "" && (version == "" || e.Version == version) {
+		if e.Name != name || e.Source != "" {
+			continue
+		}
+		if version == "" || e.Version == version {
 			return e, true
 		}
+		only = e
+		own++
 	}
-	return nil, false
+	return only, own == 1
 }
 
 // selected is the lock entry a package's dependency on pkgName resolves to: the importer's dependencies list names

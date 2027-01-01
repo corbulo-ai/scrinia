@@ -1,7 +1,9 @@
 package gql
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -57,6 +59,8 @@ func (e *Engine) guards(ctx context.Context, h, kind string, subject boundsSubje
 		}
 	}
 	dist, calls := callDistances(follow), guardedCalls(follow)
+	// the nearest first: a write everything reaches has thousands, and its own function's would stand anywhere among them
+	slices.SortStableFunc(rows, func(a, b *query.Node) int { return cmp.Compare(dist[a.ID], dist[b.ID]) })
 	row := func(n *query.Node, s *section) *obj {
 		o := e.conditionRow(n, s)
 		o.vals["distance"] = dist[n.ID]
@@ -124,8 +128,9 @@ func guardedCalls(s *query.Section) map[string][]guardedCall {
 }
 
 // callDistances are, for each node of a guards follow, the fewest call hops from the follow's start to it (0: in the
-// start's own function), read from the follow's edges: a call (direct, or through a function value) is one hop, every
-// other edge none. The section names its starts by node id.
+// start's own function, on the way to it), read from the follow's edges: a call (direct, or through a function value) is one hop, every
+// other edge none. Only along the steps the follow took: a condition of the start's own function that decides a call leading
+// back to it is as far as that way is long. The section names its starts by node id.
 func callDistances(s *query.Section) map[string]int {
 	start := map[string]bool{}
 	for _, h := range s.Query.Starts {
@@ -134,7 +139,6 @@ func callDistances(s *query.Section) map[string]int {
 	adj := map[string][]query.Edge{}
 	for _, ed := range s.Edges {
 		adj[ed.From] = append(adj[ed.From], ed)
-		adj[ed.To] = append(adj[ed.To], ed)
 	}
 	dist := map[string]int{}
 	var queue []string
@@ -150,9 +154,6 @@ func callDistances(s *query.Section) map[string]int {
 		queue = queue[1:]
 		for _, ed := range adj[id] {
 			far := ed.To
-			if far == id {
-				far = ed.From
-			}
 			w := 0
 			if ed.Kind == "calls" || ed.Kind == "called through the value at" {
 				w = 1
@@ -342,7 +343,7 @@ func opSubject(n *query.Node) boundsSubject {
 
 // boundsGuards are the guards of operation h that check its subject: the guards trajectory
 // intersected with the conditions comparing the subject, a use whose definition is a node of the lineage of the
-// value h uses at operand 0 (the stored origins from that operand, through parameters into callers): len(use) for an
+// value that decides whether h fails (the stored origins from that operand, through parameters into callers): len(use) for an
 // index or a slice, the use itself for an allocation's size. A length check of another value is no Bounds guard.
 func boundsGuards(g step, h string, subject boundsSubject) (recipe, error) {
 	if subject == subjectFunction {

@@ -388,6 +388,9 @@ func (j *joiner) part(p *part, lacking []int) (sinks []int) {
 		m.to.Begins = append(m.to.Begins, model.Begin{Of: p.is.Of, Open: j.begins(true, notAbove.open(model.Callees, p.is.Of))})
 	}
 	for _, k := range p.checks {
+		if k.at.block >= len(m.to.Blocks) { // of a deferred call where the actor ends in the function, which it does not
+			continue
+		}
 		c := model.Check{Form: k.form, If: m.value(k.truth), On: j.state(p, k.state), Source: model.Vocabulary, By: k.by, Open: slices.Clone(lacking)}
 		switch k.by {
 		case "":

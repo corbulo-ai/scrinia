@@ -55,11 +55,28 @@ func (gr *Graph) ReachRun(ctx context.Context, flow *model.ValueFlowRecord) (rec
 			}
 		})
 	}
+	// a function that a file served by where it is has from another one (export { GET } from "./handler"): the framework calls it
+	gr.passedOn(func(c uint32) {
+		if int(c) < len(rr.Escapes) && (rr.Escapes[c] == 0 || escapeBefore(model.ReasonOutsideCode, rr.Why[c])) {
+			rr.Escapes[c], rr.Why[c] = 1, model.ReasonOutsideCode
+		}
+	})
 	// a callable a library call registers (and no HTTP route serves): code outside the repository calls it after the
 	// call returns (a worker running a workflow, a task, a timer), its callers are not all stated
 	for c := range gr.registeredFns {
 		if !gr.routeHandlers[c] && int(c) < len(rr.Escapes) && (rr.Escapes[c] == 0 || escapeBefore(model.ReasonOutsideCode, rr.Why[c])) {
 			rr.Escapes[c], rr.Why[c] = 1, model.ReasonOutsideCode
+		}
+	}
+	// a method of a class an object of which reached code outside the repository, or is kept where the run does not follow it: that code may
+	// call it on the object. Of Go's types it is asked elsewhere (own_callers.go)
+	for i, c := range flow.EscapeFn {
+		f, why := gr.fns[c], flow.EscapeWhy[i]
+		if why != model.ReasonNoPointsTo {
+			why = model.ReasonOutsideCode
+		}
+		if f != nil && f.recv != model.NoIndex && !gr.ownGo(f.fileNode) && (rr.Escapes[c] == 0 || escapeBefore(why, rr.Why[c])) {
+			rr.Escapes[c], rr.Why[c] = 1, why
 		}
 	}
 	for cr, sites := range vc.sites {
@@ -115,16 +132,6 @@ func (gr *Graph) WiringItems() int {
 	return n
 }
 
-// loadReach holds the generation's reach run, if it has one (nil until publication stores it). A run that failed at
-// publication (an Absent record) is held as no run, its reason and detail kept for the generation's absence.
-func (gr *Graph) loadReach(ctx context.Context) error {
-	rr, _, err := gr.g.Reach(ctx, reachCode)
-	if err != nil {
-		return err
-	}
-	return gr.holdReach(rr)
-}
-
 // holdReach holds reach record rr (nil: the generation has none; Absent: its reason and detail, no record).
 func (gr *Graph) holdReach(rr *model.ReachRecord) error {
 	if rr != nil && rr.Head.Absent != model.ReasonInvalid {
@@ -137,8 +144,8 @@ func (gr *Graph) holdReach(rr *model.ReachRecord) error {
 		return fmt.Errorf("%w: the reach run decides %d dispatch rows, the call layer has %d", store.ErrCorrupt, len(rr.Dispatch), len(gr.cl.Fwd.To))
 	}
 	gr.reach = rr
-	gr.openReach = openReach(gr, rr, ^uint8(0))
-	gr.openTest = openReach(gr, rr, model.CallableTest)
+	gr.openReach = openReach(gr, rr, ^uint8(0), false)
+	gr.openTest = openReach(gr, rr, model.CallableTest, false)
 	return nil
 }
 
@@ -147,15 +154,16 @@ func (gr *Graph) holdReach(rr *model.ReachRecord) error {
 // complete (its callers are not all named), every one called through an indirect call (who reaches that call is not
 // followed here), and every callable those call or make a value of, transitively. "Reached by no entry" (mask: every
 // kind) and "reached by no test" (mask: CallableTest) are closed only for the others; a callable's own caller set
-// being complete says nothing about its callers' reach.
-func openReach(gr *Graph, rr *model.ReachRecord, mask uint8) []bool {
+// being complete says nothing about its callers' reach. loaded: what a file exports that only code outside can load counts as such a callable
+// (onlyImporters).
+func openReach(gr *Graph, rr *model.ReachRecord, mask uint8, loaded bool) []bool {
 	if rr == nil {
 		return nil
 	}
 	open := make([]bool, len(rr.Reached))
 	var stack []uint32
 	for c := range rr.Reached {
-		if rr.Reached[c]&mask == 0 && (rr.Complete[c] == 0 || rr.Indirect[c] != 0) {
+		if rr.Reached[c]&mask == 0 && (rr.Complete[c] == 0 || rr.Indirect[c] != 0 || loaded && gr.calledUnseen[uint32(c)] == model.DeclUnimportedExport) {
 			stack = append(stack, uint32(c))
 		}
 	}
@@ -255,6 +263,8 @@ func (gr *Graph) completeOne(rr *model.ReachRecord, c int) {
 	case gr.cl.Nodes.Flags[c]&model.CallableOutside != 0:
 		// code outside the repository may call it: its callers are not all named
 		rr.Why[c] = reason
+	case gr.calledUnseen[uint32(c)]&^model.DeclUnimportedExport != 0:
+		rr.Why[c] = model.ReasonOutsideCode // a library or the language calls it too (library_calls.go)
 	case reason == model.ReasonUsedAsValue:
 		// marked last: open only because its value is taken (link's calls unit)
 		if rr.Escapes[c] == 0 {
@@ -267,6 +277,9 @@ func (gr *Graph) completeOne(rr *model.ReachRecord, c int) {
 		// else calls it is not known; Why keeps the escape's reason
 	default:
 		rr.Why[c] = reason
+	}
+	if rr.Complete[c] != 0 && gr.constructedUnseen()[uint32(c)] {
+		rr.Complete[c], rr.Why[c] = 0, model.ReasonOpenDispatch // a new of a value that is not known may construct its class
 	}
 }
 
@@ -289,7 +302,7 @@ func (gr *Graph) reachFromEntries(rr *model.ReachRecord, vc *valueCalls) {
 		rr.Reached[c] |= b & model.CallableTest
 		plain.Reached[c] = b &^ model.CallableTest
 	}
-	open := openReach(gr, &plain, model.CallableMain|model.CallableInit|model.CallableOutside)
+	open := openReach(gr, &plain, model.CallableMain|model.CallableInit|model.CallableOutside, false)
 	for ty := range gr.typeKinds {
 		// test code runs in no production binary, whoever calls it
 		if slices.ContainsFunc(a.makersOf(ty), func(m uint32) bool { return open[m] && gr.classOf[m] != model.CodeClassTest }) {

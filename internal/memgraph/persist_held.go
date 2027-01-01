@@ -10,6 +10,7 @@ import (
 
 	"github.com/corbulo-ai/scrinia/internal/graphaccess"
 	"github.com/corbulo-ai/scrinia/internal/model"
+	"github.com/corbulo-ai/scrinia/internal/query"
 	"github.com/corbulo-ai/scrinia/internal/store"
 )
 
@@ -63,7 +64,7 @@ func init() {
 		SlotMeans: "the field's position among the collection's live fields; NoIndex for a dropped field"}
 	familyDecls[FamStoreTouch] = famDecl{Fanout: PerSite, Pairs: []pair{{KindValue, KindCollection}}, Slot: true, Compl: true,
 		SlotMeans:   "the statement's place among the statements the call may run",
-		AuxData:     "the mode (model.StoreMode) as bit 1<<mode, the row lock (model.RowLock) in bits 8-11, the access flags (model.AccessFlags) in bits 12-19",
+		AuxData:     "the mode (model.StoreMode) as bit 1<<mode, the row lock (model.RowLock) in bits 8-11, the access flags (model.AccessFlags) in bits 12-27",
 		AuxBits:     oneHot(model.StoreModeValues()),
 		AuxInAnswer: touchForm}
 	familyDecls[FamStoreUse] = famDecl{Fanout: PerSite, Pairs: []pair{{KindValue, KindStoreField}}, Slot: true, SlotInAnswer: true, Compl: true,
@@ -124,6 +125,55 @@ func init() {
 				}
 			}
 		}},
+		// checks: what each check, unique constraint and partial index of a collection says, a row each: kind, fields, values allowed, condition as
+		// written, name, place, flags, parted by query.CheckPart. "-": the generation was made before they were recorded.
+		&heldAttr{Name: "checks", Carriers: kinds(KindCollection), Keys: func(gr *Graph, n uint32, visit func(string)) {
+			r, ok := gr.persistColl(n)
+			if !ok {
+				return
+			}
+			p := gr.persist.rec
+			if len(p.ConsLine) != len(p.ConsKind) {
+				visit("-")
+				return
+			}
+			text := func(s model.StrIx) string {
+				if s == model.NoStr {
+					return ""
+				}
+				return p.Strings.At(s)
+			}
+			for c, k := range p.ConsKind {
+				if p.ConsColl[c] != r || !checkKinds[k] || k == model.ConstraintKindIndex && p.ConsFlags[c]&model.ConstraintPartial == 0 {
+					continue
+				}
+				var fields, values []string
+				whole := true
+				for _, f := range p.ConsField[p.ConsFields[c].Off : p.ConsFields[c].Off+p.ConsFields[c].N] {
+					if f == model.NoIndex {
+						whole = false // an expression, or a field that is gone
+						continue
+					}
+					fields = append(fields, text(p.FieldName[f]))
+				}
+				for _, v := range p.ConsValue[p.ConsValues[c].Off : p.ConsValues[c].Off+p.ConsValues[c].N] {
+					values = append(values, text(v))
+				}
+				place := ""
+				if p.ConsPath[c] != model.NoStr {
+					place = text(p.ConsPath[c]) + ":" + strconv.Itoa(int(p.ConsLine[c]))
+				}
+				var flags []string
+				if p.ConsFlags[c]&model.ConstraintNotValid != 0 {
+					flags = append(flags, "NotValid")
+				}
+				if !whole {
+					flags = append(flags, "MoreFields")
+				}
+				visit(strings.Join([]string{k.String(), strings.Join(fields, query.CheckItem), strings.Join(values, query.CheckItem), text(p.ConsCondition[c]),
+					text(p.ConsName[c]), place, strings.Join(flags, query.CheckItem)}, query.CheckPart))
+			}
+		}},
 		// schemaSteps: the steps that made and changed a collection or field, "<kind> <path>:<line>"
 		&heldAttr{Name: "schemaSteps", Carriers: kinds(KindCollection, KindStoreField), Keys: func(gr *Graph, n uint32, visit func(string)) {
 			p := gr.persist.rec
@@ -154,8 +204,8 @@ func init() {
 			}
 		}},
 		// storeUnread: yes on a store call whose accesses are not known (storeOpen says why)
-		&heldAttr{Name: "storeUnread", Carriers: kinds(KindValue), Vocab: yesNo, Valid: yesNoValid, Each: func(gr *Graph, n uint32, visit func(uint32)) {
-			if len(gr.persist.open[n]) > 0 {
+		&heldAttr{Name: "storeUnread", Carriers: kinds(KindValue), Vocab: yesNo, Valid: yesNoValid, Joined: true, Each: func(gr *Graph, n uint32, visit func(uint32)) {
+			if untold, _ := gr.untoldStoreCall(n); untold || len(gr.persist.open[n]) > 0 {
 				visit(yesNoOf(true))
 			}
 		}},
@@ -174,9 +224,12 @@ func init() {
 			}
 		}},
 		// storeOpen: a store call whose accesses are not known, "<reason>: <detail>"
-		&heldAttr{Name: "storeOpen", Carriers: kinds(KindValue), Keys: func(gr *Graph, n uint32, visit func(string)) {
+		&heldAttr{Name: "storeOpen", Carriers: kinds(KindValue), Joined: true, Keys: func(gr *Graph, n uint32, visit func(string)) {
 			for _, x := range gr.persist.open[n] {
 				visit(x)
+			}
+			if untold, _ := gr.untoldStoreCall(n); untold {
+				visit(untoldStore)
 			}
 		}},
 		// persistOpen: yes on every value, callable and file of a generation that stores no persisted-data run
@@ -579,7 +632,7 @@ func bitOf(aux uint32) uint32 { return uint32(bits.TrailingZeros8(uint8(aux))) }
 
 // touchForm names a store-touch row's Aux: "<mode> <row lock> <access flags as a number>" ("Update None 0").
 func touchForm(_ model.EdgeKind, aux uint32) string {
-	return model.StoreMode(bitOf(aux)).String() + " " + model.RowLock(aux>>8&0xf).String() + " " + strconv.Itoa(int(aux>>12&0xff))
+	return model.StoreMode(bitOf(aux)).String() + " " + model.RowLock(aux>>8&0xf).String() + " " + strconv.Itoa(int(aux>>12&0xffff))
 }
 
 // useSlot is the operand slot of a use's own store call that holds its value. A value an earlier call of a chain
@@ -601,4 +654,22 @@ func useForm(_ model.EdgeKind, aux uint32) string {
 // refForm names a store-ref row's Aux: "<on delete> <on update>".
 func refForm(_ model.EdgeKind, aux uint32) string {
 	return model.RefAction(aux&0xf).String() + " " + model.RefAction(aux>>4&0xf).String()
+}
+
+// checkKinds are the constraints told as what a collection's rows must meet (checks). A reference is told of its field, as is a key.
+var checkKinds = map[model.SchemaConstraintKind]bool{model.ConstraintKindUnique: true, model.ConstraintKindAllowed: true, model.ConstraintKindCheck: true,
+	model.ConstraintKindIndex: true, model.ConstraintKindFilled: true, model.ConstraintKindExactlyOne: true, model.ConstraintKindAtLeastOne: true,
+	model.ConstraintKindAtMostOne: true, model.ConstraintKindAllOrNone: true}
+
+// SchemaUnread are the statements of the schema's sources that were not read.
+func (r *reader) SchemaUnread(context.Context) ([]query.SchemaUnread, error) {
+	p := r.gr.persist.rec
+	if p == nil {
+		return nil, nil
+	}
+	var out []query.SchemaUnread
+	for i, at := range p.OpenPath {
+		out = append(out, query.SchemaUnread{Place: p.Strings.At(at) + ":" + strconv.Itoa(int(p.OpenLine[i])), Why: p.Strings.At(p.OpenWhy[i])})
+	}
+	return out, nil
 }

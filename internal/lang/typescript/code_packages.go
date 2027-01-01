@@ -5,6 +5,7 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/lang/artifact"
 	"github.com/corbulo-ai/scrinia/internal/lang/npm"
+	"github.com/corbulo-ai/scrinia/internal/lang/prismaschema"
 	"github.com/corbulo-ai/scrinia/internal/lang/typescript/stdlib"
 	"github.com/corbulo-ai/scrinia/internal/lang/typescript/stubs"
 	"github.com/corbulo-ai/scrinia/internal/localchain/published"
@@ -23,6 +24,7 @@ var codePackages = []codeversion.Package{
 	{Path: "internal/lang", Source: lang.CodeSource()},
 	{Path: "internal/lang/artifact", Source: artifact.CodeSource()},
 	{Path: "internal/lang/npm", Source: npm.CodeSource()},
+	{Path: "internal/lang/prismaschema", Source: prismaschema.CodeSource()},
 	{Path: "internal/lang/typescript/stdlib", Source: stdlib.CodeSource()},
 	{Path: "internal/lang/typescript/stubs", Source: stubs.CodeSource()},
 	{Path: "internal/sqlread", Source: sqlread.CodeSource()},

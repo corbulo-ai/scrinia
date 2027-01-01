@@ -27,6 +27,11 @@ func (x *fn) call(n *Node) *ctree.Expr {
 			pos[0] = x.hashed(args[0], pos[0])
 		}
 	}
+	if f.C == "Attribute" && f.Str("attr") == "update" && len(kws) > 0 && len(pos) <= 1 {
+		if pkg, cls := libraryClassOf(x.typeOf(f.Node("value"))); pkg == builtinsPkg && cls == "dict" {
+			pos, kws = []*ctree.Expr{mergedDict(at, pos, kws)}, nil
+		}
+	}
 	dynamic := func() *ctree.Expr { // an open call that still evaluates its callee and its arguments
 		e := x.opaque(n, rowDynamicCall, model.ReasonOutsideCode, []*Node{f})
 		if m := e.Args[0]; untypedMember(m) {
@@ -103,6 +108,11 @@ func (x *fn) call(n *Node) *ctree.Expr {
 				return x.libraryCall(n, b.qn+"."+attr, pos, kws)
 			case kFailed:
 				return x.failedRef(n, pos, kws)
+			case kClass:
+				// a member no class that is read defines: the class it is called on and its name are all the source states
+				e := dynamic()
+				e.Recv, e.Sym = x.classRef(v, b.qn), ctree.Sym{Kind: ctree.SymMethod, Name: attr}
+				return e
 			}
 		}
 	case "Subscript", "Call", "Lambda", "IfExp", "BoolOp", "NamedExpr":
@@ -232,6 +242,21 @@ func (x *fn) callArgs(n *Node) (pos, kws []*ctree.Expr) {
 	return append(pos, double...), kws
 }
 
+// mergedDict is the one mapping that d.update(other, x=a) puts into d: {**other, "x": a}.
+func mergedDict(at ctree.Site, pos, kws []*ctree.Expr) *ctree.Expr {
+	e := &ctree.Expr{Kind: ctree.ExprCollection, Site: at, Type: ctree.MapOf(unknownType(), unknownType()), Keys: []*ctree.Expr{}}
+	for _, p := range pos {
+		e.Keys, e.Args = append(e.Keys, nil), append(e.Args, p) // nil: a mapping whose entries are copied
+	}
+	for _, k := range kws {
+		v := *k
+		v.Keyword = ""
+		e.Keys = append(e.Keys, &ctree.Expr{Kind: ctree.ExprLit, Site: k.Site, Type: ctree.Basic(model.BasicString, 0), Lit: model.LitString, Text: k.Keyword})
+		e.Args = append(e.Args, &v)
+	}
+	return e
+}
+
 // classAttrCall is a call of a method through its class (C.m(...)), the class named by a name the source binds to
 // it: looked up on the class itself, so no subclass replaces it. A static method takes the arguments as they are, a
 // class method gets the class as its receiver, a plain method takes its first argument as self. Nil when v names
@@ -255,7 +280,7 @@ func (x *fn) classAttrCall(n, v *Node, attr string, pos, kws []*ctree.Expr) *ctr
 	switch {
 	case x.u.decoratedBy(c.mod, c.methods[attr], "staticmethod"):
 	case x.u.decoratedBy(c.mod, c.methods[attr], "classmethod"):
-		e.Recv = &ctree.Expr{Kind: ctree.ExprOpaque, Site: site(v), Row: rowValueRef, Reason: model.ReasonUnsupportedConstruct, Type: unknownType()}
+		e.Recv = &ctree.Expr{Kind: ctree.ExprOpaque, Site: site(v), Row: rowValueRef, Reason: model.ReasonUnsupportedConstruct, Type: unknownType(), Class: b.qn}
 	case len(pos) > 0 && !pos[0].Spread:
 		e.Recv, e.Args = pos[0], pos[1:]
 	default:
@@ -281,7 +306,7 @@ func (x *fn) libraryClassAttrCall(n, v *Node, attr string, pos, kws []*ctree.Exp
 		return nil
 	}
 	recv := &ctree.Expr{Kind: ctree.ExprOpaque, Site: site(v), Row: rowValueRef, Reason: model.ReasonUnsupportedConstruct,
-		Type: ctree.PointerTo(ctree.Named(b.qn))}
+		Type: ctree.PointerTo(ctree.Named(b.qn)), Class: b.qn}
 	return &ctree.Expr{Kind: ctree.ExprCall, Site: site(n), Type: unknownType(), Recv: recv,
 		Sym: ctree.Sym{Kind: ctree.SymMethod, Pkg: pkg, Owner: base, Name: attr}, Args: pos, Keywords: kws}
 }

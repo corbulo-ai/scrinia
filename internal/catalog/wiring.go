@@ -36,6 +36,15 @@ const (
 	// UseDecorated, with Target (a decorator's middleware: NestJS's guards, interceptors, pipes, filters): the routes
 	// whose handler is the decorated method, or a method of the decorated class
 	UseDecorated
+	// UseUnread: the call puts something in front of routes in a way no rule reads (Wiring.Note says what): the routes of its
+	// router, or with none those of the package, are never told as having nothing in front of them
+	UseUnread
+	// UseHere: the call's Handler runs in front of what the call is written in: the route, router or mount whose arguments hold
+	// it, or the route whose handler's declaration does (FastAPI's Depends(f), in a list or a parameter's default)
+	UseHere
+	// UseParams: the code of the types of the handler's parameters, which make their values from the request and may refuse it, in
+	// front of the route this same call registers (the FromRequest of axum and actix-web)
+	UseParams
 )
 
 // OperandRole is the role of one input of an effect callee: At is the argument or the receiver.
@@ -56,6 +65,9 @@ type OperandRole struct {
 	// receiver is read from it, and there in place of the rule's roles below the receiver, whose members the library
 	// sets itself.
 	Of string `json:",omitempty"`
+	// Pointed: the role is of what the operand points at (a C string, given by its address), which the callee reads
+	// (model.EndRead). Where such an argument comes from is asked of the text too, not of its address alone.
+	Pointed bool `json:",omitempty"`
 	// If are conditions on the call's form (Condition.Form) under which the operand is what the role says, all of them: where
 	// an optional parameter before it may be left out. Where the call does not establish one, a role of the operand itself is
 	// still stated, and one of a cell below it is not: it is not known that the callee reads it there.
@@ -144,6 +156,7 @@ type Wiring struct {
 	// served under when nothing mounts the list — Django's root URL resolver matches "^/" before the patterns of the
 	// URL configuration it serves. "": none.
 	Root  string          `json:",omitempty"`
+	Note  string          `json:",omitempty"` // of scope UseUnread: what the call puts in front of routes, for a reader
 	Scope UseScope        // WireUse, WireWith: which registrations the middleware is in front of
 	Runs  model.EntryRuns // WireRoute, WireServe, WireRegister: whether the handler's activations may run at once
 	// MethodArg is the argument naming the request method (gin Handle, echo Add): a constant that is the upper-case
@@ -271,7 +284,8 @@ func (w Wiring) heldKeyed() bool {
 // of scope UseDecorated (a guard on a method or a class: derive across's decoratedUses).
 func (w Wiring) heldTarget(method bool) bool {
 	return w.Target && w.Handler == nil && (w.Kind == WireRoute || w.Kind == WireRegister || w.Kind == WirePrefix && !method) ||
-		w.Target && w.Kind == WireUse && w.Scope == UseDecorated && w.Handler != nil
+		w.Target && w.Kind == WireUse && w.Scope == UseDecorated && w.Handler != nil ||
+		w.Target && w.Kind == WireUse && w.Scope == UseAll && w.Handler == nil && method // the decorated function runs before the router's routes
 }
 
 // Conditions are what the call site must establish for the wiring to be made: its condition on an argument's form
@@ -383,7 +397,7 @@ func validWiring(w Wiring, params uint8, haveParams, member bool) error {
 		return errors.New("only a route takes its router's method")
 	case len(w.MethodValues) > 0 && w.MethodArg == nil:
 		return errors.New("method values name the method at a method argument")
-	case w.MethodsKeyword != "" && (w.Kind != WireRoute || !w.Target || w.MethodArg != nil):
+	case w.MethodsKeyword != "" && (w.Kind != WireRoute || !w.Target && !w.Held && w.Handler == nil || w.MethodArg != nil):
 		return errors.New("a methods keyword names the methods of a decorator's route, which no method argument names")
 	case w.Method != model.MethodInvalid && w.Kind != WireRoute && w.Kind != WireRouter:
 		return errors.New("only a route or a router maker states a method")
@@ -396,8 +410,10 @@ func validWiring(w Wiring, params uint8, haveParams, member bool) error {
 		return errors.New("an error-handler arity reads the elements of a chain or of a use with an optional path")
 	case w.Member != "" && (w.Handler == nil || w.Rest || w.Chain || w.Handler.Below || w.Handler.Field != "" || w.Handler.Part != PartWhole):
 		return errors.New("a member names a part of one handler operand, which is a whole argument or the receiver")
-	case w.Scope == UseDecorated && (w.Kind != WireUse || !w.Target || w.Handler == nil):
-		return errors.New("a decorated scope is a decorator's middleware: a use with Target and a handler")
+	case (w.Scope == UseUnread) != (w.Note != "") || w.Scope == UseUnread && (w.Kind != WireUse || w.Handler != nil || w.Path != nil) || w.Scope == UseHere && (w.Kind != WireUse || w.Handler == nil) || w.Scope == UseParams && (w.Kind != WireUse || w.Handler != nil):
+		return errors.New("a use no rule reads says what it puts in front of routes, and names no handler or path")
+	case w.Scope == UseDecorated && (w.Kind != WireUse || w.Handler == nil):
+		return errors.New("a decorated scope is a decorator's middleware: a use with a handler, which without Target is the function it is in front of")
 	case w.From != nil && (w.Kind != WireRouter || w.From.Kind != model.PositionArg || w.From.Below || w.From.Field != "" || w.From.Part != PartWhole):
 		return errors.New("a router is made from a class: a whole argument of a router maker")
 	case w.Fallback && w.Kind != WireInject:

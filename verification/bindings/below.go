@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 )
 
 // below is a function with all that its calls lead to, and what each of these runs and makes a value.
@@ -30,7 +31,7 @@ type belowOp struct {
 
 // holding is what is below the function. The graph follows the calls, so it is one question for each function that something starts from.
 func (c *Code) holding(ctx context.Context, ask Ask, of named, tests bool) (*below, error) {
-	return made(ctx, c, c.belows, fmt.Sprint(of.key(), " ", tests), func() (*below, error) {
+	return made(ctx, c, c.belows, fmt.Sprint(of.key(), " ", tests), func(ctx context.Context) (*below, error) {
 		var data struct {
 			Functions list[below] `json:"functions"`
 		}
@@ -81,7 +82,9 @@ func (c *chain) looksBelow(ctx context.Context, of ...named) error {
 						if o.Whole {
 							continue
 						}
-						if !givesOne(o.Callee, o.Gaps) {
+						if gives, _, _, err := c.givesOne(ctx, o.Callee, o.Gaps); err != nil {
+							return err
+						} else if !gives {
 							r.silent = true
 						} else if !slices.Contains(m.rests, oneGiven) {
 							m.rests = append(m.rests, oneGiven)
@@ -126,24 +129,138 @@ func (c *chain) settles() {
 
 // givesOne says of a call of which the graph does not know all that it runs whether it gives what it runs: functions that it names for it, or
 // some of a library alone. That is then taken for all (oneGiven). Where it has only functions of the application that would fit, such as
-// all that take nothing for a value that is called with nothing, it is not known what runs, and what those come to says nothing.
-func givesOne(callees []named, gaps []gap) bool {
+// all that take nothing for a value that is called with nothing, it is not known what runs, and what those come to says nothing. Nor
+// is it where the one name is that of a method of the application's own that has no body: an interface's that nothing implements (none).
+// Where types of a library alone do, one of these runs: by is the method with their names.
+func (c *chain) givesOne(ctx context.Context, callees []named, gaps []gap) (gives bool, none, by string, err error) {
 	if len(callees) > 0 {
-		return true
+		for _, f := range callees {
+			if f.Place != "" {
+				return true, "", "", nil
+			}
+		}
+		var is *declaredType
+		for _, f := range callees {
+			if !chosen(f.Name, gaps) {
+				return true, "", "", nil // what a compiler makes, such as the values of an enum: no other runs
+			}
+			if is, err = c.code.declared(ctx, c.ask, typeOf(f.Name)); err != nil || !is.ours {
+				return true, "", "", err
+			}
+			if len(is.outside) > 0 {
+				return true, "", running(f.Name, is.outside), nil
+			}
+		}
+		return false, is.unknown(callees[len(callees)-1].Name), "", nil
 	}
-	gives := false
 	for _, g := range gaps {
 		if g.Candidates == nil {
 			continue
 		}
 		for _, f := range g.Candidates.Rows {
 			if f.Function == nil || f.Function.Place != "" {
-				return false
+				return false, "", "", nil
+			}
+			method := strings.TrimPrefix(f.Name, dispatches)
+			is, err := c.code.declared(ctx, c.ask, typeOf(method))
+			if err != nil {
+				return false, "", "", err
+			}
+			if is.ours && len(is.outside) == 0 {
+				return false, is.unknown(method), "", nil
+			}
+			if is.ours {
+				by = running(method, is.outside)
 			}
 			gives = true
 		}
 	}
-	return gives
+	return gives, "", by, nil
+}
+
+// dispatches stands before the name of a method where it is that of whatever has it, chosen when the call runs.
+const dispatches = "node "
+
+// chosen says whether the gaps of a call have the method as one that is chosen when it runs.
+func chosen(method string, gaps []gap) bool {
+	for _, g := range gaps {
+		if g.Candidates == nil {
+			continue
+		}
+		for _, f := range g.Candidates.Rows {
+			if f.Name == dispatches+method {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// typeOf is the name of the type whose method has that name; "" where it is none's.
+func typeOf(method string) string {
+	method, _, _ = strings.Cut(method, "(")
+	return method[:max(strings.LastIndex(method, "."), 0)]
+}
+
+// declaredType is a type by its name: whether it is one of the application's, and the types of libraries that have its methods.
+type declaredType struct {
+	ours    bool
+	outside []string
+	inside  []string // the application's own that have its methods
+}
+
+// running is the method with the types that have it, the first of them where they are many.
+func running(method string, types []string) string {
+	const most = 3
+	if n := len(types) - most; n > 0 {
+		types = append(slices.Clone(types[:most]), fmt.Sprint(n, " more"))
+	}
+	return method + " (" + strings.Join(types, ", ") + ")"
+}
+
+// unknown says why it is not known what runs where the method is called: nothing has it, or what has it is not given for the call,
+// such as a type that only tests make.
+func (d *declaredType) unknown(method string) string {
+	if len(d.inside) == 0 {
+		return "nothing in the graph implements it, so what runs there is not known: " + method
+	}
+	return "the graph has types that implement it and gives none for the call, so what runs there is not known: " + running(method, d.inside)
+}
+
+// declared is what the graph has of the type of that name.
+func (c *Code) declared(ctx context.Context, ask Ask, name string) (*declaredType, error) {
+	if name == "" {
+		return &declaredType{}, nil
+	}
+	return made(ctx, c, c.declares, name, func(ctx context.Context) (*declaredType, error) {
+		var data struct {
+			Types list[struct {
+				object
+				Subtypes list[object] `json:"subtypes"`
+			}] `json:"types"`
+		}
+		if err := read(ctx, ask, "declared", map[string]string{"name": name}, &data); err != nil {
+			return nil, fmt.Errorf("where %s is declared: %w", name, err)
+		}
+		out := &declaredType{}
+		for _, t := range data.Types.Rows {
+			if t.Name != name || t.Place == "" {
+				continue
+			}
+			out.ours = true
+			for _, by := range t.Subtypes.Rows {
+				if by.Place == "" {
+					out.outside = append(out.outside, by.Name)
+				} else {
+					out.inside = append(out.inside, by.Name)
+				}
+			}
+		}
+		slices.Sort(out.outside)
+		slices.Sort(out.inside)
+		out.outside, out.inside = slices.Compact(out.outside), slices.Compact(out.inside)
+		return out, nil
+	})
 }
 
 // oneOf is a call that runs one of several functions, or one that is not known.
@@ -151,6 +268,7 @@ type oneOf struct {
 	may  []named // those of the ones that it may run which come to what the rule names, or may
 	any  bool    // it may run others that do
 	name string  // what a library calls it that is all that is known of it, else ""
+	none string  // why it is not known what a method of the application's own runs, else "" (unknown)
 }
 
 // calledOneOf finds the calls of the function that run one of several, or what is not known.
@@ -173,11 +291,25 @@ func (c *chain) calledOneOf(ctx context.Context, p *part) error {
 		if err != nil {
 			return err
 		}
-		is := &oneOf{may: may, any: !call.whole && !givesOne(call.callees, gaps[call.of.ID])}
+		is := &oneOf{may: may}
+		if !call.whole {
+			gives, none, by, err := c.givesOne(ctx, call.callees, gaps[call.of.ID])
+			if err != nil {
+				return err
+			}
+			is.any, is.none, is.name = !gives, none, by
+		}
+		if is.name != "" {
+			p.oneOf[at] = is
+			continue
+		}
 		for _, g := range gaps[call.of.ID] {
 			if len(call.callees) == 0 && g.Candidates != nil && len(g.Candidates.Rows) > 0 {
 				is.name = g.Candidates.Rows[0].Name
 			}
+		}
+		if len(call.callees) > 0 && !slices.ContainsFunc(call.callees, func(f named) bool { return f.Place != "" }) {
+			is.name = call.callees[0].Name // no function of the application, and others may run: a method that has no body, a library's
 		}
 		p.oneOf[at] = is
 	}

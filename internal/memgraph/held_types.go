@@ -90,6 +90,7 @@ func (gr *Graph) typeRelationRows(ctx context.Context, rows *[]row) error {
 		}
 		return nil
 	}
+	gr.candFromElsewhere = map[uint32]bool{}
 	gr.candRecv, gr.candNoBody, gr.candAbsent = map[[2]uint32][]model.KeyHash{}, map[uint32][]model.KeyHash{}, map[uint32][]absentCand{}
 	gr.candUntyped = map[[2]uint32]bool{}
 	_, err := gr.g.EachNodePortion(ctx, func(p *model.NodePortion) error {
@@ -149,7 +150,7 @@ func (gr *Graph) typeRelationRows(ctx context.Context, rows *[]row) error {
 				if k.Unit != model.NoIndex {
 					gr.hiddenUnits = append(gr.hiddenUnits, k.Unit)
 				}
-			case model.HierarchyBase, model.HierarchyMember, model.HierarchySlot, model.HierarchyImpl:
+			case model.HierarchyBase, model.HierarchyBefore, model.HierarchyMember, model.HierarchySlot, model.HierarchyImpl:
 				// a nominal type's bases and members as the nodes step reads them: its nodes are what is held
 			default:
 				return fmt.Errorf("memgraph: hierarchy posting row %d has kind %d", r, kind)
@@ -228,6 +229,9 @@ func (gr *Graph) holdCandRecv(ctx context.Context, p *model.NodePortion) error {
 				if err := gr.declaredWithoutBody(ctx, k.Unit, cs.Key[c]); err != nil {
 					return err
 				}
+				if cs.Key[c] != gr.methodDecl(x) {
+					gr.candFromElsewhere[x] = true
+				}
 				if !slices.Contains(gr.candNoBody[x], cs.Recv[c]) {
 					gr.candNoBody[x] = append(gr.candNoBody[x], cs.Recv[c])
 				}
@@ -261,6 +265,16 @@ func (gr *Graph) declaredWithoutBody(ctx context.Context, u uint32, key model.Ke
 		return nil
 	}
 	return fmt.Errorf("memgraph: dispatch candidate %x of unit %d is no declaration of its unit", key, u)
+}
+
+// methodDecl is the declaration key of the method that dispatch node x is of, as the type itself declares it with no build condition of its
+// own. One that it has from a type it embeds, or under such a condition, has another key.
+func (gr *Graph) methodDecl(x uint32) model.KeyHash {
+	n, ss := &gr.cl.Nodes, &gr.cl.Strings
+	if n.Pkg[x] == model.NoStr || n.Recv[x] == model.NoStr || n.Name[x] == model.NoStr {
+		return model.KeyHash{}
+	}
+	return model.StableKey{Package: ss.At(n.Pkg[x]), Name: ss.At(n.Name[x]), Receiver: ss.At(n.Recv[x])}.Hash()
 }
 
 // absentCand is a dispatch candidate in a unit whose link facts are absent: its implementer type key and the

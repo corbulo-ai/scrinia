@@ -6,6 +6,7 @@ package cpp
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/codeversion"
@@ -253,6 +254,9 @@ func stdString(record string) bool {
 
 // newExpr is a heap object: its construction, allocated.
 func newExpr(x *cfamily.Ctx, n *cfamily.Node) *ctree.Expr {
+	if n.Array {
+		return newArray(x, n)
+	}
 	for _, k := range n.N {
 		if k != nil && (k.C == "CXXConstructExpr" || k.C == "CXXTemporaryObjectExpr") {
 			e := construct(x, k)
@@ -261,6 +265,40 @@ func newExpr(x *cfamily.Ctx, n *cfamily.Node) *ctree.Expr {
 		}
 	}
 	return &ctree.Expr{Kind: ctree.ExprConstruct, Site: cfamily.Site(n), Type: x.Type(n.T), Heap: true, Args: x.Exprs(n.N)}
+}
+
+// newArray is new T[n]: a collection made in its length. A length that is no constant may be negative or too large, which throws
+// std::bad_array_new_length ([expr.new]/8), unless the allocator throws nothing. Its elements are the listed ones, or one of class T that
+// stands for all, as the constructor makes it.
+func newArray(x *cfamily.Ctx, n *cfamily.Node) *ctree.Expr {
+	e := &ctree.Expr{Kind: ctree.ExprCollection, Site: cfamily.Site(n), Type: x.Type(n.T), Heap: true}
+	rest := n.N
+	if len(rest) > 0 {
+		if rest[0] != nil {
+			if e.Length = x.Value(rest[0]); !n.Fixed && !n.Nullable {
+				e.Panics = model.PanicMakeSize
+			}
+		}
+		rest = rest[1:]
+	}
+	if n.Filled && len(rest) > 0 {
+		switch k := rest[0]; {
+		case k == nil:
+		case k.C == "InitListExpr":
+			e.Args = x.Values(k.N)
+		case k.C == "CXXConstructExpr" || k.C == "CXXTemporaryObjectExpr":
+			made := construct(x, k)
+			if made.Type = nil; e.Type != nil {
+				made.Type = e.Type.Elem
+			}
+			e.Args = []*ctree.Expr{made}
+		}
+		rest = rest[1:]
+	}
+	for _, g := range slices.Backward(x.Exprs(rest)) { // what the allocator is given is computed too
+		e = &ctree.Expr{Kind: ctree.ExprSeq, Site: e.Site, Type: e.Type, X: g, Y: e}
+	}
+	return e
 }
 
 // deleteExpr is C++'s own construct: the destructor of the pointed-to object runs (dispatching when it is virtual),

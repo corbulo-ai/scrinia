@@ -78,8 +78,8 @@ func (w *walker) typeOf(n treesitter.Node) (*typeExpr, error) {
 		return &typeExpr{kind: tElementary, name: elementaryName(w.text(n))}, nil
 	case "user_defined_type":
 		var segs []string
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok && w.kind(c) == "identifier" {
+		for _, c := range n.NamedChildren() {
+			if w.kind(c) == "identifier" {
 				segs = append(segs, w.text(c))
 			}
 		}
@@ -105,8 +105,7 @@ func (w *walker) typeOf(n treesitter.Node) (*typeExpr, error) {
 	}
 	if w.hasToken(n, "function") {
 		t := &typeExpr{kind: tFunc}
-		for i := range n.NamedChildCount() {
-			c, _ := n.NamedChild(i)
+		for _, c := range n.NamedChildren() {
 			switch w.kind(c) {
 			case "parameter", "return_parameter":
 				tn, ok := c.Field(w.f.typ)
@@ -131,8 +130,7 @@ func (w *walker) typeOf(n treesitter.Node) (*typeExpr, error) {
 	if w.hasToken(n, "[") {
 		var elem *typeExpr
 		length := ""
-		for i := range n.NamedChildCount() {
-			c, _ := n.NamedChild(i)
+		for _, c := range n.NamedChildren() {
 			switch w.kind(c) {
 			case "type_name":
 				x, err := w.typeOf(c)
@@ -149,10 +147,8 @@ func (w *walker) typeOf(n treesitter.Node) (*typeExpr, error) {
 		}
 		return &typeExpr{kind: tArray, elem: elem, length: length}, nil
 	}
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok {
-			return w.typeOf(c)
-		}
+	for _, c := range n.NamedChildren() {
+		return w.typeOf(c)
 	}
 	return nil, fmt.Errorf("an empty type")
 }
@@ -334,17 +330,15 @@ func (w *walker) namesType(name string) bool {
 			return
 		}
 		if w.kind(n) == "type_name" {
-			for i := range n.NamedChildCount() {
-				if c, ok := n.NamedChild(i); ok && w.kind(c) == "user_defined_type" && strings.Join(strings.Fields(w.text(c)), "") == name {
+			for _, c := range n.NamedChildren() {
+				if w.kind(c) == "user_defined_type" && strings.Join(strings.Fields(w.text(c)), "") == name {
 					found = true
 					return
 				}
 			}
 		}
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				walk(c)
-			}
+		for _, c := range n.NamedChildren() {
+			walk(c)
 		}
 	}
 	walk(w.t.Root())

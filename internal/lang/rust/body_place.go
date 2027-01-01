@@ -209,11 +209,7 @@ func (x *bx) assign(n treesitter.Node) {
 func (x *bx) destructure(l treesitter.Node, v model.ValIx) {
 	d := x.typeOf(v).deref()
 	i := 0
-	for k := range l.NamedChildCount() {
-		c, ok := l.NamedChild(k)
-		if !ok {
-			continue
-		}
+	for _, c := range l.NamedChildren() {
 		var t *rt
 		if d != nil && d.kind == model.TypeTuple && i < len(d.mems) {
 			t = d.mems[i].t
@@ -388,8 +384,8 @@ func (x *bx) refOf(t *rt, shared bool) *rt {
 
 // mutBorrow reports whether the reference expression n is &mut.
 func (x *bx) mutBorrow(n treesitter.Node) bool {
-	for i := range n.ChildCount() {
-		if c, ok := n.Child(i); ok && x.w.kind(c) == "mutable_specifier" {
+	for _, c := range n.Children() {
+		if x.w.kind(c) == "mutable_specifier" {
 			return true
 		}
 	}

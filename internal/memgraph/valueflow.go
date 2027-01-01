@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/corbulo-ai/scrinia/internal/catalog/imports"
 	"github.com/corbulo-ai/scrinia/internal/cellbind"
 	"github.com/corbulo-ai/scrinia/internal/graphaccess"
 	"github.com/corbulo-ai/scrinia/internal/model"
@@ -126,6 +127,7 @@ type valueFlow struct {
 	escaped    map[uint32]model.Reason    // callables code outside the repository may call through their values
 	opened     map[uint32]model.Reason    // callables whose parameters are opened, for the least reason (reasonBefore)
 	containers map[uint32]bool            // creations that are containers (valueflow_contents.go)
+	promises   map[uint32]bool            // those of them that are promises (valueflow_promise.go)
 	parts      map[[2]uint32]int32        // (container's place, part) → its var
 	joined     map[uint32]uint32          // container → the container its place is joined into (place)
 	leaked     map[uint32]bool            // places a container of which reached code outside the repository
@@ -138,6 +140,7 @@ type valueFlow struct {
 	dhubs      []*vfGroup                 // the dispatch calls of one receiver var, nodes and shape (valueflow_groups.go)
 	recvHeld   []*vfRecvSet               // candidates' receivers holding objects to judge at the fixed point (valueflow_recv.go)
 	typedNode  map[uint32]bool            // dispatch nodes storing a candidate for an implementer type (gr.candRecv)
+	classes    vfClasses                  // the program's classes (valueflow_classes.go)
 	chains     vfChains                   // the supertype chains (valueflow_recv.go)
 	rowSets    map[vfRowKey]uint32        // receiver rows' sets by var, callee and nodes, made at the record (valueflow_recv.go)
 	args       []vfArg
@@ -147,6 +150,7 @@ type valueFlow struct {
 	kept       map[*fnInfo]map[uint32]model.Reason // per function, why each object it makes leaves it (valueflow_kept.go)
 	anonf      vfAnonFields                        // anonymous struct fields' places (valueflow_anonfields.go)
 	objf       vfObjFields                         // fields' places per object (valueflow_objfields.go)
+	props      vfProps                             // the properties of no declaration calls go through (valueflow_props.go)
 	charge     *runCharge
 	pick       func(n int) int // the worklist index solve takes next (nil: the last; valueFlowRunOrdered)
 	// rowsReversed: the argument bindings are read last first (valueFlowRunOrdered): the record states each argument
@@ -188,10 +192,11 @@ func (gr *Graph) valueFlowRunOrdered(ctx context.Context, callables []uint32, pi
 		types: map[uint32][]model.KeyHash{}, named: map[uint32]bool{},
 		dtypes: map[model.KeyHash]bool{}, methods: map[model.KeyHash][]uint32{}, typedNode: map[uint32]bool{},
 		untyped: map[uint32]bool{}, selfOf: map[uint32][]uint32{}, selves: map[uint32]bool{}, viewable: map[model.KeyHash]bool{}, holders: map[uint32][]int32{}, convWait: map[uint32][]int32{}, argVars: map[[2]uint32]int32{}, retVars: map[[2]uint32]int32{}, retParams: map[[2]uint32][]uint32{}, hubs: map[uint32]*vfHub{}, held: map[uint64]bool{}, edges: map[uint64]struct{}{}, nodes: map[uint32]*vfNode{}, escaped: map[uint32]model.Reason{},
-		opened: map[uint32]model.Reason{}, containers: map[uint32]bool{}, parts: map[[2]uint32]int32{}, joined: map[uint32]uint32{}, leaked: map[uint32]bool{}, joinOf: map[int32]int32{}, reads: map[[2]uint32]int32{}, readOf: map[[2]uint32]int32{}, groups: map[vfGroupKey]*vfGroup{}, dispatches: map[int32]*vfDispatch{},
+		opened: map[uint32]model.Reason{}, containers: map[uint32]bool{}, promises: map[uint32]bool{}, parts: map[[2]uint32]int32{}, joined: map[uint32]uint32{}, leaked: map[uint32]bool{}, joinOf: map[int32]int32{}, reads: map[[2]uint32]int32{}, readOf: map[[2]uint32]int32{}, groups: map[vfGroupKey]*vfGroup{}, dispatches: map[int32]*vfDispatch{},
 		cellIx: map[*fnInfo]*vfCellIndex{}, cellAt: map[[2]uint32]int32{}, invoked: map[uint32]int32{}, kept: map[*fnInfo]map[uint32]model.Reason{}, escs: map[model.Reason]int32{}, escWhy: map[int32]model.Reason{}, charge: pool.charge(), pick: pick, rowsReversed: rowsReversed,
 		anonf: vfAnonFields{places: map[vfAnonField]int32{}, byType: map[model.KeyHash][]int32{}, open: map[model.KeyHash]model.Reason{},
-			keys: map[*fnInfo]*model.TypeKeys{}}, objf: newVFObjFields()}
+			keys: map[*fnInfo]*model.TypeKeys{}}, objf: newVFObjFields(),
+		props: vfProps{places: map[calledKey]int32{}, ids: map[uint32]bool{}, literals: map[uint32]bool{}}}
 	defer func() { err = cmpErr(err, vf.charge.release()) }()
 	vf.untyped[vfOther] = true
 	for k, ts := range gr.candRecv {
@@ -208,6 +213,7 @@ func (gr *Graph) valueFlowRunOrdered(ctx context.Context, callables []uint32, pi
 		endTypes()
 		return nil, nil, 0, err
 	}
+	vf.loadClasses()
 	vf.closureSelves()
 	vf.viewableTypes()
 	vf.objTypes()
@@ -304,10 +310,16 @@ func (vf *valueFlow) function(c uint32, f *fnInfo) error {
 			}
 		case k == model.OpCall:
 			vf.call(f, u)
+		case k == model.OpAwait:
+			vf.watchContents(f, u, vfAdopt, vfElems, vf.v(f.value(u)), vf.operand(f, u, 0))
 		case k == model.OpOpaqueCall:
 			vf.outside(f, u, model.ReasonOutsideCode) // a call with no facts: its record's reason (callReason)
 		case k == model.OpOpaqueValue || k == model.OpOpaqueStmt:
-			vf.outside(f, u, model.ReasonNotBuilt) // a construct with no facts: what it is handed goes where no row says
+			why := model.ReasonNotBuilt // a construct with no facts: what it is handed goes where no row says
+			if r := f.b.Ops.A[i]; k == model.OpOpaqueStmt && int(r) < len(f.b.Opaques.Reason) && f.b.Opaques.Reason[r] == model.ReasonMissingDependency {
+				why = model.ReasonMissingDependency // code that is not read for want of what it needs
+			}
+			vf.outside(f, u, why)
 		case k == model.OpStore:
 			vf.into(vf.operand(f, u, 1), vf.escTo(model.ReasonNoPointsTo)) // stored through a pointer: not followed
 			vf.spillSite(f, u, 1)                                          // a struct value: its fields land in the pointed-at object
@@ -324,6 +336,7 @@ func (vf *valueFlow) function(c uint32, f *fnInfo) error {
 		case k == model.OpFieldWrite || k == model.OpGlobalWrite:
 			vf.declWriteEscapes(f, u)
 			if k == model.OpFieldWrite {
+				vf.libraryField(f, u)
 				e := vf.operand(f, u, 2)
 				if x := vf.anonPlace(f, u); x >= 0 {
 					vf.into(e, x) // an anonymous struct's field: its declaration place holds what is stored
@@ -331,7 +344,7 @@ func (vf *valueFlow) function(c uint32, f *fnInfo) error {
 					vf.propertyWrite(f, u) // a property of no declaration (valueflow_kept.go)
 					name, named := vf.gr.memberName(f.value(u))
 					lang, known := vf.gr.languageOf(f.value(u))
-					if named && known && vf.literalWrite(f, u) {
+					if named && known && len(vf.objf.called[calledKey{lang, name}]) > 0 && vf.literalGiven(f, u) {
 						for _, id := range vf.objf.called[calledKey{lang, name}] {
 							vf.into(e, vf.fieldVar(id)) // and the declared fields of its name a call runs through (calledDecls)
 						}
@@ -533,10 +546,21 @@ func (vf *valueFlow) originSet(f *fnInfo, i, slot uint32) (model.SetID, bool) {
 // operand is what operand slot of op i of f can be: its stored origin set, or (none stored, or an empty one: derive
 // across names no object for it) what the operand's own op can be.
 func (vf *valueFlow) operand(f *fnInfo, i, slot uint32) vfExpr {
+	e := vf.operandValue(f, i, slot)
+	if v, held := f.b.CallOperand(model.OpIx(i), slot); held && int(v) < len(f.b.Ops.Kind) {
+		if d, ok := vf.namedClass(f, uint32(v)); ok { // a class: derive across states no object for it
+			e.crea = append(slices.Clone(e.crea), vf.standFor(vf.classes.itself, f.value(uint32(v)), d))
+		}
+	}
+	return e
+}
+
+func (vf *valueFlow) operandValue(f *fnInfo, i, slot uint32) vfExpr {
 	if s, ok := vf.originSet(f, i, slot); ok {
 		x := f.x
 		if x.Sets.Root[s] != model.NoIndex || x.Sets.Reason[s] != model.ReasonInvalid {
-			return vf.setExpr(f, s)
+			v, held := f.b.CallOperand(model.OpIx(i), slot)
+			return vf.placed(f, s, uint32(v), held)
 		}
 	}
 	v, held := f.b.CallOperand(model.OpIx(i), slot)
@@ -544,6 +568,19 @@ func (vf *valueFlow) operand(f *fnInfo, i, slot uint32) vfExpr {
 		return vfExpr{why: model.ReasonNotBuilt}
 	}
 	return vf.valueExprMemo(f, uint32(v))
+}
+
+// placed is what value v of f can be, where s is the origin set stored for it. An open set need not name all that is known of the value (of one that
+// is a closure on one way and comes from a module that is not there on another it names neither), so v's own op is asked too: what it says is added,
+// and each op the run has no rule for is open there as well.
+func (vf *valueFlow) placed(f *fnInfo, s model.SetID, v uint32, held bool) vfExpr {
+	if !held || f.x.Sets.Reason[s] == model.ReasonInvalid && len(f.named) == 0 {
+		return vf.setExpr(f, s)
+	}
+	var e vfExpr
+	vf.members(f, s, &e)
+	vf.union(&e, vf.valueExprMemo(f, v))
+	return e
 }
 
 // valueExprMemo is what value op i of f can be, made once. A value of several sources (a local read after two
@@ -593,8 +630,12 @@ func (vf *valueFlow) valueExpr(f *fnInfo, i uint32) vfExpr {
 	switch o.Kind[i] {
 	case model.OpClosure, model.OpFuncRef, model.OpChanMake:
 		return vfExpr{crea: []uint32{n}}
-	case model.OpParam, model.OpCaptureIn, model.OpCall:
+	case model.OpParam, model.OpCaptureIn, model.OpCall, model.OpAwait:
 		return vfExpr{vars: []int32{vf.v(n)}}
+	case model.OpOpaqueValue:
+		if f.takesByName(i) {
+			return vfExpr{vars: []int32{vf.v(n)}, why: model.ReasonNotBuilt} // what calls give it by its name, and its default
+		}
 	case model.OpExtract:
 		src := uint32(o.A[i])
 		if src < uint32(len(o.Kind)) && o.Kind[src] == model.OpCall {
@@ -661,7 +702,7 @@ func (vf *valueFlow) valueExpr(f *fnInfo, i uint32) vfExpr {
 			some = true
 			// an incoming operand is a (block, value) pair: the value is v, not CallOperand's slot
 			if s, ok := vf.originSet(f, i, slot); ok && (f.x.Sets.Root[s] != model.NoIndex || f.x.Sets.Reason[s] != model.ReasonInvalid) {
-				vf.union(&e, vf.setExpr(f, s))
+				vf.union(&e, vf.placed(f, s, uint32(v), true))
 				return
 			}
 			vf.union(&e, vf.valueExprMemo(f, uint32(v)))
@@ -680,6 +721,10 @@ func (vf *valueFlow) valueExpr(f *fnInfo, i uint32) vfExpr {
 				return vfExpr{crea: []uint32{vfNil}}
 			}
 		}
+	case model.OpConstructObject:
+		if vf.literal(n) {
+			return vfExpr{crea: []uint32{n}}
+		}
 	case model.OpConstructCollection, model.OpAppend:
 		return vf.self(f, i) // a container: its creation (an append's: its new array, or its operand's)
 	case model.OpSlice:
@@ -687,11 +732,11 @@ func (vf *valueFlow) valueExpr(f *fnInfo, i uint32) vfExpr {
 		if v, held := f.b.CallOperand(model.OpIx(i), 0); held && uint32(v) != i {
 			return vf.valueExprMemo(f, uint32(v))
 		}
-	case model.OpAddrElem, model.OpAddrField, model.OpAddrGlobal, model.OpAddrLocal, model.OpAwait,
+	case model.OpAddrElem, model.OpAddrField, model.OpAddrGlobal, model.OpAddrLocal,
 		model.OpCatch, model.OpChanClose, model.OpChanRecv, model.OpChanSend, model.OpCleanup,
-		model.OpConstructObject, model.OpCopyElems, model.OpCopyMembers, model.OpElemRead, model.OpElemWrite,
+		model.OpCopyElems, model.OpCopyMembers, model.OpElemRead, model.OpElemWrite,
 		model.OpFieldWrite, model.OpGlobalWrite, model.OpInvalidate, model.OpIterDerived, model.OpIterNext, model.OpLoad,
-		model.OpOpaqueCall, model.OpOpaqueStmt, model.OpOpaqueValue, model.OpOperator, model.OpRecover,
+		model.OpOpaqueCall, model.OpOpaqueStmt, model.OpOperator, model.OpRecover,
 		model.OpStore, model.OpYield:
 		// no value rule here: what such an op yields is not placed (the stored origin sets place what they can)
 	}
@@ -710,13 +755,19 @@ func (vf *valueFlow) globalDecl(n uint32) (uint32, bool) {
 
 // setExpr is the expression of origin set s of f: its creations, and the vars of the holes it names.
 func (vf *valueFlow) setExpr(f *fnInfo, s model.SetID) vfExpr {
-	x := f.x
 	var e vfExpr
-	if r := x.Sets.Reason[s]; r != model.ReasonInvalid {
+	if r := f.x.Sets.Reason[s]; r != model.ReasonInvalid {
 		e.why = r
 	}
+	vf.members(f, s, &e)
+	return e
+}
+
+// members adds what the objects origin set s of f names can be to e.
+func (vf *valueFlow) members(f *fnInfo, s model.SetID, e *vfExpr) {
+	x := f.x
 	if x.Sets.Root[s] == model.NoIndex {
-		return e
+		return
 	}
 	stack := []uint32{x.Sets.Root[s]}
 	for len(stack) > 0 {
@@ -726,9 +777,8 @@ func (vf *valueFlow) setExpr(f *fnInfo, s model.SetID) vfExpr {
 			stack = append(stack, x.Sets.Right[nd], x.Sets.Left[nd])
 			continue
 		}
-		vf.object(f, x.Sets.Key[nd], &e)
+		vf.object(f, x.Sets.Key[nd], e)
 	}
-	return e
 }
 
 // object adds object o of f to e.
@@ -739,6 +789,9 @@ func (vf *valueFlow) object(f *fnInfo, o uint32, e *vfExpr) {
 	switch x.Objects.Kind[o] {
 	case model.ObjClosure, model.ObjFunction, model.ObjBound, model.ObjUnbound:
 		e.crea = append(e.crea, n)
+		if d, ok := vf.classOf(f.b, f.b.Ops.Type[op]); ok && !slices.Contains(vf.classes.of[n], d) {
+			vf.classes.of[n] = append(vf.classes.of[n], d) // the class itself
+		}
 	case model.ObjAlloc:
 		if f.b.Ops.Kind[op] == model.OpChanMake {
 			e.crea = append(e.crea, n) // a channel: its make
@@ -760,12 +813,26 @@ func (vf *valueFlow) object(f *fnInfo, o uint32, e *vfExpr) {
 		if vf.container(f, op) {
 			e.crea = append(e.crea, n) // a container: what is stored into it is placed by its creation
 			vf.containerAt(n)
+			if x.Objects.TypeWhy[o] == model.ReasonInvalid {
+				vf.classAt(n, t)
+			}
 			return
 		}
 		if x.Objects.TypeWhy[o] == model.ReasonInvalid && vf.objf.types[t] && identOK(f, o) {
 			e.crea = append(e.crea, n) // an object told apart for its fields only (valueflow_objfields.go)
 			vf.holderAt(n, t)
+			vf.classAt(n, t)
 			return
+		}
+		if vf.literal(n) {
+			e.crea = append(e.crea, n)
+			return
+		}
+		if x.Objects.TypeWhy[o] == model.ReasonInvalid {
+			if d, ok := vf.classOfType(t); ok {
+				e.crea = append(e.crea, vf.classObject(n, d))
+				return
+			}
 		}
 		// an object of a type no candidate is stored for (nor converted to one), or of a type not stated: what it runs
 		// is no repository method, so every such object is the one creation vfOther
@@ -801,6 +868,10 @@ func (vf *valueFlow) object(f *fnInfo, o uint32, e *vfExpr) {
 			vf.typed(n, t)
 			vf.named[n] = true
 		default:
+			if d, ok := vf.classOfType(t); ok {
+				e.crea = append(e.crea, vf.classObject(n, d))
+				return
+			}
 			e.crea = append(e.crea, vfOther)
 		}
 	case model.ObjStorage:
@@ -851,7 +922,7 @@ func (vf *valueFlow) readVar(f *fnInfo, op, n uint32) int32 {
 // of several types): a value conversion's operand is of its operand type. vfHeld (any type) needs no type: a dispatch
 // on it runs every candidate.
 func (vf *valueFlow) convertible(s *vfSite, c uint32) bool {
-	if c == vfOther || s.fromAny {
+	if c == vfOther || s.fromAny || vf.standsForClass(c) {
 		return true // objects of types no candidate is stored for, or not stated: one of them may be of the operand's
 	}
 	if t, ok := vf.objf.ident[c]; ok && vf.objf.holder[c] {
@@ -1091,9 +1162,25 @@ func (vf *valueFlow) call(f *fnInfo, i uint32) {
 			vf.bind(f, i, &row, tf, 0, -1, nil)
 		}
 	})
-	if !some {
+	if !some && !vf.settle(f, i) {
 		vf.outside(f, i, model.ReasonOutsideCode)
 	}
+}
+
+// firstArgument is the slot of a call's first argument (model.ValueOperands).
+const firstArgument = 3
+
+// outsideCallee is the package and the name, with the type it is declared in, of the function that call op i of f names; "" for none.
+func outsideCallee(f *fnInfo, i uint32) (pkg, name string) {
+	s := calledSym(f.b, model.OpIx(i))
+	if s == model.NoSym {
+		return "", ""
+	}
+	name = nameOfSym(f.b, s)
+	if of := symRecv(f.b, s); of != "" {
+		name = of + "." + name
+	}
+	return symPkg(f.b, s), name
 }
 
 // outside is call op i of f running code outside the repository: its results are open for why, but a result whose
@@ -1107,16 +1194,27 @@ func (vf *valueFlow) outside(f *fnInfo, i uint32, why model.Reason) {
 			vf.setOpen(vf.v(c), why)
 		}
 	})
+	pkg, name := outsideCallee(f, i)
+	all, first := imports.LookedAt(pkg, name)
+	if all {
+		return // it keeps nothing it is given, and calls nothing of it that is the program's alone
+	}
 	esc := int32(-1)
-	call := f.b.Ops.Kind[i] == model.OpCall
-	model.ValueOperands(f.b, int(i), func(_ model.OpIx, slot uint32) {
-		if call && slot == 0 || vf.invokedOperand(f, i, slot) {
+	call, bare := f.b.Ops.Kind[i] == model.OpCall, vf.bareCreation(f, i)
+	model.ValueOperands(f.b, int(i), func(op model.OpIx, slot uint32) {
+		if call && slot == 0 || bare && slot == 1 || first && slot == firstArgument || vf.invokedOperand(f, i, slot) {
 			return // the value called is run, not handed to the code the call runs (its receiver and arguments are)
+		}
+		if names := imports.CallsAlone(pkg, name, int(slot)-firstArgument); names != nil && vf.handOutMethods(f, i, slot, names, why) {
+			return // an object made here, of which that code calls these methods alone
 		}
 		if esc < 0 {
 			esc = vf.escTo(callReason(vf.gr, f.value(i), why))
 		}
 		vf.into(vf.operand(f, i, slot), esc)
+		if slot != 1 && op != model.NoOp { // what a method is called on is an object the call's own rows are about
+			vf.handOutStated(f, uint32(op), vf.escWhy[esc])
+		}
 	})
 }
 
@@ -1124,12 +1222,13 @@ func (vf *valueFlow) outside(f *fnInfo, i uint32, why model.Reason) {
 // of a type some dispatch candidate is stored for (the op's stated type, a named implementer or a pointer to one): a
 // value of that concrete type, whatever the library hands back, so what a dispatch on it runs is that type's method
 // (cmp.Or[third](): the generic's zero value). It is then a creation of that type, typed, with no field identity of
-// its own (a field read through it takes the field's per-declaration place); c is that creation.
+// its own (a field read through it takes the field's per-declaration place); c is that creation. A type that another of
+// the program derives from says less: what the library hands back may be of any below it (a repository's find), so it is none.
 func (vf *valueFlow) libraryMade(c uint32) bool {
 	f := vf.gr.fns[vf.gr.Owner[c]]
 	var keys *model.TypeKeys
 	t, named := viewKey(f.b, &keys, f.b.Ops.Type[vf.gr.Local(c)])
-	if !named || !vf.dtypes[t] {
+	if !named || !vf.dtypes[t] || vf.chains.derived[vf.chains.declOf[t]] {
 		return false
 	}
 	vf.typed(c, t)
@@ -1169,6 +1268,7 @@ func (vf *valueFlow) bind(f *fnInfo, i uint32, sh *callShape, tf *fnInfo, shift 
 		vf.intoParam(x, tf, tf.params[pos], site, callee, pos)
 		own.bind(pos, x, candidate)
 	})
+	namedBindings(f, i, sh, tf, shift, func(j, op uint32) { vf.intoNamed(vf.argVar(f, i, sh.args[j]), tf, op) })
 	if tf.recv != model.NoIndex {
 		switch {
 		case shift == 1 && len(sh.args) > 0:
@@ -1532,6 +1632,7 @@ func (vf *valueFlow) escape(d []uint32, why model.Reason) {
 				vf.openCallable(m, why)
 			}
 		}
+		vf.handOutOf(c, why)
 	}
 }
 

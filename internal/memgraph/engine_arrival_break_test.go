@@ -228,7 +228,7 @@ func TestArrivalBreak_theRuleStatesIt(t *testing.T) {
 func TestArrivalBreak_tabulatedPerSite(t *testing.T) {
 	t.Parallel()
 	for _, starts := range [][][]uint32{{{abRCall}, {abUCall}}, {{abUCall}, {abRCall}}} {
-		answers, _, _, err := arrivalBreakGraph().wholeTab(context.Background(), arrivalBreakDesc(t), starts, func(ResBreak) bool { return true })
+		answers, _, _, err := arrivalBreakGraph().wholeTab(context.Background(), arrivalBreakDesc(t), starts, func(ResBreak) bool { return true }, nil)
 		require.NoError(t, err)
 		for i, ss := range starts {
 			want := map[uint32]bool{}

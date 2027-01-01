@@ -69,8 +69,8 @@ func (x *bx) bindingIdent(pat treesitter.Node) (treesitter.Node, bool) {
 	case "identifier":
 		return pat, true
 	case "mut_pattern":
-		for i := range pat.NamedChildCount() {
-			if c, ok := pat.NamedChild(i); ok && x.w.kind(c) == "identifier" {
+		for _, c := range pat.NamedChildren() {
+			if x.w.kind(c) == "identifier" {
 				return c, true
 			}
 		}
@@ -327,10 +327,8 @@ func (x *bx) mentions(n treesitter.Node, name string, from uint32) int {
 	if n.Start() >= from && x.w.kind(n) == "identifier" && x.w.text(n) == name {
 		c++
 	}
-	for i := range n.ChildCount() {
-		if ch, ok := n.Child(i); ok {
-			c += x.mentions(ch, name, from)
-		}
+	for _, ch := range n.Children() {
+		c += x.mentions(ch, name, from)
 	}
 	return c
 }

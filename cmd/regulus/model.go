@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"slices"
@@ -31,6 +32,9 @@ func models(command string) (of string, is bool) {
 	of, is = strings.CutPrefix(command, modelCommand+" ")
 	return strings.TrimSpace(of), is && strings.TrimSpace(of) != ""
 }
+
+// modelsAsked is models, for where that is the name of something else.
+func modelsAsked(command string) (string, bool) { return models(command) }
 
 // made is what the command writes.
 type made struct {
@@ -78,18 +82,43 @@ func runModel(ctx context.Context, o options, pin *held.Pin, of string) int {
 		program.Tell("-claim and -width:", err)
 		return readcmd.ExitRefused
 	}
-	m, err := makeModels(ctx, lim, asker(modelCommand, pin, readcmd.NewRoom(pin.ClaimLeft), time.Now), pin.Generation().Generation, of, time.Now)
+	if of, err = o.documentOf(of); err != nil {
+		program.Tell("model:", err)
+		return readcmd.ExitRefused
+	}
+	return writeModels(ctx, lim, o, o.asker(modelCommand, pin), pin.Generation().Generation, of, os.Stdout)
+}
+
+// writeModels makes the models and writes them: as text each when it is made, for one may take much longer than another, and as JSON all
+// at the end, in the order of their rows.
+func writeModels(ctx context.Context, lim *capacity.Limits, o options, asker func(part string) (verification.Ask, error), generation int, of string, to io.Writer) int {
+	written := map[*codemodel.Model]bool{}
+	var wrong error
+	write := func(models []*codemodel.Model) {
+		for _, is := range models {
+			if !o.JSON && !written[is] && wrong == nil {
+				written[is] = true
+				_, wrong = fmt.Fprintf(to, "model %d\n%s\n", len(written), is.Text())
+			}
+		}
+	}
+	m, err := beginModels(ctx, lim, asker, generation, of, false, time.Now, bindings.Making{RowTime: o.placeTime, Ready: write})
 	if err != nil {
 		program.Tell("model:", err)
 		return readcmd.ExitFault
 	}
+	write(m.Models) // those of rules, which come after the others
 	if o.JSON {
-		err = json.NewEncoder(os.Stdout).Encode(m)
-	} else {
-		_, err = fmt.Print(m.text())
+		wrong = json.NewEncoder(to).Encode(m)
+	} else if wrong == nil {
+		_, wrong = fmt.Fprint(to, m.rest())
 	}
-	if err != nil {
-		program.Tell("model: writing it:", err)
+	if wrong != nil {
+		program.Tell("model: writing it:", wrong)
+		return readcmd.ExitFault
+	}
+	if len(m.Unfinished) > 0 {
+		program.Tell(fmt.Sprintf("model: %d rows have no model because there was not enough time", len(m.Unfinished)))
 		return readcmd.ExitFault
 	}
 	if len(m.Failed) > 0 {
@@ -99,12 +128,32 @@ func runModel(ctx context.Context, o options, pin *held.Pin, of string) int {
 	return readcmd.ExitAnswered
 }
 
+// documentOf is what models are made of: of "rule <number>" its document, with the names that -name gives, of anything else itself.
+func (o options) documentOf(of string) (string, error) {
+	if !ofRules(of) {
+		return of, nil
+	}
+	all, err := verification.RuleFiles()
+	if err != nil {
+		return "", err
+	}
+	r, err := ruleNamed(all, of)
+	if err != nil {
+		return "", err
+	}
+	if r.Kind == verification.ByGraph {
+		return "", fmt.Errorf("rule %d is answered by the graph and has no model: %s rule %d", r.Number, proveCommand, r.Number)
+	}
+	r, err = withNames(r, o.names)
+	return r.Document, err
+}
+
 func makeModels(ctx context.Context, lim *capacity.Limits, asker func(part string) (verification.Ask, error), generation int, what string, now func() time.Time) (*made, error) {
 	return beginModels(ctx, lim, asker, generation, what, false, now)
 }
 
 // beginModels makes them, or where they grow what each check begins with (bindings.Made.Grow).
-func beginModels(ctx context.Context, lim *capacity.Limits, asker func(part string) (verification.Ask, error), generation int, what string, grows bool, now func() time.Time) (*made, error) {
+func beginModels(ctx context.Context, lim *capacity.Limits, asker func(part string) (verification.Ask, error), generation int, what string, grows bool, now func() time.Time, making ...bindings.Making) (*made, error) {
 	ask := func() (bindings.Ask, error) {
 		a, err := asker("code")
 		return bindings.Ask(a), err
@@ -131,6 +180,9 @@ func beginModels(ctx context.Context, lim *capacity.Limits, asker func(part stri
 	code, err := bindings.ReadCode(ctx, first, generation)
 	if err != nil {
 		return nil, err
+	}
+	for _, is := range making {
+		code.Making = is
 	}
 	goesOn, err := code.GoesOn(ctx, first, out.asked)
 	if err != nil {
@@ -231,11 +283,17 @@ func (m *made) text() string {
 	for i, is := range m.Models {
 		fmt.Fprintf(&b, "model %d of %d\n%s\n", i+1, len(m.Models), is.Text())
 	}
+	return b.String() + m.rest()
+}
+
+// rest is what is said after the models: how many there are, and what has none.
+func (m *made) rest() string {
+	var b strings.Builder
 	fmt.Fprintf(&b, "%d rows, %d models\n", m.Rows, len(m.Models))
 	for _, no := range []struct {
 		what string
 		rows []bindings.Without
-	}{{"without a model", m.Without}, {"failed", m.Failed}} {
+	}{{"without a model", m.Without}, {"failed", m.Failed}, {"not finished", m.Unfinished}} {
 		why := map[string]int{}
 		example := map[string]codemodel.Subject{}
 		for _, w := range no.rows {
@@ -243,6 +301,12 @@ func (m *made) text() string {
 			if why[w.Why] == 1 {
 				example[w.Why] = w.Row
 			}
+		}
+		if no.what == "not finished" { // which they are is what has to be asked again
+			for _, w := range no.rows {
+				fmt.Fprintf(&b, "not finished: %s %s %s: %s\n", w.Row.Type, w.Row.Name, w.Row.Place, w.Why)
+			}
+			continue
 		}
 		for _, w := range slices.Sorted(maps.Keys(why)) {
 			fmt.Fprintf(&b, "%s: %d, %s (%s %s %s)\n", no.what, why[w], w, example[w].Type, example[w].Name, example[w].Place)

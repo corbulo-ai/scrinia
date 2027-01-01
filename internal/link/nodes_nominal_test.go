@@ -52,8 +52,7 @@ func TestNominalLinearise(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var work int64
-			r := &nominalReader{work: &work, rows: map[model.KeyHash][]hierPosting{}, lins: map[model.KeyHash][]model.KeyHash{},
-				linWhy: map[model.KeyHash]model.Reason{}}
+			r := &nominalReader{work: &work, nominalRead: newNominalRead()}
 			for x, rs := range tt.rows {
 				r.rows[k(x)] = rs
 			}
@@ -103,8 +102,8 @@ func TestNominalOpenHidden(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var work int64
-			r := &nominalReader{work: &work, rows: map[model.KeyHash][]hierPosting{{}: tt.hidden, cls: tt.named},
-				lins: map[model.KeyHash][]model.KeyHash{}, linWhy: map[model.KeyHash]model.Reason{}, langs: tt.langs}
+			r := &nominalReader{work: &work, nominalRead: newNominalRead(), langs: tt.langs}
+			r.rows = map[model.KeyHash][]hierPosting{{}: tt.hidden, cls: tt.named}
 			r.openHidden(cls)
 			require.Equal(t, model.ReasonInvalid, r.why, "a hidden unit's reason ranks after the type's own")
 			require.Equal(t, tt.why, r.reason())

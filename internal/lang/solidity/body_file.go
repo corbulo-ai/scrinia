@@ -177,10 +177,8 @@ func (p *plan) translateBodies(ctx context.Context, f int, content []byte, tasks
 	var index func(n treesitter.Node)
 	index = func(n treesitter.Node) {
 		nodes[[2]uint32{n.Start(), n.End()}] = n
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				index(c)
-			}
+		for _, c := range n.NamedChildren() {
+			index(c)
 		}
 	}
 	index(tr.Root())

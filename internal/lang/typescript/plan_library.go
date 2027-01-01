@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 )
 
@@ -27,35 +28,40 @@ func (p *plan) loadLibrary(ctx context.Context, ci int, path string, needs func(
 		if err := p.seedNeeds(); err != nil {
 			return 0, false, err
 		}
+		if err := p.readAhead(ctx); err != nil {
+			return 0, false, err
+		}
 	}
-	data, err := lib.read(path)
-	if err != nil {
-		return 0, false, fmt.Errorf("library file %s: %w", path, err)
+	rp := p.ahead[path]
+	delete(p.ahead, path)
+	if rp == nil {
+		if rp, err = p.readPieces(ctx, path); err != nil {
+			return 0, false, err
+		}
 	}
-	if int64(len(data)) > int64(^uint32(0)) {
-		return 0, false, fmt.Errorf("library file %s is larger than a file the index holds", path)
-	}
+	data := rp.data
 	f = len(p.files)
 	p.files, p.headers, p.failed = append(p.files, lib.file(path, data)), append(p.headers, nil), append(p.failed, "")
 	p.byPath[path], p.owner[f], p.libPkg[f] = f, ci, lib.packageOf(path)
 	if lib.err != nil {
 		return 0, false, lib.err
 	}
-	d, _, _ := dialectOf(path)
-	s, err := p.lang.parseSyntax(ctx, d, data)
-	if err != nil {
-		if ctx.Err() != nil {
-			return 0, false, ctx.Err()
-		}
-		p.failed[f] = fmt.Sprintf("parsing %s: %v", path, err)
+	if rp.failed != "" {
+		p.failed[f] = rp.failed
 		return f, true, nil
 	}
-	p.needs.add(f, libraryPieces(s, f))
+	ofFile(rp.pieces, f)
+	p.needs.add(f, rp.pieces)
 	if err := needs(f); err != nil {
 		return 0, false, err
 	}
 	delete(p.needs.dirty, f) // narrowed here, with every piece kept so far
-	return f, true, p.narrow(ctx, f, data)
+	n, err := p.narrow(ctx, f, data)
+	if err != nil {
+		return 0, false, err
+	}
+	p.narrowed(f, n)
+	return f, true, nil
 }
 
 // demand passes to library file t what file f's dependency k, resolved to t, needs of it (library_needs.go): the
@@ -224,29 +230,46 @@ func (p *plan) seedNeeds() error {
 	return nil
 }
 
-// narrow reads library file f's header from its content with every piece it does not keep overwritten (wipe), and
-// records what was overwritten and the narrowed content's digest. A narrowed file that does not parse is the
-// file's failure.
-func (p *plan) narrow(ctx context.Context, f int, data []byte) error {
+// narrowing is what narrowing a library file gives: what was overwritten, the narrowed content's digest, and its header
+// or its failure.
+type narrowing struct {
+	spans  []span
+	hash   [32]byte
+	header *header
+	failed string
+}
+
+// narrow reads library file f's header from its content with every piece it does not keep overwritten (wipe). A
+// narrowed file that does not parse is the file's failure. It changes nothing of the plan (narrowed does): files are
+// narrowed side by side.
+func (p *plan) narrow(ctx context.Context, f int, data []byte) (*narrowing, error) {
 	path := p.files[f].Path
 	spans := wipeSpans(data, p.needs.pieces[f])
-	narrowed := wipe(data, spans)
-	p.libWipes[f], p.libHash[f] = spans, sha256.Sum256(narrowed)
+	content := wipe(data, spans)
+	n := &narrowing{spans: spans, hash: sha256.Sum256(content)}
+	if h, known := p.libHash[f]; known && h == n.hash {
+		n.header, n.failed = p.headers[f], p.failed[f]
+		return n, nil
+	}
 	d, _, _ := dialectOf(path)
-	h, err := p.lang.readHeader(ctx, d, narrowed)
+	h, err := p.lang.readHeader(ctx, d, content)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
-		p.headers[f] = nil
-		p.failed[f] = fmt.Sprintf("parsing %s: %v", path, err)
+		n.failed = fmt.Sprintf("parsing %s: %v", path, err)
 		if np := (*noProgramError)(nil); errors.As(err, &np) {
-			p.failed[f] = fmt.Sprintf("%s %v", path, np)
+			n.failed = fmt.Sprintf("%s %v", path, np)
 		}
-		return nil
+		return n, nil
 	}
-	p.headers[f], p.failed[f] = h, ""
-	return nil
+	n.header = h
+	return n, nil
+}
+
+// narrowed records n of library file f.
+func (p *plan) narrowed(f int, n *narrowing) {
+	p.libWipes[f], p.libHash[f], p.headers[f], p.failed[f] = n.spans, n.hash, n.header, n.failed
 }
 
 // settleLibraries narrows again every library file whose kept pieces grew after it was loaded (a name a later file
@@ -263,16 +286,30 @@ func (p *plan) settleLibraries(ctx context.Context) error {
 			p.repoIDs = nil
 			return p.m.lib.err
 		}
-		again := make([][]int, len(p.configs))
-		for _, f := range dirty {
-			data, err := p.m.lib.read(p.files[f].Path)
-			if err != nil {
-				return fmt.Errorf("library file %s: %w", p.files[f].Path, err)
-			}
+		again, narrowings := make([][]int, len(p.configs)), make([]*narrowing, len(dirty))
+		units := make([]capacity.Unit, len(dirty))
+		for i, f := range dirty {
+			units[i] = p.parseUnit(p.files[f].Path, p.files[f].Size)
+		}
+		err := capacity.Ordered(ctx, p.lim, capacity.ResolveMemory, "library files narrowed again", units, nil,
+			func(ctx context.Context, i int) (*narrowing, error) {
+				path := p.files[dirty[i]].Path
+				data, err := p.m.lib.read(path)
+				if err != nil {
+					return nil, fmt.Errorf("library file %s: %w", path, err)
+				}
+				return p.narrow(ctx, dirty[i], data)
+			},
+			func(i int, n *narrowing) error {
+				narrowings[i] = n
+				return nil
+			})
+		if err != nil {
+			return err
+		}
+		for i, f := range dirty {
 			before := p.libHash[f]
-			if err := p.narrow(ctx, f, data); err != nil {
-				return err
-			}
+			p.narrowed(f, narrowings[i])
 			if p.libHash[f] == before {
 				continue
 			}

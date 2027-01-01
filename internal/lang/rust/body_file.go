@@ -295,11 +295,9 @@ func (x *bx) identIn(n treesitter.Node, name string) (treesitter.Node, bool) {
 	if k := x.w.kind(n); (k == "identifier" || k == "self") && x.w.text(n) == name {
 		return n, true
 	}
-	for i := range n.ChildCount() {
-		if c, ok := n.Child(i); ok {
-			if id, ok := x.identIn(c, name); ok {
-				return id, true
-			}
+	for _, c := range n.Children() {
+		if id, ok := x.identIn(c, name); ok {
+			return id, true
 		}
 	}
 	return treesitter.Node{}, false

@@ -219,6 +219,9 @@ const (
 	// package may have methods there, so no node of an interface sealed to that package is closed. Code of another
 	// language declares none (a C file no Java subtype), nor code of another package a method of the package's types.
 	HierarchyHidden
+	// HierarchyBefore is a base as HierarchyBase states one, whose members stand before Key's own (BasePrepends): in Key's linearisation it and
+	// its own bases come first, and Key after them.
+	HierarchyBefore
 )
 
 // HierarchyPostings are hierarchy postings: the type relation rows a link unit writes, ordered by
@@ -234,8 +237,8 @@ type HierarchyPostings struct {
 	Owner   []KeyHash       // HierarchyMethod, HierarchyOverride, HierarchySlot: the class declaring Sub; HierarchyMember: the type declaring Key; zero otherwise
 	NoBody  []uint8         // HierarchyMethod, HierarchyOverride, HierarchySlot: 1 when Sub has no body (abstract); HierarchyMember: when Key has none; HierarchyContract: 1 when the nominal type Key is never instantiated itself
 	Hides   []uint8         // HierarchyOverride: 1 when Sub's class (Owner) declares Key's member without one of Key's kind (an accessor half): Sub replaces nothing, and an instance of Owner runs no code where Key would run (ReasonAccessorHalfHidden); 0 otherwise
-	Reason  []Reason        // HierarchyContract: why the subtype set is open; HierarchyBase: as it states; HierarchySub, HierarchyImpl: why the language does not establish the relation (its base row is Open); ReasonInvalid otherwise
-	Order   []uint32        // HierarchyBase: the base's position among Key's bases; 0 otherwise
+	Reason  []Reason        // HierarchyContract: why the subtype set is open; HierarchyBase, HierarchyBefore: as it states; HierarchySub, HierarchyImpl: why the language does not establish the relation (its base row is Open); ReasonInvalid otherwise
+	Order   []uint32        // HierarchyBase, HierarchyBefore: the base's position among Key's bases; HierarchyContract: 1 where its bases are mixed in (DeclMixesIn); 0 otherwise
 	TypeKey []KeyHash       // HierarchyContract of a class: the class's type key (TypeKeys), the implementer a virtual node's candidate is for; zero otherwise (a contract's row: no instance is of it alone)
 	Units   LinkUnits       // the units the rows name
 	Strings Strings         // the string pool

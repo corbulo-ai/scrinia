@@ -85,6 +85,10 @@ func cflowSteps() map[string]uint32 {
 	return map[string]uint32{"next-op": cflowNextOp, "leave": cflowLeave, "succ": cflowSucc, "raise": cflowRaise, "cleanup": cflowCleanup}
 }
 
+// cflowCallOneOf is the Aux of a cflow-call row into a function value that is one of several an interface's method may be: a lambda among
+// those of its type, whoever made them. What a call runs because its name says so has none.
+const cflowCallOneOf uint32 = 1
+
 // The cflow-ret rows' kinds (FamCflowRet's Aux).
 const (
 	cflowRetReturn uint32 = iota + 1
@@ -110,8 +114,9 @@ func init() {
 		SlotMeans: "succ: the successor's position among its block's successors", Compl: true}
 	call := famDecl{Fanout: ProgramWide, Pairs: []pair{{KindValue, KindValue}, {KindValue, KindBlock}}, EdgeFamilies: []model.EdgeFamily{model.FamilyCall},
 		Slot: true, SlotMeans: "the call site", Compl: true, Binds: true, Flag: true} // Flag: a dispatch candidate's model.CandidateReach
-	familyDecls[FamCflowCall] = call
 	ret := call
+	call.AuxBits = map[string]uint32{"OneOf": cflowCallOneOf}
+	familyDecls[FamCflowCall] = call
 	ret.Pairs = []pair{{KindBlock, KindValue}, {KindBlock, KindBlock}}
 	ret.AuxValues = cflowRets()
 	familyDecls[FamCflowRet] = ret
@@ -375,7 +380,19 @@ func (gr *Graph) cflowRowsOf(out []row, c uint32, f *fnInfo, clock *famClock, va
 			}
 			continue
 		}
+		from := len(out)
 		gr.enteredAt(f, i, runElsewhere[i], enter)
+		var ofSeveral []int
+		for k := from; k < len(out); k++ {
+			if r := &out[k]; r.fam == FamCflowCall && r.kind == model.EdgeKInterface && gr.sigClosures[gr.Owner[r.to]] {
+				ofSeveral = append(ofSeveral, k)
+			}
+		}
+		if len(ofSeveral) > 1 {
+			for _, k := range ofSeveral {
+				out[k].aux = cflowCallOneOf
+			}
+		}
 	}
 	return out, nil
 }

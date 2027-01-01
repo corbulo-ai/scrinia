@@ -17,8 +17,9 @@ import (
 
 // afterPublish records the published generation in the run's coverage: its number, its units and the time and
 // resident memory of opening its manifest; with ProjectLink it runs the project step (returning what the project
-// manifest holds); it records the store's census, and with GC it applies retention.
-func afterPublish(ctx context.Context, cfg Config, ex *run.Executor, dir store.Dir, p store.Pointer) (string, error) {
+// manifest holds); it records the store's census, and with GC it applies retention, telling still how far
+// the deletion is.
+func afterPublish(ctx context.Context, cfg Config, ex *run.Executor, dir store.Dir, p store.Pointer, still func(string, ...any)) (string, error) {
 	before := rss()
 	start := cfg.Now()
 	g, err := store.OpenGeneration(ctx, dir, p)
@@ -49,6 +50,7 @@ func afterPublish(ctx context.Context, cfg Config, ex *run.Executor, dir store.D
 	if !cfg.GC {
 		return link, nil
 	}
+	dir.Sweeping = sweepNotice(cfg.Now, still)
 	res, err := dir.GC(ctx, cfg.Project, cfg.Retain, cfg.StoreBound)
 	if err != nil {
 		return link, err
@@ -72,6 +74,18 @@ func afterPublish(ctx context.Context, cfg Config, ex *run.Executor, dir store.D
 			N: int64(d.Generation)})
 	}
 	return link, nil
+}
+
+// sweepNotice says every run.ProgressEvery how far the deletion of old graphs' files is: it comes after the last step, so
+// nothing else tells that the run is still at work.
+func sweepNotice(now func() time.Time, still func(string, ...any)) func(looked, deleted int) {
+	last := now()
+	return func(looked, deleted int) {
+		if t := now(); t.Sub(last) >= run.ProgressEvery {
+			last = t
+			still("deleting the files of graphs no longer kept: %d files looked at, %d deleted", looked, deleted)
+		}
+	}
 }
 
 // storeCensus reports what the project's store holds by blob kind, in kind order: every retained generation of its

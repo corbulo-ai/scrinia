@@ -88,10 +88,11 @@ These files are part of the program: they are embedded when it is built, so a ch
 | Files | What they hold | Read by |
 |---|---|---|
 | `rules/<number>.graphql` | A rule file | `rulefile.go` |
-| `kinds/sentences.txt` | The text of the 273 rules. The line number is the rule number | `kind.go` |
+| `kinds/sentences.txt` | The text of the 274 rules. The line number is the rule number | `kind.go` |
 | `kinds/groups.json` | The 9 categories and their targets | `kind.go` |
 | `kinds/<name>.json` | A target: its title, and the first words of its rules (`asked`) | `kind.go` |
 | `kinds/<name>.graphql` | The query that lists what a repository has of the target | `candidate.go` |
+| `kinds/reach.json` | What says which places to read first: who comes in, what falls, their points and the words they are known by | `reach.go`, by the questions in `reach.graphql` |
 | `kinds/searched.json` | The rules without a target, with what to look for | `kind.go` |
 | `proofs/<number>.graphql`, `.json` | The numbered statements. `1.3` and `5.4` can be proved; `2.1` has a list of locations and no prover | `map.go` |
 
@@ -99,7 +100,7 @@ These files are part of the program: they are embedded when it is built, so a ch
 
 ## Built-in rules and rule files
 
-Ten of the 273 rules have no file. The table in `bindings` carries them: an entry that can go wrong also says what to ask. They are asked at every row where the entry comes up, whatever document is run, and `prove <target>` runs them alone.
+Ten of the 274 rules have no file. The table in `bindings` carries them: an entry that can go wrong also says what to ask. They are asked at every row where the entry comes up, whatever document is run, and `prove <target>` runs them alone.
 
 | Rule | Text | Entry that carries it |
 |---|---|---|
@@ -141,7 +142,7 @@ The program supplies the function. `asker` in `cmd/regulus/map.go` makes one for
 | `gql.Identified`, `gql.Rules`, `gql.Claims` | `gql` | Adds the identity of each row to a document, finds its `must` and `never`, and lists its claims |
 | `keycalls.Table` | `gql/keycalls` | Which library arguments are keys, so that no answer shows one. It is not the [table of call roles](running.md#what-needs-the-table-of-call-roles) |
 
-The layer's own documents are beside the code that reads them: `bindings/code.graphql`, `bindings/from.graphql`, `function/function.graphql`, `component/component.graphql`, `files.graphql` and `kinds.graphql`. With the documents under `rules/`, `kinds/` and `proofs/`, they are the full list of what it asks of the schema.
+The layer's own documents are beside the code that reads them: `bindings/code.graphql`, `bindings/from.graphql`, `function/function.graphql`, `component/component.graphql`, `files.graphql`, `kinds.graphql`, `reach.graphql` and `named.graphql`. With the documents under `rules/`, `kinds/` and `proofs/`, they are the full list of what it asks of the schema.
 
 ### Moving the layer to a project of its own
 
@@ -173,4 +174,5 @@ Tests that need a solver are skipped when `CORBULO_Z3`, or `CORBULO_TLC_JAVA` wi
 | Say what an entry of the graph means | Its line in the table of `bindings` |
 | Change what counts as "always to be expected" | `always` in `function/models.go` |
 | Change the text of a result | `Proved.Text` in `proof.go`, `Judged.Text` in `function/rules.go` |
+| Let the map put other places first | `kinds/reach.json`. No Go code, unless it needs a fact that `reach.graphql` does not ask |
 | Add a solver | A package that implements `function.Engine` or `component.Engine` |

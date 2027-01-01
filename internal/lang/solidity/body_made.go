@@ -111,8 +111,8 @@ func (x *bx) assigns(name string) bool {
 				return true
 			}
 		}
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok && walk(c) {
+		for _, c := range n.NamedChildren() {
+			if walk(c) {
 				return true
 			}
 		}

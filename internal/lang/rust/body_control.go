@@ -3,6 +3,7 @@ package rust
 import (
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/translate/treesitter"
+	"slices"
 )
 
 // join collects the values control brings to the end of a branching expression (if, match, a block or loop
@@ -43,7 +44,7 @@ func (x *bx) arrive(j *joinPt, at treesitter.Node, v model.ValIx) {
 // block with no last expression is of type () or does not end (Reference "Block expressions"), so beside a value of
 // a type that is not () it does not, whatever the macro or the call in it is.
 func (x *bx) endsNowhere(n treesitter.Node, want *rt) bool {
-	return x.w.kind(n) == "block" && x.lastExpr(n, false) < 0 && x.notUnit(want)
+	return x.w.kind(n) == "block" && x.lastExpr(n.NamedChildren(), false) < 0 && x.notUnit(want)
 }
 
 // notUnit reports that t is known to be another type than (). A type parameter or an associated type may stand for (),
@@ -126,8 +127,8 @@ func (x *bx) ensure() {
 
 // labelOf is the label a node carries ('a), "" for none.
 func (x *bx) labelOf(n treesitter.Node) string {
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && x.w.kind(c) == "label" {
+	for _, c := range n.NamedChildren() {
+		if x.w.kind(c) == "label" {
 			return x.w.text(c)
 		}
 	}
@@ -145,8 +146,8 @@ func (x *bx) labelStr(l string) model.StrIx {
 // then its tail expression's value. A labelled block can be broken out of with a value.
 func (x *bx) blockValue(n treesitter.Node, want *rt) model.ValIx {
 	if k := x.w.kind(n); k == "unsafe_block" || k == "const_block" || k == "async_block" {
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok && x.w.kind(c) == "block" {
+		for _, c := range n.NamedChildren() {
+			if x.w.kind(c) == "block" {
 				return x.blockValue(c, want)
 			}
 		}
@@ -188,14 +189,10 @@ func (x *bx) blockValue(n treesitter.Node, want *rt) model.ValIx {
 func (x *bx) stmts(n treesitter.Node, want *rt) model.ValIx {
 	defer x.closeBlock(x.openBlock(n))
 	tail := model.NoOp
-	count := n.NamedChildCount()
+	children := n.NamedChildren()
 	semi := x.exprTail == span{n.Start(), n.End()}
-	last := x.lastExpr(n, semi)
-	for i := range count {
-		c, ok := n.NamedChild(i)
-		if !ok {
-			continue
-		}
+	last := x.lastExpr(children, semi)
+	for i, c := range children {
 		if c.IsError() || c.IsMissing() {
 			x.ensure()
 			x.syntaxGaps(c)
@@ -255,15 +252,11 @@ func (x *bx) spliced(c treesitter.Node) (treesitter.Node, bool) {
 	return b, ok
 }
 
-// lastExpr is the index of a block's tail expression (its last named child when it is an expression); -1 for none.
+// lastExpr is the index, among the named children of a block, of its tail expression (the last of them when it is an expression); -1 for none.
 // semi: the block is an expression-position expansion, whose last expression statement is its value though it
 // ends in `;`.
-func (x *bx) lastExpr(n treesitter.Node, semi bool) int {
-	for i := n.NamedChildCount() - 1; i >= 0; i-- {
-		c, ok := n.NamedChild(i)
-		if !ok {
-			continue
-		}
+func (x *bx) lastExpr(children []treesitter.Node, semi bool) int {
+	for i, c := range slices.Backward(children) {
 		switch k := x.w.kind(c); {
 		case k == "line_comment" || k == "block_comment":
 			continue
@@ -376,10 +369,8 @@ func (x *bx) declareOnly(pat treesitter.Node, t *rt) {
 		x.bind(x.w.text(pat), t, model.LocalVar, pat)
 		return
 	}
-	for i := range pat.NamedChildCount() {
-		if c, ok := pat.NamedChild(i); ok {
-			x.declareOnly(c, nil)
-		}
+	for _, c := range pat.NamedChildren() {
+		x.declareOnly(c, nil)
 	}
 }
 
@@ -402,8 +393,8 @@ func (x *bx) ifExpr(n treesitter.Node, want *rt) model.ValIx {
 	defer x.leaveCond()
 	if alt, ok := x.child(n, "alternative"); ok {
 		ev := model.NoOp
-		for i := range alt.NamedChildCount() {
-			if c, ok := alt.NamedChild(i); ok && (x.w.kind(c) == "block" || x.w.kind(c) == "if_expression") {
+		for _, c := range alt.NamedChildren() {
+			if x.w.kind(c) == "block" || x.w.kind(c) == "if_expression" {
 				ev = x.exprWant(c, j.typ)
 			}
 		}
@@ -426,10 +417,8 @@ func (x *bx) condition(c treesitter.Node, fail model.BlockIx) {
 		x.noMove--
 		x.matchPat(pat, v, x.typeOf(v), fail)
 	case "let_chain":
-		for i := range c.NamedChildCount() {
-			if p, ok := c.NamedChild(i); ok {
-				x.condition(p, fail)
-			}
+		for _, p := range c.NamedChildren() {
+			x.condition(p, fail)
 		}
 	default:
 		bt := basicT(model.BasicBool, 0)

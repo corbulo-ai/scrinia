@@ -26,7 +26,7 @@ var Package = &c.Package{ID: 34, Name: "ecmascript", Standard: true, Paths: []st
 func entries() []c.Entry {
 	var out []c.Entry
 	for _, part := range [][]c.Entry{arrayEntries(), objectEntries(), stringEntries(), numberEntries(), jsonEntries(),
-		promiseEntries(), collectionEntries(), dateRegexpEntries(), errorEntries(), reflectEntries()} {
+		promiseEntries(), collectionEntries(), dateRegexpEntries(), errorEntries(), reflectEntries(), codeEntries()} {
 		out = append(out, part...)
 	}
 	return out

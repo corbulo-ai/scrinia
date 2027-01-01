@@ -30,7 +30,7 @@ func (r *run) segmentOf(f *fnInfo, op uint32, c cellKey) (segs []segment, replac
 func (r *run) segmentsOf(f *fnInfo, c cellKey, before cellbind.Node, state func(p uint32) (cellbind.Node, bool)) (segs []segment, replaced bool) {
 	x, b := f.x, f.b
 	var last []cellbind.Node // the writes that replace the cell
-	for _, p := range callerVars(f, r.objFn(c.owner), c.v, c.set) {
+	for _, p := range r.callerVars(f, c) {
 		nd, ok := state(p)
 		if !ok {
 			continue
@@ -112,14 +112,27 @@ func (r *run) callerPast(read, n uint32) (past, ok bool) {
 	if mk.kind != model.MemDef {
 		return true, true
 	}
-	if call, ok := gr.madeByCall(f, c.set); ok && call == mk.ref {
-		return false, true // the call made the cell's objects: none was one before it (resultCells at the call)
+	k := [2]uint32{n, read}
+	past, known := r.memo.past[k]
+	if !known {
+		past = r.callerPastOnce(f, c, n, mk.ref, read)
+		r.memo.past[k] = past
+		gr.prof.Count("steps past a call decided", 1)
+	}
+	return past, true
+}
+
+// callerPastOnce is callerPast's decision at the other-code op op of f, node n, for cell c, which read carries: by the two
+// alone.
+func (r *run) callerPastOnce(f *fnInfo, c cellKey, n, op, read uint32) bool {
+	if call, ok := r.gr.madeByCall(f, c.set); ok && call == op {
+		return false // the call made the cell's objects: none was one before it (resultCells at the call)
 	}
 	if r.callReplaces(n, read) {
-		return false, true
+		return false
 	}
-	_, replaced := r.segmentOf(f, mk.ref, c)
-	return !replaced, true
+	_, replaced := r.segmentOf(f, op, c)
+	return !replaced
 }
 
 // callReplaces reports whether the call at other-code node n replaces the caller's cell read carries on every path:
@@ -288,12 +301,39 @@ func callerVars(f *fnInfo, o *objFn, v cellbind.Var, set model.SetID) []uint32 {
 		if own := x.Partitions.Owner[q]; own != model.NoIndex && !members[own] {
 			continue
 		}
+		if byType[v.Kind] && x.Partitions.Key[q] != v.Key && storesBytes(f, uint32(w)) {
+			continue // a byte is no storage of an element of another type: C's vsnprintf(msg + len, …) writes no address into a list
+		}
 		if ws, ok := cellbind.WriteSet(b, x, uint32(w)); !ok || o.ix.MayName(ws, set) {
 			whole[q] = true
 			out = append(out, q)
 		}
 	}
 	return out
+}
+
+// byType are the kinds of variables whose key is the type of what they hold.
+var byType = map[model.PartitionKind]bool{model.PartitionElem: true, model.PartitionDeref: true, model.PartitionMapVal: true}
+
+// storesBytes reports whether all that op w of f writes through its operands is bytes: a store through a pointer to one, or what the rule
+// of a library call writes where its operands point.
+func storesBytes(f *fnInfo, w uint32) bool {
+	b := f.b
+	if b.Ops.Kind[w] == model.OpStore {
+		return pointsAtByte(b, b.Ops.A[w])
+	}
+	l, some := &f.x.Library, false
+	lo, hi := cellbind.LibRows(f.x, w)
+	for n := lo; n < hi; n++ {
+		if l.End[n] != model.EndMemory {
+			continue
+		}
+		if !writesBytes(b, w, l.To[n]) {
+			return false
+		}
+		some = true
+	}
+	return some
 }
 
 // cellEntryHolds reports whether break check c holds for fact f, and the reason it gives (CellEntryOpen,

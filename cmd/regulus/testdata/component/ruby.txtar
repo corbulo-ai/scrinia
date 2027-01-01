@@ -1,6 +1,6 @@
 Each lock says after LOCK what the order of the locks is there, and before it what it comes to.
 -- app.rb --
-class Bank # Gap and Safe LOCK in order | unknown call app.rb:11
+class Bank # Safe LOCK in order | in order
   def initialize
     @mu = Mutex.new
     @ledger = Mutex.new

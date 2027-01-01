@@ -77,6 +77,7 @@ func (s *steps) PublishedNames(resolved []run.Result) ([]lang.PublishedName, err
 			}
 			h.global(path, &f)
 			h.classDecls(path, &f)
+			h.baseDecls(path, &f)
 			ambientModules(h, path, &f)
 		}
 	}
@@ -91,6 +92,11 @@ func (s *steps) PublishedNames(resolved []run.Result) ([]lang.PublishedName, err
 		}
 		h.publish("npm:"+e.spec, sf, own)
 	}
+	h.inherited(func(a, b string) bool {
+		x, okA := p.byPath[a]
+		y, okB := p.byPath[b]
+		return okA && okB && p.libPkg[x] != nil && p.libPkg[x] == p.libPkg[y]
+	})
 	out := make([]lang.PublishedName, 0, len(h.prefixes))
 	for k, to := range h.prefixes {
 		out = append(out, lang.PublishedName{Pkg: k[0], Path: k[1], Module: to.module, Base: to.base, Name: to.name})
@@ -110,16 +116,20 @@ func (p *plan) publishedEntries() []publishedEntry {
 		for f, outs := range p.res[ci] {
 			for k, o := range outs {
 				fc := p.headers[f].Facts[k]
-				if fc.Dynamic || !isBare(fc.Spec) || len(o.alts) == 0 {
+				spec := fc.Spec
+				if fc.Form == formJSXRuntime || fc.Form == formJSXRuntimePragma {
+					spec = o.spec // the module a file's JSX imports without a word of it
+				}
+				if fc.Dynamic || !isBare(spec) || len(o.alts) == 0 {
 					continue
 				}
 				t, ok := p.byPath[o.alts[0].path]
 				lp := p.libPkg[t]
-				if !ok || lp == nil || lp.lib.Ecosystem != npm.Ecosystem || seen[[2]string{fc.Spec, o.alts[0].path}] {
+				if !ok || lp == nil || lp.lib.Ecosystem != npm.Ecosystem || seen[[2]string{spec, o.alts[0].path}] {
 					continue
 				}
-				seen[[2]string{fc.Spec, o.alts[0].path}] = true
-				out = append(out, publishedEntry{pkg: lp, spec: fc.Spec, file: o.alts[0].path})
+				seen[[2]string{spec, o.alts[0].path}] = true
+				out = append(out, publishedEntry{pkg: lp, spec: spec, file: o.alts[0].path})
 			}
 		}
 	}

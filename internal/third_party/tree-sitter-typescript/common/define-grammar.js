@@ -92,6 +92,9 @@ module.exports = function defineGrammar(dialect) {
       // This appears to be necessary to parse a parenthesized class expression
       [$.class],
       [$._type_query_member_expression_in_type_annotation],
+      [$.type, $.index_type_query],
+      [$.primary_expression, $.arrow_function, $._keyword_named_variable],
+      [$.primary_expression, $._keyword_named_variable],
 
       [$.nested_identifier, $.nested_type_identifier, $.primary_expression],
       [$.nested_identifier, $.nested_type_identifier],
@@ -980,10 +983,18 @@ module.exports = function defineGrammar(dialect) {
         seq(':', $.type_predicate),
       ),
 
+      // The words that are keywords in some place and a variable's name in any other. After `(typeof` an expression
+      // may follow as well as a type's variable, so the lexer gives the keyword: `(typeof type)[]`.
+      _keyword_named_variable: _ => choice(
+        'declare', 'namespace', 'type', 'public', 'private', 'protected', 'override', 'readonly', 'module', 'any',
+        'number', 'boolean', 'string', 'symbol', 'object', 'using', 'get', 'set', 'async', 'static', 'let',
+      ),
+
       // Type query expressions are more restrictive than regular expressions
       _type_query_member_expression: $ => seq(
         field('object', choice(
           $.identifier,
+          alias($._keyword_named_variable, $.identifier),
           $.this,
           alias($._type_query_subscript_expression, $.subscript_expression),
           alias($._type_query_member_expression, $.member_expression),
@@ -998,6 +1009,7 @@ module.exports = function defineGrammar(dialect) {
       _type_query_subscript_expression: $ => seq(
         field('object', choice(
           $.identifier,
+          alias($._keyword_named_variable, $.identifier),
           $.this,
           alias($._type_query_subscript_expression, $.subscript_expression),
           alias($._type_query_member_expression, $.member_expression),
@@ -1010,6 +1022,7 @@ module.exports = function defineGrammar(dialect) {
         field('function', choice(
           $.import,
           $.identifier,
+          alias($._keyword_named_variable, $.identifier),
           alias($._type_query_member_expression, $.member_expression),
           alias($._type_query_subscript_expression, $.subscript_expression),
         )),
@@ -1019,6 +1032,7 @@ module.exports = function defineGrammar(dialect) {
         field('function', choice(
           $.import,
           $.identifier,
+          alias($._keyword_named_variable, $.identifier),
           alias($._type_query_member_expression, $.member_expression),
           alias($._type_query_subscript_expression, $.subscript_expression),
         )),
@@ -1032,13 +1046,17 @@ module.exports = function defineGrammar(dialect) {
           alias($._type_query_call_expression, $.call_expression),
           alias($._type_query_instantiation_expression, $.instantiation_expression),
           $.identifier,
+          alias($._keyword_named_variable, $.identifier),
           $.this,
         ),
       )),
 
       index_type_query: $ => seq(
         'keyof',
-        $.primary_type,
+        choice(
+          $.primary_type,
+          prec(-1, alias($._type_query_member_expression_in_type_annotation, $.member_expression)),
+        ),
       ),
 
       // An import type is indexed like any other type
@@ -1199,7 +1217,15 @@ module.exports = function defineGrammar(dialect) {
         )),
       ),
 
-      array_type: $ => seq($.primary_type, '[', ']'),
+      // (`readonly import('./api').Message[]`)
+      array_type: $ => seq(
+        choice(
+          $.primary_type,
+          prec(-1, alias($._type_query_member_expression_in_type_annotation, $.member_expression)),
+        ),
+        '[',
+        ']',
+      ),
       tuple_type: $ => seq(
         '[', commaSep($._tuple_type_member), optional(','), ']',
       ),

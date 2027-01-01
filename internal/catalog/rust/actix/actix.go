@@ -65,14 +65,14 @@ func entries() []c.Entry {
 	}
 	// fresh is a constructor's summary: its result is a new object.
 	fresh := func(params uint8) *c.Summary {
-		return &c.Summary{Params: params, NResults: 1, Results: []c.Result{{Slot: 0, Fresh: true, Nil: c.NilNever}}}
+		return &c.Summary{Params: params, NResults: 1, Complete: true, Results: []c.Result{{Slot: 0, Fresh: true, Nil: c.NilNever}}}
 	}
 	// builder is a builder method's summary: it returns its receiver unchanged (`mut self … -> Self`,
 	// ServiceConfig's `&mut self … -> &mut Self`), so registrations chained on its result are on the same object
 	// (the router's trajectory). What it keeps of its arguments (value hops) is not stated here: those
 	// are kind-1 rules.
 	builder := func(params uint8) *c.Summary {
-		return &c.Summary{Params: params, NResults: 1, Flows: []c.Flow{{From: recv, To: c.Res(0), How: c.HowCopy}}}
+		return &c.Summary{Params: params, NResults: 1, Complete: true, Flows: []c.Flow{{From: recv, To: c.Res(0), How: c.HowCopy}}}
 	}
 	// later is a builder method keeping a function the server calls per request.
 	later := func(fn c.Endpoint) *c.Summary {
@@ -119,9 +119,9 @@ func entries() []c.Entry {
 		// Route::to and Resource::to keep the handler the route calls for each request it matches (route.rs:215,
 		// resource.rs:241): a route of its router's method, any until a maker or a matcher narrows it
 		at(c.M(pkg, route, "to"), []c.Wiring{{Kind: c.WireRoute, Method: model.MethodAny, RouterMethod: true, Handler: &a0,
-			Runs: model.RunsConcurrent}}, later(a0)),
+			Runs: model.RunsConcurrent}, {Kind: c.WireUse, Scope: c.UseParams}}, later(a0)),
 		at(c.M(pkg, resource, "to"), []c.Wiring{{Kind: c.WireRoute, Method: model.MethodAny, RouterMethod: true, Handler: &a0,
-			Runs: model.RunsConcurrent}}, later(a0)),
+			Runs: model.RunsConcurrent}, {Kind: c.WireUse, Scope: c.UseParams}}, later(a0)),
 		at(c.M(pkg, resource, "route"), mount, builder(1)),
 		at(c.M(pkg, server, "new"), nil, &c.Summary{Params: 1, NResults: 1, Results: []c.Result{{Slot: 0, Fresh: true, Nil: c.NilNever}},
 			Callbacks: []c.Callback{{Function: a0, When: c.WhenRepeated}}}),
@@ -144,6 +144,11 @@ func entries() []c.Entry {
 	for _, r := range []string{app, scope, resource, route} {
 		out = append(out, at(c.M(pkg, r, "wrap"), use, builder(1)))
 	}
+	// from_fn makes a middleware that calls the function for each request with the request and the rest of the chain
+	// (middleware/from_fn.rs)
+	held := fresh(1)
+	held.Results, held.Flows, held.Callbacks = nil, []c.Flow{{From: a0, To: c.Res(0), How: c.HowCopy}}, []c.Callback{{Function: a0, When: c.WhenRepeated}}
+	out = append(out, at(c.Fn(pkg, "middleware::from_fn::from_fn"), nil, held))
 	for _, r := range []string{scope, resource, route} {
 		out = append(out, at(c.M(pkg, r, "guard"), match, builder(1)))
 	}

@@ -556,6 +556,7 @@ func (v LibraryFlags) String() string {
 		{LibRaised, "Raised"},
 		{LibRejection, "Rejection"},
 		{LibSettled, "Settled"},
+		{LibFieldBoth, "FieldBoth"},
 	} {
 		if v&b.bit != 0 {
 			parts = append(parts, b.name)
@@ -570,7 +571,7 @@ func (v LibraryFlags) String() string {
 
 // Valid reports whether v sets only defined bits.
 func (v LibraryFlags) Valid() bool {
-	return v&^(LibDeep|LibFieldPath|LibLater|LibToMemory|LibFresh|LibVersionAssumed|LibBelowResult|LibBoundResult|LibFieldFrom|LibPartElem|LibPartKey|LibThis|LibAccumulated|LibAwaited|LibQueued|LibDisposer|LibRaised|LibRejection|LibSettled) == 0
+	return v&^(LibDeep|LibFieldPath|LibLater|LibToMemory|LibFresh|LibVersionAssumed|LibBelowResult|LibBoundResult|LibFieldFrom|LibPartElem|LibPartKey|LibThis|LibAccumulated|LibAwaited|LibQueued|LibDisposer|LibRaised|LibRejection|LibSettled|LibFieldBoth) == 0
 }
 
 // Has reports whether every bit of x is set in v.
@@ -791,6 +792,9 @@ var useScopeNames = [...]string{
 	UseScopeCall:      "Call",
 	UseScopeEarlier:   "Earlier",
 	UseScopeDecorated: "Decorated",
+	UseScopeUnread:    "Unread",
+	UseScopeHere:      "Here",
+	UseScopeParams:    "Params",
 }
 
 // String returns the name of v without the "UseScope" prefix.
@@ -802,12 +806,12 @@ func (v UseScope) String() string {
 }
 
 // Valid reports whether v is a defined UseScope other than UseScopeInvalid.
-func (v UseScope) Valid() bool { return v > UseScopeInvalid && v <= UseScopeDecorated }
+func (v UseScope) Valid() bool { return v > UseScopeInvalid && v <= UseScopeParams }
 
 // UseScopeValues returns every defined UseScope except UseScopeInvalid, in value order.
 func UseScopeValues() []UseScope {
-	out := make([]UseScope, 0, 6)
-	for v := UseScopeInvalid + 1; v <= UseScopeDecorated; v++ {
+	out := make([]UseScope, 0, 9)
+	for v := UseScopeInvalid + 1; v <= UseScopeParams; v++ {
 		out = append(out, v)
 	}
 	return out
@@ -1514,6 +1518,10 @@ func (v DeclFlags) String() string {
 		{DeclNominalMembers, "NominalMembers"},
 		{DeclNamedUnseen, "NamedUnseen"},
 		{DeclSynthetic, "Synthetic"},
+		{DeclMixesIn, "MixesIn"},
+		{DeclLibraryCalls, "LibraryCalls"},
+		{DeclLanguageCalls, "LanguageCalls"},
+		{DeclUnimportedExport, "UnimportedExport"},
 	} {
 		if v&b.bit != 0 {
 			parts = append(parts, b.name)
@@ -1528,7 +1536,7 @@ func (v DeclFlags) String() string {
 
 // Valid reports whether v sets only defined bits.
 func (v DeclFlags) Valid() bool {
-	return v&^(DeclExported|DeclHasBody|DeclGeneric|DeclOutside|DeclReflectWritable|DeclAsync|DeclGenerator|DeclStatic|DeclTypeOnly|DeclMerged|DeclReadOnly|DeclVirtual|DeclAbstract|DeclIndexed|DeclAnonymous|DeclNominal|DeclExpanded|DeclBodyNotImported|DeclDefault|DeclSignatureOnly|DeclGeneratedAccess|DeclNominalMembers|DeclNamedUnseen|DeclSynthetic) == 0
+	return v&^(DeclExported|DeclHasBody|DeclGeneric|DeclOutside|DeclReflectWritable|DeclAsync|DeclGenerator|DeclStatic|DeclTypeOnly|DeclMerged|DeclReadOnly|DeclVirtual|DeclAbstract|DeclIndexed|DeclAnonymous|DeclNominal|DeclExpanded|DeclBodyNotImported|DeclDefault|DeclSignatureOnly|DeclGeneratedAccess|DeclNominalMembers|DeclNamedUnseen|DeclSynthetic|DeclMixesIn|DeclLibraryCalls|DeclLanguageCalls|DeclUnimportedExport) == 0
 }
 
 // Has reports whether every bit of x is set in v.
@@ -1612,6 +1620,7 @@ var baseKindNames = [...]string{
 	BaseImplements: "Implements",
 	BaseRequires:   "Requires",
 	BaseDefines:    "Defines",
+	BasePrepends:   "Prepends",
 }
 
 // String returns the name of v without the "Base" prefix.
@@ -1623,12 +1632,12 @@ func (v BaseKind) String() string {
 }
 
 // Valid reports whether v is a defined BaseKind other than BaseInvalid.
-func (v BaseKind) Valid() bool { return v > BaseInvalid && v <= BaseDefines }
+func (v BaseKind) Valid() bool { return v > BaseInvalid && v <= BasePrepends }
 
 // BaseKindValues returns every defined BaseKind except BaseInvalid, in value order.
 func BaseKindValues() []BaseKind {
-	out := make([]BaseKind, 0, 4)
-	for v := BaseInvalid + 1; v <= BaseDefines; v++ {
+	out := make([]BaseKind, 0, 5)
+	for v := BaseInvalid + 1; v <= BasePrepends; v++ {
 		out = append(out, v)
 	}
 	return out
@@ -2459,6 +2468,11 @@ var effectRoleNames = [...]string{
 	EffectFillsBuffer:           "EffectFillsBuffer",
 	EffectFlushes:               "EffectFlushes",
 	EffectNoSyncOption:          "EffectNoSyncOption",
+	EffectDocuments:             "EffectDocuments",
+	EffectCommandLine:           "EffectCommandLine",
+	EffectCode:                  "EffectCode",
+	EffectModule:                "EffectModule",
+	EffectQueryPart:             "EffectQueryPart",
 }
 
 // String returns the name of v without the "EffectRole" prefix.
@@ -2470,12 +2484,12 @@ func (v EffectRole) String() string {
 }
 
 // Valid reports whether v is a defined EffectRole other than EffectRoleInvalid.
-func (v EffectRole) Valid() bool { return v > EffectRoleInvalid && v <= EffectNoSyncOption }
+func (v EffectRole) Valid() bool { return v > EffectRoleInvalid && v <= EffectQueryPart }
 
 // EffectRoleValues returns every defined EffectRole except EffectRoleInvalid, in value order.
 func EffectRoleValues() []EffectRole {
-	out := make([]EffectRole, 0, 110)
-	for v := EffectRoleInvalid + 1; v <= EffectNoSyncOption; v++ {
+	out := make([]EffectRole, 0, 115)
+	for v := EffectRoleInvalid + 1; v <= EffectQueryPart; v++ {
 		out = append(out, v)
 	}
 	return out
@@ -2934,6 +2948,8 @@ func (v UnitSemantics) String() string {
 		{UnitStorageInPlace, "StorageInPlace"},
 		{UnitPlainKeys, "PlainKeys"},
 		{UnitInheritedStated, "InheritedStated"},
+		{UnitTurnsStated, "TurnsStated"},
+		{UnitPrintsStated, "PrintsStated"},
 	} {
 		if v&b.bit != 0 {
 			parts = append(parts, b.name)
@@ -2948,7 +2964,7 @@ func (v UnitSemantics) String() string {
 
 // Valid reports whether v sets only defined bits.
 func (v UnitSemantics) Valid() bool {
-	return v&^(UnitUndefined|UnitUntypedElems|UnitReferenceObjects|UnitNamedMembers|UnitArityCalls|UnitInheritedMembers|UnitRaiseUndoesWrites|UnitImportsStated|UnitEventLoop|UnitIndexedMaps|UnitSettableStated|UnitStorageInPlace|UnitPlainKeys|UnitInheritedStated) == 0
+	return v&^(UnitUndefined|UnitUntypedElems|UnitReferenceObjects|UnitNamedMembers|UnitArityCalls|UnitInheritedMembers|UnitRaiseUndoesWrites|UnitImportsStated|UnitEventLoop|UnitIndexedMaps|UnitSettableStated|UnitStorageInPlace|UnitPlainKeys|UnitInheritedStated|UnitTurnsStated|UnitPrintsStated) == 0
 }
 
 // Has reports whether every bit of x is set in v.
@@ -4862,6 +4878,7 @@ func (v AccessFlags) String() string {
 		{AccessOutsideTx, "OutsideTx"},
 		{AccessTxNotKnown, "TxNotKnown"},
 		{AccessBuiltText, "BuiltText"},
+		{AccessByName, "ByName"},
 	} {
 		if v&b.bit != 0 {
 			parts = append(parts, b.name)
@@ -4876,7 +4893,7 @@ func (v AccessFlags) String() string {
 
 // Valid reports whether v sets only defined bits.
 func (v AccessFlags) Valid() bool {
-	return v&^(AccessEvery|AccessDoNothing|AccessUpsert|AccessImplied|AccessFetched|AccessOutsideTx|AccessTxNotKnown|AccessBuiltText) == 0
+	return v&^(AccessEvery|AccessDoNothing|AccessUpsert|AccessImplied|AccessFetched|AccessOutsideTx|AccessTxNotKnown|AccessBuiltText|AccessByName) == 0
 }
 
 // Has reports whether every bit of x is set in v.
@@ -5107,6 +5124,7 @@ var hierarchyKindNames = [...]string{
 	HierarchySlot:     "Slot",
 	HierarchyImpl:     "Impl",
 	HierarchyHidden:   "Hidden",
+	HierarchyBefore:   "Before",
 }
 
 // String returns the name of v without the "Hierarchy" prefix.
@@ -5118,12 +5136,12 @@ func (v HierarchyKind) String() string {
 }
 
 // Valid reports whether v is a defined HierarchyKind other than HierarchyInvalid.
-func (v HierarchyKind) Valid() bool { return v > HierarchyInvalid && v <= HierarchyHidden }
+func (v HierarchyKind) Valid() bool { return v > HierarchyInvalid && v <= HierarchyBefore }
 
 // HierarchyKindValues returns every defined HierarchyKind except HierarchyInvalid, in value order.
 func HierarchyKindValues() []HierarchyKind {
-	out := make([]HierarchyKind, 0, 10)
-	for v := HierarchyInvalid + 1; v <= HierarchyHidden; v++ {
+	out := make([]HierarchyKind, 0, 11)
+	for v := HierarchyInvalid + 1; v <= HierarchyBefore; v++ {
 		out = append(out, v)
 	}
 	return out
@@ -5575,6 +5593,60 @@ func CharacterWidthValues() []CharacterWidth {
 	return out
 }
 
+// variableAddressNames holds the name of each VariableAddress value without the "VariableAddress" prefix, indexed by value.
+var variableAddressNames = [...]string{
+	VariableAddressInvalid: "Invalid",
+	VariableAddressTaken:   "Taken",
+	VariableAddressNever:   "Never",
+}
+
+// String returns the name of v without the "VariableAddress" prefix.
+func (v VariableAddress) String() string {
+	if int(v) < len(variableAddressNames) {
+		return variableAddressNames[v]
+	}
+	return fmt.Sprintf("VariableAddress(%d)", uint64(v))
+}
+
+// Valid reports whether v is a defined VariableAddress other than VariableAddressInvalid.
+func (v VariableAddress) Valid() bool { return v > VariableAddressInvalid && v <= VariableAddressNever }
+
+// VariableAddressValues returns every defined VariableAddress except VariableAddressInvalid, in value order.
+func VariableAddressValues() []VariableAddress {
+	out := make([]VariableAddress, 0, 2)
+	for v := VariableAddressInvalid + 1; v <= VariableAddressNever; v++ {
+		out = append(out, v)
+	}
+	return out
+}
+
+// subtypesNames holds the name of each Subtypes value without the "Subtypes" prefix, indexed by value.
+var subtypesNames = [...]string{
+	SubtypesInvalid:  "Invalid",
+	SubtypesDeclared: "Declared",
+	SubtypesByShape:  "ByShape",
+}
+
+// String returns the name of v without the "Subtypes" prefix.
+func (v Subtypes) String() string {
+	if int(v) < len(subtypesNames) {
+		return subtypesNames[v]
+	}
+	return fmt.Sprintf("Subtypes(%d)", uint64(v))
+}
+
+// Valid reports whether v is a defined Subtypes other than SubtypesInvalid.
+func (v Subtypes) Valid() bool { return v > SubtypesInvalid && v <= SubtypesByShape }
+
+// SubtypesValues returns every defined Subtypes except SubtypesInvalid, in value order.
+func SubtypesValues() []Subtypes {
+	out := make([]Subtypes, 0, 2)
+	for v := SubtypesInvalid + 1; v <= SubtypesByShape; v++ {
+		out = append(out, v)
+	}
+	return out
+}
+
 // candidateReachNames holds the name of each CandidateReach value without the "Candidate" prefix, indexed by value.
 var candidateReachNames = [...]string{
 	CandidateInvalid:   "Invalid",
@@ -5650,6 +5722,7 @@ var reasonNames = [...]string{
 	ReasonInstanceNotDecided:        "InstanceNotDecided",
 	ReasonStatementNotRead:          "StatementNotRead",
 	ReasonClosureParentNotDecided:   "ClosureParentNotDecided",
+	ReasonPrintedValue:              "PrintedValue",
 }
 
 // String returns the name of v without the "Reason" prefix.
@@ -5661,12 +5734,12 @@ func (v Reason) String() string {
 }
 
 // Valid reports whether v is a defined Reason other than ReasonInvalid.
-func (v Reason) Valid() bool { return v > ReasonInvalid && v <= ReasonClosureParentNotDecided }
+func (v Reason) Valid() bool { return v > ReasonInvalid && v <= ReasonPrintedValue }
 
 // ReasonValues returns every defined Reason except ReasonInvalid, in value order.
 func ReasonValues() []Reason {
-	out := make([]Reason, 0, 44)
-	for v := ReasonInvalid + 1; v <= ReasonClosureParentNotDecided; v++ {
+	out := make([]Reason, 0, 45)
+	for v := ReasonInvalid + 1; v <= ReasonPrintedValue; v++ {
 		out = append(out, v)
 	}
 	return out
@@ -5947,13 +6020,18 @@ func StoreModeValues() []StoreMode {
 
 // schemaConstraintKindNames holds the name of each SchemaConstraintKind value without the "ConstraintKind" prefix, indexed by value.
 var schemaConstraintKindNames = [...]string{
-	ConstraintKindInvalid:   "Invalid",
-	ConstraintKindKey:       "Key",
-	ConstraintKindUnique:    "Unique",
-	ConstraintKindReference: "Reference",
-	ConstraintKindAllowed:   "Allowed",
-	ConstraintKindCheck:     "Check",
-	ConstraintKindIndex:     "Index",
+	ConstraintKindInvalid:    "Invalid",
+	ConstraintKindKey:        "Key",
+	ConstraintKindUnique:     "Unique",
+	ConstraintKindReference:  "Reference",
+	ConstraintKindAllowed:    "Allowed",
+	ConstraintKindCheck:      "Check",
+	ConstraintKindIndex:      "Index",
+	ConstraintKindFilled:     "Filled",
+	ConstraintKindExactlyOne: "ExactlyOne",
+	ConstraintKindAtLeastOne: "AtLeastOne",
+	ConstraintKindAtMostOne:  "AtMostOne",
+	ConstraintKindAllOrNone:  "AllOrNone",
 }
 
 // String returns the name of v without the "ConstraintKind" prefix.
@@ -5966,13 +6044,13 @@ func (v SchemaConstraintKind) String() string {
 
 // Valid reports whether v is a defined SchemaConstraintKind other than ConstraintKindInvalid.
 func (v SchemaConstraintKind) Valid() bool {
-	return v > ConstraintKindInvalid && v <= ConstraintKindIndex
+	return v > ConstraintKindInvalid && v <= ConstraintKindAllOrNone
 }
 
 // SchemaConstraintKindValues returns every defined SchemaConstraintKind except ConstraintKindInvalid, in value order.
 func SchemaConstraintKindValues() []SchemaConstraintKind {
-	out := make([]SchemaConstraintKind, 0, 6)
-	for v := ConstraintKindInvalid + 1; v <= ConstraintKindIndex; v++ {
+	out := make([]SchemaConstraintKind, 0, 11)
+	for v := ConstraintKindInvalid + 1; v <= ConstraintKindAllOrNone; v++ {
 		out = append(out, v)
 	}
 	return out
@@ -6021,6 +6099,7 @@ func (v ConstraintFlags) String() string {
 		{ConstraintPartial, "Partial"},
 		{ConstraintDeferrable, "Deferrable"},
 		{ConstraintEnforcedByCode, "EnforcedByCode"},
+		{ConstraintNotValid, "NotValid"},
 	} {
 		if v&b.bit != 0 {
 			parts = append(parts, b.name)
@@ -6035,7 +6114,7 @@ func (v ConstraintFlags) String() string {
 
 // Valid reports whether v sets only defined bits.
 func (v ConstraintFlags) Valid() bool {
-	return v&^(ConstraintPartial|ConstraintDeferrable|ConstraintEnforcedByCode) == 0
+	return v&^(ConstraintPartial|ConstraintDeferrable|ConstraintEnforcedByCode|ConstraintNotValid) == 0
 }
 
 // Has reports whether every bit of x is set in v.
@@ -7411,6 +7490,34 @@ func ConfigSourceValues() []ConfigSource {
 	return out
 }
 
+// frontRefusesNames holds the name of each FrontRefuses value without the "FrontRefuses" prefix, indexed by value.
+var frontRefusesNames = [...]string{
+	FrontRefusesInvalid: "Invalid",
+	FrontUnknown:        "FrontUnknown",
+	FrontNo:             "FrontNo",
+	FrontYes:            "FrontYes",
+}
+
+// String returns the name of v without the "FrontRefuses" prefix.
+func (v FrontRefuses) String() string {
+	if int(v) < len(frontRefusesNames) {
+		return frontRefusesNames[v]
+	}
+	return fmt.Sprintf("FrontRefuses(%d)", uint64(v))
+}
+
+// Valid reports whether v is a defined FrontRefuses other than FrontRefusesInvalid.
+func (v FrontRefuses) Valid() bool { return v > FrontRefusesInvalid && v <= FrontYes }
+
+// FrontRefusesValues returns every defined FrontRefuses except FrontRefusesInvalid, in value order.
+func FrontRefusesValues() []FrontRefuses {
+	out := make([]FrontRefuses, 0, 3)
+	for v := FrontRefusesInvalid + 1; v <= FrontYes; v++ {
+		out = append(out, v)
+	}
+	return out
+}
+
 func init() { subValidator = validSub }
 
 // validSub reports whether v is a defined value of the enum that e names.
@@ -7556,7 +7663,7 @@ func init() {
 		{Name: "KeyedForm", Zero: KeyedForm(0), Bits: true, Names: []string{"Fallback", "ByType", "Object", "Invoked"}},
 		{Name: "LibraryEnd", Zero: LibraryEnd(0), Names: libraryEndNames[:]},
 		{Name: "PassKind", Zero: PassKind(0), Names: passKindNames[:]},
-		{Name: "LibraryFlags", Zero: LibraryFlags(0), Bits: true, Names: []string{"Deep", "FieldPath", "Later", "ToMemory", "Fresh", "VersionAssumed", "BelowResult", "BoundResult", "FieldFrom", "PartElem", "PartKey", "This", "Accumulated", "Awaited", "Queued", "Disposer", "Raised", "Rejection", "Settled"}},
+		{Name: "LibraryFlags", Zero: LibraryFlags(0), Bits: true, Names: []string{"Deep", "FieldPath", "Later", "ToMemory", "Fresh", "VersionAssumed", "BelowResult", "BoundResult", "FieldFrom", "PartElem", "PartKey", "This", "Accumulated", "Awaited", "Queued", "Disposer", "Raised", "Rejection", "Settled", "FieldBoth"}},
 		{Name: "CallbackWhen", Zero: CallbackWhen(0), Names: callbackWhenNames[:]},
 		{Name: "FactMeasure", Zero: FactMeasure(0), Names: factMeasureNames[:]},
 		{Name: "FactOp", Zero: FactOp(0), Names: factOpNames[:]},
@@ -7584,7 +7691,7 @@ func init() {
 		{Name: "ScopeFlags", Zero: ScopeFlags(0), Bits: true, Names: []string{"Last", "Changes", "Example"}},
 		{Name: "CellKind", Zero: CellKind(0), Names: cellKindNames[:]},
 		{Name: "DeclKind", Zero: DeclKind(0), Names: declKindNames[:]},
-		{Name: "DeclFlags", Zero: DeclFlags(0), Bits: true, Names: []string{"Exported", "HasBody", "Generic", "Outside", "ReflectWritable", "Async", "Generator", "Static", "TypeOnly", "Merged", "ReadOnly", "Virtual", "Abstract", "Indexed", "Anonymous", "Nominal", "Expanded", "BodyNotImported", "Default", "SignatureOnly", "GeneratedAccess", "NominalMembers", "NamedUnseen", "Synthetic"}},
+		{Name: "DeclFlags", Zero: DeclFlags(0), Bits: true, Names: []string{"Exported", "HasBody", "Generic", "Outside", "ReflectWritable", "Async", "Generator", "Static", "TypeOnly", "Merged", "ReadOnly", "Virtual", "Abstract", "Indexed", "Anonymous", "Nominal", "Expanded", "BodyNotImported", "Default", "SignatureOnly", "GeneratedAccess", "NominalMembers", "NamedUnseen", "Synthetic", "MixesIn", "LibraryCalls", "LanguageCalls", "UnimportedExport"}},
 		{Name: "TypeDeclKind", Zero: TypeDeclKind(0), Names: typeDeclKindNames[:]},
 		{Name: "CallableKind", Zero: CallableKind(0), Names: callableKindNames[:]},
 		{Name: "BaseKind", Zero: BaseKind(0), Names: baseKindNames[:]},
@@ -7624,7 +7731,7 @@ func init() {
 		{Name: "FileScope", Zero: FileScope(0), Names: fileScopeNames[:]},
 		{Name: "ScopeOrigin", Zero: ScopeOrigin(0), Names: scopeOriginNames[:]},
 		{Name: "ScopeRefusal", Zero: ScopeRefusal(0), Names: scopeRefusalNames[:]},
-		{Name: "UnitSemantics", Zero: UnitSemantics(0), Bits: true, Names: []string{"Undefined", "UntypedElems", "ReferenceObjects", "NamedMembers", "ArityCalls", "InheritedMembers", "RaiseUndoesWrites", "ImportsStated", "EventLoop", "IndexedMaps", "SettableStated", "StorageInPlace", "PlainKeys", "InheritedStated"}},
+		{Name: "UnitSemantics", Zero: UnitSemantics(0), Bits: true, Names: []string{"Undefined", "UntypedElems", "ReferenceObjects", "NamedMembers", "ArityCalls", "InheritedMembers", "RaiseUndoesWrites", "ImportsStated", "EventLoop", "IndexedMaps", "SettableStated", "StorageInPlace", "PlainKeys", "InheritedStated", "TurnsStated", "PrintsStated"}},
 		{Name: "FileRoles", Zero: FileRoles(0), Bits: true, Names: []string{"Sample", "Controller", "Service", "Repository", "Model", "DTO", "Worker", "Component", "Migration", "Module", "Utility", "Validator"}},
 		{Name: "PathHints", Zero: PathHints(0), Bits: true, Names: []string{"ThirdParty", "ForeignVendor", "TestTree", "Examples", "Tooling", "BuildOutput", "GeneratedDir", "GeneratedName", "Docs"}},
 		{Name: "LabelKind", Zero: LabelKind(0), Names: labelKindNames[:]},
@@ -7681,7 +7788,7 @@ func init() {
 		{Name: "CollectionFlags", Zero: CollectionFlags(0), Bits: true, Names: []string{"View", "Temporary", "Dropped", "Undeclared"}},
 		{Name: "FieldFlags", Zero: FieldFlags(0), Bits: true, Names: []string{"Required", "Generated", "DefaultLiteral", "Dropped", "Undeclared"}},
 		{Name: "RowLock", Zero: RowLock(0), Names: rowLockNames[:]},
-		{Name: "AccessFlags", Zero: AccessFlags(0), Bits: true, Names: []string{"Every", "DoNothing", "Upsert", "Implied", "Fetched", "OutsideTx", "TxNotKnown", "BuiltText"}},
+		{Name: "AccessFlags", Zero: AccessFlags(0), Bits: true, Names: []string{"Every", "DoNothing", "Upsert", "Implied", "Fetched", "OutsideTx", "TxNotKnown", "BuiltText", "ByName"}},
 		{Name: "StoreRole", Zero: StoreRole(0), Names: storeRoleNames[:]},
 		{Name: "StoreKeyOp", Zero: StoreKeyOp(0), Names: storeKeyOpNames[:]},
 		{Name: "StoreValueKind", Zero: StoreValueKind(0), Names: storeValueKindNames[:]},
@@ -7705,6 +7812,8 @@ func init() {
 		{Name: "OmittedParameter", Zero: OmittedParameter(0), Names: omittedParameterNames[:]},
 		{Name: "WithoutResult", Zero: WithoutResult(0), Names: withoutResultNames[:]},
 		{Name: "CharacterWidth", Zero: CharacterWidth(0), Names: characterWidthNames[:]},
+		{Name: "VariableAddress", Zero: VariableAddress(0), Names: variableAddressNames[:]},
+		{Name: "Subtypes", Zero: Subtypes(0), Names: subtypesNames[:]},
 		{Name: "CandidateReach", Zero: CandidateReach(0), Names: candidateReachNames[:]},
 		{Name: "Reason", Zero: Reason(0), Names: reasonNames[:]},
 		{Name: "RecoverCoverKind", Zero: RecoverCoverKind(0), Names: recoverCoverKindNames[:]},
@@ -7717,7 +7826,7 @@ func init() {
 		{Name: "StoreMode", Zero: StoreMode(0), Names: storeModeNames[:]},
 		{Name: "SchemaConstraintKind", Zero: SchemaConstraintKind(0), Names: schemaConstraintKindNames[:]},
 		{Name: "RefAction", Zero: RefAction(0), Names: refActionNames[:]},
-		{Name: "ConstraintFlags", Zero: ConstraintFlags(0), Bits: true, Names: []string{"Partial", "Deferrable", "EnforcedByCode"}},
+		{Name: "ConstraintFlags", Zero: ConstraintFlags(0), Bits: true, Names: []string{"Partial", "Deferrable", "EnforcedByCode", "NotValid"}},
 		{Name: "SignatureBasis", Zero: SignatureBasis(0), Names: signatureBasisNames[:]},
 		{Name: "ClassBasis", Zero: ClassBasis(0), Names: classBasisNames[:]},
 		{Name: "SimilarityBreak", Zero: SimilarityBreak(0), Names: similarityBreakNames[:]},
@@ -7762,10 +7871,11 @@ func init() {
 		{Name: "WireFlags", Zero: WireFlags(0), Bits: true, Names: []string{"OmitEmpty", "Ignored", "Required", "Inline", "AsString"}},
 		{Name: "TagRole", Zero: TagRole(0), Names: tagRoleNames[:]},
 		{Name: "ConfigSource", Zero: ConfigSource(0), Names: configSourceNames[:]},
+		{Name: "FrontRefuses", Zero: FrontRefuses(0), Names: frontRefusesNames[:]},
 	}
 }
 
 // ShapeHash is the SHA-256 of the model's shape: every exported type with its underlying type and every enum
 // and bit-set value with its number, in declaration order, then every op's layout. Comments do not count. It changes exactly when a
 // stored record's layout or meaning-bearing values change; ModelVersion is tied to it by a test.
-const ShapeHash = "236ad4b6d3e45ae83f475d0b45ac55ddcbd3fe57a61234d1a6339f389097ce66"
+const ShapeHash = "0424fb5511386a8fc69549902132660e61d36645a7cec5ede6b47ae5fb6327f3"

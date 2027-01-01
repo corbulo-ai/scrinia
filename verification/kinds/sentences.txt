@@ -271,3 +271,4 @@ A container does not run as root without need.
 What is shipped is compiled with the same checks it was tested with.
 The library versions used are the locked ones and fit the range asked for, and shipped code uses no library meant for tests.
 Loading a package has no effect outside the program.
+A part of a library that the program has its own version of is used everywhere the library holds such a part.

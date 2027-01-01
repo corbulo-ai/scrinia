@@ -6,6 +6,7 @@ package heldfixture
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -23,7 +24,11 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/config"
 	"github.com/corbulo-ai/scrinia/internal/discover"
 	"github.com/corbulo-ai/scrinia/internal/fixture"
+	"github.com/corbulo-ai/scrinia/internal/kit/ctree"
+	"github.com/corbulo-ai/scrinia/internal/kit/front"
 	"github.com/corbulo-ai/scrinia/internal/lang"
+	"github.com/corbulo-ai/scrinia/internal/lang/ruby"
+	"github.com/corbulo-ai/scrinia/internal/lang/ruby/rbemit"
 	"github.com/corbulo-ai/scrinia/internal/memgraph"
 	"github.com/corbulo-ai/scrinia/internal/pipeline"
 	"github.com/corbulo-ai/scrinia/internal/query"
@@ -59,7 +64,20 @@ func Read(tb testing.TB, path string) Archive {
 // language claims (HoldJava indexes it).
 func Hold(tb testing.TB, files map[string]string) *Held {
 	tb.Helper()
-	return hold(tb, files)
+	return hold(tb, files, Libs(tb))
+}
+
+// HoldLibraries is Hold with the libraries of its own in place of the fixtures' (Libs): their files by their path below the
+// held directory ("go/example.com/a/@v/v1.0.0/a.go"), a version's VERIFIED stating the hash the checkout's lock has of it.
+func HoldLibraries(tb testing.TB, files, libraries map[string]string) *Held {
+	tb.Helper()
+	dir := tb.TempDir()
+	for p, c := range libraries {
+		at := filepath.Join(dir, filepath.FromSlash(p))
+		must(tb, "a library's directory", os.MkdirAll(filepath.Dir(at), 0o755))
+		must(tb, "a library's file", os.WriteFile(at, []byte(c), 0o644))
+	}
+	return hold(tb, files, dir)
 }
 
 // HoldJava is Hold with Java among the languages, read with the machine's JDK 21 (JavaLanguages).
@@ -67,7 +85,15 @@ func HoldJava(tb testing.TB, files map[string]string) *Held {
 	tb.Helper()
 	jl, err := JavaLanguages()
 	must(tb, "Java (a JDK 21 java on PATH)", err)
-	return hold(tb, files, jl...)
+	return hold(tb, files, Libs(tb), jl...)
+}
+
+// HoldJavaLibraries is HoldJava with the libraries held below dir in place of the fixtures'.
+func HoldJavaLibraries(tb testing.TB, files map[string]string, dir string) *Held {
+	tb.Helper()
+	jl, err := JavaLanguages()
+	must(tb, "Java (a JDK 21 java on PATH)", err)
+	return hold(tb, files, dir, jl...)
 }
 
 // HoldRuby is Hold with Ruby among the languages, read with the machine's Ruby of a release the front end is written for.
@@ -76,11 +102,46 @@ func HoldRuby(tb testing.TB, files map[string]string) *Held {
 	tb.Helper()
 	rl, err := rubyLangs()
 	must(tb, "Ruby ("+rubyCommand+" on PATH)", err)
-	return hold(tb, files, rl...)
+	return hold(tb, files, Libs(tb), rl...)
 }
 
-// hold indexes files with more among the languages.
-func hold(tb testing.TB, files map[string]string, more ...lang.Language) *Held {
+// HoldRubyFailing is HoldRuby where the translation of every method called name fails, as a defect of the front end makes
+// it fail.
+func HoldRubyFailing(tb testing.TB, files map[string]string, name string) *Held {
+	tb.Helper()
+	p, err := osexec.LookPath(rubyCommand)
+	must(tb, "Ruby ("+rubyCommand+" on PATH)", err)
+	rb, err := rbemit.New(context.Background(), p)
+	must(tb, "Ruby's emitter", err)
+	h, err := ruby.Hooks(rb)
+	must(tb, "Ruby", err)
+	l, err := front.New(failingRuby{h, name})
+	must(tb, "Ruby on the kit", err)
+	return hold(tb, files, Libs(tb), l)
+}
+
+// failingRuby is Ruby unable to translate the methods called name.
+type failingRuby struct {
+	*ruby.Language
+	name string
+}
+
+func (f failingRuby) TreesFailed(outs []front.Output, failed []string, manifests map[string][]byte) ([]*ctree.File, error) {
+	files, err := f.Language.TreesFailed(outs, failed, manifests)
+	for _, file := range files {
+		for _, t := range file.Types {
+			for _, m := range t.Methods {
+				if m.Name == f.name {
+					m.Err = errors.New("no translation of its body")
+				}
+			}
+		}
+	}
+	return files, err
+}
+
+// hold indexes files, their libraries held in directory held, with more among the languages.
+func hold(tb testing.TB, files map[string]string, held string, more ...lang.Language) *Held {
 	tb.Helper()
 	ctx := context.Background()
 	root := tb.TempDir()
@@ -119,7 +180,7 @@ func hold(tb testing.TB, files map[string]string, more ...lang.Language) *Held {
 	pub := &store.Publication{Source: dir, Project: cfg.Project, Repository: cfg.Repository, Commit: cfg.Commit}
 	// as index-build -libraries does: the fixtures' required modules declared from the declaration-only held modules
 	// declgen writes (Libs)
-	libs := &lang.Libraries{Held: Libs(tb)}
+	libs := &lang.Libraries{Held: held}
 	_, runErr := pipeline.RunLibraries(ctx, exec, &source{files: files}, nil, lang.WithLibraries(langs, libs), formats, cat, lib, lim, pub,
 		&pipeline.Libraries{Held: libs.Held})
 	outcome := run.OutcomeCompleted
@@ -161,7 +222,33 @@ func Libs(tb testing.TB) string {
 	if !ok {
 		tb.Fatal("heldfixture: no source path of its own")
 	}
-	return filepath.Join(filepath.Dir(file), "libs")
+	if filepath.IsAbs(file) {
+		return filepath.Join(filepath.Dir(file), "libs")
+	}
+	// Built with -trimpath: the path begins with the module's name, no folder is in it.
+	dir, err := os.Getwd()
+	if err != nil {
+		tb.Fatalf("heldfixture: the folder the test runs in: %v", err)
+	}
+	libs, err := libsAbove(dir)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return libs
+}
+
+// libsAbove is the libs directory of the checkout that dir lies in: a test runs in its package's folder, below the
+// module's root.
+func libsAbove(dir string) (string, error) {
+	for at := dir; ; at = filepath.Dir(at) {
+		libs := filepath.Join(at, "internal", "heldfixture", "libs")
+		if info, err := os.Stat(libs); err == nil && info.IsDir() {
+			return libs, nil
+		}
+		if at == filepath.Dir(at) {
+			return "", fmt.Errorf("heldfixture: no internal/heldfixture/libs in %s or above it", dir)
+		}
+	}
 }
 
 // HoldArchive reads the archive at path and holds it.

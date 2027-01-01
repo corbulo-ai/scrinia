@@ -29,7 +29,7 @@ type reader struct {
 	scratch string
 }
 
-func newReader(h local.Home, given local.ByteSize, cpus int) (_ *reader, err error) {
+func newReader(h local.Home, given local.ByteSize, cpus int, layers []held.Layer) (_ *reader, err error) {
 	claim, err := local.Memory(given)
 	if err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func newReader(h local.Home, given local.ByteSize, cpus int) (_ *reader, err err
 			err = errors.Join(err, r.close())
 		}
 	}()
-	if r.holder, err = held.NewHolder(held.HolderConfig{Claim: claim, Width: cpus, Scratch: r.scratch, Sink: silent{},
+	if r.holder, err = held.NewHolder(held.HolderConfig{Claim: claim, Width: cpus, Scratch: r.scratch, Sink: silent{}, Layers: layers,
 		ClaimsSince: registry.ClaimsSince(), Now: time.Now, Heartbeat: time.Minute}); err != nil {
 		return nil, fmt.Errorf("preparing to read the graph: %w", err)
 	}
@@ -113,7 +113,7 @@ func runServe(ctx context.Context, std streams, args []string) (err error) {
 	if err := os.Remove(socket(h)); err != nil && !errors.Is(err, os.ErrNotExist) { // left by one that was killed
 		return fmt.Errorf("removing an old socket: %w", err)
 	}
-	r, err := newReader(h, given, *cpus)
+	r, err := newReader(h, given, *cpus, nil)
 	if err != nil {
 		return err
 	}

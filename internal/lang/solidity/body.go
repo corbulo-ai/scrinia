@@ -3,6 +3,7 @@ package solidity
 import (
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/translate"
@@ -229,8 +230,8 @@ func (x *bx) fieldAll(n treesitter.Node, f treesitter.Field) []treesitter.Node {
 // named are n's named children that are no comment.
 func (x *bx) named(n treesitter.Node) []treesitter.Node {
 	var out []treesitter.Node
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && x.w.kind(c) != "comment" {
+	for _, c := range n.NamedChildren() {
+		if x.w.kind(c) != "comment" {
 			out = append(out, c)
 		}
 	}
@@ -296,10 +297,8 @@ func (x *bx) count(s *bodyRows) {
 				s.Rows[row]++
 			}
 		}
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				walk(c, pending)
-			}
+		for _, c := range n.NamedChildren() {
+			walk(c, pending)
 		}
 	}
 	for _, r := range x.roots {
@@ -343,14 +342,26 @@ func (x *bx) opaqueStmtKeep(n treesitter.Node, row uint16, inputs ...model.ValIx
 func (x *bx) gap(n treesitter.Node) {
 	x.untranslated(n)
 	x.b.OpaqueStmt(translate.OpaqueSpec{Row: translate.Row{No: rSyntaxGap}, Kind: model.OpaqueRegion, Reason: model.ReasonParseRecovery,
-		Open: model.LayerValue | model.LayerCall | model.LayerControl, Site: x.site(n), Sym: model.NoSym}, open(model.ReasonParseRecovery))
+		Open: x.gapOpens(n), Site: x.site(n), Sym: model.NoSym}, open(model.ReasonParseRecovery))
+}
+
+// declares are the words that begin what a function's body cannot hold.
+var declares = regexp.MustCompile(`\b(function|constructor|modifier|contract|library|interface)\b`)
+
+// gapOpens is what is not known at a syntax gap: declarations too, where a brace is missing and the body took in what follows the function.
+func (x *bx) gapOpens(n treesitter.Node) model.Layers {
+	open := model.LayerValue | model.LayerCall | model.LayerControl
+	if declares.MatchString(x.w.text(n)) {
+		open |= model.LayerDecl
+	}
+	return open
 }
 
 // gapValue is an expression the parser could not read (an error or a missing node).
 func (x *bx) gapValue(n treesitter.Node) model.ValIx {
 	x.untranslated(n)
 	return x.typedV(x.b.OpaqueValue(translate.OpaqueSpec{Row: translate.Row{No: rSyntaxGap}, Kind: model.OpaqueValue,
-		Reason: model.ReasonParseRecovery, Open: model.LayerValue | model.LayerCall | model.LayerControl, Site: x.site(n),
+		Reason: model.ReasonParseRecovery, Open: x.gapOpens(n), Site: x.site(n),
 		Sym: model.NoSym, Type: x.p.intern(nil, x.b)}, open(model.ReasonParseRecovery)), nil)
 }
 

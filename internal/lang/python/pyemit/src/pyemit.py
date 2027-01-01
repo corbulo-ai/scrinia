@@ -19,8 +19,18 @@ REJECTED = 3
 
 
 def rejected(e):
-    sys.stderr.write("pyemit: %s: %s\n" % (type(e).__name__, e))
+    sys.stderr.write("pyemit: %s: %s%s\n" % (type(e).__name__, e, newer(e)))
     sys.exit(REJECTED)
+
+
+def newer(e):
+    # Python 3.14 takes several exception types without parentheses (PEP 758), but not with a name for the exception.
+    # The parsers before it name the form in an error of its own.
+    if sys.version_info >= (3, 14) or getattr(e, "msg", None) != "multiple exception types must be parenthesized":
+        return ""
+    if re.search(r"\sas\s", (e.text or "")[(e.offset or 1) - 1:(e.end_offset or 1) - 1]):
+        return ""
+    return ": the file is written for Python 3.14 or newer (except A, B: without parentheses), and was read with Python %d.%d: name a newer one with -python" % sys.version_info[:2]
 
 
 root, path, known = sys.argv[1], sys.argv[2], set(sys.argv[3].split(","))
@@ -173,6 +183,37 @@ if any(isinstance(s, ast.ImportFrom) and s.module == "__future__" and s.level ==
     UNEVALUATED = {(ast.arg, "annotation"), (ast.FunctionDef, "returns"), (ast.AsyncFunctionDef, "returns"),
                    (ast.AnnAssign, "annotation")}
 
+# Python 3.14 evaluates annotations only when they are asked for (PEP 649): symtable gives those of a scope scopes of their own
+# among its children (one for a function's, one for all of a class's or a module's), which hold the lambdas and comprehensions
+# written in them, and the names they use. They are read as 3.10 to 3.13 read them: an annotation's scopes are the enclosing
+# scope's (Annotations), and so are its names (scope).
+DEFERRED = sys.version_info >= (3, 14)
+ANNOTATED = {(ast.arg, "annotation"), (ast.FunctionDef, "returns"), (ast.AsyncFunctionDef, "returns"), (ast.AnnAssign, "annotation")}
+# The names the compiler itself makes for them.
+MADE = (".format", "__classdict__", "__conditional_annotations__")
+
+
+def annotations(table):
+    return [c for c in table.get_children() if c.get_type() == "annotation"] if DEFERRED else []
+
+
+class Annotations:
+    # the scope annotations stand in, as the one that their scopes are children of
+    def __init__(self, table):
+        self.table = table
+
+    def get_children(self):
+        return [c for a in annotations(self.table) for c in a.get_children()]
+
+
+def standing(n, name, table):
+    # the scope that field name of node n stands in
+    if (type(n), name) in UNEVALUATED:
+        return None
+    if DEFERRED and table is not None and (type(n), name) in ANNOTATED:
+        return Annotations(table)
+    return table
+
 
 def take(table, n):
     kind = SCOPES[type(n)]
@@ -244,19 +285,101 @@ def type_param(t, name):
     return False
 
 
+def mangled(name, cls):
+    bare = cls.lstrip("_") if cls else ""
+    return "_" + bare + name if bare and name.startswith("__") and not name.endswith("__") else name
+
+
+def evaluated(nodes):
+    # the names written in nodes that the scope the nodes stand in reads: names, and those of the parts of a scoped node that are
+    # evaluated outside it (a lambda's defaults, a comprehension's first iterable)
+    out, todo = [], [n for n in nodes if n is not None]
+    while todo:
+        w = todo.pop()
+        if isinstance(w, ast.Name):
+            out.append(w.id)
+        if isinstance(w, ast.Lambda):
+            todo.extend(x for x in w.args.defaults + w.args.kw_defaults if x is not None)
+        elif type(w) in NAMES:
+            todo.append(w.generators[0].iter)
+        else:
+            todo.extend(ast.iter_child_nodes(w))
+    return out
+
+
+# The names a scope reads in annotations that symtable does not give: from 3.14 on those of a function's variables, which are never evaluated.
+# scope id -> {name: its flags}
+UNREAD = {}
+
+
+def unread_names(t, n, cls):
+    # The names in the annotations of the variables of function n, whose scope is t: free where a function around t binds them (and then handed
+    # on by each scope between), else global.
+    if not DEFERRED or (ast.AnnAssign, "annotation") in UNEVALUATED:
+        return
+    todo, notes = [x for x in n.body if type(x) not in SCOPES], []
+    while todo:
+        w = todo.pop()
+        if isinstance(w, ast.AnnAssign):
+            notes.append(w.annotation)
+        todo.extend(c for c in ast.iter_child_nodes(w) if type(c) not in SCOPES and isinstance(c, (ast.stmt, ast.excepthandler, ast.match_case)))
+    for name in evaluated(notes):
+        name = mangled(name, cls)
+        if name in t.get_identifiers():
+            if not t.lookup(name).is_referenced():
+                UNREAD.setdefault(t.get_id(), {})[name] = ["referenced"]
+            continue
+        between, p, flag = [], PARENT.get(t.get_id()), "global"
+        while p is not None and p.get_type() != "module":
+            if p.get_type() == "function" and name in p.get_identifiers():
+                s = p.lookup(name)
+                if s.is_local() or s.is_free():
+                    flag = "free" if s.is_local() or not type_param(p, name) else "global"
+                    break
+                break
+            if p.get_type() in TYPE_PARAMS and name in p.get_identifiers() and p.lookup(name).is_local():
+                break
+            between.append(p)
+            p = PARENT.get(p.get_id())
+        UNREAD.setdefault(t.get_id(), {})[name] = [flag, "referenced"]
+        if flag == "free":
+            for b in between:
+                if name not in b.get_identifiers():
+                    UNREAD.setdefault(b.get_id(), {}).setdefault(name, ["free"])
+
+
+KINDS = ("parameter", "local", "global", "declared_global", "free", "imported", "assigned", "referenced", "nonlocal")
+
+
 def scope(t, cls):
     # cls: the class whose private names are mangled in this scope (the innermost class around it, or its own)
+    # by name: symtable adds the names a scope only hands on to a scope in it in the order of a set, another in every process
     out = {}
-    for s in t.get_symbols():
+    symbols = {s.get_name(): (s, t) for s in t.get_symbols()}
+    noted = set()
+    for a in annotations(t):
+        for s in a.get_symbols():
+            if s.get_name() not in MADE and s.is_referenced():
+                symbols.setdefault(s.get_name(), (s, a))
+                noted.add(s.get_name())
+    for name, (s, at) in sorted(symbols.items()):
+        if DEFERRED and name in MADE and name not in WRITTEN:
+            continue
         flags = []
-        for name in ("is_parameter", "is_local", "is_global", "is_declared_global", "is_free", "is_imported",
-                     "is_assigned", "is_referenced", "is_nonlocal"):
-            if getattr(s, name)():
-                flags.append(name[3:])
-        if "free" in flags and type_param(t, s.get_name()):
+        for kind in KINDS:
+            if getattr(s, "is_" + kind)():
+                flags.append(kind)
+        if name in noted and "referenced" not in flags:
+            flags.append("referenced")
+            flags.sort(key=KINDS.index)
+        if "free" in flags and type_param(at, s.get_name()):
             flags = ["global" if f == "free" else f for f in flags]
         out[private(s.get_name(), cls)] = flags
-    return out
+    for name, flags in UNREAD.get(t.get_id(), {}).items():
+        have = out.setdefault(private(name, cls), [])
+        have.extend(f for f in flags if f not in have)
+        have.sort(key=KINDS.index)
+    return {name: out[name] for name in sorted(out)}
 
 
 def names(nodes):
@@ -291,6 +414,9 @@ def check(own, n):
                              % (type(n).__name__, n.lineno, name))
 
 
+SCOPED = []  # the dumped nodes that open a scope, with it and the class it stands in
+
+
 def dump(n, table, cls, first_iter=None):
     # table: the scope n stands in, None inside an annotation the file never evaluates; cls: the innermost class
     # around n (its private names are mangled); first_iter: n is a comprehension's first ast.comprehension, whose
@@ -306,14 +432,17 @@ def dump(n, table, cls, first_iter=None):
         before = {}  # the fields the enclosing scope evaluates, dumped before n's own scope is taken
         if type(n) in SCOPES and table is not None:
             for name in OUTER.get(type(n), ()):
-                before[name] = dump(getattr(n, name), None if (type(n), name) in UNEVALUATED else table, cls)
+                before[name] = dump(getattr(n, name), standing(n, name, table), cls)
             if type(n) in NAMES and type(n) is not ast.Lambda:
                 before["generators"] = dump(n.generators[0].iter, table, cls)
             own = take(table, n)
             check(own, n)
             if isinstance(n, ast.ClassDef):
                 own_cls = n.name
-            d["scope"] = scope(own, own_cls)
+            d["scope"] = None  # once the whole tree is read: a function in it may add to what this scope hands on
+            SCOPED.append((d, own, own_cls))
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                unread_names(own, n, cls)
         for name in ORDER.get(type(n), n._fields):
             v = getattr(n, name, None)
             if type(n).__name__ == "TypeAlias":
@@ -327,10 +456,8 @@ def dump(n, table, cls, first_iter=None):
                 d[name] = before[name]
             elif name == "iter" and first_iter is not None:
                 d[name] = first_iter
-            elif (type(n), name) in UNEVALUATED:
-                d[name] = dump(v, None, cls)
             else:
-                d[name] = dump(v, own, own_cls)
+                d[name] = dump(v, standing(n, name, own), own_cls)
         if isinstance(n, ast.Constant):
             d["k"] = type(n.value).__name__
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -350,6 +477,9 @@ def dump(n, table, cls, first_iter=None):
     return repr(n)
 
 
+module = dump(tree, top, None)
+for d, t, c in SCOPED:
+    d["scope"] = scope(t, c)
 # dumps, not dump: only the one-string form runs in the interpreter's compiled encoder
-sys.stdout.write(json.dumps({"emitter": "pyemit/1", "python": "%d.%d" % sys.version_info[:2], "module": dump(tree, top, None),
+sys.stdout.write(json.dumps({"emitter": "pyemit/1", "python": "%d.%d" % sys.version_info[:2], "module": module,
                              "scope": scope(top, None)}, separators=(",", ":")))

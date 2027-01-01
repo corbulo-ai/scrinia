@@ -98,6 +98,19 @@ type WiringRecord struct {
 	Chain []Span
 	// ChainKeys are the reasons a chain is not Exact (Strings), each its break kind and reason, in the order found.
 	ChainKeys []StrIx
+	// Front is, per HTTP route item, its run of the Front row columns: what certainly runs in front of its handler, in the
+	// order it runs.
+	Front []Span
+	// FrontFn is, per row, the function (a call-layer node); NoIndex for one of a library, which FrontName names.
+	FrontFn []uint32
+	// FrontName is a library's name of it (Strings); NoStr for a function of the repository.
+	FrontName []StrIx
+	// FrontAt is where it is put there (Strings: file:line).
+	FrontAt []StrIx
+	// FrontRefuse is whether it can refuse the request.
+	FrontRefuse []FrontRefuses
+	// FrontHow are the places where it does, or where that is not known (Strings, joined by ", ").
+	FrontHow []StrIx
 	// Full is, per item whose path is joined under its router's prefixes (or a held route), its run of FullText: its
 	// full paths, outermost prefix first, distinct and sorted, computed once by the wiring run; empty for every other
 	// item.
@@ -114,6 +127,17 @@ type WiringRecord struct {
 	// FullOpenDetail says what breaks it (Strings); NoStr when the set is not open.
 	FullOpenDetail []StrIx
 }
+
+// FrontRefuses is whether what is in front of a route can refuse a request.
+type FrontRefuses uint8
+
+// Front refusals.
+const (
+	FrontRefusesInvalid FrontRefuses = iota // zero value; never stored
+	FrontUnknown                            // not known: what it hands the request to is not held
+	FrontNo                                 // no path of its code ends the request
+	FrontYes                                // on some path it answers, returns or raises before what comes next
+)
 
 // WiringHead states the record's size, or that the wiring run failed. How long the run took is a run-report line,
 // never stored.

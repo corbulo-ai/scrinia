@@ -46,9 +46,8 @@ func (w *walker) named(n treesitter.Node, e effect, attrs []treesitter.Node, par
 		}
 	}
 	if body, ok := n.Field(w.f.body); ok && k == itemEnum {
-		for i := range body.NamedChildCount() {
-			v, ok := body.NamedChild(i)
-			if !ok || w.kind(v) != "enum_variant" {
+		for _, v := range body.NamedChildren() {
+			if w.kind(v) != "enum_variant" {
 				continue
 			}
 			if nm, ok := v.Field(w.f.name); ok {
@@ -62,11 +61,8 @@ func (w *walker) named(n treesitter.Node, e effect, attrs []treesitter.Node, par
 // foreignItems records the functions and statics of an extern block, each with the block's condition and its own.
 func (w *walker) foreignItems(body treesitter.Node, block effect, parent int32) {
 	var attrs []treesitter.Node
-	for i := range body.NamedChildCount() {
-		c, ok := body.NamedChild(i)
-		if !ok {
-			continue
-		}
+	children := body.NamedChildren()
+	for i, c := range children {
 		var k itemKind
 		switch w.kind(c) {
 		case "attribute_item":
@@ -77,7 +73,7 @@ func (w *walker) foreignItems(body treesitter.Node, block effect, parent int32) 
 		case "static_item":
 			k = itemForeignStatic
 		default:
-			x, ok := w.externTypeAt(body, i)
+			x, ok := w.externTypeAt(children, i)
 			if !ok {
 				attrs = nil
 				continue
@@ -114,15 +110,12 @@ type externType struct {
 	start, end uint32
 }
 
-// externTypeAt reads the extern type that is the i-th named child of an extern block's body, if it is one. The
+// externTypeAt reads the extern type that is children[i], of the named children of an extern block's body, if it is one. The
 // grammar parses `type X;` as an associated_type holding only its name, and `vis type X;` as an ERROR node holding
 // the visibility modifier, the `type` token and the identifier, followed by the empty_statement `;` starting where
 // it ends. Any other shape is not an extern type (an ERROR stays a syntax gap).
-func (w *walker) externTypeAt(body treesitter.Node, i int) (externType, bool) {
-	c, ok := body.NamedChild(i)
-	if !ok {
-		return externType{}, false
-	}
+func (w *walker) externTypeAt(children []treesitter.Node, i int) (externType, bool) {
+	c := children[i]
 	if w.kind(c) == "associated_type" {
 		nm, ok := c.Field(w.f.name)
 		if !ok || c.NamedChildCount() != 1 {
@@ -133,17 +126,16 @@ func (w *walker) externTypeAt(body treesitter.Node, i int) (externType, bool) {
 	if !c.IsError() {
 		return externType{}, false
 	}
-	semi, ok := body.NamedChild(i + 1)
-	if !ok || w.kind(semi) != "empty_statement" || semi.Start() != c.End() {
+	if i+1 >= len(children) {
+		return externType{}, false
+	}
+	semi := children[i+1]
+	if w.kind(semi) != "empty_statement" || semi.Start() != c.End() {
 		return externType{}, false
 	}
 	var name treesitter.Node
 	typ, vis, names := false, false, 0
-	for k := range c.ChildCount() {
-		x, ok := c.Child(k)
-		if !ok {
-			return externType{}, false
-		}
+	for _, x := range c.Children() {
 		switch {
 		case x.IsNamed() && w.kind(x) == "visibility_modifier" && !vis && !typ:
 			vis = true
@@ -185,10 +177,8 @@ func (w *walker) countItem(n treesitter.Node) {
 		}
 	case "macro_definition":
 		w.h.Rows[w.rowOf[n.Kind()]]++
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				w.countAll(c, false)
-			}
+		for _, c := range n.NamedChildren() {
+			w.countAll(c, false)
 		}
 		return
 	}
@@ -213,11 +203,7 @@ func (w *walker) countItem(n treesitter.Node) {
 	case "const_item", "static_item", "enum_variant":
 		mark(w.f.value)
 	}
-	for i := range n.NamedChildCount() {
-		c, ok := n.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, c := range n.NamedChildren() {
 		if code[[2]uint32{c.Start(), c.End()}] {
 			w.countBody(c)
 			continue
@@ -262,9 +248,7 @@ func (w *walker) countBody(n treesitter.Node) {
 			w.h.Rows[row]++
 		}
 	}
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok {
-			w.countBody(c)
-		}
+	for _, c := range n.NamedChildren() {
+		w.countBody(c)
 	}
 }

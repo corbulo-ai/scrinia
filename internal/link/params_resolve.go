@@ -167,14 +167,13 @@ func (r *classResolver) nominalMethod(lk *lookup, ex map[model.KeyHash]int, c cl
 	if !found {
 		return cls, "class with no declaration"
 	}
-	nr := &nominalReader{pr: r.parts, work: &r.work, rows: map[model.KeyHash][]hierPosting{}, lins: map[model.KeyHash][]model.KeyHash{},
-		linWhy: map[model.KeyHash]model.Reason{}, langs: r.mods.langs}
+	nr := r.parts.nominalReader(r.mods.langs, &r.work)
 	nr.openHidden(cls) // a unit's code the index does not see may declare a class of the linearisation
 	lin := nr.linearise(cls)
 	if nr.err != nil || nr.reason() != model.ReasonInvalid {
 		return cls, "class hierarchy not all known"
 	}
-	for _, y := range lin {
+	for i, y := range lin {
 		row, ok := ex[y]
 		if !ok {
 			return cls, "class hierarchy not all known"
@@ -190,6 +189,9 @@ func (r *classResolver) nominalMethod(lk *lookup, ex map[model.KeyHash]int, c cl
 		case 0:
 			continue
 		case 1:
+			if nr.beyond(cls, i); nr.reason() != model.ReasonInvalid {
+				return cls, "class hierarchy not all known"
+			}
 			return ms[0].key, ""
 		default:
 			return cls, "no one method of the name"

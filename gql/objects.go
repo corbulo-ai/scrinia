@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"maps"
-	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -44,7 +43,14 @@ func (e *Engine) functionRow(n *query.Node, _ *section) *obj {
 		if err != nil {
 			return nil, err
 		}
-		return e.list(ctx, recipe{s}, "Op", e.opRow)
+		l, err := e.list(ctx, recipe{s}, "Op", e.opRow)
+		if err != nil {
+			return nil, err
+		}
+		if err := e.openCallers(ctx, l, n, boolArg(c.args, "tests")); err != nil {
+			return nil, err
+		}
+		return l, e.calledByName(ctx, l, n.Name, attrs(n, "language"), boolArg(c.args, "tests"), "", "")
 	}
 	fullName := n.Name
 	o.lazy["flow"] = func(ctx context.Context, c call) (any, error) { return e.flow(ctx, c.args, fullName, h) }
@@ -59,7 +65,7 @@ func (e *Engine) functionRow(n *query.Node, _ *section) *obj {
 	}
 	o.lazy["routes"] = func(ctx context.Context, _ call) (any, error) { return e.handlerRoutes(ctx, h) }
 	o.lazy["startedBy"] = func(ctx context.Context, c call) (any, error) { return e.startedBy(ctx, h, c) }
-	o.lazy["reachable"] = func(ctx context.Context, _ call) (any, error) { return e.verdict(ctx, "reachable", h) }
+	o.lazy["reachable"] = func(ctx context.Context, c call) (any, error) { return e.reachable(ctx, h, c.asks) }
 	o.lazy["recovered"] = func(ctx context.Context, _ call) (any, error) { return e.verdict(ctx, "recovered", h) }
 	language := attr(n, "language")
 	o.lazy["callerTests"] = func(ctx context.Context, _ call) (any, error) { return e.callerTests(ctx, h, language) }
@@ -106,6 +112,12 @@ var closerNames = map[string]any{"closed": "Closed", "never_closed": "NeverClose
 func (e *Engine) opRow(n *query.Node, _ *section) *obj {
 	o := newObj("Op")
 	o.vals["place"] = place(n)
+	o.vals["way"] = (*obj)(nil)
+	if number, of, first := wayOf(n); first != "" {
+		w := newObj("Way")
+		w.vals["number"], w.vals["of"] = number, of
+		o.vals["way"] = w
+	}
 	o.vals["op"] = nilIfEmpty(attr(n, "op"))
 	// none is the empty list; an operation of a function whose facts are absent states none of them: null
 	// (memgraph held_n3.go effectsNotStated)
@@ -115,6 +127,11 @@ func (e *Engine) opRow(n *query.Node, _ *section) *obj {
 		o.vals["writes"] = orEmpty(attrs(n, "writes"))
 		o.vals["reads"] = orEmpty(attrs(n, "reads"))
 		o.vals["mayPanic"] = orEmpty(attrs(n, "mayPanic"))
+	}
+	if keys := attrs(n, query.AttrCalleeOtherVersion); len(keys) > 0 {
+		o.lazy["otherVersion"] = func(ctx context.Context, _ call) (any, error) { return e.libraryRead(ctx, keys[0]) }
+	} else {
+		o.vals["otherVersion"] = (*obj)(nil)
 	}
 	o.vals["mode"] = nilIfEmpty(attr(n, "callMode"))
 	o.vals["literal"] = nilIfEmpty(attr(n, "lit"))
@@ -152,6 +169,7 @@ func (e *Engine) opRow(n *query.Node, _ *section) *obj {
 	o.vals["dispatch"] = dispatchKinds[attr(n, "dispatch")]
 	via := attrs(n, "dispatchType")
 	o.lazy["dispatchTypes"] = func(ctx context.Context, _ call) (any, error) { return e.typesNamed(ctx, via) }
+	o.lazy["standsBehind"] = func(ctx context.Context, _ call) (any, error) { return e.standsBehind(ctx, h) }
 	o.lazy["owner"] = func(ctx context.Context, _ call) (any, error) { return e.owner(ctx, o.hops, h) }
 	o.lazy["callee"] = func(ctx context.Context, _ call) (any, error) {
 		c, err := e.calleeOf(ctx, o.callees, h)
@@ -176,6 +194,13 @@ func (e *Engine) opRow(n *query.Node, _ *section) *obj {
 			return []*obj{}, nil
 		}
 		return c.gaps, nil
+	}
+	o.lazy["calleeOnlyOtherModules"] = func(ctx context.Context, _ call) (any, error) {
+		c, err := e.calleeOf(ctx, o.callees, h)
+		if err != nil {
+			return nil, err
+		}
+		return namesOrNil(otherModulesOf(c.gaps)), nil
 	}
 	o.lazy["calleeCount"] = func(ctx context.Context, _ call) (any, error) {
 		c, err := e.calleeOf(ctx, o.callees, h)
@@ -223,6 +248,7 @@ func (e *Engine) opRow(n *query.Node, _ *section) *obj {
 	}
 	o.lazy["overflowIn"] = func(ctx context.Context, c call) (any, error) { return e.overflowIn(ctx, n, c.args) }
 	o.lazy["heldLocks"] = func(ctx context.Context, _ call) (any, error) { return e.heldLocks(ctx, n) }
+	o.lazy["changesInside"] = func(ctx context.Context, _ call) (any, error) { return e.changesInside(ctx, n) }
 	o.vals["storeOpen"] = orEmpty(attrs(n, "storeOpen"))
 	o.vals["storeImplied"] = orEmpty(attrs(n, "storeImplied"))
 	o.lazy["storeUses"] = func(ctx context.Context, _ call) (any, error) { return e.storeUsesOf(ctx, n) }
@@ -454,6 +480,11 @@ func (e *Engine) fileFunctions(ctx context.Context, h string) (any, error) {
 // routeRow reads the route's handler, middleware and registration from the routes answer's own edges.
 func (e *Engine) routeRow(n *query.Node, s *section) *obj {
 	o := newObj("Route")
+	o.vals["ownRouter"], o.vals["inputs"], o.vals["leftOut"] = false, routeInputs(n), []string{}
+	o.lazy["options"] = optionsOf(n, "statedOptions")
+	if attr(n, "ownRoute") == "yes" {
+		return e.ownRouteRow(o, n)
+	}
 	o.vals["handler"] = (*obj)(nil)
 	var at *query.Node
 	for _, ed := range s.Edges {
@@ -471,22 +502,41 @@ func (e *Engine) routeRow(n *query.Node, s *section) *obj {
 			at = t
 		}
 	}
-	h := n.Handle
-	o.lazy["middleware"] = func(ctx context.Context, _ call) (any, error) { return e.middleware(ctx, h) }
+	o.vals["handlerOrigins"] = (*obj)(nil)
+	if at != nil {
+		value := at.Handle
+		delete(o.vals, "handlerOrigins")
+		o.lazy["handlerOrigins"] = func(ctx context.Context, _ call) (any, error) {
+			return e.origins(ctx, value, map[string]any{"path": true})
+		}
+	}
+	rows := frontRows(n)
+	o.lazy["middleware"] = func(ctx context.Context, _ call) (any, error) { return e.middleware(ctx, rows) }
+	o.lazy["front"] = func(ctx context.Context, _ call) (any, error) { return e.front(ctx, rows) }
 	// the chain's facts (memgraph chainCompleteness, chainOpen): Exact or ClosedSet (each router's chain) is all of it
 	compl := attr(n, "chainCompleteness")
 	o.vals["middlewareComplete"] = compl == "Exact" || compl == "ClosedSet"
-	o.vals["middlewareOpen"] = orEmpty(attrs(n, "chainOpen"))
-	path := orDefault(orDefault(attr(n, "fullPath"), attr(n, "entryPath")), attr(n, "instPath")) // instPath: a call of a wrapper
+	why := e.frontOpen(n)
+	o.vals["middlewareOpen"] = orEmpty(why)
+	if len(why) > 0 {
+		o.vals["middlewareComplete"] = false
+	}
+	// instPath: a call of a wrapper; pathParts: a path that is no constant, on a router whose own path is not known
+	path := orDefault(orDefault(orDefault(attr(n, "fullPath"), attr(n, "entryPath")), attr(n, "instPath")), attr(n, "pathParts"))
 	if path == "" && attr(n, "item") == "Serve" {
 		path = "<server: serves a handler set elsewhere>"
 	}
 	o.vals["path"] = nilIfEmpty(path)
+	o.vals["paths"] = routePaths(n, path)
 	o.vals["method"] = orDefault(orDefault(orDefault(attr(n, "entryMethod"), attr(n, "method")), attr(n, "instMethod")), "None")
 	if o.vals["method"] == "Invalid" {
 		// the stored method is the enum's zero value: a name this reader does not know (a generation read by other
 		// names), which is no method the schema states
 		o.vals["method"] = nil
+	}
+	o.vals["methods"] = []string{}
+	if m := o.vals["method"]; m != nil && m != "None" {
+		o.vals["methods"] = []string{m.(string)}
 	}
 	o.vals["place"] = e.short(n.Name)
 	switch {
@@ -500,97 +550,192 @@ func (e *Engine) routeRow(n *query.Node, s *section) *obj {
 	return o
 }
 
-// middleware are the functions in front of a route: the middleware ends of the stored guards follow from the route
-// item, whose route rules decide which Use and With items wrap it.
-func (e *Engine) middleware(ctx context.Context, h string) (any, error) {
-	st, err := storedStep("guards", []string{h}, false)
-	if err != nil {
-		return nil, err
+// ownRouteRow is the route that call n registers with a router of the program's own (memgraph own_routes.go).
+func (e *Engine) ownRouteRow(o *obj, n *query.Node) *obj {
+	o.vals["ownRouter"], o.vals["place"] = true, place(n)
+	o.vals["path"], o.vals["method"] = nilIfEmpty(attr(n, "ownRoutePath")), "None"
+	methods := attrs(n, "ownRouteMethod")
+	if len(methods) == 1 {
+		o.vals["method"] = methods[0]
+	} else if len(methods) > 1 {
+		o.vals["method"] = nil
 	}
-	sec, err := e.rn.run(ctx, recipe{st})
-	if err != nil {
-		return nil, err
+	o.vals["methods"] = append([]string{}, methods...)
+	rows, open := frontRowsOf(n, "ownRouteFront"), e.frontOpen(n)
+	o.lazy["middleware"] = func(ctx context.Context, _ call) (any, error) { return e.middleware(ctx, rows) }
+	o.lazy["front"] = func(ctx context.Context, _ call) (any, error) { return e.front(ctx, rows) }
+	o.vals["middlewareComplete"], o.vals["middlewareOpen"] = len(open) == 0, orEmpty(open)
+	o.vals["ownRouter"] = attr(n, "ownRouteLibrary") == ""
+	o.vals["leftOut"] = orEmpty(attrs(n, "ownRouteLeft"))
+	o.vals["paths"] = orEmpty(attrs(n, "ownRoutePaths"))
+	if len(attrs(n, "ownRoutePaths")) == 0 {
+		o.vals["paths"] = orEmpty(routePaths(n, attr(n, "ownRoutePath")))
 	}
-	w := wrap(sec)
-	found := foundWrappers(w)
-	var ends []*query.Node
-	for _, m := range w.results() {
-		if strings.Contains(attr(m, "end"), "middleware") && m.Kind == query.NodeCallable && found[m.ID] {
-			ends = append(ends, m)
+	o.lazy["options"] = optionsOf(n, "ownRouteOption")
+	o.vals["handler"], o.vals["handlerOrigins"] = (*obj)(nil), (*obj)(nil)
+	if h := attr(n, "ownRouteHandler"); h != "" {
+		delete(o.vals, "handler")
+		o.lazy["handler"] = func(ctx context.Context, _ call) (any, error) {
+			ns, err := fromEngine(e.rn.rd.Get(ctx, []string{h}))
+			if err != nil || len(ns) == 0 {
+				return nil, err
+			}
+			return e.functionRow(&ns[0], nil), nil
 		}
 	}
-	rank := middlewareRanks(w)
-	slices.SortStableFunc(ends, func(a, b *query.Node) int {
-		return cmp.Or(cmp.Compare(rank(a.ID), rank(b.ID)), cmp.Compare(a.ID, b.ID))
+	return o
+}
+
+// frontRow is one thing in front of a route, as the graph's front attribute states it.
+type frontRow struct {
+	handle, library, at, refuses string
+	where                        []string
+	held                         string
+	reads                        []string
+}
+
+// optionsOf are the values attribute states of route n, those alone whose name contains the argument named.
+func optionsOf(n *query.Node, attribute string) func(context.Context, call) (any, error) {
+	return func(_ context.Context, c call) (any, error) {
+		named, out := strArg(c.args, "named"), []string{}
+		for _, v := range attrs(n, attribute) {
+			if name, _, _ := strings.Cut(v, "="); strings.Contains(name, named) {
+				out = append(out, v)
+			}
+		}
+		return out, nil
+	}
+}
+
+// routeInputs are what the registration of a route gives its handler's parameters of the request.
+func routeInputs(n *query.Node) []*obj {
+	type row struct {
+		at           int
+		source, name string
+	}
+	var rows []row
+	for _, t := range attrs(n, "requestInputs") {
+		p := strings.Split(t, query.FrontPart)
+		at, err := strconv.Atoi(p[0])
+		if err != nil || len(p) != 3 {
+			continue
+		}
+		rows = append(rows, row{at, p[1], p[2]})
+	}
+	slices.SortFunc(rows, func(a, b row) int {
+		return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.source, b.source), cmp.Compare(a.name, b.name))
 	})
-	out := make([]*obj, 0, len(ends))
-	for _, m := range ends {
-		out = append(out, e.functionRow(m, w))
+	out := make([]*obj, 0, len(rows))
+	for _, r := range rows {
+		o := newObj("RouteInput")
+		o.vals["position"], o.vals["source"], o.vals["name"] = r.at, r.source, nilIfEmpty(r.name)
+		out = append(out, o)
+	}
+	return out
+}
+
+func frontRows(n *query.Node) []frontRow { return frontRowsOf(n, "front") }
+
+func frontRowsOf(n *query.Node, attribute string) []frontRow {
+	var out []frontRow
+	texts := slices.Clone(attrs(n, attribute))
+	place := func(t string) int { k, _ := strconv.Atoi(t[:strings.IndexByte(t, query.FrontPart[0])]); return k }
+	slices.SortFunc(texts, func(a, b string) int { return cmp.Compare(place(a), place(b)) })
+	for _, t := range texts {
+		p := strings.Split(t, query.FrontPart)
+		r := frontRow{handle: p[1], library: p[2], at: p[3], refuses: p[4]}
+		if p[5] != "" {
+			r.where = strings.Split(p[5], ", ")
+		}
+		if len(p) > 6 {
+			r.held = p[6]
+		}
+		if len(p) > 7 && p[7] != "" {
+			r.reads = strings.Split(p[7], ", ")
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// frontOpen are the reasons for which what stands in front of route n may be more than is listed.
+func (e *Engine) frontOpen(n *query.Node) []string {
+	if attr(n, "ownRoute") != "" {
+		if attr(n, "ownRouteLibrary") == "" {
+			return []string{"the program's own router: what it runs before the handler is not read"}
+		}
+		return slices.Clone(attrs(n, "ownRouteOpen"))
+	}
+	out := slices.Clone(attrs(n, "chainOpen"))
+	if attr(n, "chainCompleteness") == "" && attr(n, "instPath") != "" {
+		out = append(out, "registered by a call of a function of the program: what runs in front is read for that function's own registration, not for each call")
+	}
+	return append(out, e.checksUnread[n.File]...) // read before the list is made (routeList)
+}
+
+// routePaths are the full paths route n is served under; path alone where none is stated.
+func routePaths(n *query.Node, path string) []string {
+	out := slices.Clone(attrs(n, "fullPath"))
+	if len(out) == 0 && path != "" {
+		out = []string{path}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// front is what certainly runs in front of a route, in the order it runs.
+func (e *Engine) front(ctx context.Context, rows []frontRow) (any, error) {
+	fns, err := e.frontFunctions(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*obj, 0, len(rows))
+	for _, r := range rows {
+		o := newObj("RouteFront")
+		o.vals["function"], o.vals["library"], o.vals["place"] = (*obj)(nil), nilIfEmpty(r.library), r.at
+		if f, ok := fns[r.handle]; ok {
+			o.vals["function"] = f
+		}
+		o.vals["refuses"] = map[string]any{"FrontYes": true, "FrontNo": false}[r.refuses]
+		o.vals["where"], o.vals["name"], o.vals["readsPath"] = orEmpty(r.where), nilIfEmpty(r.held), orEmpty(r.reads)
+		out = append(out, o)
 	}
 	return out, nil
 }
 
-// foundWrappers are the nodes the route's wrapped-by edges lead to, and every node reached from them by the answer's
-// other edges. A wrapped-by row is on a router found to be the route's: where none is found the route has no row and
-// its chain is Open (router_unknown).
-func foundWrappers(w *section) map[string]bool {
-	found := map[string]bool{}
-	next := map[string][]string{}
-	var queue []string
-	for _, ed := range w.Edges {
-		switch {
-		case ed.Family != "wrapped-by":
-			next[ed.From] = append(next[ed.From], ed.To)
-		case !found[ed.To]:
-			found[ed.To] = true
-			queue = append(queue, ed.To)
+// middleware are the repository's functions among them, each once.
+func (e *Engine) middleware(ctx context.Context, rows []frontRow) (any, error) {
+	fns, err := e.frontFunctions(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	out, seen := []*obj{}, map[string]bool{}
+	for _, r := range rows {
+		if f, ok := fns[r.handle]; ok && !seen[r.handle] {
+			seen[r.handle] = true
+			out = append(out, f)
 		}
 	}
-	for len(queue) > 0 {
-		at := queue[0]
-		queue = queue[1:]
-		for _, to := range next[at] {
-			if !found[to] {
-				found[to] = true
-				queue = append(queue, to)
-			}
-		}
-	}
-	return found
+	return out, nil
 }
 
-// middlewareRanks reads each node's place in the chain a request runs through from the route's wrapped-by edges (the
-// slot is the wrapping item's place, 0 first): every node a wrapping item leads to has the least place of the items
-// leading to it. A node no wrapping item leads to has none: it follows every ranked one.
-func middlewareRanks(w *section) func(id string) int {
-	rank := map[string]int{}
-	next := map[string][]string{}
-	var queue []string
-	for _, ed := range w.Edges {
-		if ed.Family == "wrapped-by" && ed.HasSlot {
-			if r, ok := rank[ed.To]; !ok || int(ed.Slot) < r {
-				rank[ed.To] = int(ed.Slot)
-			}
-			queue = append(queue, ed.To)
-		} else {
-			next[ed.From] = append(next[ed.From], ed.To)
+func (e *Engine) frontFunctions(ctx context.Context, rows []frontRow) (map[string]*obj, error) {
+	var hs []string
+	for _, r := range rows {
+		if r.handle != "" && !slices.Contains(hs, r.handle) {
+			hs = append(hs, r.handle)
 		}
 	}
-	slices.SortStableFunc(queue, func(a, b string) int { return cmp.Compare(rank[a], rank[b]) })
-	for len(queue) > 0 {
-		at := queue[0]
-		queue = queue[1:]
-		for _, to := range next[at] {
-			if r, ok := rank[to]; !ok || rank[at] < r {
-				rank[to] = rank[at]
-				queue = append(queue, to)
-			}
-		}
+	out := map[string]*obj{}
+	if len(hs) == 0 {
+		return out, nil
 	}
-	return func(id string) int {
-		if r, ok := rank[id]; ok {
-			return r
-		}
-		return math.MaxInt
+	ns, err := fromEngine(e.rn.rd.Get(ctx, hs))
+	if err != nil {
+		return nil, err
 	}
+	for i := range ns {
+		out[ns[i].Handle] = e.functionRow(&ns[i], nil)
+	}
+	return out, nil
 }

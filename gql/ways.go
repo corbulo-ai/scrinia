@@ -158,6 +158,16 @@ func (p *stateRecipe) from(rows int, q map[string]any, in map[string]int) int {
 	return p.add(g)
 }
 
+// eachFrom is follow q from every row of step rows, read by the per-start in predicates of a later question from the same rows.
+func (p *stateRecipe) eachFrom(rows int, q map[string]any) int {
+	g, err := queryStep(q, nil, false)
+	if err != nil && p.err == nil {
+		p.err = err
+	}
+	g.Do, g.Args, g.EachStart = doFrom, []int{rows}, true
+	return p.add(g)
+}
+
 // calledAs is a call of the library function named name.
 func calledAs(name string) map[string]any {
 	return map[string]any{"ops": []string{"Call"}, "has": []any{map[string]any{"family": "link", "adj": "out", "to": map[string]any{"name": nameOf("callable", name)}}}}

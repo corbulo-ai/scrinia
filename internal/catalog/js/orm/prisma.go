@@ -31,7 +31,7 @@ var Package = &c.Package{ID: 48, Name: "orm", Entries: append(prismaEntries(), t
 func tx(n uint8, client, fn c.Endpoint) *s.S {
 	return s.Sig(n).Fresh().Calls(c.Callback{Function: fn, When: c.WhenNow, Params: []c.Passed{c.Made()}, Results: s.Ret(s.P(s.R0.Elem())), Awaited: true,
 		If: c.Arity(fn, c.FormFunction)}).
-		Catches().Event(c.EventTxBegin, client).Event(c.EventTxEnd, client).Label(model.LabelTransaction, model.LabelStore)
+		Catches().Event(c.EventTxBegin, client).Event(c.EventTxEnd, client).Label(model.LabelTransaction)
 }
 
 func prismaEntries() []c.Entry {
@@ -41,7 +41,20 @@ func prismaEntries() []c.Entry {
 		e.Access = []c.Access{a}
 		return e
 	}
-	return []c.Entry{
+	// the operations on a model, and a query written as a template: lang/typescript puts the statement that the call sends on it
+	// (generated_client_calls.go), with the values of its parameters
+	text, values := c.Named(200, "sends statement"), c.Named(201, "sends values")
+	sent := func(e c.Entry) c.Entry {
+		e.Access = []c.Access{c.ByStatement(model.LabelStore, text)}
+		e.Roles = append(e.Roles, c.OperandRole{Role: model.EffectQuery, At: text}, c.OperandRole{Role: model.EffectQueryParam, At: values})
+		e.RolesComplete = true
+		return e
+	}
+	var out []c.Entry
+	for _, name := range Operations {
+		out = append(out, c.Rule(c.M(prisma, "ModelDelegate", name), sent(store().Entry())))
+	}
+	return append(out, []c.Entry{
 		c.Rule(c.M(prisma, pc, "constructor"), s.Sig(1).Void().Entry()),
 		c.Rule(c.M(prisma, pc, "$connect"), s.AsyncMade(0).Label(model.LabelNetwork, model.LabelStore).Entry()),
 		c.Rule(c.M(prisma, pc, "$disconnect"), s.AsyncMade(0).Label(model.LabelNetwork, model.LabelStore).Entry()),
@@ -51,11 +64,17 @@ func prismaEntries() []c.Entry {
 		// $executeRaw runs a statement and resolves to the count of rows it changed (a write); $queryRaw runs a query
 		// and resolves to its rows: its SQL's verb decides (the Unsafe form's argument 0 is the text; the tagged
 		// template form's is its strings, which state no text a literal reads)
-		with(c.Rule(c.M(prisma, pc, "$queryRaw"), store().Entry()), c.ByStatement(model.LabelStore, s.A0)),
-		with(c.Rule(c.M(prisma, pc, "$executeRaw"), store().Entry()), c.Write(model.LabelStore)),
+		c.Rule(c.M(prisma, pc, "$queryRaw"), sent(store().Entry())),
+		c.Rule(c.M(prisma, pc, "$executeRaw"), sent(store().Entry())),
+		// an extended client is the client, as far as what its calls send
+		c.Rule(c.M(prisma, pc, "$extends"), s.Sig(1).Alias(s.Self).Entry()),
 		with(c.Rule(c.M(prisma, pc, "$queryRawUnsafe"), store().Entry()), c.ByStatement(model.LabelStore, s.A0)),
 		with(c.Rule(c.M(prisma, pc, "$executeRawUnsafe"), store().Entry()), c.Write(model.LabelStore)),
 		c.Rule(c.M(prisma, pc, "$on"), s.Listener(2, 0, 1, c.WhenRepeated).Entry()),
 		c.Rule(c.M(prisma, pc, "$use"), s.Sig(1).Void().Calls(c.Callback{Function: s.A0, When: c.WhenRepeated, Params: []c.Passed{c.Made(), c.Made()}}).Entry()),
-	}
+	}...)
 }
+
+// Operations are the methods of a model's delegate.
+var Operations = []string{"findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "create", "createMany", "createManyAndReturn", "update", "updateMany",
+	"updateManyAndReturn", "upsert", "delete", "deleteMany", "count", "aggregate", "groupBy"}

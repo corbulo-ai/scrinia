@@ -50,4 +50,5 @@ const (
 	ReasonInstanceNotDecided                      // the object is named by a field's declaration: which instance is not told apart
 	ReasonStatementNotRead                        // a statement the store's syntax reader does not read (its form, or a construct it does not know)
 	ReasonClosureParentNotDecided                 // which body makes the closure is not decided (two bodies of the file make one of its name, or none is found): which variables its captures are is not known
+	ReasonPrintedValue                            // what prints or encodes a value calls its String, Error, Format or Marshal method, or that of a value it holds, and which one that is is not known
 )

@@ -9,7 +9,7 @@ import (
 // middlewareScopes are the catalogue's use scopes as stored.
 var middlewareScopes = map[catalog.UseScope]model.UseScope{catalog.UseLater: model.UseScopeLater, catalog.UseAll: model.UseScopeAll,
 	catalog.UseMade: model.UseScopeMade, catalog.UseCall: model.UseScopeCall, catalog.UseEarlier: model.UseScopeEarlier,
-	catalog.UseDecorated: model.UseScopeDecorated}
+	catalog.UseDecorated: model.UseScopeDecorated, catalog.UseUnread: model.UseScopeUnread, catalog.UseHere: model.UseScopeHere, catalog.UseParams: model.UseScopeParams}
 
 // recordWiringOrder writes the registration order of the stored items (rows of x.Wiring, in op order): the
 // function's wiring calls are the definitions of one variable, the registration state, each call using it before

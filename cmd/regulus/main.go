@@ -53,6 +53,11 @@ type options struct {
 	z3        z3             // prove: the engine and what one question to it may take
 	tlc       circles        // prove, of a row about locks or of models: the engine and what one question to it may take
 	placeTime time.Duration  // prove, of models: what one place may take
+	kindTime  time.Duration  // map: what one list of a kind may take; 0: mapKindTime
+	order     string         // map: what puts the places of a kind in order; "" is the usual one
+	names     ownNames       // of one rule: the repository's names in the place of an example's
+	ready     bool           // rules: only those that run as they are
+	typed     bool           // the command has a document or names of its own, and no more than a row, rule or kind of the program's
 }
 
 func main() { os.Exit(program.Run(os.Args[1:], os.Stdout, os.Getppid, answer)) }
@@ -121,14 +126,15 @@ It reads the graph that "scrinia index" makes, so run that first.
   regulus map
 
 Commands, after the flags:
-  map                      what there is to verify: the places, and the rules for each
+  map                      what there is to verify: the places, the rules for each, and what to read first
   map <target> [name]      one kind of place, or one of them
   model <target> [name]    models of the code, without running them
   model <document>         the same for the rows of a GraphQL document
-  rules                    all rules
-  rule <number>            the file of one rule
+  model rule <number>      the same for the locations of one rule
+  rules                    all rules; with -ready those that run as they are
+  rule <number>            the file of one rule, with -name OLD=NEW with your names in it
   prove rule <number>      run one rule (needs Z3: see -z3)
-  prove rules              run all of them
+  prove rules              run all that need no names of your repository
   prove <target> [name]    run the built-in rules
   prove <document>         run a rule of your own
 
@@ -152,17 +158,22 @@ func parseOptions(args []string) (options, string, error) {
 	fs.StringVar(&o.z3.path, "z3", "", "prove: the absolute path of the program Z3 (5.5.0 is what its tests run with)")
 	fs.DurationVar(&o.z3.time, "z3-time", 0, "prove: the most time one question to Z3 may take (the runs on whole repositories were made with 10s); its location is Not finished, and says so, where that is not enough; a location of a numbered row is then a Gap")
 	fs.Int64Var(&o.z3.memory, "z3-memory", 0, "prove: the most bytes of memory one question to Z3 may take, of -claim (the runs on whole repositories were made with 1073741824)")
-	fs.DurationVar(&o.placeTime, "place-time", 0, "prove, of a kind of the map or a document: the most time one place may take, with what is read of the code for it; the location is Not finished, and says so, where that is not enough")
+	fs.DurationVar(&o.placeTime, "place-time", 0, "prove, of a kind of the map or a document: the most time one place may take, with what is read of the code for it; the location is Not finished, and says so, where that is not enough. model: the most time the model of one row may take; a row that needs more is named, and the others go on (default: no limit)")
+	fs.DurationVar(&o.kindTime, "kind-time", 0, "map: the most time each question for a kind of place may take; a kind that needs more is named as not finished, and the others go on (default 2m)")
+	fs.StringVar(&o.order, "order", "", "map: what puts the places of a kind in order; for comparing orders: "+orderNames)
 	fs.StringVar(&o.tlc.java, "tlc-java", "", "prove, of a row about locks or of models: the absolute path of the program java, which runs TLC (21 is what its tests run with)")
 	fs.StringVar(&o.tlc.jar, "tlc-jar", "", "prove, of a row about locks or of models: the absolute path of TLC, tla2tools.jar (2.19 is what its tests run with)")
-	fs.DurationVar(&o.tlc.time, "tlc-time", 0, "prove, of a row about locks or of models: the most time TLC may take for one circle of locks; where that is not enough its locks are Not finished, and of a numbered row a Gap, and say so")
+	fs.DurationVar(&o.tlc.time, "tlc-time", 0, "prove, of a row about locks or of models: the most processor time TLC may take for one circle of locks, and five times as much by the clock; where that is not enough its locks are Not finished, and of a numbered row a Gap, and say so")
 	fs.Int64Var(&o.tlc.memory, "tlc-memory", 0, "prove, of a row about locks or of models: the most bytes of memory one process of TLC may take, of -claim")
 	fs.IntVar(&o.tlc.states, "tlc-states", 0, "prove, of a row about locks or of models: the most states of one case that TLC looks at; a circle of more steps than that is not asked of it")
+	fs.Var(&o.names, "name", "of one rule whose names are of an example: OLD=NEW or OLD=NEW,NEW puts your names in the place of OLD; may be given more than once")
+	fs.BoolVar(&o.ready, "ready", false, "rules: list only those that run as they are, without names of the repository or the table of call roles")
 	if err := fs.Parse(args); err != nil {
 		return o, "", query.Refuse(query.InvalidArguments, err)
 	}
 	command := strings.Join(fs.Args(), " ")
-	if err := errors.Join(known(command), o.z3.check(command), o.tlc.check(command), placeTimeFits(command, o.placeTime), rulesFit(command)); err != nil {
+	o.typed = strings.ContainsRune(command, '{') || len(o.names) > 0
+	if err := errors.Join(known(command), o.z3.check(command), o.tlc.check(command), placeTimeFits(command, o.placeTime), kindTimeFits(command, o.kindTime), orderFits(command, o.order), rulesFit(command), namesFit(command, o.names), o.readyFits(command)); err != nil {
 		return o, "", query.Refuse(query.InvalidArguments, err)
 	}
 	if printed(command) {
@@ -212,6 +223,14 @@ func (o *options) complete() error {
 	}
 	if o.Width == 0 {
 		o.Width = runtime.NumCPU()
+	}
+	return nil
+}
+
+// readyFits refuses -ready with anything but the list of the rules.
+func (o options) readyFits(command string) error {
+	if o.ready && command != allRules {
+		return errors.New("-ready goes with rules")
 	}
 	return nil
 }

@@ -140,6 +140,8 @@ func (g *group) siteOf(f *fun, c *call, n names) *site {
 		return s
 	}
 	switch {
+	case !c.CalleeComplete && len(c.OtherModules) > 0 && len(c.Callee) > 0:
+		s.others = c.OtherModules
 	case !c.CalleeComplete:
 		s.unknown = "it may call functions that are not known: " + joined(c.CalleeGaps)
 	case (len(outside) > 0 || len(c.Callee) == 0) && c.Library != nil && len(c.Library.Gaps) > 0:

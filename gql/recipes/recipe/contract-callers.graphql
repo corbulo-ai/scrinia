@@ -1,7 +1,10 @@
 # Solidity: who may call each function that changes state, and what does it write?
 # words: solidity contract access control owner role onlyowner permission admin modifier inherited
+# next: put the directory of the contracts in: functions(entry: Exported, …, in: "contracts/"), without the tests. `assembly` makes it slow: on a whole repository it can take minutes. Without that line it takes seconds.
 # read: "no test found" with complete true: no test of the caller. NotRead is never that.
+# read: `assembly` Holds: it writes storage in assembly (`sstore`, `tstore`), its own or a library's, at the places of `witness`. That is no write of a field, so `ops` does not have it.
 # read: `inherited` are the functions a library's contract gives it: they can be called too.
-{ functions(entry: Exported, language: "Solidity", stateEffect: [Mutating, Payable]) { total inheritedTotal complete gaps { reason place read }
-    rows(first: 1000) { name place callerTests { complete neverReturns text missing } ops(op: [FieldWrite, ElemWrite]) { rows { place access { path } } } }
+{ functions(entry: Exported, stateEffect: [Mutating, Payable]) { total inheritedTotal complete gaps { reason place read }
+    rows(first: 1000) { name place callerTests { complete neverReturns text missing } ops(op: [FieldWrite, ElemWrite]) { rows { place access { path } } }
+      assembly: then(callee: ["yul.sstore", "yul.tstore"], match: EndsWith, claim: SomePath, assume: [OutsideReturns]) { result witness } }
     inherited { name contract base callerTests { complete text } writes { complete rows { text } } } } }

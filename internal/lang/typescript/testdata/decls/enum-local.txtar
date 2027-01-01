@@ -17,7 +17,7 @@ export function f(k: number): number {
 -- want decls a.ts --
 file a.ts package a.ts class Source cond - dialect 1
 d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
-d1 Callable.Function f : func(float64) float64 [Exported HasBody] (Syntax, Exact)
+d1 Callable.Function f : func(float64) float64 [Exported HasBody UnimportedExport] (Syntax, Exact)
 d2 Param.Positional k : float64 parent d1 order 0 (Syntax, Exact)
 d3 Result.Unnamed _ : float64 parent d1 order 0 (Syntax, Exact)
 d4 TypeDecl.Enum M parent d1 (Syntax, Exact)

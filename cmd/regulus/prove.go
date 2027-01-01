@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime/debug"
+	"runtime/metrics"
 	"slices"
 	"strings"
 	"sync"
@@ -76,6 +77,9 @@ func placeTimeFits(command string, most time.Duration) error {
 	case models && most < time.Millisecond:
 		return fmt.Errorf("prove needs -place-time, what one place may take: %v", most)
 	case !models && most != 0:
+		if _, makes := modelsAsked(command); makes && most > 0 {
+			return nil
+		}
 		return errors.New("-place-time goes with prove of a kind of the map or of a document")
 	}
 	return nil
@@ -106,13 +110,24 @@ func proverOf(o options, pin *held.Pin, row, scratch string, slow *slowest) (*ca
 	large := smt.Engine{Path: o.z3.path, Time: o.z3.time, Memory: o.z3.memory}
 	small := large
 	small.Memory = share
-	prover := function.Prover{Asker: asker(proveCommand, pin, readcmd.NewRoom(pin.ClaimLeft), time.Now), Engine: small, Large: large, Cost: cost, Room: share,
-		Alone: alone, Watch: slow.watch, Time: o.placeTime}
+	prover := function.Prover{Asker: o.asker(proveCommand, pin), Engine: small, Large: large, Cost: cost, Room: share,
+		Alone: alone, Full: func() bool { return usedUp(debug.SetMemoryLimit(-1))() }, Watch: slow.watch, Time: o.placeTime}
 	if ofModels(row) && o.tlc != (circles{}) {
 		told := &circlesTold{now: time.Now}
 		prover.Waits = component.Waits{Engine: o.tlc.engine(scratch), States: o.tlc.states, Watch: told.watch}.Check
 	}
 	return lim, prover, nil
+}
+
+// usedUp says whether the objects of this program take more than seven eighths of limit, by the runtime's own count. That holds what is no
+// longer used until the collector comes to it, which it does more and more often as the limit comes near: what is still above is in use. The
+// last eighth is for what the runtime needs beside the objects: on a large program the process took a sixth more than they do.
+func usedUp(limit int64) func() bool {
+	return func() bool {
+		sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+		metrics.Read(sample)
+		return sample[0].Value.Uint64() > uint64(limit-limit/8)
+	}
 }
 
 // toldPanic says where a panic of one place, which is its error, was raised: that tells whoever reads it which code to open.

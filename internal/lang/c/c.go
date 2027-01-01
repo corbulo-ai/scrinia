@@ -33,8 +33,8 @@ func (Dialect) Driver(tc clang.Toolchain) string { return tc.CC }
 // dialect and not ISO C11: -std=c11 hides the POSIX and GNU declarations of the system headers (sigset_t and
 // pthread_rwlock_t are errors under it), and gcc and clang both default to a GNU dialect, so a project that states
 // no standard is written against one. C11 and not later: C17 changes no language rule, and the pinned clang reads
-// C23 only in part.
-func (Dialect) Flags() []string { return []string{"-x", "c", "-std=gnu11"} }
+// C23 only in part. No spell checking: clang would read a name nothing declares as a near one that something does.
+func (Dialect) Flags() []string { return []string{"-x", "c", "-std=gnu11", "-fno-spell-checking"} }
 
 // Standard is the flag for a CMAKE_C_STANDARD value, in the GNU dialect (Flags says why).
 func (Dialect) Standard(vars map[string]string) string {
@@ -127,7 +127,7 @@ func Rows() []cfamily.Row {
 		{Class: "CompoundAssignOperator", Expr: binary},
 		{Class: "UnaryOperator", Expr: unary},
 		{Class: "ArraySubscriptExpr", Expr: func(c *cfamily.Ctx, n *cfamily.Node) *ctree.Expr {
-			return &ctree.Expr{Kind: ctree.ExprIndex, Site: cfamily.Site(n), Type: c.Type(n.T), X: c.Expr(n.N[0]), Y: c.Expr(n.N[1]),
+			return &ctree.Expr{Kind: ctree.ExprIndex, Site: cfamily.Site(n), Type: c.Type(n.T), X: indexed(c, n.N[0]), Y: c.Expr(n.N[1]),
 				Panics: c.MayFail(model.PanicIndexRange)}
 		}},
 		{Class: "MemberExpr", Expr: member},
@@ -286,7 +286,13 @@ func unary(c *cfamily.Ctx, n *cfamily.Node) *ctree.Expr {
 		case ctree.ExprFuncRef: // &f: the function's address is the function as a value
 			return p
 		case ctree.ExprLocal, ctree.ExprGlobal, ctree.ExprField, ctree.ExprIndex:
+			if p.Kind == ctree.ExprLocal && buffer(x.T) { // where a buffer is is where its first element is (storage)
+				p.Type = ctree.PointerTo(c.Type(x.T.Elem))
+				return p
+			}
 			return &ctree.Expr{Kind: ctree.ExprAddr, Site: at, Type: c.Type(n.T), X: p}
+		case ctree.ExprOpaque: // the address of what is not known
+			return &ctree.Expr{Kind: ctree.ExprOpaque, Site: at, Row: p.Row, Reason: p.Reason, Type: c.Type(n.T), Args: []*ctree.Expr{p}}
 		case ctree.ExprRecord, ctree.ExprCollection:
 			// a compound literal is an object of its own (C11 6.5.2.5): the address of the one it makes
 			return &ctree.Expr{Kind: ctree.ExprTemp, Site: at, Type: c.Type(n.T), X: p}

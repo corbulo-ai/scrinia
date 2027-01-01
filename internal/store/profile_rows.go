@@ -19,6 +19,8 @@ type ProfileRows struct {
 	OmittedParameter    []model.OmittedParameter
 	WithoutResult       []model.WithoutResult
 	CharacterWidth      []model.CharacterWidth
+	VariableAddress     []model.VariableAddress
+	Subtypes            []model.Subtypes
 }
 
 // add appends p as the next row.
@@ -29,7 +31,8 @@ func (r *ProfileRows) add(p model.Profile) {
 	r.OperatorRunsCode, r.Turns = append(r.OperatorRunsCode, p.OperatorRunsCode), append(r.Turns, p.Turns)
 	r.Release, r.Aliasing = append(r.Release, p.Release), append(r.Aliasing, p.Aliasing)
 	r.OmittedParameter, r.WithoutResult = append(r.OmittedParameter, p.OmittedParameter), append(r.WithoutResult, p.WithoutResult)
-	r.CharacterWidth = append(r.CharacterWidth, p.CharacterWidth)
+	r.CharacterWidth, r.VariableAddress = append(r.CharacterWidth, p.CharacterWidth), append(r.VariableAddress, p.VariableAddress)
+	r.Subtypes = append(r.Subtypes, p.Subtypes)
 }
 
 // Recorded reports whether the table of n rows holds a profile for each: false in a generation written before
@@ -77,6 +80,12 @@ func (r *ProfileRows) At(i int) model.Profile {
 	}
 	if i < len(r.CharacterWidth) {
 		p.CharacterWidth = r.CharacterWidth[i]
+	}
+	if i < len(r.VariableAddress) {
+		p.VariableAddress = r.VariableAddress[i]
+	}
+	if i < len(r.Subtypes) {
+		p.Subtypes = r.Subtypes[i]
 	}
 	return p
 }

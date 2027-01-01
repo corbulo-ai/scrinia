@@ -18,6 +18,23 @@ type RuleFile struct {
 	Kind   RuleKind `json:"kind"`
 	// Document is the whole file: its first lines are comments of GraphQL.
 	Document string `json:"-"`
+	// Names says which names of the document are of an example, and what they stand for there: a repository has to put its own in. "" where
+	// the rule runs as it is.
+	Names string `json:"names,omitempty"`
+	// CallRoles is whether the document asks what the calls of libraries are to security, of which a graph needs a table.
+	CallRoles bool `json:"callRoles,omitempty"`
+}
+
+// Needs are what a run of the rule needs first; none: it runs as it is.
+func (r RuleFile) Needs() []string {
+	var out []string
+	if r.Names != "" {
+		out = append(out, "names")
+	}
+	if r.CallRoles {
+		out = append(out, "call roles")
+	}
+	return out
 }
 
 // RuleKind says what answers a rule.
@@ -113,7 +130,8 @@ func mapRules(kinds *kindSet, files []RuleFile) ([]MapRule, error) {
 	return out, nil
 }
 
-// parseRuleFile reads the first two lines, "# rule <number>: <text>" and "# kind: <kind>"; after the kind may stand why it is that.
+// parseRuleFile reads the first two lines, "# rule <number>: <text>" and "# kind: <kind>"; after the kind may stand why it is that. Of the
+// others it reads "# names:", which begins with "none" where the rule needs none of the repository's.
 func parseRuleFile(text string) (RuleFile, error) {
 	r := RuleFile{Document: text}
 	first, rest, _ := strings.Cut(text, "\n")
@@ -131,6 +149,18 @@ func parseRuleFile(text string) (RuleFile, error) {
 	}
 	if r.Kind != ByProof && r.Kind != ByGraph {
 		return RuleFile{}, fmt.Errorf("the second line is %q, want \"# kind: %s\" or \"# kind: %s\"", second, ByProof, ByGraph)
+	}
+	header, isNames := "", false
+	for line := range strings.Lines(text) {
+		note, isNote := strings.CutPrefix(line, "#")
+		if !isNote {
+			r.CallRoles = r.CallRoles || strings.Contains(line, "callRole:") || strings.Contains(line, "callRoles")
+		} else if says, is := strings.CutPrefix(note, " names:"); is {
+			header, isNames = strings.TrimSpace(says), true
+		}
+	}
+	if isNames && header != "none" && !strings.HasPrefix(header, "none ") && !strings.HasPrefix(header, "none;") {
+		r.Names = header
 	}
 	return r, nil
 }

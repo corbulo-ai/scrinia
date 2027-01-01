@@ -30,5 +30,9 @@ func (Dialect) Profile() model.Profile {
 		// [basic.lval] ¶11: an object is reached through any number of pointers and references (the rule limits the
 		// types it is read through, never how many names reach it)
 		Aliasing: model.AliasingFree,
+		// [expr.unary.op]: the unary & operator gives a pointer to its operand; [dcl.ref]: a reference names the variable
+		VariableAddress: model.VariableAddressTaken,
+		// [class.derived]: a class derives from those it names as its bases
+		Subtypes: model.SubtypesDeclared,
 	}
 }

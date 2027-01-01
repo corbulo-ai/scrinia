@@ -38,8 +38,8 @@ public class Main { // MAP function <init> behind
         }
     }
 
-    @PostMapping("/finish") // MAP built-text finish; function finish
-    public byte[] finish(@RequestBody String id) throws Exception { // MISSED route finish; signature finish; service-call finish; file finish; text-test finish
+    @PostMapping("/finish") // MAP route /finish; built-text finish; file finish; function finish
+    public byte[] finish(@RequestBody String id) throws Exception { // MISSED signature finish; service-call finish; text-test finish
         if (id.startsWith("..") || !MessageDigest.isEqual(id.getBytes(), token().getBytes())) {
             return null;
         }
@@ -52,8 +52,8 @@ public class Main { // MAP function <init> behind
         }
     }
 
-    @Scheduled(fixedRate = 1000) // MAP function tidy behind
-    public void tidy() { // MISSED job tidy
+    @Scheduled(fixedRate = 1000) // MAP job tidy; function tidy behind
+    public void tidy() {
         hit();
     }
 

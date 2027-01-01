@@ -45,6 +45,8 @@ const (
 	rowMonitor
 	rowClassLiteral
 	rowLibraryRecord
+	rowCheck
+	rowAnnotations
 )
 
 var contextRows = []translate.Row{
@@ -52,6 +54,7 @@ var contextRows = []translate.Row{
 		Status: translate.StatusNotModeled, Reason: model.ReasonMissingDependency},
 	{No: rowGenerated, Name: "member · one an annotation processor would generate (it does not run)",
 		Status: translate.StatusNotModeled, Reason: model.ReasonUnsupportedConstruct},
+	{No: rowAnnotations, Name: "annotations · what a framework registers by them, stated as calls no one makes", Status: translate.StatusModeled},
 	{No: rowInitBlock, Name: "class · its static initialisers and static field initialisers, in source order", Status: translate.StatusModeled},
 	{No: rowImplicitMember, Name: "member · declared by the language (a default constructor, a record's accessors)", Status: translate.StatusModeled},
 	{No: rowLocalClassCapture, Name: "local or anonymous class · a local of the enclosing method its body names",
@@ -65,6 +68,8 @@ var contextRows = []translate.Row{
 		Reason: model.ReasonUnsupportedConstruct},
 	{No: rowLibraryRecord, Name: "record pattern · a library record's component, whose accessor the index does not hold",
 		Status: translate.StatusNotModeled, Reason: model.ReasonUnsupportedConstruct},
+	{No: rowCheck, Name: "call · of a library's check (checkArgument, requireNonNull), which throws where its argument does not hold",
+		Status: translate.StatusModeled},
 }
 
 // table is the construct table: one row per JDK 21 tree kind, numbered by its line, then the context rows.

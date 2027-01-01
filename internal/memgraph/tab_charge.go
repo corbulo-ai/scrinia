@@ -65,6 +65,8 @@ func tabTables(r *run) int64 {
 	// each entry's callers: a list each, its callers at the most 5/4 of its length once it grows (append)
 	n += int64(len(r.inc))*16 + r.incoming*capacity.SizeOf[incoming]()*5/4
 	n += int64(len(r.summary)) * 16 // a summary's pops: most hold one or two
+	n += capacity.MapBytes(len(r.told.at), capacity.SlotOf[entryKey, map[uint32]*toldCall]())
+	n += r.memo.bytes()
 	if cc := r.cc; cc != nil {
 		n += adjBytes(&cc.adj) + capacity.MapBytes(len(cc.at), capacity.SlotOf[[2]uint32, []uint32]()) + capacity.MapBytes(len(cc.lib), capacity.SlotOf[[2]uint32, []uint32]()) +
 			capacity.MapBytes(len(cc.brk), capacity.SlotOf[[2]uint32, []ResBreak]()) + listsBytes(len(cc.at)+len(cc.lib), len(cc.adj.To))

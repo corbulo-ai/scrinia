@@ -89,6 +89,9 @@ func (r Rule) notFollowed() string {
 		arguments map[string]any
 		also      []string
 	}{{"", r.Arguments, []string{argClaim, argSame, argBefore, argAssume}}, {argBefore + ".", asMap(r.Arguments[argBefore]), []string{argSame}}} {
+		if in.arguments[argSame] == "Lock" { // it means a field, and the object of a model is one object
+			return in.of + argSame + ": Lock"
+		}
 		for _, name := range slices.Sorted(maps.Keys(in.arguments)) {
 			if in.arguments[name] != nil && !slices.Contains(namedAs, name) && !slices.Contains(in.also, name) {
 				return in.of + name

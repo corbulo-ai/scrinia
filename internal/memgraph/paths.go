@@ -74,15 +74,6 @@ func (gr *Graph) pathAnswer(ctx context.Context, res *Result, s *query.Section, 
 	if err != nil {
 		return nil, err
 	}
-	premise := gr.premise(res)
-	mk, _, err := gr.maskOf(s)
-	if err != nil {
-		return nil, err
-	}
-	clean, ran, err := gr.cleanEnds(ctx, res, s, mk, end, premise)
-	if err != nil {
-		return nil, err
-	}
 	groups := map[string][]string{}
 	for _, nd := range out.Nodes {
 		if nd.Kind != query.NodeGroup {
@@ -94,11 +85,39 @@ func (gr *Graph) pathAnswer(ctx context.Context, res *Result, s *query.Section, 
 			}
 		}
 	}
-	v, err := query.Decide(d.Claim, s, groups, clean, premise)
+	v, err := gr.judged(ctx, res, s, out, end, groups, d.Assume)
 	if err != nil {
 		return nil, err
 	}
-	v.Assumed = gr.assumedAt(res, s)
+	if d.IfReturns && v.Outcome == query.Unresolved && !slices.Contains(d.Assume, query.AssumeCallsReturn) {
+		sure, err := gr.judged(ctx, res, s, out, end, groups, append(slices.Clone(d.Assume), query.AssumeCallsReturn))
+		if err != nil {
+			return nil, err
+		}
+		if sure.Outcome != query.Unresolved {
+			v.IfReturns = sure
+		}
+	}
+	out.Verdict = v
+	return out, nil
+}
+
+// judged is the verdict of path question res, whose answer s and its trajectories out are, by groups of their end nodes, under the assumptions assume.
+func (gr *Graph) judged(ctx context.Context, res *Result, s, out *query.Section, end string, groups map[string][]string, assume []query.Assumption) (*query.Verdict, error) {
+	premise := gr.premise(res, assume)
+	mk, _, err := gr.maskOf(s)
+	if err != nil {
+		return nil, err
+	}
+	clean, ran, err := gr.cleanEnds(ctx, res, s, mk, end, gr.passed(res, assume))
+	if err != nil {
+		return nil, err
+	}
+	v, err := gr.decide(res.Desc.Claim, s, groups, clean, premise, assume)
+	if err != nil {
+		return nil, err
+	}
+	v.Assumed = gr.assumedAt(res, s, assume, len(clean) > 0)
 	if len(clean) == 0 {
 		ran = res // no path decided it alone: a witness's way is the question's own
 	}
@@ -114,8 +133,29 @@ func (gr *Graph) pathAnswer(ctx context.Context, res *Result, s *query.Section, 
 		}
 		v.Assumed = slices.DeleteFunc(v.Assumed, func(a query.AssumedAt) bool { return a.Kind != query.AssumedStart && !on[a.At] })
 	}
-	out.Verdict = &v
-	return out, nil
+	return &v, nil
+}
+
+// decide is query.Decide, and where that leaves the claim open what the whole answer says of it (query.Whole).
+func (gr *Graph) decide(c query.Claim, s *query.Section, groups map[string][]string, clean []string, premise func(query.Break) bool, assume []query.Assumption) (query.Verdict, error) {
+	v, err := query.Decide(c, s, groups, clean, premise)
+	if err != nil || v.Outcome != query.Unresolved {
+		return v, err
+	}
+	outcome, modules, err := query.Whole(c, s, premise, outsideReturns(assume))
+	switch {
+	case err != nil || outcome == "":
+		return v, err
+	case len(modules) > 0:
+		v.Here, v.OtherModules = outcome, modules
+		return v, nil
+	}
+	return query.Decide(c, s, groups, clean, func(query.Break) bool { return true })
+}
+
+// outsideReturns reports whether the asker takes calls into code outside to return.
+func outsideReturns(assume []query.Assumption) bool {
+	return slices.Contains(assume, query.AssumeOutsideReturns) || slices.Contains(assume, query.AssumeCallsReturn)
 }
 
 // witnessWay is the way run ran took to the end of the first of witness, trajectory groups of path answer out
@@ -355,7 +395,7 @@ func (gr *Graph) cohortGroups(s *query.Section, by string, sigs map[string]map[s
 	}
 	broken := make([]bool, len(s.Nodes))
 	for _, b := range s.Breaks {
-		if i, ok := ix[b.At]; ok {
+		if i, ok := ix[b.At]; ok && !b.Said {
 			broken[i] = true
 		}
 	}
@@ -418,12 +458,22 @@ func (gr *Graph) cohortGroups(s *query.Section, by string, sigs map[string]map[s
 // open dispatch at such a start (query.StartAssumed), an assumption always listed (assumedAt); and, when the asker
 // assumes it (AssumeOutsideReturns), an outside-only call anywhere. Any other break at a start is on the paths (an
 // open dispatch's known candidates run after the start, where cflow enters them).
-func (gr *Graph) premise(res *Result) func(query.Break) bool {
+func (gr *Graph) premise(res *Result, assume []query.Assumption) func(query.Break) bool {
 	starts := gr.callStarts(res)
-	assumed := slices.Contains(res.Desc.Assume, query.AssumeOutsideReturns)
+	assumed := slices.Contains(assume, query.AssumeOutsideReturns) || slices.Contains(assume, query.AssumeCallsReturn)
 	return func(b query.Break) bool {
 		return query.Premise(starts, b) || query.StartAssumed(starts, b) || assumed && query.OutsideOnly(b)
 	}
+}
+
+// passed is premise for the one path that decides the claim: under AssumeCallsReturn a path to a target goes on after a call whose callee is
+// not known too. That no path reaches one is never decided so, as such a call may run the target.
+func (gr *Graph) passed(res *Result, assume []query.Assumption) func(query.Break) bool {
+	premise := gr.premise(res, assume)
+	if res.Desc.Claim == query.ClaimEveryPath || !slices.Contains(assume, query.AssumeCallsReturn) {
+		return premise
+	}
+	return func(b query.Break) bool { return premise(b) || query.OwnCall(b) }
 }
 
 // callStarts are the node ids of question res's starts that are calls.
@@ -439,17 +489,23 @@ func (gr *Graph) callStarts(res *Result) []string {
 
 // assumedAt are the assumptions answer s's breaks were read as premises by, sorted by node: each outside-only open
 // dispatch at a call start (AssumedStart), and, when question res states AssumeOutsideReturns, each other outside-only
-// call. The verdict lists them.
-func (gr *Graph) assumedAt(res *Result, s *query.Section) []query.AssumedAt {
+// call; with AssumeCallsReturn, where one path decided it (one), each other call whose callee is not known too. The verdict lists them.
+func (gr *Graph) assumedAt(res *Result, s *query.Section, assume []query.Assumption, one bool) []query.AssumedAt {
 	starts := gr.callStarts(res)
-	stated := slices.Contains(res.Desc.Assume, query.AssumeOutsideReturns)
+	returns := slices.Contains(assume, query.AssumeCallsReturn)
+	stated := returns || slices.Contains(assume, query.AssumeOutsideReturns)
+	kind := query.AssumeOutsideReturns
+	if returns {
+		kind = query.AssumeCallsReturn
+	}
+	returns = returns && one && res.Desc.Claim != query.ClaimEveryPath
 	var out []query.AssumedAt
 	for _, b := range s.Breaks {
 		switch {
 		case query.StartAssumed(starts, b):
 			out = append(out, query.AssumedAt{At: b.At, Kind: query.AssumedStart})
-		case stated && query.OutsideOnly(b) && !query.Premise(starts, b):
-			out = append(out, query.AssumedAt{At: b.At, Kind: query.AssumeOutsideReturns})
+		case (stated && (query.OutsideOnly(b) || b.RestOutside && !b.Followed) || returns && query.OwnCall(b)) && !query.Premise(starts, b):
+			out = append(out, query.AssumedAt{At: b.At, Kind: kind})
 		}
 	}
 	slices.SortFunc(out, func(x, y query.AssumedAt) int {

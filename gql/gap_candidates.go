@@ -40,9 +40,20 @@ type nextNode struct {
 // gapField answers field name of gap o; false: it is none of a gap's own.
 func (e *Engine) gapField(o *obj, name string) (resolver, bool) {
 	if o.typ != "Gap" {
+		if name == onlyOtherModules && o.page != nil {
+			return func(ctx context.Context, _ call) (any, error) {
+				only, err := e.otherModules(ctx, o)
+				return namesOrNil(only), err
+			}, true
+		}
+		if name == onlyOtherModules { // a list made by hand states no more than its gaps do
+			return func(context.Context, call) (any, error) { return nil, nil }, true
+		}
 		return nil, false
 	}
 	switch name {
+	case onlyOtherModules:
+		return func(context.Context, call) (any, error) { return namesOrNil(otherModulesOf([]*obj{o})), nil }, true
 	case "candidates":
 		return func(ctx context.Context, _ call) (any, error) { return e.gapCandidates(ctx, o.gap) }, true
 	case "path":

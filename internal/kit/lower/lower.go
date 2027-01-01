@@ -346,8 +346,16 @@ func (l *lowerer) stmt(s *ctree.Stmt) {
 				ins = append(ins, v)
 			}
 		}
-		l.b.OpaqueStmt(translate.OpaqueSpec{Row: l.opaqueRow(s.Row), Kind: model.OpaqueRegion, Reason: s.Reason,
-			Open: model.LayerControl | model.LayerValue | model.LayerCall, Site: l.site(s.Site), Sym: model.NoSym}, syn, ins...)
+		open := s.Open
+		if open == 0 {
+			open = model.LayerControl | model.LayerValue | model.LayerCall
+		}
+		kind := model.OpaqueRegion
+		if s.Hides {
+			kind = model.OpaqueSyntaxGap
+		}
+		l.b.OpaqueStmt(translate.OpaqueSpec{Row: l.opaqueRow(s.Row), Kind: kind, Reason: s.Reason,
+			Open: open, Site: l.site(s.Site), Sym: model.NoSym}, syn, ins...)
 	default:
 		l.fail("statement kind %d has no lowering", s.Kind)
 	}

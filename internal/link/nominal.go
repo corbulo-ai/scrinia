@@ -60,16 +60,19 @@ func paramsKey(tab *tables, fr *model.FileFragment, t model.TypeIx) model.KeyHas
 	return digest(parts...)
 }
 
-// nominalTypeKey records type key tkey (the unit's type surface's, what derive across names a creation of the type
-// by) on nominal type class's completeness row nominalRelations wrote, when the type has instances of its own (no
-// interface, no abstract type: noBody 0): the implementer a nominal node's candidate run by the type's instances
-// is for (DispatchCandidates.Recv), which a call narrowed to the types its receiver is made as selects by.
-func (l *linker) nominalTypeKey(class, tkey model.KeyHash) {
+// nominalRows are the completeness rows nominalRelations wrote of types that have instances of their own (no interface, no
+// abstract type: noBody 0), by type. The row's tkey is the key of the type in the unit's type surface, what derive across
+// names a creation of the type by: the implementer a nominal node's candidate run by the type's instances is for
+// (DispatchCandidates.Recv), which a call narrowed to the types its receiver is made as selects by. A type the surface
+// lists has no other row to come: hierarchy writes none for a nominal type.
+func (l *linker) nominalRows() map[model.KeyHash][]int {
+	out := map[model.KeyHash][]int{}
 	for i := range l.hier {
-		if r := &l.hier[i]; r.kind == model.HierarchyContract && r.key == class && r.noBody == 0 {
-			r.tkey = tkey
+		if r := &l.hier[i]; r.kind == model.HierarchyContract && r.noBody == 0 {
+			out[r.key] = append(out[r.key], i)
 		}
 	}
+	return out
 }
 
 // nominalRelations writes the hierarchy rows of file fr's nominal declarations: per nominal type its completeness
@@ -111,7 +114,7 @@ func (l *linker) nominalRelations(fr *model.FileFragment) {
 			if l.unnameableOutside(fr, tab, d.Type[di]) {
 				sealed[d.Parent[di]] = true
 			}
-		case model.BaseInvalid, model.BaseImplements, model.BaseDefines:
+		case model.BaseInvalid, model.BaseImplements, model.BaseDefines, model.BasePrepends:
 		}
 	}
 	impl := map[model.DeclIx]bool{}             // the base rows that are implementations of a nominal type
@@ -130,6 +133,9 @@ func (l *linker) nominalRelations(fr *model.FileFragment) {
 			if model.TypeDeclKind(d.Sub[di]) == model.TypeDeclInterface || d.Flags[di]&model.DeclAbstract != 0 {
 				r.noBody = 1
 			}
+			if d.Flags[di]&model.DeclMixesIn != 0 {
+				r.order = 1
+			}
 			l.hier = append(l.hier, r)
 		case k == model.DeclBase && nominal(d.Parent[di]) && model.BaseKind(d.Sub[di]) == model.BaseRequires:
 			// a bound on implementers, no inheritance: no linearisation row (sealing is read above)
@@ -139,7 +145,13 @@ func (l *linker) nominalRelations(fr *model.FileFragment) {
 			if model.BaseKind(d.Sub[di]) == model.BaseImplements {
 				order += extends[p]
 			}
+			from := len(l.hier)
 			l.nominalBase(fr, tab, d.Key[p], d.Type[di], d.Site[di], order, d.Prov[di])
+			if model.BaseKind(d.Sub[di]) == model.BasePrepends {
+				for i := range l.hier[from:] {
+					l.hier[from+i].kind = model.HierarchyBefore
+				}
+			}
 			if typed[p] {
 				l.closureSub(fr, tab, d.Key[p], d.Type[di])
 			}

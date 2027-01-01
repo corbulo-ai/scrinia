@@ -15,9 +15,10 @@ import (
 )
 
 // EmitInputs are the tree kinds and the release javac is run with (javaemit.Batch): part of each file's emit record
-// key (front.Dependent).
+// key (front.Dependent), and which libraries javac has on its class path.
 func (l *Language) EmitInputs() []byte {
-	return []byte("release " + Release + "\n" + strings.Join(l.t.kinds, ","))
+	_, libs := l.classPath()
+	return append([]byte("release "+Release+"\n"+strings.Join(l.t.kinds, ",")+"\n"), libs...)
 }
 
 // EmitDeps is what a file's javac document reads of the rest of the unit (front.Dependent): javac reads the source

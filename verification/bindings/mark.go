@@ -168,6 +168,7 @@ func (m *Made) Add(more *Made) {
 
 // rule begins the chain with the function that the row is in, or is. It says why where there can be no model.
 func (c *chain) rule(ctx context.Context, r Rule, a Asked) (without string, err error) {
+	ctx = c.onlyHere.in(ctx)
 	in := functionOf(a.In)
 	if a.Row.Type == aFunction {
 		in = functionOf(a.Row)
@@ -678,16 +679,23 @@ func (j *joiner) rule(lacking []int) error {
 		}
 	}
 	k.RestsOn = append(append(slices.Clone(j.mark.rests), OnlyRaised), j.libraries()...)
+	if of := j.onlyHere.all(); len(of) > 0 {
+		k.RestsOn = append(k.RestsOn, noOther(of)...)
+	}
 	j.out.Checks = append(j.out.Checks, k)
 	return nil
 }
 
 // libraries says of the calls in the functions of the chain that run code of libraries alone what is taken for true of them.
 func (j *joiner) libraries() (rests []string) {
-	calls, unseen := map[string]int{}, map[string]int{}
+	calls, unseen, none := map[string]int{}, map[string]int{}, map[string]int{}
 	for _, p := range j.parts {
 		for at, call := range p.calls {
 			is, name := p.oneOf[at], ""
+			if is != nil && is.none != "" {
+				none[is.none]++
+				continue
+			}
 			switch why, _ := j.hidden(p, call); {
 			case slices.Contains(call.inside, true) || why != (because{}) || !call.whole && (is == nil || is.any || len(is.may) > 0 || is.name == ""):
 				continue
@@ -701,6 +709,9 @@ func (j *joiner) libraries() (rests []string) {
 				unseen[name]++
 			}
 		}
+	}
+	for _, why := range slices.Sorted(maps.Keys(none)) {
+		rests = append(rests, timesEach(map[string]int{why: none[why]}))
 	}
 	if len(calls) > 0 {
 		rests = append(rests, "a library runs no function of the application but those that it is handed: "+timesEach(calls))
@@ -746,7 +757,7 @@ type ofType struct {
 }
 
 func (c *Code) methodsOf(ctx context.Context, ask Ask, name string) (ofType, error) {
-	return made(ctx, c, c.methods, name, func() (ofType, error) {
+	return made(ctx, c, c.methods, name, func(ctx context.Context) (ofType, error) {
 		var data struct {
 			Types list[struct {
 				Place     string `json:"place"`

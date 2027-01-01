@@ -11,6 +11,10 @@ import (
 // key is a dynamic member; a method is its closure value; a getter or setter defines that half of an accessor
 // member (objectAccessor: its closure written to the half's own identity, never to the data member); a spread
 // copies the members of its operand; a pair named __proto__ sets the object's prototype, which is not modeled.
+//
+// Where the code around the literal expects a type the repository declares (expected), a member is one of that type:
+// const s: Store = { take() {…} } implements Store's take. It is written to that type's member (Typed, Open: the run time
+// checks no type); the literal's own name of it is written too where the code can read it by that (ownNamed).
 func (f *fn) object(n nid) model.ValIx {
 	s := f.s
 	f.kindRow(n)
@@ -23,6 +27,7 @@ func (f *fn) object(n nid) model.ValIx {
 		}
 		return f.tb.Sym(translate.SymSpec{Kind: model.SymField, Pkg: f.m.path, Recv: owner, Name: key})
 	}
+	own := f.ownNamed(n) // the binding holding it has no type but the literal's, so its members are read by the literal's names
 	write := func(at nid, key nid, v model.ValIx, p model.Provenance) {
 		if s.k(key) == "computed_property_name" {
 			f.kindRow(key)
@@ -30,7 +35,14 @@ func (f *fn) object(n nid) model.ValIx {
 			f.b.Ops().ElemWrite(f.stmtHead(at, syntaxExact), model.StoreMember, o, k, v)
 			return
 		}
-		f.b.Ops().FieldWrite(f.stmtHead(at, p), model.AssignReference, o, field(propertyName(s, key)), v)
+		name := propertyName(s, key)
+		m, declared := f.expectedMemberSym(n, name)
+		if !declared || own {
+			f.b.Ops().FieldWrite(f.stmtHead(at, p), model.AssignReference, o, field(name), v)
+		}
+		if declared {
+			f.b.Ops().FieldWrite(f.stmtHead(at, typedOpen), model.AssignReference, o, f.tb.Sym(m), v)
+		}
 	}
 	for _, m := range s.children(n) {
 		switch s.k(m) {
@@ -46,6 +58,7 @@ func (f *fn) object(n nid) model.ValIx {
 			}
 			f.kindRow(key)
 			v := f.expr(s.child(m, "value"))
+			f.keep(s.child(m, "value"), v)
 			if propertyName(s, key) == "__proto__" { // no member: it sets the object's prototype (ECMA-262 B.3.1)
 				f.opaqueStmt(rPair, model.ReasonUnsupportedConstruct, m, o, v)
 				continue
@@ -53,7 +66,9 @@ func (f *fn) object(n nid) model.ValIx {
 			write(m, key, v, syntaxExact)
 		case "shorthand_property_identifier":
 			f.kindRow(m)
-			write(m, m, f.ident(m), syntaxExact)
+			v := f.ident(m)
+			f.keep(m, v)
+			write(m, m, v, syntaxExact)
 		case "method_definition":
 			if s.tokenBefore(m, "get", "name") || s.tokenBefore(m, "set", "name") {
 				if v, half, ok := f.objectAccessor(m); ok {
@@ -79,6 +94,34 @@ func (f *fn) object(n nid) model.ValIx {
 		}
 	}
 	return o
+}
+
+// keep holds the value of a member of an object literal for a call of a database's client that reads the literal (databaseCall).
+func (f *fn) keep(e nid, v model.ValIx) {
+	if len(f.g.p.m.lib.schemas) > 0 {
+		if f.evaluated == nil {
+			f.evaluated = map[nid]model.ValIx{}
+		}
+		f.evaluated[e] = v
+	}
+}
+
+// ownNamed reports whether object literal n is held by a binding of no annotation: const s = {…} satisfies Store.
+func (f *fn) ownNamed(n nid) bool {
+	s := f.s
+	for p := s.parent[n]; ; n, p = p, s.parent[p] {
+		switch s.k(p) {
+		case "parenthesized_expression", "satisfies_expression":
+			continue
+		case "pair":
+			p = s.parent[p] // a literal inside another
+			continue
+		case "variable_declarator":
+			how, _ := annotated(s, p)
+			return how != tyNode
+		}
+		return false
+	}
 }
 
 // objectOwner is the printed owner stage 2 names an object literal's members by: the variable or exported name it

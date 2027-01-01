@@ -81,7 +81,7 @@ func subjectPart(r recipe, panics []string, tested func(map[string]any) map[stri
 	if err != nil {
 		return nil, err
 	}
-	lin.Do, lin.Args = doFrom, []int{rest}
+	lin.Do, lin.Args, lin.EachStart = doFrom, []int{rest}, true
 	p = append(p, lin)
 	// a branch's condition testing the subject: never the row itself, which uses its subject too
 	var ends []map[string]any
@@ -98,12 +98,12 @@ func subjectPart(r recipe, panics []string, tested func(map[string]any) map[stri
 	return append(p, step{Do: string(query.AskMinus), Args: []int{known, len(p) - 1}}), nil
 }
 
-// subjectLineage is the lineage of the value each start uses at operand 0, as a guard's subject reads it: the stored
+// subjectLineage is the lineage of the value that decides whether each start fails (the list indexed, the size a list is made with), as a guard's subject reads it: the stored
 // origins, through parameters into callers, not past a library call's result. What a library call returns is a value
 // of its own: a check of what the call was given (the text a list was decoded from) says nothing of its length, nor of
 // it being nil. The result itself is on the lineage, so a check of it is a guard.
 func subjectLineage(starts []string) (step, error) {
-	return queryStep(map[string]any{"ask": "follow", "extends": "library-cut-origins", "startOperand": 0}, starts, false)
+	return queryStep(map[string]any{"ask": "follow", "extends": "library-cut-origins", "startFailing": true}, starts, false)
 }
 
 // guardsCohort is the guards follow climbing through callers, ended at any of ends (target), its starts grouped by

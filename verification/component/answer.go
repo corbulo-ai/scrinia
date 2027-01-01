@@ -33,9 +33,11 @@ type (
 		ID string `json:"id"`
 	}
 	list[T any] struct {
-		Total    int  `json:"total"`
-		Complete bool `json:"complete"`
-		Rows     []T  `json:"rows"`
+		// OnlyOtherModules are named where the list lacks only what a module that imports this one may add.
+		OnlyOtherModules []string `json:"onlyOtherModules"`
+		Total            int      `json:"total"`
+		Complete         bool     `json:"complete"`
+		Rows             []T      `json:"rows"`
 	}
 	syncObject struct {
 		ID        string           `json:"id"`
@@ -104,6 +106,7 @@ type (
 		Callee         []callee  `json:"callee"`
 		CalleeComplete bool      `json:"calleeComplete"`
 		CalleeGaps     []reason  `json:"calleeGaps"`
+		OtherModules   []string  `json:"calleeOnlyOtherModules"` // the interfaces of which only another module can have more than Callee
 		Library        *library  `json:"library"`
 		Callbacks      []handed  `json:"callbacks"`
 		CallbacksOpen  *string   `json:"callbacksOpen"`
@@ -202,6 +205,20 @@ type (
 )
 
 func (l list[T]) whole() bool { return len(l.Rows) == l.Total }
+
+// known says whether all who call the function are known, and which functions that takes to be called by no other module: of one that the
+// graph takes for exported (its entries say so) others are expected to call it.
+func (c *callersOf) known() (all bool, here []string) {
+	switch {
+	case !c.Callers.whole():
+		return false, nil
+	case c.Callers.Complete:
+		return true, nil
+	case len(c.Callers.OnlyOtherModules) > 0 && !slices.Contains(c.Entry, "Exported"):
+		return true, c.Callers.OnlyOtherModules
+	}
+	return false, nil
+}
 
 // runs says whether an entry of the application may reach the function, or the graph does not know.
 func (o owner) runs() bool {

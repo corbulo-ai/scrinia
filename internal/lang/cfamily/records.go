@@ -38,6 +38,18 @@ func (r *records) read(unit string, d *Decl) {
 	r.readBy[d] = append(r.readBy[d], no)
 }
 
+// replace puts d, another reading of record declaration was, in its place: it is read by the units that read was.
+func (r *records) replace(was, d *Decl) {
+	units, ok := r.readBy[was]
+	if !ok {
+		return
+	}
+	delete(r.readBy, was)
+	r.readBy[d] = units
+	ds := r.byName[was.Self.Q]
+	ds[slices.Index(ds, was)] = d
+}
+
 // of is the record named q as translation unit unit read it: the one declaration of that name, or, where several
 // declare it, the one that unit read. It is nil for a name the repository does not declare, and for one the unit
 // read several declarations of or none: which record the name means there is not known.
@@ -143,6 +155,10 @@ func (c *Ctx) RecordInit(n *Node) *ctree.Expr {
 		if f.Name != "" {
 			named = append(named, f)
 		}
+	}
+	if (d.Unread > 0 || d.Varied) && len(named) != len(n.N)-n.Bases {
+		// this unit read other members of the record than the one that read most of it: which each value sets is not known
+		return c.NotModeled(n, 0, model.ReasonMissingDependency)
 	}
 	if n.Bases < 0 || n.Bases > len(n.N) || len(named) != len(n.N)-n.Bases {
 		c.Fail("initialiser list of %s at %d: %d values for %d bases and %d fields", n.T.Record, n.S, len(n.N), n.Bases, len(named))

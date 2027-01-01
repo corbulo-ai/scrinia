@@ -38,7 +38,7 @@ type instFrame struct {
 // call of each function on the way is a stored call, and each instance's path is a constant and its handler known.
 func (gr *Graph) wiringInstances(c uint32, f *fnInfo, i uint32) (out []wiringInst, compl model.Completeness, why model.Reason) {
 	w := &f.x.Wiring
-	prefixed := w.MethodPrefixed[i] == 1
+	prefixed, method := w.MethodPrefixed[i] == 1, w.Method[i]
 	compl = model.CompletenessExact
 	open := func(r model.Reason) {
 		if compl != model.CompletenessOpen {
@@ -73,6 +73,11 @@ func (gr *Graph) wiringInstances(c uint32, f *fnInfo, i uint32) (out []wiringIns
 		handler = gr.flowParam(f, w.HandlerOp[i], w.HandlerSlot[i])
 	}
 	walk(instFrame{callee: c, pathPos: w.PathParam[i], handler: handler})
+	for k := range out {
+		if out[k].method == model.MethodAny && method.Valid() && method != model.MethodNone {
+			out[k].method = method // the registration's own: no call gives one
+		}
+	}
 	return out, compl, why
 }
 

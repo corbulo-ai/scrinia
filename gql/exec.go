@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,6 +107,11 @@ type executor struct {
 	ofSchema bool
 	// rows counts the rows of the lists answered so far (Stats.Rows)
 	rows int
+	// left is how many of the document's own fields are still to be answered, and paused the lists among those answered
+	// that ended for them and go on with the time they leave (stopped.go)
+	left   int
+	sure   time.Duration // of the bound, for each of them
+	paused []*pageStopped
 }
 
 // hold counts n more bytes of the answer, noting when it passes its limit.
@@ -128,56 +134,63 @@ func (x *executor) object(ctx context.Context, ss ast.SelectionSet, def *ast.Def
 	if x.limit > 0 && x.schema > x.limit && x.ofSchema {
 		return nil, errSchemaPastBound
 	}
-	for _, f := range x.e.selection(ss, def) {
-		key := f.Alias
-		if key == "" {
-			key = f.Name
-		}
-		if f.Name == "__typename" {
-			res.set(key, f.Name, o.typ)
-			continue
-		}
-		at := append(append([]any{}, path...), key)
-		v, err := x.field(ctx, f, o, nested)
-		switch {
-		case err != nil:
-		case strings.HasPrefix(f.Name, "__"): // Query.__schema and Query.__type
-			v, err = x.describe(ctx, f, v, at)
-		default:
-			v, err = x.complete(ctx, f, v, at, nested, o.page != nil && f.Name == "rows")
-		}
-		if errors.Is(err, errSchemaPastBound) {
-			return nil, err // the whole of __schema or __type has no answer (describe), not the field that passed the bound
-		}
-		var pe *pageEnded
-		if errors.As(err, &pe) {
-			if perr := x.pageEnd(o.page, pe, at); perr != nil {
-				return nil, perr
-			}
-			err = nil // the page is answered: the rows shown, the rest after them
-		}
-		if err == nil {
-			switch v.(type) {
-			case *out:
-				x.hold(heldFieldBytes) // its own bytes were counted as it was built
-			default:
-				x.hold(heldFieldBytes + heldBytes(v))
-			}
-		}
+	var stopped bool // the page of o ended at the time bound
+	for _, f := range x.inOrder(o, res, x.e.selection(ss, def)) {
+		fctx, cancel := x.share(ctx, o)
+		err := x.one(fctx, f, o, res, path, nested, &stopped)
+		cancel()
 		if err != nil {
-			ge, ok := x.fieldError(ctx, err, at)
-			if !ok {
+			return nil, err
+		}
+	}
+	if o.typ == x.e.schema.Query.Name {
+		if err := x.goOn(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if stopped {
+		res.notComplete()
+	}
+	if complete, ok := o.vals["complete"].(bool); ok && !complete && o.page != nil && x.e.format == Text {
+		only, err := x.e.otherModules(ctx, o)
+		if err != nil {
+			return nil, err
+		}
+		if len(only) > 0 {
+			res.set(otherModulesUnasked, otherModulesUnasked, only)
+		}
+	}
+	// what a library call does is known of another version than the program has: said beside it, whether the document asks or not
+	if rests, ok := o.lazy["otherVersion"]; ok && o.typ == "Op" {
+		asked := func(names ...string) bool {
+			return slices.ContainsFunc(res.keys, func(k string) bool { return slices.Contains(names, res.name[k]) })
+		}
+		if asked(restsOn...) && !asked("otherVersion") {
+			v, err := rests(ctx, call{})
+			if err != nil {
 				return nil, err
 			}
-			x.errs = append(x.errs, ge)
-			v = nil
+			of := v.(*obj)
+			said := &out{typ: of.typ, name: map[string]string{}, vals: map[string]any{}}
+			for _, k := range []string{"library", "read", "has"} {
+				said.set(k, k, of.vals[k])
+			}
+			res.set("otherVersion", "otherVersion", said)
 		}
-		res.set(key, f.Name, v)
 	}
 	// a verdict that rests on an assumption (its start's outside call, or one the asker stated with then's assume)
-	// carries the calls it assumed whatever the document selects of it: an assumption is never taken silently
+	// says how many calls it assumed whatever the document selects of it: an assumption is never taken silently
 	if as, ok := o.vals["assumed"].([]*obj); ok && o.typ == "Verdict" && len(as) > 0 {
-		if _, selected := res.vals["assumed"]; !selected {
+		asked := func(name string) bool {
+			return slices.ContainsFunc(res.keys, func(k string) bool { return res.name[k] == name })
+		}
+		switch {
+		case asked("assumed"):
+		case x.e.format == JSON:
+			if !asked("assumedTotal") {
+				res.set("assumedTotal", "assumedTotal", len(as))
+			}
+		default:
 			calls := make([]*out, len(as))
 			for i, a := range as {
 				c := &out{typ: a.typ, name: map[string]string{}, vals: map[string]any{}}
@@ -186,8 +199,27 @@ func (x *executor) object(ctx context.Context, ss ast.SelectionSet, def *ast.Def
 				c.set("callee", "callee", a.vals["callee"])
 				calls[i] = c
 			}
-			res.set("assumed", "assumed", calls)
+			res.set(assumedUnasked, assumedUnasked, calls)
 		}
+	}
+	// and an open claim says what it is if the calls it names return: that is what to look at, and nobody knows to ask for it
+	if v, ok := o.vals["ifCallsReturn"].(*obj); ok && v != nil && o.typ == "Verdict" && !slices.ContainsFunc(res.keys, func(k string) bool { return res.name[k] == "ifCallsReturn" }) {
+		then := &out{typ: v.typ, name: map[string]string{}, vals: map[string]any{}}
+		then.set("result", "result", v.vals["result"])
+		var calls []*out
+		for _, a := range v.vals["calls"].([]*obj) {
+			c := &out{typ: a.typ, name: map[string]string{}, vals: map[string]any{}}
+			for _, k := range []string{"place", "callee", "source"} {
+				c.set(k, k, a.vals[k])
+			}
+			calls = append(calls, c)
+		}
+		then.set("calls", "calls", calls)
+		res.set("ifCallsReturn", "ifCallsReturn", then)
+	}
+	// so does one that only another module leaves open
+	if here, _ := o.vals["inThisRepository"].(string); here != "" && o.typ == "Verdict" {
+		res.set(hereUnasked, hereUnasked, here+" in this repository; only a type of a module that imports it could change that, one for "+mostOf(o.vals["onlyOtherModules"].([]string)))
 	}
 	if as, ok := o.vals["assumed"].([]string); ok && o.typ == "Cohort" && len(as) > 0 {
 		if _, selected := res.vals["assumed"]; !selected {
@@ -195,6 +227,67 @@ func (x *executor) object(ctx context.Context, ss ast.SelectionSet, def *ast.Def
 		}
 	}
 	return res, nil
+}
+
+// one answers field f of o into res. stopped is set where f is o's page and ended at the time bound.
+func (x *executor) one(ctx context.Context, f *ast.Field, o *obj, res *out, path []any, nested bool, stopped *bool) error {
+	key := keyOf(f)
+	if f.Name == "__typename" {
+		res.set(key, f.Name, o.typ)
+		return nil
+	}
+	at := append(append([]any{}, path...), key)
+	v, err := x.field(ctx, f, o, nested)
+	switch {
+	case err != nil:
+	case strings.HasPrefix(f.Name, "__"): // Query.__schema and Query.__type
+		v, err = x.describe(ctx, f, v, at)
+	default:
+		v, err = x.complete(ctx, f, v, at, nested, o.page != nil && f.Name == "rows")
+	}
+	if errors.Is(err, errSchemaPastBound) {
+		return err // the whole of __schema or __type has no answer (describe), not the field that passed the bound
+	}
+	var pe *pageEnded
+	var ps *pageStopped
+	switch {
+	case errors.As(err, &pe):
+		if perr := x.pageEnd(o.page, pe, at); perr != nil {
+			return perr
+		}
+		err = nil // the page is answered: the rows shown, the rest after them
+	case errors.As(err, &ps):
+		*stopped = true
+		if len(ps.rows) == 0 {
+			break // it has no row to show, and its error says so
+		}
+		ps.f, ps.at, ps.res, ps.of = f, at, res, o
+		if err = x.pageStop(ps); err != nil {
+			return err
+		}
+	}
+	if err == nil {
+		switch v.(type) {
+		case *out:
+			x.hold(heldFieldBytes) // its own bytes were counted as it was built
+		default:
+			x.hold(heldFieldBytes + heldBytes(v))
+		}
+	}
+	if err != nil {
+		if x.stopped(ctx, err) {
+			*stopped = *stopped || o.page != nil && f.Name == "rows"
+			err = x.whatWasAsked(f, o, err)
+		}
+		ge, ok := x.fieldError(ctx, err, at)
+		if !ok {
+			return err
+		}
+		x.errs = append(x.errs, ge)
+		v = nil
+	}
+	res.set(key, f.Name, v)
+	return nil
 }
 
 // fromRoot is path prefix in as the stored paths begin: they are from the checkout's root, which a reader may write as . or ./ (the
@@ -235,9 +328,21 @@ func (x *executor) field(ctx context.Context, f *ast.Field, o *obj, nested bool)
 			args["in"] = in
 		}
 	}
+	if o.typ == x.e.schema.Query.Name {
+		if err := x.e.onlyWhatIsHere(ctx, f.Name, args); err != nil {
+			return nil, err
+		}
+	}
+	if err := x.e.matchApplies(f); err != nil {
+		return nil, err
+	}
 	x.e.markNames(f, args)
 	below := func(told func(string, map[string]any)) { x.below(f, "", told) }
-	return r(ctx, call{args: args, nested: nested, explicit: len(f.Arguments) > 0, asks: asks, below: below})
+	v, err := r(ctx, call{args: args, nested: nested, explicit: len(f.Arguments) > 0, asks: asks, below: below})
+	if err != nil || o.typ != x.e.schema.Query.Name {
+		return v, err
+	}
+	return x.e.withLibraryGap(ctx, f.Name, args, v)
 }
 
 // below tells the fields the answer of field of shows and those under them (call.below), each path after under: by the fields' own names, whatever the
@@ -272,8 +377,8 @@ func (x *executor) pageEnd(p *page, pe *pageEnded, path []any) error {
 }
 
 // complete executes the sub-selection of an object or a list of objects; a row of a list is nested. A page's rows
-// (paged) reached past the answer's bound end after the rows answered, at least one (pageEnded); any other list is
-// answered whole, or not at all where it is the schema's (describe).
+// (paged) reached past the answer's bound end after the rows answered, at least one (pageEnded), and those that the time
+// bound ends keep the rows that are whole (pageRows); any other list is answered whole, or not at all where it is the schema's (describe).
 func (x *executor) complete(ctx context.Context, f *ast.Field, v any, path []any, nested, paged bool) (any, error) {
 	def := x.e.schema.Types[f.Definition.Type.Name()]
 	switch t := v.(type) {
@@ -283,6 +388,9 @@ func (x *executor) complete(ctx context.Context, f *ast.Field, v any, path []any
 		}
 		return x.object(ctx, f.SelectionSet, def, t, path, nested)
 	case []*obj:
+		if paged && x.bound > 0 {
+			return x.pageRows(ctx, f, def, t, nil, path)
+		}
 		rows := make([]*out, 0, len(t))
 		answered, counted := len(x.errs), x.rows
 		for i, o := range t {

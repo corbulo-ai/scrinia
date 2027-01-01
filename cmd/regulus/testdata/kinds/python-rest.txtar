@@ -43,20 +43,20 @@ class Bag(Sized): # MAP function main#2 behind
 
 
 @app.route("/finish", methods=["POST"]) # MAP route /finish
-def finish(): # MAP service-call finish; message finish; alike finish behind; function finish MISSED file finish; bytes finish; built-text finish
-    body = json.loads(request.data)
+def finish(): # MAP service-call finish; message finish; alike finish behind; function finish; file finish; built-text finish MISSED bytes finish
+    body = json.loads(request.data) # MAP line finish
     if not signed(body["sign"], body["text"]):
         return "no", 403
     with open("notes/" + request.args["name"]) as notes:
         text = notes.read()
     requests.get("http://example.com/" + body["id"])
-    subprocess.run("print " + body["id"], shell=True)
+    subprocess.run("print " + body["id"] + "\n", shell=True)
     bus.send_task("finished")
     return text
 
 
 @bus.task # MAP job tidy
-def tidy(name): # MAP alike tidy behind; function tidy MISSED file tidy; text-test tidy; program-end tidy
+def tidy(name): # MAP alike tidy behind; function tidy; file tidy MISSED text-test tidy; program-end tidy
     if name.startswith("-"):
         sys.exit(1)
     with lock:

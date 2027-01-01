@@ -35,7 +35,7 @@ func PythonReleases() []string { return registry.PythonReleases() }
 func RubyReleases() []string { return registry.RubyReleases() }
 
 // CheckToolchains proves, for a process that indexes every language, that each toolchain of tc is given, runs and is
-// a release its front end is written for (Python 3.10 to 3.13, clang 14, JDK 21, Ruby 3.4), that the clang emitter builds
+// a release its front end is written for (Python 3.10 to 3.14, clang 14, JDK 21, Ruby 3.4), that the clang emitter builds
 // against clang's headers, and that the C and C++ standard headers an indexed file includes resolve: a header that does not resolve
 // is read as an empty file (the emitter's stub), so a toolchain without them would read every unit short and never
 // fail. The emitter is built into cache's emitter directory, where an index run with the same cache and clang finds

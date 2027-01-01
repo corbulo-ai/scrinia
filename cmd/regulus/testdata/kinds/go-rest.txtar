@@ -88,11 +88,11 @@ func (a *app) finish(w http.ResponseWriter, r *http.Request) { // MAP message fi
 	if err := json.NewDecoder(r.Body).Decode(&o); err != nil {
 		return
 	}
-	a.bus.Publish("finished", []byte(o.ID))
+	a.bus.Publish("finished", []byte("done "+o.ID+"\n"))
 	a.db.Exec("UPDATE " + o.Table + " SET done = true")
 }
 
-type order struct{ ID, Table string }
+type order struct{ ID, Table string } // MAP line ID
 
 func (a *app) notes(w http.ResponseWriter, r *http.Request) { // MAP file notes; bytes notes; built-text notes; text-test notes; alike notes behind; function notes
 	name := r.FormValue("name")

@@ -1,0 +1,29 @@
+{
+  "title": "Text from outside that is put into a line",
+  "asked": [
+    "Text from outside cannot end"
+  ],
+  "lists": ["lines"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "functions": ["owner", "field.readers.rows.owner"],
+  "counts": {
+    "sent": { "members": {"lines": ""}, "but": [ {"field": "kind", "notIn": ["Request"]} ] },
+    "outside": { "members": {"lines": ""}, "but": [ {"field": "kind", "notIn": ["Request", "Decoded", "Read"]} ] }
+  },
+  "order": {"text": "first those that a client or a peer sends, then those that a decoder fills or that are read as bytes, a file or a record", "by": [{"count": "sent", "distinct": ["place"]}, {"count": "outside", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "a line end is looked for in it", "field": "tested", "is": "true"},
+    {"text": "taken in pieces by code that looks for line ends", "field": "cut", "is": "true"},
+    {"text": "given at the start of the program", "field": "kind", "in": ["Started"]}
+  ],
+  "unknown": [
+    {"text": "who chooses the text: it is the result of code that is not in the graph", "field": "kind", "is": "null"},
+    {"text": "every function that reads the field", "field": "field.readers.complete", "is": "false"}
+  ],
+  "search": [
+    "Names, subjects, keys and headers that come from a request, an archive, a file or a stored record and are put into a line of a protocol, a header or a table file.",
+    "By name: append, Fprintf, WriteString, write, sendall, format with a line end in the text."
+  ]
+}

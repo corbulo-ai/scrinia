@@ -57,7 +57,15 @@ A second run does only the work whose input changed. The newest 3 graphs are kep
 | `-keep N` | how many graphs to keep |
 | `-python`, `-java`, `-ruby`, `-clang` | the program to read that language with. Default: found on `PATH` |
 | `-offline` | send nothing to the network: only libraries fetched before are read |
+| `-cpuprofile F` | write a CPU profile of the run to F, to see why it is slow (`go tool pprof`) |
 | `-v` | print the whole report of the run |
+
+A code file that can't be read is a gap in every list of functions, types and calls, with its name: a file that may not be
+opened, a link that leads out of the checkout, a file in UTF-16, a Go file with bytes that are no text, a Rust file that no
+target names, and the lines of a file that don't parse. What a rule leaves out is no gap, because it is no part of the
+program: minified files, `node_modules`, Go's `testdata`, files in a language Scrinia doesn't read. Ask about such a place
+(`functions(in: "testdata/")`) and the answer says that nothing there is read. `files { rows { path skip } }` gives the
+reason for each file.
 
 Files of a language whose program is missing are left out. The run says so and ends with status 3, and every later answer
 repeats it.
@@ -71,6 +79,10 @@ Python and, from GitHub, GitLab and Bitbucket, git repositories. They are downlo
 |---|---|
 | `proxy.golang.org`, or the first proxy of `GOPROXY` | the name and version of each Go module |
 | `registry.npmjs.org`, `static.crates.io`, `pypi.org`, `files.pythonhosted.org`, the git hosts | the same for theirs |
+
+Java libraries are not downloaded. Their class files are read from the folders in which Maven and Gradle keep what your builds
+fetched, `~/.m2/repository` and `~/.gradle/caches/modules-2`, or from the folder that `-maven` names; nothing is written there. A
+library that is in none of them is named in the run's `libraries.txt`: build the project once, and index again.
 
 Your code never leaves the machine. A Go module `GONOPROXY` or `GOPRIVATE` names is asked of no one, and with `GOPROXY=off` or
 `direct` no Go module is; nor is an npm package or crate whose lock file names another registry. Where a name must not leave the
@@ -103,7 +115,9 @@ shows how to write one.
 | `-code` | the answer as code: the lines it names, each with its facts |
 | `-budget N` | with `-code`: the most bytes to print. What was cut is named |
 | `-session DIR` | keep answer ids in a directory, so that a later command can use them in `within` |
-| `-limit 30s` | the most time a document may take. A field not answered by then is null, with an error |
+| `-cpuprofile FILE` | `ask` only: writes a CPU profile of answering, for the question why it is slow |
+| `-limit 30s` | the most time a document may take. A list then has the rows that were ready, is not complete, and its error says after which row the rest begins. Any other field not answered by then is null, with an error. Of several lists in a document none takes the time of all |
+| `-layer FILE` | which calls of the project are a layer over its store, so that its tables are known ([an example](graphql.md#stored-data)) |
 | `-memory`, `-cpus` | as for `index` |
 | `-v` | say how long loading and answering took |
 

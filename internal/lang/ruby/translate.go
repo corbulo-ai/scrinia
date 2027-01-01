@@ -26,6 +26,11 @@ type pscope struct {
 	ids   map[string]ctree.LocalID
 	types map[string]*ctree.TypeRef
 	up    *pscope
+	root  *Node
+	// writes are its locals' assignments, made when one is first asked for the query it holds
+	writes map[string][]write
+	// records are the models whose records its locals hold, by name, as far as they were asked for (nil: not known)
+	records map[string]*ns
 	// barrier: the enclosing scopes are not closed over (define_method's block is a method body: what it reads of
 	// the class body's locals is not modelled)
 	barrier bool
@@ -39,6 +44,7 @@ type capKey struct {
 
 // fn is the translation of one callable.
 type fn struct {
+	yields *ctree.TypeRef // the class of what the call being translated gives its block (opens); nil: not known
 	u      *unit
 	f      *pfile
 	fnc    *ctree.Func
@@ -60,12 +66,21 @@ type fn struct {
 	// handlers is the depth of rescue clauses translated (a bare raise in one raises again)
 	handlers int
 	loops    []string // the labels of the enclosing loops, innermost last
-	retry    []string // the labels of the enclosing begins whose rescue retries
-	labels   *int
+	redo     string   // the label a redo here starts again: the innermost loop's or block's body ("": it has no redo)
+	retry    string   // the label of the enclosing begin whose rescue clause a retry here runs again ("": none)
+	// lambdaBody: a lambda's block or define_method's, which a break leaves as a next does, with its value
+	lambdaBody bool
+	condition  bool // it is the condition of an association, or stands in one: a query there is that of whoever asks for the association
+	labels     *int
 	// nonLocal: a return (or break) in this block ends the method it is written in (or the call it is passed to)
 	nonLocalReturn, nonLocalBreak bool
 	destructured                  map[*Node]ctree.LocalID // a parenthesised parameter's own local
 	sigParams                     map[*Node]*ctree.Param
+	// sent are the calls whose statement was written (records.go); kept, what was evaluated for it already
+	sent map[*Node]bool
+	kept map[*Node]func() *ctree.Expr
+	// assigned are the attributes set so far, by the variable that holds the record (assigns in record_columns.go)
+	assigned map[string][]string
 }
 
 // translate is a file's checked tree: the classes, modules and singleton classes first defined in it, the methods it
@@ -90,11 +105,8 @@ func (u *unit) translate(f *pfile) *ctree.File {
 		}
 		out.Funcs = append(out.Funcs, fc)
 	}
-	for _, qn := range sortedNames(u.consts) {
+	for _, qn := range u.lists().consts[f.path] {
 		c := u.consts[qn]
-		if c.file != f.path {
-			continue
-		}
 		g := &ctree.Global{Name: constGlobal(qn), Type: unknown(), Exported: true, Outside: true, Visibility: model.VisibilityPublic, Site: c.site}
 		if c.typ != nil {
 			g.Type = c.typ
@@ -104,11 +116,9 @@ func (u *unit) translate(f *pfile) *ctree.File {
 		}
 		out.Globals = append(out.Globals, g)
 	}
-	for _, name := range sortedNames(u.globals) {
-		if u.globals[name] == f.path {
-			out.Globals = append(out.Globals, &ctree.Global{Name: name, Type: unknown(), Exported: true, Outside: true,
-				Visibility: model.VisibilityPublic})
-		}
+	for _, name := range u.lists().globals[f.path] {
+		out.Globals = append(out.Globals, &ctree.Global{Name: name, Type: unknown(), Exported: true, Outside: true,
+			Visibility: model.VisibilityPublic})
 	}
 	for _, c := range f.types {
 		for _, name := range sortedNames(c.cvars) {
@@ -179,7 +189,7 @@ func nilLit(at ctree.Site) *ctree.Expr {
 // typeDecl is class, module or singleton class c: its bases as written (prepends, includes, superclass), its
 // instance variables, and its method set.
 func (u *unit) typeDecl(c *ns) *ctree.Type {
-	t := &ctree.Type{Name: c.qn, Site: c.site, Nominal: true, Outside: true, NominalMembers: true, Visibility: model.VisibilityPublic,
+	t := &ctree.Type{Name: c.qn, Site: c.site, Nominal: true, Outside: u.derivable(c), NominalMembers: true, MixesIn: true, Visibility: model.VisibilityPublic,
 		Abstract: c.module, MethodSetOpen: true}
 	// a module the superclass's ancestors have is not included again (Ruby's include skips it: ancestors)
 	above := map[*ns]bool{}
@@ -198,12 +208,13 @@ func (u *unit) typeDecl(c *ns) *ctree.Type {
 			}
 		}
 	}
+	front := true // a module is prepended whatever the superclass has
 	base := func(r *cref) {
 		if r.n == nil {
 			return
 		}
 		switch tg := u.resolve(r.lex, r.n); {
-		case tg.ns != nil && above[tg.ns]:
+		case tg.ns != nil && above[tg.ns] && !front:
 		case tg.ns != nil:
 			t.Bases = append(t.Bases, ctree.Base{Name: tg.ns.qn, Site: site(r.n)})
 		case tg.lib != "":
@@ -212,6 +223,20 @@ func (u *unit) typeDecl(c *ns) *ctree.Type {
 	}
 	for i := len(c.prepends) - 1; i >= 0; i-- {
 		base(c.prepends[i])
+	}
+	for _, s := range u.concernSides(c, true) {
+		if !above[s] {
+			t.Bases = append(t.Bases, ctree.Base{Name: s.qn, Site: c.site})
+		}
+	}
+	for i := range t.Bases {
+		t.Bases[i].Before = true
+	}
+	front = false
+	for _, s := range u.concernSides(c, false) {
+		if !above[s] {
+			t.Bases = append(t.Bases, ctree.Base{Name: s.qn, Site: c.site})
+		}
 	}
 	for i := len(c.includes) - 1; i >= 0; i-- {
 		base(c.includes[i])
@@ -226,6 +251,12 @@ func (u *unit) typeDecl(c *ns) *ctree.Type {
 			t.Bases = append(t.Bases, ctree.Base{Name: metaName(s.lib), Pkg: Lib, Site: c.site})
 		case s.lib != "":
 			t.Bases = append(t.Bases, ctree.Base{Name: s.lib, Pkg: Lib, Site: c.site})
+		}
+		if p := u.libParent(s.lib); p != nil { // the program's class above the library's
+			if c.of != nil {
+				p = p.meta
+			}
+			t.Bases = append(t.Bases, ctree.Base{Name: p.qn, Site: c.site})
 		}
 	} else if c.of != nil {
 		t.Bases = append(t.Bases, ctree.Base{Name: "Module", Pkg: Lib, Site: c.site})
@@ -257,7 +288,7 @@ func (u *unit) typeDecl(c *ns) *ctree.Type {
 
 // newFn is a translation of callable fc in file f.
 func (u *unit) newFn(f *pfile, fc *ctree.Func, lex *lexScope) *fn {
-	return &fn{u: u, f: f, fnc: fc, lex: lex, caps: map[capKey]int{}, labels: new(int), destructured: map[*Node]ctree.LocalID{},
+	return &fn{u: u, f: f, fnc: fc, lex: lex, caps: map[capKey]int{}, sent: map[*Node]bool{}, kept: map[*Node]func() *ctree.Expr{}, labels: new(int), destructured: map[*Node]ctree.LocalID{},
 		sigParams: map[*Node]*ctree.Param{}}
 }
 
@@ -276,7 +307,7 @@ func (x *fn) label(kind string) string {
 // openScope opens Prism scope root (its locals list) in x: each local gets an id; the ones no parameter binds are
 // declared, holding nil (a local read before its assignment is nil), by the statements returned.
 func (x *fn) openScope(root *Node, params map[string]ctree.LocalID, barrier bool) []*ctree.Stmt {
-	s := &pscope{fn: x, ids: map[string]ctree.LocalID{}, up: x.scope, barrier: barrier, types: x.u.scopeTypes(x.lex, root)}
+	s := &pscope{fn: x, ids: map[string]ctree.LocalID{}, up: x.scope, barrier: barrier, types: x.u.scopeTypes(x.lex, root), root: root}
 	x.scope = s
 	for k, v := range params {
 		s.ids[k] = v

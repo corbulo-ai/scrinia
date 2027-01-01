@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/verification"
+	"github.com/corbulo-ai/scrinia/verification/bindings"
 )
 
 // onlyLocks is what no result of the order of the locks says anything of.
@@ -172,6 +173,12 @@ func (o *Order) restsOn(lock int) []verification.Assumption {
 		}
 		if !at.AllWrites {
 			add("only the code that the graph knows gives the fields that lead to " + o.name(l) + " a value")
+		}
+		for _, name := range at.Others {
+			add("no other module brings a type of its own for " + name)
+		}
+		if len(at.Here) > 0 {
+			add(bindings.NoOtherCalls(at.Here))
 		}
 		for _, w := range at.Early {
 			add("what leads to "+o.name(l)+" is written here before others can read it: "+w.Because, w.Place)

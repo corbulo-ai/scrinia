@@ -170,6 +170,189 @@ func main() {
 	}
 }
 
+// TestProveModels_methodNothingImplements: where nothing in the program implements what is called, the graph has only the method's
+// name for the call. Of an interface of the program nobody knows then what runs, and each result says that it rests on that. A
+// method of a library's interface is taken for the library's, and a Safe says that.
+func TestProveModels_methodNothingImplements(t *testing.T) {
+	t.Parallel()
+	const (
+		before = "package main\n\n"
+		after  = `
+func begin()  {}
+func finish() {}
+func burn()   {}
+
+func counted(x none) {
+	begin()
+	x.Len()
+	finish()
+}
+
+func Run(x none) {
+	counted(x)
+	burn()
+}
+
+func main() {}
+`
+		leaves = `
+func begin()  {}
+func finish() {}
+func burn()   {}
+
+func counted(x none, n int) {
+	begin()
+	if n > 0 {
+		return
+	}
+	x.Len()
+	finish()
+}
+
+func Run(x none) {
+	counted(x, 1)
+	burn()
+}
+
+func main() {}
+`
+		ours    = before + "type none interface{ Len() int }\n" + after
+		early   = before + "type none interface{ Len() int }\n" + leaves
+		theirs  = before + "import \"sort\"\n\ntype none = sort.Interface\n" + after
+		library = "a library runs no function of the application but those that it is handed: sort.Interface.Len"
+		none    = "nothing in the graph implements it, so what runs there is not known: "
+		script  = `interface None { len(): number }
+function begin() {}
+function finish() {}
+function burn() {}
+function counted(x: None) {
+  begin();
+  x.len();
+  finish();
+}
+export function run(x: None) {
+  counted(x);
+  burn();
+}
+`
+		enum = `package m;
+
+public class Main {
+  enum Kind { ONE, TWO }
+
+  static void begin() {}
+  static void finish() {}
+  static void burn() {}
+
+  static void counted() {
+    begin();
+    Kind.values();
+    finish();
+  }
+
+  public static void main(String[] args) {
+    counted();
+    burn();
+  }
+}
+`
+		fake = `package main
+
+import "testing"
+
+type fake struct{}
+
+func (fake) Len() int { burn(); return 1 }
+
+func TestCounted(t *testing.T) { counted(fake{}) }
+`
+	)
+	const transaction = `package main
+
+import (
+	"context"
+	"database/sql"
+)
+
+type none interface {
+	ExecContext(ctx context.Context, text string, args ...any) (sql.Result, error)
+}
+
+func begin()  {}
+func finish() {}
+func burn()   {}
+
+func counted(x none) {
+	begin()
+	x.ExecContext(context.Background(), "")
+	finish()
+}
+
+func Run(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	counted(tx)
+	counted(db)
+	burn()
+	return tx.Commit()
+}
+
+func main() {}
+`
+	given := strings.Replace(before+"import \"sort\"\n\ntype none interface{ Len() int }\n"+after, "Run(x none) {\n\tcounted(x)", "Run() {\n\tcounted(sort.IntSlice{})", 1)
+	for _, c := range []struct {
+		name, program, test string
+		never, must         verification.Status
+		says                string
+	}{
+		{"an interface of the program", ours, "", verification.SafeIf, verification.SafeIf, none + "m.none.Len"},
+		{"one that a test's type implements", ours, fake, verification.SafeIf, verification.SafeIf,
+			"the graph has types that implement it and gives none for the call, so what runs there is not known: m.none.Len (m.fake)"},
+		{"one of a TypeScript program", script, "", verification.SafeIf, verification.SafeIf, none},
+		{"one that a library's type implements", given, "", verification.Safe, verification.Broken,
+			"a library runs no function of the application but those that it is handed: m.none.Len (sort.IntSlice)"},
+		{"one that two types of a library implement", transaction, "", verification.Safe, verification.SafeIf,
+			"m.none.ExecContext (database/sql.DB, database/sql.Tx)"},
+		{"what the compiler makes for an enum", enum, "", verification.Safe, verification.Broken, "a library runs no function of the application but those that it is handed: "},
+		{"an interface of a library", theirs, "", verification.Safe, verification.SafeIf, library},
+		{"a way out before the call, which is always taken", early, "", verification.Safe, verification.Broken, none + "m.none.Len"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{"go.mod": "module m\n\ngo 1.22\n", "main.go": c.program}
+			if c.test != "" {
+				files["main_test.go"] = c.test
+			}
+			language := "go"
+			if c.program == enum {
+				language, files = "java", map[string]string{"m/Main.java": enum}
+			}
+			if c.program == script {
+				language = "typescript"
+				files = map[string]string{"package.json": `{"name": "m", "version": "1.0.0"}`, "tsconfig.json": `{"compilerOptions": {"strict": true}}`, "main.ts": script}
+			}
+			m, _ := madeFrom(t, hold(t, language, files), 2, ruled, true, func(_, text string) string { return text })
+			got := map[string]function.Judged{}
+			for _, j := range judged(t, m) {
+				got[j.Rule] = j
+			}
+			if len(got) != 2 || got["never"].Status != c.never || got["must"].Status != c.must {
+				t.Errorf("never is %s, want %s; must is %s, want %s; %d results, want 2", got["never"].Status, c.never, got["must"].Status, c.must, len(got))
+			}
+			for rule, j := range got {
+				if says := j.Text(); j.Status != verification.Broken && !strings.Contains(says, c.says) {
+					t.Errorf("%s does not say %q:\n%s", rule, c.says, says)
+				}
+				if says := j.Text(); strings.Contains(c.says, "so what runs there is not known") && (strings.Contains(says, "a call that runs one of several") || strings.Contains(says, "a library runs no function")) {
+					t.Errorf("%s takes for given what nobody knows:\n%s", rule, says)
+				}
+			}
+		})
+	}
+}
+
 // transactions has a transaction with a statement beside it, one without, and a loop that counts.
 const transactions = `package main
 

@@ -25,6 +25,36 @@
       }
     },
     {
+      "via": "run by the library call at",
+      "family": "run-by",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
+      "via": "printed or encoded at",
+      "family": "printed",
+      "adj": "in",
+      "from": {
+        "kinds": [
+          "callable"
+        ]
+      },
+      "to": {
+        "kinds": [
+          "value"
+        ]
+      }
+    },
+    {
       "via": "registered at (the library calls it after the call returns)",
       "family": "registration",
       "adj": "in",
@@ -101,6 +131,9 @@
         "kinds": [
           "value"
         ],
+        "madeByIndex": [
+          "no"
+        ],
         "hasNot": [
           {
             "family": "link",
@@ -129,6 +162,23 @@
       },
       "farKey": "self",
       "candidates": "@known-callers"
+    },
+    {
+      "kind": "open_caller_set",
+      "reason": "OutsideCode",
+      "detail": "its file exports it and no file of the repository imports that: whoever loads the file may call it",
+      "fromNode": true,
+      "when": {
+        "kinds": [
+          "callable"
+        ],
+        "repo": "yes",
+        "onlyImporters": [
+          "yes"
+        ]
+      },
+      "farKey": "self",
+      "far": "none_stored"
     },
     {
       "kind": "absent",

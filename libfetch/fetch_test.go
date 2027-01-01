@@ -224,7 +224,7 @@ func TestParseList(t *testing.T) {
 	require.Equal(t, []item{{eco: ecoGo, module: "example.com/lib", version: "v1.2.0", hash: "h1:abc="},
 		{eco: ecoPyPI, module: "mdurl", version: "0.1.2", hash: "sha256:00", url: "https://f/mdurl.whl"},
 		{eco: ecoPyPI, module: "pyyaml", version: "6.0.2", hash: "sha256:01,sha256:02"}}, items)
-	for _, bad := range []string{"go example.com/lib v1.2.0\n", "maven a 1 x\n", "npm a 1 sha512-x https://u\n"} {
+	for _, bad := range []string{"go example.com/lib v1.2.0\n", "nuget a 1 x\n", "npm a 1 sha512-x https://u\n"} {
 		_, err := parseList(strings.NewReader(bad))
 		require.Error(t, err, bad)
 	}
@@ -410,7 +410,7 @@ func TestFetchRefusesMalicious(t *testing.T) {
 	require.ErrorContains(t, fetchAll(context.Background(), srv.Client(), reg, mal, clean, items[:1], &out), "MAL-2025-1234")
 	require.Empty(t, out.String())
 
-	_, err = readMalicious(strings.NewReader(`{"results": [{"packages": [{"package": {"name": "x", "version": "1", "ecosystem": "Maven"}, "vulnerabilities": [{"id": "MAL-1"}]}]}]}`))
+	_, err = readMalicious(strings.NewReader(`{"results": [{"packages": [{"package": {"name": "x", "version": "1", "ecosystem": "NuGet"}, "vulnerabilities": [{"id": "MAL-1"}]}]}]}`))
 	require.ErrorContains(t, err, "an ecosystem libfetch does not name")
 	_, err = readMalicious(strings.NewReader(`{"results": [{"packages": [{"package": {"name": "x", "ecosystem": "npm"}}]}]}`))
 	require.ErrorContains(t, err, "without its name, version or ecosystem")

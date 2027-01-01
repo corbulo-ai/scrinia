@@ -18,20 +18,36 @@ const summaryPackageID model.FrameworkID = 65000
 // summaryPackage is the run's library summaries as one catalogue package (kind Summary, basis Derived): an entry per
 // summarised callee and version no rule of cat states (§3 precedence: a rule wins) that states something — a complete
 // summary, or one with a flow, a write, a callback, an effect or a panic (an open summary stating nothing leaves the
-// call to its declaration, open). Each entry holds for the summarised version alone.
+// call to its declaration, open). Of a callee whose rules state its effects alone (labelsAlone), with what its arguments are to them where a
+// rule says it leaves the rest (catalog.Entry Beside), the summary states all but the effects. Each entry holds for the summarised version alone.
 func summaryPackage(sums []*lang.LibrarySummary, cat *catalog.Catalog) *catalog.Package {
 	p := &catalog.Package{ID: summaryPackageID, Name: "library summaries", Kind: catalog.PackageSummary}
 	for _, s := range sums {
 		c := s.Callable
 		// a rule holding at the summarised version wins: the lookup names the version, so a callee with rule sets for
 		// several ranges (reqwest's 0.12.28 hand rules and 0.13.5 hunted ones) is ruled at a version one of them holds
-		if len(cat.LookupAt(catalog.Callee{Pkg: c.Pkg, Recv: c.Recv, Name: c.Name}, c.Library.Version).Entries) > 0 {
+		callee := catalog.Callee{Pkg: c.Pkg, Recv: c.Recv, Name: c.Name}
+		rules := cat.LookupAt(callee, c.Library.Version).Entries
+		if slices.ContainsFunc(rules, func(e *catalog.Entry) bool { return !labelsAlone(e) }) {
 			continue
 		}
 		if !s.Complete() && len(s.Flows)+len(s.Writes)+len(s.Callbacks)+len(s.Effects) == 0 && !s.Panics {
 			continue
 		}
 		e, err := summaryEntry(s)
+		if len(rules) > 0 {
+			e.Labels, e.Roles = nil, nil // the rules' to state
+			if cat.Named(callee) != callee {
+				// the rules name the callee as it is published, and a lookup of the declaration ends at an entry of its own
+				// (Catalog.Named): this one, which states what they do
+				for _, r := range rules {
+					e.Labels = append(e.Labels, r.Labels...)
+					if r.Beside {
+						e.Roles, e.RolesVariadic, e.Where = append(e.Roles, r.Roles...), e.RolesVariadic || r.RolesVariadic, r.Where
+					}
+				}
+			}
+		}
 		if err == nil {
 			// the rule is checked alone (the catalogue's own validation): one the catalogue refuses fails this
 			// callable alone — its summary is open, its call stays its declaration's, the run carries on
@@ -47,6 +63,14 @@ func summaryPackage(sums []*lang.LibrarySummary, cat *catalog.Catalog) *catalog.
 		p.Entries = append(p.Entries, e)
 	}
 	return p
+}
+
+// labelsAlone reports whether entry e states its callee's effects and nothing else: what the callee does with values, what it
+// invokes and whether it returns are then its summary's to say (a logging function's rule says that it logs). A rule that says so itself
+// (Beside) may state the roles of the arguments too.
+func labelsAlone(e *catalog.Entry) bool {
+	return (len(e.Labels) > 0 && len(e.Roles) == 0 || e.Beside) && e.Summary == nil && len(e.Access) == 0 && len(e.TextLabels) == 0 && len(e.Events) == 0 && len(e.Wiring) == 0 &&
+		len(e.ResultTypes) == 0 && len(e.ModulePaths) == 0 && !e.Catches && e.Exit == model.LeaveInvalid
 }
 
 // endpoint is input in as a catalogue endpoint.
@@ -331,7 +355,7 @@ func rulePos(e catalog.Endpoint) lang.RulePos {
 // A role saying how long the call waits or whether what it writes is kept is left out: a summary keeps the roles its inputs have, never the limits the
 // library sets inside (its client's Timeout, 30 s to connect), so the ones kept would read as all there are.
 func libraryRule(e *catalog.Entry) lang.LibraryRule {
-	r := lang.LibraryRule{Labels: e.Labels, NoReturn: e.Exit != model.LeaveInvalid, Panics: e.Exit == model.LeavePanic}
+	r := lang.LibraryRule{Contract: e.Contract, Labels: e.Labels, NoReturn: e.Exit != model.LeaveInvalid, Panics: e.Exit == model.LeavePanic}
 	for _, ro := range e.Roles {
 		if ofReturn(ro.Role) {
 			continue

@@ -1,8 +1,10 @@
 package memgraph
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"maps"
 	"slices"
 	"strings"
@@ -15,7 +17,7 @@ import (
 // unparsedParts are the files holding a place the parser did not understand outside every function's body (a
 // file-level syntax gap that leaves declarations open), in file-row order, one row per path: a declaration written
 // there is in no list the index holds. A place inside a function's body is that body's own gap, stated at its
-// operations. Only the files of the units link names as holding hidden declarations are read (hiddenUnits), so a
+// operations, unless it took in what is declared behind the function (a missing brace). Only the files of the units link names as holding hidden declarations are read (hiddenUnits), so a
 // generation without one reads none.
 func (gr *Graph) unparsedParts(ctx context.Context) ([]unitAbsence, error) {
 	hidden := map[uint32]bool{}
@@ -43,7 +45,7 @@ func (gr *Graph) unparsedParts(ctx context.Context) ([]unitAbsence, error) {
 		if err != nil {
 			return nil, fmt.Errorf("memgraph: the declarations of %s: %w", path, err)
 		}
-		places, err := gr.unparsedPlaces(ctx, gr.fileBase+uint32(r), path, frag)
+		places, access, err := gr.unparsedPlaces(ctx, gr.fileBase+uint32(r), path, frag)
 		if err != nil {
 			return nil, err
 		}
@@ -55,7 +57,7 @@ func (gr *Graph) unparsedParts(ctx context.Context) ([]unitAbsence, error) {
 		if n := len(places) - 1; n > 0 {
 			more = fmt.Sprintf(" and %d more place%s", n, plural(n))
 		}
-		out = append(out, unitAbsence{node: gr.fileBase + uint32(r), reason: model.ReasonParseRecovery, places: places,
+		out = append(out, unitAbsence{node: gr.fileBase + uint32(r), reason: model.ReasonParseRecovery, places: places, declares: !access,
 			detail: fmt.Sprintf("the parser did not understand lines %d to %d%s of %s: what is declared there is not known",
 				places[0][0], places[0][1], more, path)})
 	}
@@ -63,30 +65,35 @@ func (gr *Graph) unparsedParts(ctx context.Context) ([]unitAbsence, error) {
 }
 
 // unparsedPlaces are the first and last lines of a file's syntax gaps that leave declarations open and lie in no
-// function's body; node is the file's.
-func (gr *Graph) unparsedPlaces(ctx context.Context, node uint32, path string, frag *model.FileFragment) ([][2]uint32, error) {
+// function's body; node is the file's. access is whether one may read, write or call: where what it names is stated
+// elsewhere, it only declares.
+func (gr *Graph) unparsedPlaces(ctx context.Context, node uint32, path string, frag *model.FileFragment) (at [][2]uint32, access bool, err error) {
 	var gaps []model.Site
 	o := &frag.Opaques
 	for i := range o.Kind {
 		if o.Op[i] == model.NoOp && o.Reason[i] == model.ReasonParseRecovery && o.Open[i]&model.LayerDecl != 0 {
 			gaps = append(gaps, o.Site[i])
+			access = access || o.Open[i]&(model.LayerValue|model.LayerCall) != 0
 		}
 	}
 	if len(gaps) == 0 {
-		return nil, nil
+		return nil, false, nil
 	}
 	for _, c := range gr.fileCallables[node] {
 		at, err := gr.g.Callable(ctx, gr.cl.Nodes.Unit[c], gr.cl.Nodes.Row[c])
 		if err != nil {
-			return nil, fmt.Errorf("memgraph: a function of %s: %w", path, err)
+			return nil, false, fmt.Errorf("memgraph: a function of %s: %w", path, err)
 		}
 		if model.CallableKind(frag.Decls.Sub[frag.Callables.Decl[at.Row]]) == model.CallablePackageInit {
 			continue // the file's own statements: a declaration skipped among them is the file's
 		}
 		start, o := frag.Callables.BodyStart[at.Row], &gr.fns[c].b.Opaques
 		for i, why := range o.Reason {
-			if s := o.Site[i]; why == model.ReasonParseRecovery {
-				gaps = slices.DeleteFunc(gaps, func(g model.Site) bool { return start+s.Start <= g.Start && g.End <= start+s.End })
+			if s := o.Site[i]; why == model.ReasonParseRecovery && o.Open[i]&model.LayerDecl == 0 { // else a declaration went into the body
+				// an error right behind the body is not in it: the brace that closes it is missing, and what follows it was taken in
+				gaps = slices.DeleteFunc(gaps, func(g model.Site) bool {
+					return start+s.Start <= g.Start && g.Start < start+s.End && g.End <= start+s.End
+				})
 			}
 		}
 	}
@@ -98,10 +105,10 @@ func (gr *Graph) unparsedPlaces(ctx context.Context, node uint32, path string, f
 	for i, g := range gaps {
 		places[i] = [2]uint32{line(g.Start), line(max(g.Start, g.End-min(g.End, 1)))}
 	}
-	return places, nil
+	return places, access, nil
 }
 
-// withGaps are the callables whose body states a syntax gap that may hold a read, a write or a call.
+// withGaps are the callables whose body states a place of code that was not read and may hold a read, a write or a call.
 func (gr *Graph) withGaps() (out []uint32) {
 	for c, f := range gr.fns {
 		if f == nil || f.b == nil {
@@ -117,29 +124,50 @@ func (gr *Graph) withGaps() (out []uint32) {
 	return out
 }
 
-// hiddenAccess reports whether not-modelled record i of a body is code the parser did not understand that may read,
-// write or call.
+// hiddenAccess reports whether not-modelled record i of a body is code that was not read and may read, write or call
+// what no operand of its op says: the parser did not understand it, or it is marked so whatever the reason
+// (model.OpaqueSyntaxGap: a body given up for want of a header, or whose text the build decides).
 func hiddenAccess(o *model.Opaques, i int) bool {
-	return o.Reason[i] == model.ReasonParseRecovery && o.Open[i]&(model.LayerValue|model.LayerCall) != 0
+	return (o.Reason[i] == model.ReasonParseRecovery || o.Kind[i] == model.OpaqueSyntaxGap) && o.Open[i]&(model.LayerValue|model.LayerCall) != 0
+}
+
+// hiddenFor says for a reason of hiddenAccess other than the parser's what kept the code from being read.
+var hiddenFor = map[model.Reason]string{model.ReasonMissingDependency: "for want of a header the index did not read",
+	model.ReasonBuildModeDependent: "it depends on the program built which text it has:"}
+
+func hiddenWhy(why model.Reason) string {
+	return cmp.Or(hiddenFor[why], "the parser did not understand")
 }
 
 // hidesCode reports whether the generation holds a place the parser did not understand that may hide code.
 func (gr *Graph) hidesCode() bool { return len(gr.hiddenUnits) > 0 || len(gr.gapFns) > 0 }
 
+// gapAt is a file with places that were not read, for one reason.
+type gapAt struct {
+	file uint32
+	why  model.Reason
+}
+
 // unparsedBodies are the files with a function that has such a gap (gapFns), one row per file in file order. The
 // function states the gap at its own ops, and no declaration is hidden there, so a list of what is declared leaves
 // these out; the accesses and the calls hidden there are in no other declaration's lists (unparsedOf).
 func (gr *Graph) unparsedBodies() []unitAbsence {
-	n := map[uint32]int{}
+	n := map[gapAt]int{}
 	for _, c := range gr.gapFns {
-		n[gr.fns[c].fileNode]++
+		o, seen := &gr.fns[c].b.Opaques, map[model.Reason]bool{}
+		for i := range o.Kind {
+			if why := o.Reason[i]; hiddenAccess(o, i) && !seen[why] {
+				seen[why] = true
+				n[gapAt{gr.fns[c].fileNode, why}]++
+			}
+		}
 	}
 	t := &gr.g.Manifest.Files
 	var out []unitAbsence
-	for _, node := range slices.Sorted(maps.Keys(n)) {
-		out = append(out, unitAbsence{node: node, reason: model.ReasonParseRecovery, places: [][2]uint32{},
-			detail: fmt.Sprintf("the parser did not understand a part of %d function%s of %s: what is read, written and called there is not known",
-				n[node], plural(n[node]), t.Strings.At(t.Path[node-gr.fileBase]))})
+	for _, h := range slices.SortedFunc(maps.Keys(n), func(a, b gapAt) int { return cmp.Or(cmp.Compare(a.file, b.file), cmp.Compare(a.why, b.why)) }) {
+		out = append(out, unitAbsence{node: h.file, reason: h.why, places: [][2]uint32{},
+			detail: fmt.Sprintf("%s a part of %d function%s of %s: what is read, written and called there is not known",
+				hiddenWhy(h.why), n[h], plural(n[h]), t.Strings.At(t.Path[h.file-gr.fileBase]))})
 	}
 	return out
 }
@@ -309,18 +337,39 @@ func (gr *Graph) unparsedOf(n uint32, tests bool) []unitAbsence {
 		}
 		return u == unit || units.Lang[u] == units.Lang[unit] && (library(unit) || !library(u))
 	}
-	tests = tests || gr.testCode(n)
+	key := unparsedKey{unit: unit, reach: reach, tests: tests || gr.testCode(n)}
+	if reach == reachFile && len(own) > 0 {
+		key.file, key.inFile = own[0], true
+	}
 	accessed := gr.Kinds[n] != KindType && gr.declPlaces[n].kind != model.DeclTypeDecl
+	key.accessed = accessed
+	if have, ok := gr.unparsedNaming.Load(key); ok {
+		return have.([]unitAbsence)
+	}
 	var out []unitAbsence
 	for _, a := range gr.hiddenCode {
-		if accessed && declares(files.Strings.At(files.Path[a.node-gr.fileBase])) || !tests && files.Class[a.node-gr.fileBase] == model.CodeClassTest {
+		if accessed && declares(files.Strings.At(files.Path[a.node-gr.fileBase])) || !key.tests && files.Class[a.node-gr.fileBase] == model.CodeClassTest {
 			continue
 		}
 		if slices.ContainsFunc(nodesOf(files.Strings.At(files.Path[a.node-gr.fileBase])), names) {
 			out = append(out, a)
 		}
 	}
+	if have, held := gr.unparsedNaming.LoadOrStore(key, out); held {
+		return have.([]unitAbsence)
+	}
+	gr.lifeGrew(capacity.MapBytes(1, capacity.SlotOf[unparsedKey, any]()) + int64(cap(out))*capacity.SizeOf[unitAbsence]())
 	return out
+}
+
+// unparsedKey is all of a node that decides which unparsed places can name it (unparsedOf): nodes that agree in it have the
+// same. A question meets each node of its way, and a graph has far fewer of these than nodes.
+type unparsedKey struct {
+	unit            uint32
+	reach           nameReach
+	file            uint32 // the node of its file, where only that file and those that take it in can name it (inFile)
+	inFile          bool
+	tests, accessed bool
 }
 
 // meetsUnparsed records the unparsed places that may hold a further edge of rule ru at the node of fact f (unseenEnd).
@@ -356,14 +405,14 @@ func (gr *Graph) unparsedForHop(starts []uint32, families []string, adj Adjacenc
 		}
 	}
 	var out []ResBreak
-	seen := map[uint32]bool{}
+	seen := map[gapAt]bool{}
 	for _, n := range starts {
 		if !slices.ContainsFunc(fams, func(f graphaccess.Family) bool { return gr.unseenEnd(f, adj, n) }) {
 			continue
 		}
 		for _, a := range gr.unparsedOf(n, true) {
-			if !seen[a.node] {
-				seen[a.node] = true
+			if at := (gapAt{a.node, a.reason}); !seen[at] {
+				seen[at] = true
 				out = append(out, a.gap())
 			}
 		}

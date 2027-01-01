@@ -12,6 +12,7 @@
   routes { answer total complete gaps { kind reason place at read } rows(first: 20) { method path place handler { name place } middleware { name } } }
   fields { answer total complete gaps { kind reason place at read } rows(first: 5) { name place } }
   types { answer total complete gaps { kind reason place at read } rows(first: 5) { name place kind fields { total } inherits { total } subtypes { total } } }
+  ownParts { total complete gaps { kind reason place at read } rows(first: 5) { part { name } ours { name } holder { name } field { name } without { place } with { place } notKnown { place } } }
   uses(literal: "0") { answer total complete gaps { kind reason place at read } rows(first: 5) { place op literal } }
   conditions { answer total complete gaps { kind reason place at read } rows(first: 5) { place kind literal when } }
   units { answer total complete gaps { kind reason place at read }
@@ -26,6 +27,7 @@
   failures { total rows(first: 5) { step class reason unit } }
   builds { total complete gaps { kind reason place at read } rows(first: 5) { module manifest profile settings { setting value isDefault further place open } files { total complete rows(first: 5) { file further compiler target open } } } }
   fileSettings(in: ".") { total complete gaps { kind reason place at read } rows(first: 5) { key is value literal withheld useUnknown example refersTo place scope } }
+  sourceLines(text: "TODO") { answer total complete searched gaps { kind reason place at read } rows(first: 5) { place source comment checked function { name } declares { name } ops { total rows(first: 5) { op } } file { path } } }
   packageScripts { total complete gaps { kind reason place at read } rows(first: 5) { module name text place } }
   managerSettings { total complete gaps { kind reason place at read } rows(first: 5) { name place } }
   dependencies { total complete gaps { kind reason place at read } rows(first: 5) { module manifest ecosystem name version versionGap { reason place read } writtenAs requested form revision source registry location integrity groups groupName relation place replacedAt lockedAt } }
@@ -40,6 +42,10 @@
   deployments { total complete leftOut gaps { kind reason place at read } rows(first: 5) { basis chain contract address listed outcome arguments { value name type } sender transaction commit sourceOf savedAt script scripts places declaration { name place } candidates { name place } changes { change value role transaction savedAt places } gaps { kind reason place read } } }
   deploymentDifferences { total complete leftOut onOneChain gaps { kind reason place at read } rows(first: 5) { contract chains { chain contracts addresses } declaration { name place } arguments { position name type comparison values { chain values notKnown } } gaps { kind reason place read } } }
   similarities { answer total complete gaps { kind reason place at read } rows(first: 5) { basis key count complete functions { total rows(first: 5) { name place } } ops { total } } }
+  lineTexts { answer total complete gaps { kind reason place at read } rows(first: 5) { name place kind tested at { place } field { name } lineCount lines(first: 3) { tested text { place } through { name } } } }
+  sisterTables { answer total complete gaps { kind reason place at read } groups notCompared rows(first: 5) { shared neverRead tables { name only reads asks { column ops(first: 2) { place } opCount } asksNot } } }
+  changeablePointers { answer total complete gaps { kind reason place at read } references followed rows(first: 5) { column changed movers(first: 2) { place } moverCount setters(first: 2) { place } setterCount possibleMovers(first: 2) { place } possibleCount possibleLeftOut namesakes hangingCount hanging(first: 3) { column from enqueuedBy(first: 2) { place } reads(first: 2) { first { place } second { place } } readCount unseenByMovers } } }
+  lookedUpTwice { answer total complete gaps { kind reason place at read } lookups sameNames noRoute rows(first: 5) { of first { at { place } keys { input name } either } others(first: 3) { at { place } keys { input name } either } otherCount routes(first: 3) routeCount routesInFront } }
   syncObjects { answer total complete gaps { kind reason place at read } rows(first: 5) { id name place kind grain events { total rows(first: 5) { place } } } }
   collections { answer total complete gaps { kind reason place read } rows(first: 5) { id name flags steps fields { total rows(first: 5) { name type default flags allowed constraints steps references { field { qualifiedName } onDelete onUpdate } referencedBy { field { qualifiedName } } writers { total rows(first: 5) { place storeUses { field { name } role keyOp value operand } storeTouches { collection { name } mode lock every } } } readers { total } uses(role: [Key]) { total } } } accesses(mode: [Update]) { total } } }
   storeFields(named: ["runs.status"]) { total rows(first: 5) { qualifiedName collectionName } }

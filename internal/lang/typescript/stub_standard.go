@@ -57,7 +57,7 @@ func libName(file string) string {
 func (l *Language) BuildStandard(ctx context.Context, in StandardInput) (StandardOutput, error) {
 	// never an earlier artifact, and no translator version: the records (a callable's body key) rest on their
 	// content only, so a front-end edit leaves the artifact as it is
-	l = &Language{grammars: l.grammars}
+	l = &Language{grammars: l.grammars, seen: &seenLibraries{}}
 	src := memSource{stubRootConfig: []byte(`{"compilerOptions": {"noLib": true, "types": [], "target": "esnext", "module": "esnext", "moduleResolution": "bundler"}}`)}
 	for f, b := range in.Libs {
 		if !strings.HasPrefix(f, "lib.") || !strings.HasSuffix(f, ".d.ts") || strings.Contains(f, "/") {

@@ -20,11 +20,15 @@ type wholeRule struct {
 	Document string `json:"document"`
 }
 
-// ruleLine is a rule on a line: its number, what answers it (of one that is built in, the command that runs it), its category and its text.
+// ruleLine is a rule on a line: its number, what answers it (of one that is built in, the command that runs it), what it needs before it
+// can run, its category and its text.
 func ruleLine(r verification.MapRule) string {
 	by := string(r.Kind)
 	if r.Kind == verification.BuiltIn {
 		by += " (" + proveCommand + " " + strings.Join(r.Targets, " or ") + ")"
+	}
+	if needs := r.Needs(); len(needs) > 0 {
+		by += ", needs " + strings.Join(needs, " and ")
 	}
 	return fmt.Sprintf("%d %s [%s]: %s\n", r.Number, by, cmp.Or(r.Category, "no target"), r.Text)
 }
@@ -48,6 +52,10 @@ func printRules(o options, command string, to io.Writer) int {
 			program.Tell(err)
 			return readcmd.ExitRefused
 		}
+		if r, err = withNames(r, o.names); err != nil {
+			program.Tell(err)
+			return readcmd.ExitRefused
+		}
 		return write(wholeRule{r, r.Document}, r.Document)
 	}
 	all, err := verification.MapRules()
@@ -56,6 +64,9 @@ func printRules(o options, command string, to io.Writer) int {
 		return readcmd.ExitFault
 	}
 	for _, r := range all {
+		if o.ready && len(r.Needs()) > 0 {
+			continue
+		}
 		if code := write(r, ruleLine(r)); code != readcmd.ExitAnswered {
 			return code
 		}

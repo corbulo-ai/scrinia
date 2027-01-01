@@ -4,6 +4,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/corbulo-ai/scrinia/internal/catalog/stdlib"
 )
 
 // Which module of the repository an absolute import names. Python looks a top-level name up in the folders on its
@@ -108,7 +110,7 @@ func (o *ownModules) own(from, dotted, member string) (name string, known bool) 
 		return dotted, true
 	}
 	top := firstPart(dotted)
-	weak := !standardNames[top] && !o.library(top) // a file or a bare folder of the name stands for it
+	weak := !stdlib.Python[top] && !o.library(top) // a file or a bare folder of the name stands for it
 	var above []string
 	for dir := dirOf(from); ; dir = dirOf(dir) {
 		if !o.inPackage(dir) {

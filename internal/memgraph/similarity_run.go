@@ -152,7 +152,7 @@ func (gr *Graph) similarityCallables(ctx context.Context, u uint32, nodes []uint
 			return nil, fmt.Errorf("%w: callable %d names row %d of %d callables of its file", store.ErrCorrupt, c, row.Row, len(frag.Callables.Decl))
 		}
 		d := frag.Callables.Decl[row.Row]
-		if !similar.Member(frag, d) {
+		if frag.MadeByIndex(row.Row) || !similar.Member(frag, d) {
 			continue
 		}
 		out = append(out, similar.Callable{Node: c, Unit: u, Lang: lang, Dir: path.Dir(p), Frag: frag, Decl: d, Body: gr.fns[c].b})

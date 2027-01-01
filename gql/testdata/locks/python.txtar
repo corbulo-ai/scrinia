@@ -1,0 +1,177 @@
+Several locks of one object and of the objects it holds, taken in one function: each has its own ways to its release.
+-- m.py --
+import threading
+
+
+class Inner:
+    def __init__(self):
+        self.mu = threading.Lock()
+        self.n = 0
+
+
+class Box:
+    def __init__(self):
+        self.mu = threading.Lock()
+        self.second = threading.Lock()
+        self.inner = Inner()
+        self.n = 0
+
+    def ensure(self):
+        return self.n > 3
+
+    def snapshot(self):
+        with self.mu:
+            if self.ensure():
+                return 0
+            n = self.n
+            if self.inner is not None:
+                with self.inner.mu:
+                    n += self.inner.n
+            return n
+
+    def leaves(self):
+        self.mu.acquire()
+        n = self.n
+        if self.inner is not None:
+            self.inner.mu.acquire()
+            n += self.inner.n
+            self.inner.mu.release()
+        return n
+
+    def crossed(self, x):
+        self.mu.acquire()
+        self.second.acquire()
+        if x:
+            self.second.release()
+            return
+        self.second.release()
+
+    def often(self):
+        self.mu.acquire()
+        self.n += 1
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+        self.second.acquire()
+        self.n += 1
+        self.second.release()
+
+    def helped(self):
+        first = same(self.mu)
+        other = same(self.second)
+        first.acquire()
+        other.acquire()
+        self.n += 1
+        other.release()
+
+    def through(self):
+        first = self.mu
+        other = self.second
+        first.acquire()
+        other.acquire()
+        same(first)
+        same(other).release()
+
+    def given(self):
+        self.mu.acquire()
+        self.second.acquire()
+        give(self.second)
+
+
+def same(m):
+    return m
+
+
+def turns():
+    first = threading.Lock()
+    other = threading.Lock()
+    first.acquire()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+    other.acquire()
+    other.release()
+
+
+def named():
+    first = threading.Lock()
+    other = threading.Lock()
+    a = same(first)
+    b = same(other)
+    a.acquire()
+    b.acquire()
+    other.release()
+
+
+def give(m):
+    m.release()
+
+
+def two(p, q):
+    p.mu.acquire()
+    q.mu.acquire()
+    p.n += q.n
+    q.mu.release()
+
+
+if __name__ == "__main__":
+    b = Box()
+    b.snapshot()
+    b.leaves()
+    b.crossed(True)
+    b.often()
+    b.helped()
+    b.through()
+    turns()
+    named()
+    b.given()
+    two(b, Box())

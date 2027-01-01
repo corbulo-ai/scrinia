@@ -319,11 +319,23 @@ func (w *fragWriter) typeQuery(n nid) model.TypeIx {
 		if tp != "" || (out != exExact && out != exNamespace) {
 			return w.unresolvedType(n, model.ReasonMissingType, model.NoSym)
 		}
-		return w.unresolvedType(n, model.ReasonMissingType, w.t.Sym(sym))
+		return w.queryOf(n, sym)
 	}
 	sym, ok := w.qualified(parts, spValue)
 	if !ok {
 		return w.unresolvedType(n, model.ReasonMissingType, model.NoSym)
 	}
-	return w.unresolvedType(n, model.ReasonMissingType, w.t.Sym(sym))
+	return w.queryOf(n, sym)
+}
+
+// queryOf is the type of the value that type query n names as sym: of a class, the class's own side; any other value's is read where its
+// declaration is.
+func (w *fragWriter) queryOf(n nid, sym translate.SymSpec) model.TypeIx {
+	if sym.Kind != model.SymType {
+		return w.unresolvedType(n, model.ReasonMissingType, w.t.Sym(sym))
+	}
+	named, meta := spec(model.TypeNamed), spec(model.TypeMeta)
+	named.Sym = w.t.Sym(sym)
+	meta.Elem = w.t.Type(named)
+	return w.t.Type(meta)
 }

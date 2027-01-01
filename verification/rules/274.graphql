@@ -1,0 +1,8 @@
+# rule 274: A part of a library that the program has its own version of is used everywhere the library holds such a part.
+# kind: graph   (which of the two versions is right at a place is a decision that the code does not state)
+# names: none
+# limits: breaks the rule: a row, where an object is made (`without`) and the library's own part stays in it. It is no fault where nothing depends on the program's version: compare what the two do.
+# limits: `notKnown` are objects that may be given one: by an argument of another interface that the part's type fits too, or by a field that is set later.
+# limits: In TypeScript a library's fields have no known type: only types that are given the part at another place are rows.
+{ parts: ownParts(missing: true) { total complete gaps { reason place read } rows(first: 1000) { part { name place } ours { name place } holder { name place } field { name }
+    without { id place source owner { name place } } with { place owner { name place } } notKnown { place owner { name place } } } } }

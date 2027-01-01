@@ -1,6 +1,21 @@
-# Which index, nil or division can panic with no check before it, and is it recovered?
-# words: panic crash bounds index nil null dereference divide overflow robustness
-# read: `unguardedBy` leaves out what a test covers, in callers too.
+# Which index, division, map write or size can crash the program with no check before it, is it recovered, and can a request reach it?
+# words: panic crash dos denial service bounds index nil null dereference divide overflow robustness remote outside reachable request attacker memory allocation
+# read: first the rows with `recovered: Refuted` (nothing stops the panic) whose `routes` or `witness` name a way in from outside: a route, a message, a call of a contract. Then those with Unresolved.
+# read: `unguardedBy` leaves out what a test covers, in callers too. `divide` and `nilMap` have no such filter: their `guards` or the source show the check.
+# read: `index` or `size` INCOMPLETE leaves out each place of which it is not known what is checked before it, maybe all. To see those too, ask again without `unguardedBy`.
+# read: `size` with `inputs` such as Request, Query or Body: the request says how much memory is taken.
+# trap: `reachable: Holds` through `main` alone is no way from outside. Read all of `witness`: a route may stand behind it.
+# trap: most rows of `nilMap` write to a map that is made a few lines above. Look for a field that no constructor fills.
+# trap: a nil dereference is not asked here: a directory has thousands. Ask it of one function: { function(name: "server.getOrder") { function { ops(mayPanic: [NilDeref], unguardedBy: Nil) { complete rows { place source } } } } }
+# trap: what a failure ends is a matter of the language. Go: a panic in a goroutine without `recover` ends the program; net/http recovers those of its handlers.
+# trap: Rust: a panic ends its thread or task, and with `panic = "abort"` in Cargo.toml the program.
+# trap: C and C++: such an access is not stopped at all, which is worse than a crash.
+# trap: Python, Java, Ruby: the server catches it and answers 500. Look for a worker or thread that stops for good.
+# trap: TypeScript and JavaScript: the server catches it, but a promise that nobody handles ends Node.
+# trap: Solidity: a revert undoes the caller's own transaction. It harms others only where their calls must pass the same line, such as a loop over all users.
 # trap: a large generated parser in the repository can make it slow: narrow `in` to the directories you read.
-{ index: ops(mayPanic: [IndexRange, SliceRange], unguardedBy: Bounds, in: "store/") { total complete rows(first: 100) { place source owner { name } recovered { result } } }
-  divide: ops(mayPanic: [DivideByZero], in: "store/") { total complete rows(first: 100) { place source owner { name } guards { complete rows { place source } } } } }
+{ index: ops(mayPanic: [IndexRange, SliceRange], unguardedBy: Bounds, in: "store/") { total complete rows(first: 100) { ...crash } }
+  divide: ops(mayPanic: [DivideByZero], in: "store/") { total complete rows(first: 100) { ...crash guards { complete rows { place source } } } }
+  nilMap: ops(mayPanic: [NilMapWrite], in: "store/") { total complete rows(first: 100) { ...crash } }
+  size: ops(mayPanic: [MakeSize], unguardedBy: Bounds, in: "store/") { total complete rows(first: 100) { ...crash origins { complete rows(first: 10) { kind inputs at { place } } } } } }
+fragment crash on Op { place source recovered { result } owner { name reachable { result witness } routes { total complete rows(first: 3) { method path } } } }

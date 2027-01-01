@@ -115,6 +115,9 @@ func (d *decoder) queryOnce(n string) (*Desc, error) {
 		}
 		s.lanes = append([]string{"value"}, tail(f.Lanes)...)
 		var err error
+		if desc.Last, err = s.laneList(f.Last); err != nil {
+			return nil, err
+		}
 		if desc.NodeKinds, err = s.kindNames(f.NodeKinds, "nodeKinds"); err != nil {
 			return nil, err
 		}
@@ -290,6 +293,12 @@ func (d *decoder) queryOnce(n string) (*Desc, error) {
 		}
 		desc.StartSubject = true
 	}
+	if f.StartFailing {
+		if f.StartArgument != nil || f.StartOperand != nil || f.StartSubject || f.StartEntry || desc.Ask == query.AskFind {
+			return nil, s.errf("startFailing: a query with starts and no startArgument, startOperand, startSubject or startEntry")
+		}
+		desc.StartFailing = true
+	}
 	if f.StartEntry {
 		if f.StartArgument != nil || f.StartOperand != nil || desc.Ask == query.AskFind {
 			return nil, s.errf("startEntry: a query with starts and no startArgument or startOperand")
@@ -424,7 +433,7 @@ func (s scope) paths(desc *Desc, f *qFile) error {
 	if !stated {
 		return s.errf("claim %s reads the end %s: the query states none", f.Claim, end)
 	}
-	desc.Claim = query.Claim(f.Claim)
+	desc.Claim, desc.IfReturns, desc.Here = query.Claim(f.Claim), f.IfReturns, f.Here
 	for _, a := range f.Assume {
 		if !query.Assumption(a).Valid() {
 			return s.errf("assume %q: no such assumption (%s)", a, query.AssumeOutsideReturns)

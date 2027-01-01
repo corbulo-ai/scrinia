@@ -7,6 +7,7 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/kit/lower"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/lang/java/javaemit"
+	"github.com/corbulo-ai/scrinia/internal/lang/java/maven"
 	"github.com/corbulo-ai/scrinia/internal/sqlread"
 	"github.com/corbulo-ai/scrinia/internal/translate"
 )
@@ -21,6 +22,7 @@ var codePackages = []codeversion.Package{
 	{Path: "internal/kit/lower", Source: lower.CodeSource()},
 	{Path: "internal/lang", Source: lang.CodeSource()},
 	{Path: "internal/lang/java/javaemit", Source: javaemit.CodeSource()},
+	{Path: "internal/lang/java/maven", Source: maven.CodeSource()},
 	{Path: "internal/sqlread", Source: sqlread.CodeSource()},
 	{Path: "internal/translate", Source: translate.CodeSource()},
 }

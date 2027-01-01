@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"strings"
+
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/translate"
 )
@@ -11,6 +13,8 @@ import (
 type callableRole struct {
 	role    model.CallableRole // RoleNone, RoleInit or RoleMain
 	outside bool
+	// unimported: exported, itself or through another, by a file that no file of the repository names (DeclUnimportedExport)
+	unimported bool
 }
 
 // roleOf is callable i's role; RoleNone when the language states none.
@@ -24,7 +28,8 @@ func roleOf(roles map[int]callableRole, i int) model.CallableRole {
 // callableRoles are the roles the language states for a module's callables (design note §7): every module init
 // runs when its module loads (RoleInit; an entry module's is the program's entry, RoleMain, its kind saying it is
 // an initialiser); a callable exported through a published package entry (its exports, the public methods of an
-// exported class, the value of an exported variable) is callable from outside the repository (DeclOutside).
+// exported class, the value of an exported variable) is callable from outside the repository (DeclOutside), and so is one that a request calls
+// (remoteDirective).
 func (p *plan) callableRoles(f int, m *mod) map[int]callableRole {
 	roles := map[int]callableRole{}
 	for i := range m.decls {
@@ -36,9 +41,27 @@ func (p *plan) callableRoles(f int, m *mod) map[int]callableRole {
 			roles[i] = r
 		}
 	}
-	set := p.outside[f]
+	for i := range m.decls {
+		if m.decls[i].kind == model.DeclCallable && m.requested(m.decls[i].node) {
+			markOutside(roles, i)
+		}
+	}
+	m.exposed(p.outside[f], roles)
+	m.exposed(p.requested[f], roles)
+	loaded := map[int]callableRole{}
+	m.exposed(p.unimported[f], loaded)
+	for i := range loaded {
+		r := roles[i]
+		r.unimported = true
+		roles[i] = r
+	}
+	return roles
+}
+
+// exposed marks the declarations that module m exports under the names of set (allNames: every one) as callable from outside.
+func (m *mod) exposed(set map[string]bool, roles map[int]callableRole) {
 	if len(set) == 0 {
-		return roles
+		return
 	}
 	exposed := func(name string) bool { return set[allNames] || set[name] }
 	for _, e := range m.es {
@@ -68,7 +91,24 @@ func (p *plan) callableRoles(f int, m *mod) map[int]callableRole {
 		}
 		m.outside(d, roles)
 	}
-	return roles
+}
+
+// requested reports whether function n has remoteDirective in the prologue of its body.
+func (m *mod) requested(n nid) bool {
+	s := m.s
+	if n == noNode || s.k(s.child(n, "body")) != "statement_block" {
+		return false
+	}
+	for _, st := range s.statements(s.child(n, "body")) {
+		ch := s.children(st)
+		if s.k(st) != "expression_statement" || len(ch) != 1 || s.k(ch[0]) != "string" {
+			return false
+		}
+		if strings.Trim(s.text(ch[0]), "\"'") == remoteDirective {
+			return true
+		}
+	}
+	return false
 }
 
 // outside marks declaration d callable or nameable from outside the repository (DeclOutside): d itself

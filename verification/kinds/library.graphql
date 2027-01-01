@@ -13,6 +13,13 @@ query libraries($after: String, $in: String) {
   }
 }
 
+query parts($after: String) {
+  ownParts(missing: true) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { holder { name } without { place owner { ...function } } }
+  }
+}
+
 query builds($after: String) {
   builds {
     total complete gaps { kind reason place }
@@ -29,6 +36,7 @@ query images($after: String, $in: String) {
 
 query handed($name: String = "", $in: String = "") {
   dependencies(named: $name, in: $in) { total complete rows(first: 10000) { name version requested form relation source place replacedAt lockedAt } }
+  parts: ownParts(missing: true) { total complete rows(first: 10000) { part { name place } ours { name place } holder { name place } field { name } without { place } with { place } notKnown { place } } }
   images: containerCalls(named: $name, in: $in) { total complete rows(first: 10000) { place does image program declared } }
 }
 

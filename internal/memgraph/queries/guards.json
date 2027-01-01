@@ -2,6 +2,8 @@
   "name": "guards", "ask": "guards", "direction": "backward", "matchSites": true,
   "lanes": ["value", "guard", "guard-true", "guard-false", "router", "item", "handler", "mount", "middleware", "router-by-object", "router-after-object",
     "handler-by-object", "handler-after-object", "middleware-by-object", "middleware-after-object", "wrapper"],
+  "last": ["router", "router-by-object", "router-after-object", "handler", "handler-by-object", "handler-after-object",
+    "middleware", "middleware-by-object", "middleware-after-object", "mount"],
   "rules": [
     {"via": "served by", "family": "handler", "adj": "in", "from": {"kinds": ["callable"], "repo": "yes"}, "to": {"wiringEntries": ["HTTPRoute"]}},
     {"inLanes": ["value"], "via": "calls", "family": "link", "adj": "in", "from": {"kinds": ["callable"]},

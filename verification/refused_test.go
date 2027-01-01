@@ -155,6 +155,30 @@ func TestMap_aRefusedFactThatIsNotRead(t *testing.T) {
 	}
 }
 
+// What is asked of a function of which the graph holds the name alone is no loss where nothing reads it, and is not counted; whatever reads it has
+// no answer, as of any other refused fact.
+func TestMap_aFunctionHeldByItsNameAlone(t *testing.T) {
+	const unread, open = `["ops", "rows", 0, "unread"]`, `["ops", "rows", 0, "open"]`
+	s := refusing(t, `{}`, "", unread)
+	one := refusing(t, `{"other": 1}`, "", unread, `["ops", "rows", 0, "other"]`)
+	one.answers["tests"] = strings.Replace(one.answers["tests"], `"message"`, `"extensions":{"code":"`+nameOnly+`"},"message"`, 1)
+	for name, c := range map[string]struct {
+		s     service
+		count int
+	}{"one of each sort": {one, 1}, "a refusal alone": {s, 1}, "a name alone": {refusing(t, `{}`, nameOnly, unread), 0}} {
+		got, err := readRefusing(t, refusedRow(), c.s)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got.Refused.Count != c.count || c.count == 0 && got.Refused.Example != "" {
+			t.Errorf("%s: got %+v, want %d", name, got.Refused, c.count)
+		}
+	}
+	if _, err := readRefusing(t, refusedRow(), refusing(t, `{}`, nameOnly, open)); err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Errorf("one that a condition reads: got the error %v, want one with %q", err, refusal)
+	}
+}
+
 // Every other error fails the map, whether or not something would read what it nulled.
 func TestMap_anErrorThatIsNoRefusalOfAMember(t *testing.T) {
 	const unread = `["ops", "rows", 0, "unread"]`

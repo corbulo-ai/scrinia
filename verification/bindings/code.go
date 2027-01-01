@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/corbulo-ai/scrinia/verification/model"
 )
@@ -22,6 +23,7 @@ func unknownWord(list, entry, place string) error {
 // Code is what the graph says of the code of one generation, as far as models have asked for it. Each thing is asked once,
 // whoever asks first; it is safe for several that make models at one time, each with an Ask of its own.
 type Code struct {
+	Making     Making
 	generation int
 	facts      []languageFacts
 	mu         sync.Mutex
@@ -39,9 +41,17 @@ type Code struct {
 	waiting    map[string]*once[*waitsRow]
 	startsAt   map[string]*once[*startsRow]
 	belows     map[string]*once[*below]
+	declares   map[string]*once[*declaredType]
 	meanwhiles map[string]*once[*meanwhile]
 	backs      map[string]*once[*back]
-	reached    map[string]map[string]bool // of a function, the calls on a way by which an entry comes to it (waysTo)
+	ledBack    map[string]*back                  // of backs, those that are made
+	reached    map[string]*once[map[string]bool] // of a function, the calls on a way by which an entry comes to it (waysTo)
+}
+
+// Making is how Models makes models where its caller does not wait for all of them.
+type Making struct {
+	RowTime time.Duration               // the most time the model of one row may take; 0: as long as it takes
+	Ready   func(models []*model.Model) // is given the models of a row as soon as they are made, one row at a time; nil: nobody waits for them
 }
 
 // once is something that the first who needs it makes; done is closed when it is made.
@@ -49,7 +59,8 @@ type once[T any] struct {
 	done  chan struct{}
 	value T
 	err   error
-	late  bool // it was not made, for the time of who asked first was over
+	rests others // what it was taken for whole in
+	late  bool   // it was not made, for the time of who asked first was over
 }
 
 // touchers are who reads and who writes a state, and whether these are all.
@@ -58,6 +69,7 @@ type touchers struct {
 	whole            bool // all writers are known
 	all              bool // and all readers
 	gaps             []gap
+	write            map[string]bool // of a lock, the functions of writers by their keys
 }
 
 // ReadCode asks what is the same for every model: the facts of the languages.
@@ -76,12 +88,12 @@ func ReadCode(ctx context.Context, ask Ask, generation int) (*Code, error) {
 func newCode(facts []languageFacts, generation int) *Code {
 	return &Code{generation: generation, facts: facts, names: map[string]named{}, ofObject: map[string]bool{}, functions: map[string]*once[*function]{},
 		callers: map[string]*once[*callersRow]{}, leads: map[string]*once[map[string]bool]{}, calls: map[string]*once[*callsRow]{}, touchers: map[string]*once[*touchers]{},
-		objects: map[string]*once[map[string]*touchers]{}, below: map[string]*once[*belowRow]{}, methods: map[string]*once[ofType]{}, waiting: map[string]*once[*waitsRow]{}, startsAt: map[string]*once[*startsRow]{}, belows: map[string]*once[*below]{}, meanwhiles: map[string]*once[*meanwhile]{}, backs: map[string]*once[*back]{}, reached: map[string]map[string]bool{}}
+		objects: map[string]*once[map[string]*touchers]{}, below: map[string]*once[*belowRow]{}, methods: map[string]*once[ofType]{}, waiting: map[string]*once[*waitsRow]{}, startsAt: map[string]*once[*startsRow]{}, belows: map[string]*once[*below]{}, declares: map[string]*once[*declaredType]{}, meanwhiles: map[string]*once[*meanwhile]{}, backs: map[string]*once[*back]{}, ledBack: map[string]*back{}, reached: map[string]*once[map[string]bool]{}}
 }
 
 // made is what is made once under the key; whoever comes later waits for it. What was not made because its time was over is not
 // there: the next one makes it.
-func made[T any](ctx context.Context, c *Code, of map[string]*once[T], key string, by func() (T, error)) (T, error) {
+func made[T any](ctx context.Context, c *Code, of map[string]*once[T], key string, by func(ctx context.Context) (T, error)) (T, error) {
 	c.mu.Lock()
 	o, there := of[key]
 	if !there {
@@ -91,7 +103,8 @@ func made[T any](ctx context.Context, c *Code, of map[string]*once[T], key strin
 	c.mu.Unlock()
 	if !there {
 		defer close(o.done)
-		o.value, o.err = by()
+		o.value, o.err = by(o.rests.in(ctx))
+		restsOnOthers(ctx, o.rests.all())
 		if o.err != nil && ctx.Err() != nil {
 			o.late = true
 			c.mu.Lock()
@@ -105,6 +118,7 @@ func made[T any](ctx context.Context, c *Code, of map[string]*once[T], key strin
 		if o.late {
 			return made(ctx, c, of, key, by)
 		}
+		restsOnOthers(ctx, o.rests.all())
 		return o.value, o.err
 	case <-ctx.Done():
 		var none T
@@ -122,7 +136,7 @@ func one[T any](rows []T, f named, of func(*T) named) (*T, error) {
 }
 
 func (c *Code) function(ctx context.Context, ask Ask, of named) (*function, error) {
-	return made(ctx, c, c.functions, of.key(), func() (*function, error) {
+	return made(ctx, c, c.functions, of.key(), func(ctx context.Context) (*function, error) {
 		var data struct {
 			Functions list[functionRow] `json:"functions"`
 		}
@@ -247,7 +261,7 @@ func (r *functionRow) entered() bool {
 }
 
 func (c *Code) callersOf(ctx context.Context, ask Ask, of named) (*callersRow, error) {
-	return made(ctx, c, c.callers, of.key(), func() (*callersRow, error) {
+	return made(ctx, c, c.callers, of.key(), func(ctx context.Context) (*callersRow, error) {
 		var data struct {
 			Functions list[callersRow] `json:"functions"`
 		}
@@ -293,7 +307,7 @@ func ofObject(kind string) bool {
 
 // leading are the functions that lead to that one by their calls, and itself; with tests, those of tests too.
 func (c *Code) leading(ctx context.Context, ask Ask, of named, tests bool) (map[string]bool, error) {
-	return made(ctx, c, c.leads, fmt.Sprint(of.key(), " ", tests), func() (map[string]bool, error) {
+	return made(ctx, c, c.leads, fmt.Sprint(of.key(), " ", tests), func(ctx context.Context) (map[string]bool, error) {
 		var data struct {
 			Functions list[leadingRow] `json:"functions"`
 		}
@@ -366,7 +380,7 @@ func (c *Code) leavingOf(ctx context.Context, ask Ask, of named) (leaving, error
 
 // calling is how the function may be left without coming back, and what it calls.
 func (c *Code) calling(ctx context.Context, ask Ask, of named) (*callsRow, error) {
-	return made(ctx, c, c.calls, of.key(), func() (*callsRow, error) {
+	return made(ctx, c, c.calls, of.key(), func(ctx context.Context) (*callsRow, error) {
 		var data struct {
 			Functions list[callsRow] `json:"functions"`
 		}
@@ -395,7 +409,7 @@ const syncObject = "SyncObject"
 
 // syncObjects are all locks, channels, groups and others of the application, by their ids, with who acts on them.
 func (c *Code) syncObjects(ctx context.Context, ask Ask) (map[string]*touchers, error) {
-	return made(ctx, c, c.objects, syncObject, func() (map[string]*touchers, error) {
+	return made(ctx, c, c.objects, syncObject, func(ctx context.Context) (map[string]*touchers, error) {
 		var data struct {
 			SyncObjects list[touchedRow] `json:"syncObjects"`
 		}
@@ -404,7 +418,12 @@ func (c *Code) syncObjects(ctx context.Context, ask Ask) (map[string]*touchers, 
 		}
 		out := make(map[string]*touchers, len(data.SyncObjects.Rows))
 		for i := range data.SyncObjects.Rows {
-			out[data.SyncObjects.Rows[i].ID] = data.SyncObjects.Rows[i].touchers()
+			t := data.SyncObjects.Rows[i].touchers()
+			t.write = make(map[string]bool, len(t.writers))
+			for _, by := range t.writers {
+				t.write[by.Owner.key()] = true
+			}
+			out[data.SyncObjects.Rows[i].ID] = t
 		}
 		return out, nil
 	})
@@ -431,7 +450,7 @@ func (c *Code) touching(ctx context.Context, ask Ask, of model.Subject) (*touche
 	if of.Type == "Field" {
 		operation, name = "field", lastPart(of.Name)
 	}
-	return made(ctx, c, c.touchers, of.Type+" "+of.ID+" "+name+" "+of.Place, func() (*touchers, error) {
+	return made(ctx, c, c.touchers, of.Type+" "+of.ID+" "+name+" "+of.Place, func(ctx context.Context) (*touchers, error) {
 		var data struct {
 			Fields      list[touchedRow] `json:"fields"`
 			StoreFields list[touchedRow] `json:"storeFields"`

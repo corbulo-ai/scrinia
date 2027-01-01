@@ -20,6 +20,7 @@ type mlook struct {
 	typ       model.TypeIx
 	method    bool // a method (a function member read is its function, unbound)
 	accessor  bool // an accessor: a read or write runs its getter or setter
+	added     bool // another file's ambient module adds the member to the type (merge.go): its declaration is known, its type is not
 	// own is decl's class alone among the module's classes printing its owner (a class a callable declares, beside
 	// another of its name): the member's symbol names decl's ordinal (SymOverload), so it names that member only
 	own bool
@@ -31,11 +32,62 @@ type mlook struct {
 
 // symOf is the symbol of the member name r found, of kind: memberSym's, naming decl's ordinal when r.own.
 func (f *fn) symOf(r mlook, kind model.SymKind, name string) translate.SymSpec {
+	if st, ok := f.ownStatic(r); ok {
+		return st
+	}
 	s := memberSym(kind, r.pkg, r.recv, name)
+	if ord, ok := f.besideStatic(r, name); ok {
+		s.Ord, s.Flags = ord, s.Flags|model.SymOverload
+	}
 	if r.own {
 		s.Ord, s.Flags = f.m.decls[r.decl].rowOrd(), s.Flags|model.SymOverload
 	}
 	return s
+}
+
+// besideStatic is the ordinal of the instance member r found, where its class has a static member of the same name: the name alone is of
+// both.
+func (f *fn) besideStatic(r mlook, name string) (uint32, bool) {
+	if !r.method {
+		return 0, false
+	}
+	if r.decl >= 0 {
+		d := &f.m.decls[r.decl]
+		return d.rowOrd(), f.memberDecl(d.recv, name, true) >= 0
+	}
+	for _, l := range r.fds {
+		p := l.fr.f.Decls.Parent[l.row]
+		if p != model.NoDecl && len((tloc{fr: l.fr, row: int(p)}).members(name, true)) > 0 && (l.flags()&model.DeclHasBody != 0 || len(r.fds) == 1) {
+			return l.fr.f.Decls.Ord[l.row], true
+		}
+	}
+	return 0, false
+}
+
+// ownStatic is the symbol of the declaration r found, where it is a static member of a class of the program: a method or a field of its
+// own, not the one of the same name that the class's instances have. A static of a library keeps the name its rules have (typeof URL.parse).
+func (f *fn) ownStatic(r mlook) (translate.SymSpec, bool) {
+	if !strings.HasPrefix(r.recv, "typeof ") || r.accessor {
+		return translate.SymSpec{}, false
+	}
+	if r.decl >= 0 {
+		s := symOf(f.m.path, &f.m.decls[r.decl])
+		s.Flags |= model.SymOverload | model.SymStatic // no object of the class chooses it
+		return s, f.m.decls[r.decl].flags&model.DeclStatic != 0
+	}
+	if !repositoryPkg(r.pkg) || f.g.p.libraryModule(r.pkg) {
+		return translate.SymSpec{}, false
+	}
+	for _, body := range []bool{true, false} { // of a method with overloads, the one that has the code
+		for _, l := range r.fds {
+			if fl := l.flags(); fl&model.DeclStatic != 0 && (!body || fl&model.DeclHasBody != 0) {
+				s := l.symSpec()
+				s.Flags |= model.SymOverload | model.SymStatic // no object of the class chooses it
+				return s, true
+			}
+		}
+	}
+	return translate.SymSpec{}, false
 }
 
 // lookup resolves member name of a value of type t: an array's on Array (ReadonlyArray when read-only), a
@@ -152,8 +204,20 @@ func (f *fn) lookupIn(t model.TypeIx, name string, alias translate.SymSpec, ex e
 		if !ok {
 			return no
 		}
-		if f.env().scriptGlobal(s.Pkg, s.Recv, s.Name) {
-			// a checkout file's declaration of a global type is the global type: its members are the merged global's
+		if f.env().mergedGlobal(s.Pkg, s.Recv, s.Name) {
+			// a file's declaration of a global type is the global type: its members are the merged global's. One that a module adds
+			// (declare global) is that module's declaration
+			if s.Recv != "" {
+				own := f.ownLookup
+				if s.Pkg != f.m.path {
+					own = func(_, name string, static bool, ex expansion) mlook {
+						return f.lookupNamed(s, f.typeArgs(t), name, static, ex)
+					}
+				}
+				if r := own(joinRecv(s.Recv, s.Name), name, false, ex); r.ok && (r.decl >= 0 || len(r.fds) > 0) {
+					return r
+				}
+			}
 			s = translate.SymSpec{Kind: s.Kind, Pkg: "globalThis", Name: s.Name}
 		}
 		if s.Pkg == f.m.path {
@@ -181,14 +245,28 @@ func (f *fn) lookupIn(t model.TypeIx, name string, alias translate.SymSpec, ex e
 		return f.lookupNamed(s, nil, name, true, ex)
 	case model.TypeIntersection:
 		var first mlook
+		found := false
+		var types []model.MemberSpec // of a property several terms have, each its own type: the value is of all of them
 		for i, m := range sp.Members {
 			r := f.lookupIn(m.Type, name, alias, ex)
-			if r.ok && (r.decl >= 0 || len(r.fds) > 0 || f.established(r.typ)) {
-				return r
-			}
-			if i == 0 || !first.ok {
+			has := r.ok && (r.decl >= 0 || len(r.fds) > 0 || r.added || f.established(r.typ))
+			switch {
+			case has && !found:
+				first, found = r, true
+				if r.method || r.accessor {
+					return r
+				}
+			case !found && (i == 0 || !first.ok):
 				first = r
 			}
+			if has && !r.method && f.established(r.typ) && !slices.ContainsFunc(types, func(t model.MemberSpec) bool { return t.Type == r.typ }) {
+				types = append(types, f.w.member(model.MemberTerm, "", r.typ, 0))
+			}
+		}
+		if len(types) > 1 {
+			all := spec(model.TypeIntersection)
+			all.Members = types
+			first.typ = f.tb.Type(all)
 		}
 		return first
 	case model.TypeUnion:
@@ -251,6 +329,8 @@ func (f *fn) unionLookup(sp model.TypeSpec, name string, alias translate.SymSpec
 			typ = first.typ
 		}
 		return mlook{ok: true, decl: -1, typ: typ, accessor: true}
+	case same && first.ok && first.added:
+		return first // one declaration, whose type is not read (merge.go)
 	case !agree:
 		return mlook{decl: -1, typ: f.unknown()}
 	case !same && first.method && !first.accessor:
@@ -274,7 +354,7 @@ func (f *fn) literalLookup(sp model.TypeSpec, name string, alias translate.SymSp
 	}
 	for _, m := range sp.Members {
 		if m.Kind == model.MemberEmbedded {
-			if e := f.lookupIn(m.Type, name, translate.SymSpec{}, ex); e.ok && (e.decl >= 0 || len(e.fds) > 0) {
+			if e := f.lookupIn(m.Type, name, translate.SymSpec{}, ex); e.ok && (e.decl >= 0 || len(e.fds) > 0 || e.added) {
 				return e
 			}
 		}
@@ -334,7 +414,7 @@ func (f *fn) lookupNamed(sym translate.SymSpec, args []model.TypeIx, name string
 					continue // the alias inside its own expansion: a circular alias
 				}
 				r := f.lookupIn(f.ftype(p.fr, p.typ(), sub), name, it.sym, in)
-				if r.ok && (len(r.fds) > 0 || f.established(r.typ)) {
+				if r.ok && (len(r.fds) > 0 || r.added || f.established(r.typ)) {
 					return r
 				}
 				continue
@@ -355,6 +435,9 @@ func (f *fn) lookupNamed(sym translate.SymSpec, args []model.TypeIx, name string
 				}
 				return res
 			}
+		}
+		if r, ok := f.addedMember(it.sym, name); ok && !static {
+			return r
 		}
 		if t, ok := f.indexSignature(parts, it.args); ok && !static {
 			res.typ = t // a member no declaration names, read through the type's string index signature
@@ -382,6 +465,12 @@ var accessorKinds = map[model.CallableKind]bool{model.CallableGetter: true, mode
 // valueLookup looks member name up on the declared type of value v (the typeof v of a declare var/const whose type
 // is a type literal: its members are named on typeof v).
 func (f *fn) valueLookup(v translate.SymSpec, name string, ex expansion) mlook {
+	if f.isClass(v) { // typeof C: the class itself, its static side
+		if v.Pkg == f.m.path {
+			return f.ownLookup(joinRecv(v.Recv, v.Name), name, true, ex)
+		}
+		return f.lookupNamed(v, nil, name, true, ex)
+	}
 	for _, l := range f.env().decls(v.Pkg, v.Recv, v.Name) {
 		if l.kind() == model.DeclVariable {
 			in, ok := f.enter(ex, tname{pkg: v.Pkg, recv: v.Recv, name: "typeof " + v.Name}, nil)
@@ -392,6 +481,17 @@ func (f *fn) valueLookup(v translate.SymSpec, name string, ex expansion) mlook {
 		}
 	}
 	return mlook{ok: true, pkg: v.Pkg, recv: joinRecv(v.Recv, "typeof "+v.Name), decl: -1, typ: f.unknown()}
+}
+
+// isClass reports whether sym names a class.
+func (f *fn) isClass(sym translate.SymSpec) bool {
+	if sym.Pkg == f.m.path {
+		td := f.typeDeclOf(joinRecv(sym.Recv, sym.Name))
+		return td >= 0 && f.m.decls[td].kind == model.DeclTypeDecl && f.m.decls[td].sub == uint8(model.TypeDeclClass)
+	}
+	return slices.ContainsFunc(f.typeDecls(sym), func(l tloc) bool {
+		return l.kind() == model.DeclTypeDecl && model.TypeDeclKind(l.sub()) == model.TypeDeclClass
+	})
 }
 
 // typeDecls are the declarations of named type sym in reach: interfaces, classes, aliases and namespaces.

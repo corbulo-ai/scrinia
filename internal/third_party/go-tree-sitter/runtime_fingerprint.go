@@ -9,5 +9,5 @@ package tree_sitter
 // internal/translate/treesitter's TestRuntimeFingerprint recomputes it from the files and reports the value
 // to write here when they change.
 func RuntimeFingerprint() string {
-	return "18314aa92ee5952bc211db87bb5d91aa53b90ad1b427cba8b5d8f61e0efa8594"
+	return "c44cab2cf7ebfc1e2a15ca0d7a112954293fa251ceec887d52609ff5e35ccfde"
 }

@@ -13,42 +13,110 @@ import (
 // searchHere is how the map says that it has nothing: the graph's silence is never that there is none.
 const searchHere = "not found by the graph; search here"
 
-// Text is the map as lines: of each kind what is asked, its candidates with their places, and where to search beside them.
+// Text is the map as lines: the places to begin with, then of each kind what is asked, its candidates with their places,
+// and where to search beside them. ReadKinds writes the same parts in the order in which they are ready.
 func (m *KindMap) Text() string {
 	var b strings.Builder
+	if m.firstPage(&b); b.Len() > 0 {
+		b.WriteString("\nEverything, by kind:\n\n")
+	}
+	b.WriteString(m.head())
+	if m.whole {
+		m.byLanguage(&b)
+		m.notFinished(&b)
+	}
+	for _, g := range m.Groups {
+		for _, k := range g.Kinds {
+			b.WriteString(m.ofKind(g.Name, k))
+		}
+	}
+	m.searched(&b)
+	return b.String()
+}
+
+func (m *KindMap) languageNames() []string {
 	names := make([]string, len(m.Languages))
 	for i, l := range m.Languages {
 		names[i] = l.Name
 	}
-	if len(names) > 0 { // else it is one candidate alone
+	return names
+}
+
+// head is what stands before the first kind.
+func (m *KindMap) head() string {
+	var b strings.Builder
+	if names := m.languageNames(); len(names) > 0 { // else it is one candidate alone
 		fmt.Fprintf(&b, "Languages the graph reads here: %s. Code in any other language is not in this map: search it whole.\n", strings.Join(names, ", "))
 	}
-	if m.whole {
-		m.byLanguage(&b)
-	} else {
+	if !m.whole {
 		b.WriteString("One kind alone: the whole map says at which candidate each function is shown.\n")
 	}
-	for _, g := range m.Groups {
-		for _, k := range g.Kinds {
-			fmt.Fprintf(&b, "\n%s, %s: %s\n", g.Name, k.Name, k.Title)
-			if len(k.Languages) > 0 && len(names) > 0 && !slices.ContainsFunc(k.Languages, func(l string) bool { return slices.Contains(names, l) }) {
-				fmt.Fprintf(&b, "  No code in %s here.\n", strings.Join(k.Languages, " or "))
-				continue
-			}
-			k.searchFirst(&b, m.Languages)
-			k.text(&b)
-		}
+	if m.NobodyKnown {
+		b.WriteString("The graph finds no request, message, peer or block that comes in here, so the order cannot tell what outsiders reach: look for it yourself.\n")
 	}
-	if len(m.Searched) > 0 {
-		b.WriteString("\nAsked of the whole program. The graph finds no places for these: search it.\n")
-	}
-	for _, s := range m.Searched {
-		fmt.Fprintf(&b, "  %s\n    %s\n", s.Asked, s.Search)
+	if len(m.OrderNotFinished) > 0 {
+		fmt.Fprintf(&b, "Who reaches what was not finished in time (%s): each kind stands in its own order, and nothing says what to read first.\n"+
+			"With more time: -kind-time 20m\n", strings.Join(m.OrderNotFinished, ", "))
 	}
 	return b.String()
 }
 
-// byLanguage begins the whole map: what is to be searched in which language, since the map has nothing of it there.
+func (m *KindMap) ofKind(group string, k *KindRead) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n%s, %s: %s\n", group, k.Name, k.Title)
+	names := m.languageNames()
+	if len(k.Languages) > 0 && len(names) > 0 && !slices.ContainsFunc(k.Languages, func(l string) bool { return slices.Contains(names, l) }) {
+		fmt.Fprintf(&b, "  No code in %s here.\n", strings.Join(k.Languages, " or "))
+		return b.String()
+	}
+	k.searchFirst(&b, m.Languages)
+	k.text(&b)
+	return b.String()
+}
+
+// atEnd says, before the first kind is ready, where the places to begin with will be.
+const atEnd = "The places to read first are at the end, when every kind is read.\n"
+
+// tail is what is known when every kind is read. The places to begin with are last: who ran it has them on the screen.
+func (m *KindMap) tail() string {
+	var b strings.Builder
+	m.searched(&b)
+	m.byLanguage(&b)
+	m.notFinished(&b)
+	b.WriteString("\n")
+	m.firstPage(&b)
+	return b.String()
+}
+
+func (m *KindMap) searched(b *strings.Builder) {
+	if len(m.Searched) > 0 {
+		b.WriteString("\nAsked of the whole program. The graph finds no places for these: search it.\n")
+	}
+	for _, s := range m.Searched {
+		fmt.Fprintf(b, "  %s\n    %s\n", s.Asked, s.Search)
+	}
+}
+
+// notFinished names the kinds that lack a list, and what to type for each alone.
+func (m *KindMap) notFinished(b *strings.Builder) {
+	begun := false
+	for _, g := range m.Groups {
+		for _, k := range g.Kinds {
+			if len(k.NotFinished) == 0 {
+				continue
+			}
+			if !begun {
+				fmt.Fprintf(b, "\nNot finished within %s. Each alone, with more time:\n", k.limit)
+				begun = true
+			}
+			fmt.Fprintf(b, "  %s\n", k.alone())
+		}
+	}
+}
+
+func (k *KindRead) alone() string { return "regulus -kind-time 20m map " + k.Name }
+
+// byLanguage says what is to be searched in which language, since the map has nothing of it there.
 func (m *KindMap) byLanguage(b *strings.Builder) {
 	b.WriteString("\nWhat the map does not have, by language. Search for it there:\n")
 	for _, l := range m.Languages {
@@ -97,8 +165,11 @@ func (k *KindRead) text(b *strings.Builder) {
 	for _, s := range k.Asked {
 		fmt.Fprintf(b, "    %s\n", s)
 	}
+	if len(k.NotFinished) > 0 {
+		fmt.Fprintf(b, "  Not finished within %s, and nothing of it is here: %s. Alone, with more time: %s\n", k.limit, strings.Join(k.NotFinished, ", "), k.alone())
+	}
 	k.candidates(b)
-	if len(k.Candidates) == 0 {
+	if len(k.Candidates) == 0 && len(k.NotFinished) == 0 {
 		fmt.Fprintf(b, "  Candidates: %s.\n", searchHere)
 	}
 	for i, l := range k.Lists {
@@ -138,7 +209,12 @@ func (k *KindRead) candidates(b *strings.Builder) {
 	}
 	if len(shown) > 0 {
 		b.WriteString("  Candidates")
-		if k.Order != "" {
+		if k.byReach {
+			b.WriteString(", first those that outsiders or every block come to, with little between, and with the most to fall")
+			if k.Order != "" {
+				b.WriteString("; of two that are equal, " + k.Order)
+			}
+		} else if k.Order != "" {
 			b.WriteString(", " + k.Order)
 		}
 		b.WriteString(":\n")
@@ -176,6 +252,9 @@ func unknownOfMost(candidates []*Candidate) []string {
 // text writes the candidate; what is not known of it is without what is said of most.
 func (c *Candidate) text(b *strings.Builder, mostly []string) {
 	fmt.Fprintf(b, "    %s  %s\n", cmp.Or(c.Name, "(no name known)"), cmp.Or(c.Place, "(no place known)"))
+	if c.First != nil {
+		fmt.Fprintf(b, "      why here: %s\n", c.First.Why)
+	}
 	if len(c.At) > 0 {
 		fmt.Fprintf(b, "      at %s\n", strings.Join(c.At, ", "))
 	}

@@ -45,7 +45,7 @@ func (e *Engine) flushTimers(ctx context.Context, n *query.Node) (any, error) {
 		"to": map[string]any{"ops": []string{"FieldRead"}, "has": []any{map[string]any{"family": "operand", "adj": "in", "to": map[string]any{"opType": []string{tickerType}}}}}}}}, nil)
 	waits := map[string]any{"kinds": []string{"value"}, "ops": []string{"ChanRecv"}}
 	comes := p.union(flush, p.comesTo(flush, p.union(p.find(waits, nil), p.openCalls())))
-	in := map[string]int{"comes": comes, "endless": p.endless(), "failed": p.from(ticks, failure(), nil)}
+	in := map[string]int{"comes": comes, "endless": p.endless(), "failed": p.eachFrom(ticks, failure())}
 	rounds := p.groupOf(ticks, laterClaim(toComes(), waits), query.GroupVerdict, query.Holds, in)
 	open := p.groupOf(ticks, laterClaim(toComes(), waits), query.GroupVerdict, query.Unresolved, in)
 	other := p.find(when(calledAs(`^time\.(Tick|After|AfterFunc|NewTimer)$`)), nil)

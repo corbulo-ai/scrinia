@@ -175,6 +175,7 @@ type Statement struct {
 	Accesses     []Access
 	Unattributed []Unattributed
 	Outputs      []Output
+	ByName       bool // ByName stands before it
 	// definitions
 	Table      *TableDef     // CreateTable, CreateView (View: the query's accesses are Accesses)
 	Alter      []AlterAction // AlterTable
@@ -252,8 +253,33 @@ type Constraint struct {
 	OnDelete   Action
 	OnUpdate   Action
 	Allowed    []string // Check: the values a column may hold, when the check is "col IN (…)" or "col = …" ORs
+	Checks     []Check  // Check: what it says of the columns, part by part (the parts it joins with AND)
+	Condition  string   // Check: the condition as written; a partial unique index: the condition on the rows
+	NotValid   bool     // NOT VALID: the rows that were there before may not meet it
 	Partial    bool     // Unique from a partial unique index (WHERE): unique among the rows it selects
 	Deferrable bool
+	Line       int // on which line of its statement it stands, the first being 0
+}
+
+// CheckKind is what a part of a check says of its columns.
+type CheckKind uint8
+
+// What a check says.
+const (
+	CheckUnread     CheckKind = iota // not read: the condition's text says it
+	CheckFilled                      // each of the columns is filled
+	CheckExactlyOne                  // exactly one of the columns is filled
+	CheckAtLeastOne                  // one or more of them are
+	CheckAtMostOne                   // none or one of them is
+	CheckAllOrNone                   // all of them are, or none
+	CheckAllowed                     // the column holds one of Allowed, or is empty
+)
+
+// Check is one part of a check.
+type Check struct {
+	Kind    CheckKind
+	Columns []string
+	Allowed []string
 }
 
 // AlterKind is one action of an ALTER TABLE.
@@ -294,6 +320,7 @@ type IndexDef struct {
 	Columns []string // the columns indexed; an expression is "" (not a column)
 	Unique  bool
 	Partial bool
+	Where   string // Partial: the condition on the rows, as written
 }
 
 // EnumDef is a CREATE TYPE … AS ENUM.

@@ -345,6 +345,32 @@ func untypedReads(f *fnInfo) map[uint32][]untypedRead {
 	return out
 }
 
+// addressedGlobals are the objects of f that are a package variable whose object an op of f takes as a value (OpAddrGlobal).
+func addressedGlobals(f *fnInfo) map[uint32]bool {
+	var out map[uint32]bool
+	taken := map[string]bool{}
+	for i, k := range f.b.Ops.Kind {
+		if k == model.OpAddrGlobal {
+			s := model.SymIx(f.b.Ops.A[i])
+			taken[symPkg(f.b, s)+"."+nameOfSym(f.b, s)] = true
+		}
+	}
+	for m, k := range f.x.Objects.Kind {
+		at := f.x.Objects.Op[m]
+		if k != model.ObjGlobal || len(taken) == 0 || int(at) >= len(f.b.Ops.Kind) {
+			continue
+		}
+		s := model.SymIx(f.b.Ops.A[at])
+		if taken[symPkg(f.b, s)+"."+nameOfSym(f.b, s)] {
+			if out == nil {
+				out = map[uint32]bool{}
+			}
+			out[uint32(m)] = true
+		}
+	}
+	return out
+}
+
 // objFn is owner's predicate facts, made on the question's first need.
 func (r *run) objFn(owner uint32) *objFn {
 	if o, ok := r.objs[owner]; ok {
@@ -355,6 +381,9 @@ func (r *run) objFn(owner uint32) *objFn {
 	}
 	f := r.gr.fns[owner]
 	o := &objFn{ix: cellbind.NewIndexSame(f.x, r.gr.returnedGlobals(f)), reads: map[uint32][]readCell{}, own: map[uint32][]cellbind.Var{}, stop: map[uint32]uint32{}, untyped: untypedReads(f)}
+	if l, ok := r.gr.languageOf(owner); ok && r.gr.langProfiles[l].VariableAddress == model.VariableAddressNever {
+		o.ix.ByName(addressedGlobals(f))
+	}
 	r.objSteps.Add(o.ix.Work())
 	o.ix.Sink(&r.objSteps) // objWork reads the question's indexes' steps from one counter
 	x := f.x

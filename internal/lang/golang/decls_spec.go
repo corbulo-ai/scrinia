@@ -315,7 +315,7 @@ func (d *declTrans) funcDecl(fd *ast.FuncDecl, bodyInputs map[string][32]byte, s
 	}
 	top := d.t.names[fd]
 	content := d.t.content[d.path]
-	d.fb.AddCallable(di, uint32(d.t.offset(fd.Pos())), sha256.Sum256(content[d.t.offset(fd.Pos()):d.t.offset(fd.End())]), bodyInputs[top],
+	d.fb.AddCallable(di, uint32(d.t.offset(fd.Pos())), sha256.Sum256(content[d.t.offset(fd.Pos()):d.t.offset(d.t.end(fd))]), bodyInputs[top],
 		d.role(fd, model.CallableKind(ds.Sub)), shape.depth[fd])
 	d.bodyDecls(di, top, bodyInputs[top], shape, fd.Body)
 }
@@ -336,7 +336,7 @@ func (d *declTrans) bodyDecls(parent model.DeclIx, top string, key [32]byte, sha
 				cs.Parent, cs.Site, cs.Flags = parent, d.site(x), model.DeclHasBody
 				cs.Type = d.t.typeOf(d.fb, d.t.info.TypeOf(x))
 				ci := d.declKeyed(cs, "", "", top, ords[x])
-				d.fb.AddCallable(ci, uint32(d.t.offset(x.Pos())), sha256.Sum256(content[d.t.offset(x.Pos()):d.t.offset(x.End())]), key,
+				d.fb.AddCallable(ci, uint32(d.t.offset(x.Pos())), sha256.Sum256(content[d.t.offset(x.Pos()):d.t.offset(d.t.end(x))]), key,
 					model.RoleNone, shape.depth[x])
 				walk(x.Body, ci)
 				return false
@@ -365,7 +365,7 @@ func (d *declTrans) bodyDecls(parent model.DeclIx, top string, key [32]byte, sha
 		cs.Parent, cs.Site, cs.Flags = in, d.site(n), model.DeclHasBody
 		cs.Type = d.t.typeOf(d.fb, d.t.synthesizedSig(d.t.synthesizedBuiltin(n.(ast.Stmt))))
 		ci := d.declKeyed(cs, "", "", top, ords[n])
-		d.fb.AddCallable(ci, uint32(d.t.offset(n.Pos())), sha256.Sum256(content[d.t.offset(n.Pos()):d.t.offset(n.End())]), key,
+		d.fb.AddCallable(ci, uint32(d.t.offset(n.Pos())), sha256.Sum256(content[d.t.offset(n.Pos()):d.t.offset(d.t.end(n))]), key,
 			model.RoleSynthetic, 0)
 	}
 }

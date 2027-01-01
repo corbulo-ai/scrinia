@@ -151,7 +151,7 @@ func (p Prover) Checks(ctx context.Context, lim *capacity.Limits, models []*mode
 			done(is.Place, 0)
 			return is, false, nil
 		}
-		of, err := Checking{Engine: counts, Room: room, Grower: by, Time: p.Time, Always: p.always}.Check(ctx, checks[i].of, checks[i].is)
+		of, err := Checking{Engine: counts, Room: room, Full: p.Full, Grower: by, Time: p.Time, Always: p.always}.Check(ctx, checks[i].of, checks[i].is)
 		if err != nil {
 			return is, false, fmt.Errorf("%s at %s: %w", is.By, is.Place, err)
 		}

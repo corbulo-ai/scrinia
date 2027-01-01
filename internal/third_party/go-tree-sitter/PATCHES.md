@@ -67,3 +67,15 @@ changes; write that value into the file.
 `Node.ChildByFieldIdValue` return nodes by value. The upstream accessors return
 `*Node`, which escapes to the heap on every call: one allocation per node
 visited (measured: 1,152 allocations walking 1,151 nodes).
+
+## Tree columns (`columns.go`, `columns.c`, `columns.h`)
+
+`Node.Columns` copies a subtree into one column for each fact (symbol, field,
+bytes, flags, parent, first child, next sibling) in one call into C. A cursor
+asked from Go takes about twelve calls for each node, which was most of the
+time of reading a large file.
+`Node.Select` gives the nodes of chosen kinds, each with the innermost of the
+kinds that are scopes, the same way.
+`Node.ChildValues` gives all children of a node the same way: `Child` and
+`NamedChild` count from the first child each time, so a loop over them took the
+square of their number where a node holds many comments.

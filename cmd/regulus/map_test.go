@@ -96,6 +96,7 @@ func (w *worker) serve(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	_, _ = rw.Write([]byte("kind: " + signed.Kind + "\n"))
 	w.asked <- signed.Kind
 }
 
@@ -128,7 +129,7 @@ func TestMap_everyKindIsAnswered(t *testing.T) {
 	for _, width := range []int{1, 4} {
 		lim, err := capacity.Effective(1<<30, width)
 		ok(t, err)
-		m, err := readMap(t.Context(), lim, of, "", "")
+		m, err := readMap(t.Context(), lim, verification.Reading{}, of, "", "")
 		ok(t, err)
 		maps = append(maps, m)
 	}
@@ -145,7 +146,7 @@ func TestMap_everyKindIsAnswered(t *testing.T) {
 			if why := notInOneFile[k.Name]; (len(k.Candidates) == 0) != (why != "") {
 				t.Errorf("the program has %d candidates of the kind %s; why it can have none: %q", len(k.Candidates), k.Name, why)
 			}
-			alone, err := readMap(t.Context(), lim, of, k.Name, "")
+			alone, err := readMap(t.Context(), lim, verification.Reading{}, of, k.Name, "")
 			ok(t, err)
 			for _, c := range k.Candidates {
 				for i := range c.Functions {
@@ -156,7 +157,7 @@ func TestMap_everyKindIsAnswered(t *testing.T) {
 				t.Errorf("%s alone is\n%+v\nand in the map\n%+v", k.Name, got, k)
 			}
 			for _, c := range k.Candidates {
-				one, err := readMap(t.Context(), lim, of, k.Name, cmp.Or(c.Place, c.Name))
+				one, err := readMap(t.Context(), lim, verification.Reading{}, of, k.Name, cmp.Or(c.Place, c.Name))
 				ok(t, err)
 				if len(one.Groups[0].Kinds[0].Candidates) == 0 {
 					t.Errorf("%s: %s is not found again", k.Name, c.Name)
@@ -195,7 +196,7 @@ func TestMap_withoutCallRoles(t *testing.T) {
 	pin := pinnedOf(t, everyKind)
 	lim, err := capacity.Effective(1<<30, 4)
 	ok(t, err)
-	m, err := readMap(t.Context(), lim, mapAsker(pin, readcmd.NewRoom(pin.ClaimLeft), fixedNow), "", "")
+	m, err := readMap(t.Context(), lim, verification.Reading{}, mapAsker(pin, readcmd.NewRoom(pin.ClaimLeft), fixedNow), "", "")
 	ok(t, err)
 	var unanswered []string
 	for _, g := range m.Groups {
@@ -236,5 +237,19 @@ func TestRefusedFacts(t *testing.T) {
 	ok(t, err)
 	if strings.Contains(string(text)+m.Text(), "not held") {
 		t.Errorf("the map shows it: %s", text)
+	}
+}
+
+// The map asks each callee of a function for its operations, a library's too, of which the graph has the name alone. Nothing is missing
+// from it by that, so nothing is said.
+func TestRefusedFacts_ofALibrary(t *testing.T) {
+	t.Parallel()
+	pin := pinnedOf(t, transactions)
+	lim, err := capacity.Effective(1<<30, 2)
+	ok(t, err)
+	m, err := readMap(t.Context(), lim, verification.Reading{}, mapAsker(pin, readcmd.NewRoom(pin.ClaimLeft), fixedNow), "", "")
+	ok(t, err)
+	if said := refusedOfKinds(m); strings.Contains(said, `"transaction"`) {
+		t.Error(said)
 	}
 }

@@ -42,6 +42,9 @@ type Prover struct {
 	Time   time.Duration // what one check of a model may take; 0: as long as it takes
 	// Alone is asked once nothing else runs, and gives what a run may take then: all but what the engine needs.
 	Alone func() int64
+	// Full says that the memory of the program is used up. What a run counts is a part of what it takes, so this alone keeps the program within
+	// its limit: a run of a model that meets it is asked again once nothing else runs, and is not finished where that does not help.
+	Full func() bool
 	// Watch is told when the work on a line begins, and gives what is told of each of its places when that is done.
 	Watch func(line string) func(place string, questions int)
 	// Decided, where it is given, is told the result of a check of a model once it is decided.

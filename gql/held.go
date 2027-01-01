@@ -168,8 +168,9 @@ func heldAnswerBytes(a *HeldAnswer) int64 {
 // nodeBytes is what a node of an answer holds.
 func nodeBytes(nd *query.Node) int64 {
 	n := nodeSize + int64(len(nd.ID)+len(nd.Handle)+len(nd.Kind)+len(nd.Name)+len(nd.File)+len(nd.Basis))
+	n += int64(cap(nd.Attrs)) * attrSize // the list was grown: what it has room for is held too
 	for _, at := range nd.Attrs {
-		n += attrSize + int64(len(at.Name)+len(at.Value))
+		n += int64(len(at.Name) + len(at.Value))
 	}
 	return n
 }

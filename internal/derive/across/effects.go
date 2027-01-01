@@ -67,6 +67,9 @@ func (a *fn) recordEffects(x *model.AcrossFacts, calls Calls, lib *Library) {
 					continue
 				}
 				slots := a.operandSlots(i, r.Role.At, s)
+				if r.Variadic {
+					slots = append(slots, a.pastSpread(i, slots)...)
+				}
 				if len(slots) == 0 && r.Role.Method != model.MethodInvalid {
 					// the operand holding the method is not passed: the method is the rule's (fetch(url): GET)
 					add(i, lb.Label, r.Role.Role, model.NoIndex, "", r.Role.Method, r.Ref)
@@ -90,7 +93,7 @@ func (a *fn) recordEffects(x *model.AcrossFacts, calls Calls, lib *Library) {
 			a.w.Add(1)
 			c := calls.Callees[key].Name
 			if rule, _ := lib.Rule(c); rule != nil {
-				apply(i, c.Name, rule.Labels, rule.Roles, rule.RolesComplete, rule.Access, rule.TextLabels)
+				apply(i, c.Name, a.labelsAt(i, rule), rule.Roles, rule.RolesComplete, rule.Access, rule.TextLabels)
 			}
 		}
 		// a call whose one callee rests on a declared type the run time does not check (link's Open UncheckedType
@@ -106,7 +109,7 @@ func (a *fn) recordEffects(x *model.AcrossFacts, calls Calls, lib *Library) {
 			}
 			if c, ok := calls.Callees[r.Gap.Ref]; ok {
 				if rule, _ := lib.Rule(c.Name); rule != nil {
-					apply(i, c.Name.Name, rule.Labels, rule.Roles, rule.RolesComplete, rule.Access, rule.TextLabels)
+					apply(i, c.Name.Name, a.labelsAt(i, rule), rule.Roles, rule.RolesComplete, rule.Access, rule.TextLabels)
 					named = true
 				}
 			}
@@ -114,13 +117,17 @@ func (a *fn) recordEffects(x *model.AcrossFacts, calls Calls, lib *Library) {
 		if ref, ok := a.waitingCandidate(model.OpIx(i), calls, lib); ok {
 			add(i, model.LabelInvalid, model.EffectWaitCandidate, model.NoIndex, "", model.MethodInvalid, ref)
 		}
-		if _, dispatched := calls.Dispatch[model.OpIx(i)]; !dispatched && len(calls.Open[model.OpIx(i)]) == 0 || named ||
+		_, ofType := typeCallee(a.b, i)
+		if _, dispatched := calls.Dispatch[model.OpIx(i)]; !dispatched && !ofType && len(calls.Open[model.OpIx(i)]) == 0 || named ||
 			len(calls.LibCall[model.OpIx(i)]) > 0 {
 			continue
 		}
 		callee, ok := methodCallee(a.b, i)
 		if !ok {
-			continue
+			// a value of a library's named function type: its contract rule states what a call of any such value does
+			if callee, ok = typeCallee(a.b, i); !ok {
+				continue
+			}
 		}
 		rule := lib.Method(callee)
 		if rule == nil {
@@ -156,6 +163,42 @@ func (a *fn) recordEffects(x *model.AcrossFacts, calls Calls, lib *Library) {
 		}
 		apply(i, callee.Name, labels, roles, rule.ContractRolesComplete, access, texts)
 	}
+}
+
+// pastSpread are the operand slots of the positional arguments of call op i that follow its first spread (f(...names, body)), where slots, those
+// of a role that holds for every argument from one on, end at it. A value's flow takes the spread for all that follows it, whose positions are not
+// known; a role that is every argument's is theirs wherever they come to stand.
+func (a *fn) pastSpread(i int, slots []uint32) []uint32 {
+	k := a.b.FirstSpread(model.OpIx(i))
+	if k < 0 || len(slots) == 0 || slots[len(slots)-1] != 3+uint32(k) {
+		return nil
+	}
+	end := len(a.extra(i))
+	if kw := a.b.FirstKeyword(model.OpIx(i)); kw >= 0 {
+		end = min(end, kw)
+	}
+	var out []uint32
+	for j := k + 1; j < end; j++ {
+		a.w.Add(1)
+		out = append(out, 3+uint32(j))
+	}
+	return out
+}
+
+// labelsAt are the labels of call op i by its callee's rule: the rule's, or those it states for some of its calls (catalog.LabelsWhere).
+func (a *fn) labelsAt(i int, rule *Rule) []LabelRule {
+	if rule.Where == nil {
+		return rule.Labels
+	}
+	var out []LabelRule
+	for _, l := range rule.Where.LabelsAt(func(at catalog.Endpoint) (string, bool, bool) {
+		slots := a.operandSlots(i, at, &catalog.Summary{Params: at.Index + 1})
+		return a.variableAt(i, at), len(slots) > 0, len(slots) == 1 && a.b.WrittenText(a.operand(i, slots[0]))
+	}) {
+		a.w.Add(1)
+		out = append(out, LabelRule{Label: l, Ref: rule.Where.RuleRef()})
+	}
+	return out
 }
 
 // waitingCandidate is the rule of the first library declaration among those call op may run through an interface of the
@@ -411,18 +454,13 @@ func (a *fn) rolesAt(i int, roles []RoleRule) []RoleRule {
 
 // receiverVariable is the package variable the receiver of call op i is read from ("net/http.DefaultClient"), "" when it is
 // no such read.
-func (a *fn) receiverVariable(i int) string {
-	slots := a.operandSlots(i, catalog.Recv(), &catalog.Summary{})
+func (a *fn) receiverVariable(i int) string { return a.variableAt(i, catalog.Recv()) }
+
+// variableAt is the same of the operand of call op i at an endpoint.
+func (a *fn) variableAt(i int, at catalog.Endpoint) string {
+	slots := a.operandSlots(i, at, &catalog.Summary{Params: at.Index + 1})
 	if len(slots) != 1 {
 		return ""
 	}
-	x := a.operand(i, slots[0])
-	if !a.valid(x) || a.b.Ops.Kind[x] != model.OpGlobalRead {
-		return ""
-	}
-	s, syms := model.SymIx(a.b.Ops.A[x]), &a.b.Syms
-	if int(s) >= len(syms.Name) || syms.Pkg[s] == model.NoStr || syms.Name[s] == model.NoStr {
-		return ""
-	}
-	return a.str(syms.Pkg[s]) + "." + a.str(syms.Name[s])
+	return a.b.VariableRead(a.operand(i, slots[0]))
 }

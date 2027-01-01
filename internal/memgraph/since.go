@@ -13,6 +13,10 @@ var recordSince = map[string]int{
 	"SettingChanges": 261, "SettingReads": 261, "SettingBranches": 261, "SettingGaps": 261,
 	"StartUnfollowed": 261, "TestRuns": 261, "TestPackages": 261,
 	"CommandRuns": 266, "CommandRunPlaces": 266,
+	// Body: the interfaces whose values become another interface's. What reads it asks each file whether it states them (UnitTurnsStated)
+	"InterfaceTurns": 309,
+	// Body: what its calls print, which each file states too (UnitPrintsStated)
+	"Prints": 318,
 	// StartRecord and the manifest: the programs the modules make, the features they are built with, and the addresses they declare
 	"StartBuilds": 261, "StartBuildGaps": 261, "FeatureSets": 261,
 	"Programs": 261, "FeatureLinks": 261, "DeclaredAddresses": 261,
@@ -22,6 +26,18 @@ var recordSince = map[string]int{
 	"LibrarySummaryStores": 265, "LibrarySummaryConditions.Store": 265,
 	// a body's call arguments: the base constructor and the parameter an argument is written for
 	"CallArgs.Base": 265, "CallArgs.Param": 265,
+	// a function's registrations: the path put together of parts
+	"AcrossWiring.PathParts": 268,
+	// WiringRecord: what runs in front of a route and whether it refuses
+	"WiringRecord.Front": 277, "WiringRecord.FrontFn": 277, "WiringRecord.FrontName": 277,
+	// the language table: whether a value can be the address of a variable
+	"Profile.VariableAddress": 306,
+	"WiringRecord.FrontAt":    277, "WiringRecord.FrontRefuse": 277, "WiringRecord.FrontHow": 277,
+	// what a table's checks say: the condition and the line of a constraint
+	"PersistRecord.ConsCondition": 326, "PersistRecord.ConsPath": 326, "PersistRecord.ConsLine": 326,
+	"SchemaConstraints.Condition": 326, "SchemaConstraints.Line": 326, "SchemaConstraintSpec.Condition": 326, "SchemaConstraintSpec.Line": 326,
+	// and how a type comes to stand for another
+	"Profile.Subtypes": 327,
 }
 
 // stores reports whether the generation was made by a version that stores each of the tables. Of one it does not store nothing is known.

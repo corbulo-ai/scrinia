@@ -47,12 +47,7 @@ func (r *run) writtenOnto(ru *Rule, read, m uint32) (uint32, bool) {
 	v := cellbind.VarOf(f.x, mk.part)
 	path := ""
 	if r.members {
-		own := false // the variable is the written object's own (a private object written directly, not an interior of it)
-		if o := f.x.Partitions.Owner[mk.part]; o != model.NoIndex {
-			ms := cellbind.Members(f.x, ws)
-			own = len(ms) == 1 && ms[0] == o
-		}
-		path = gr.writtenPath(f.value(mk.ref), v, own, gr.memberPath(read))
+		path = gr.writtenPath(f.value(mk.ref), v, gr.memberPath(read))
 	}
 	// an element cell of allocations made here: the question follows every reference to them (MemberInside)
 	_, member := gr.pathAccessOf(f.value(mk.ref))
@@ -110,6 +105,9 @@ func (r *run) forwardHolds(c ObjectCheck, id, n uint32, a *Adj, k uint32) bool {
 	}
 	o := r.objFn(wc.owner)
 	some := false
+	if r.partAsWhole(wc, n) && !r.partAtEntry(wc, m) {
+		return false // the function wrote the part before this read: that state's own chain holds the cell
+	}
 	for _, rc := range r.ownReads(wc, n, m) {
 		some = true
 		if r.writtenReadHolds(wc, m) && r.aliasMeets(o.ix.MeetAny(left, rc.set), o.ix.OpenReason(rc.set), n, m) {
@@ -120,6 +118,26 @@ func (r *run) forwardHolds(c ObjectCheck, id, n uint32, a *Adj, k uint32) bool {
 		}
 	}
 	return !some // a read the predicate does not decide on this variable (its base set is not closed): a candidate
+}
+
+// partAsWhole reports whether written cell wc is a part's, carried at node n on the variable of the whole (entrySiblings).
+func (r *run) partAsWhole(wc cellKey, n uint32) bool {
+	f := r.gr.fns[wc.owner]
+	w := cellbind.VarOf(f.x, f.keys[n-f.off[2]].part)
+	return wc.v.Flavor == model.FlavorPart && w.Flavor == model.FlavorWhole && w.Kind == wc.v.Kind && w.Key == wc.v.Key
+}
+
+// partAtEntry reports whether the state read m sees of part cell wc's variable is its function's entry: no stored row
+// gives it another.
+func (r *run) partAtEntry(wc cellKey, m uint32) bool {
+	f := r.gr.fns[wc.owner]
+	at := true
+	r.gr.Fwd.Edges(m, graphaccess.FamHops, func(k uint32) {
+		if n := r.gr.Fwd.To[k]; r.gr.Kinds[n] == KindMemory && cellbind.VarOf(f.x, f.keys[n-f.off[2]].part) == wc.v {
+			at = false
+		}
+	})
+	return at
 }
 
 // ownReads are the cells read node m reads on memory node n's variable, n a node of written cell wc's own function.
@@ -199,10 +217,25 @@ func (r *run) replacedOne(wc cellKey, m uint32) (uint32, bool) {
 	// storage: when that is one run-time object (ObjSingle), as for a Strong row (derive across: a row of the write's
 	// own variable or of a part it covers)
 	whole := f.b.Ops.Kind[mk.ref] == model.OpStore && f.x.Objects.Flags[ms[0]]&model.ObjSingle != 0
-	if f.x.Prev.Strong[pr] == 0 && !whole {
+	if f.x.Prev.Strong[pr] == 0 && !whole && !r.sameField(wc, f, mk.ref) {
 		return 0, false
 	}
 	return ms[0], true
+}
+
+// sameField reports whether write w of f certainly replaces the field that written cell wc's path starts at, on a variable
+// the type's fields share: it writes that field, and its row on the field's own variable is Strong.
+func (r *run) sameField(wc cellKey, f *fnInfo, w uint32) bool {
+	if wc.v.Kind == model.PartitionField {
+		return false
+	}
+	head, _, ok := pathHead(wc.path)
+	if !ok || wc.path == pathUnknown || isKeyMember(head) {
+		return false
+	}
+	acc, name := r.gr.accessOf(f.value(w))
+	own, ok := cellbind.FirstPrev(f.x, w)
+	return ok && acc == accessMember && name == head && f.x.Prev.Strong[own] != 0
 }
 
 // replacedAt reports whether a fact carrying id at memory node n of its written cell's own function ends at the next

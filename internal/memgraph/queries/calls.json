@@ -1,6 +1,6 @@
 {
   "name": "calls", "ask": "follow", "direction": "forward",
-  "lanes": ["value", "through"],
+  "lanes": ["value", "through", "entered"],
   "rules": [
     {"via": "in function", "family": "owns", "adj": "in", "from": {"kinds": ["value"]}, "to": {"kinds": ["callable"]}, "inLanes": ["value"]},
     {"via": "owns", "family": "owns", "adj": "out", "from": {"kinds": ["callable"]}, "inLanes": ["value"]},
@@ -13,7 +13,9 @@
     {"via": "called through the value made at", "family": "creation-call", "adj": "in", "from": {"kinds": ["value"]}, "to": {"kinds": ["value"]}, "lane": "through", "inLanes": ["value"]},
     {"via": "the function of the value", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["callable"], "not": {"entryKind": ["Main", "Init", "TestEntry"]}, "hasNot": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "inLanes": ["through"], "lane": "value", "stop": false},
     {"via": "the function of the value", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["callable"], "entryKind": ["Main", "Init", "TestEntry"]}, "inLanes": ["through"], "lane": "value", "stop": true},
-    {"via": "the function of the value", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["callable"], "has": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "inLanes": ["through"], "lane": "value", "stop": true}
+    {"via": "the function of the value", "family": "link", "adj": "out", "from": {"kinds": ["value"]}, "edge": {"kinds": "@call-edge-kinds", "auxAll": ["Creation"]}, "to": {"kinds": ["callable"], "has": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute"]}}]}, "inLanes": ["through"], "lane": "value", "stop": true},
+    {"via": "handed to code outside that calls it", "family": "callback-entry", "adj": "out", "from": {"kinds": ["value"]}, "to": {"kinds": ["value", "block"]}, "inLanes": ["value"], "lane": "entered"},
+    {"via": "in", "family": "owns", "adj": "in", "from": {"kinds": ["value", "block"]}, "to": {"kinds": ["callable"], "repo": "yes", "not": {"entryKind": ["Main", "Init", "TestEntry"]}, "hasNot": [{"family": "handler", "adj": "in", "to": {"wiringEntries": ["HTTPRoute", "RPC", "Message", "Query", "BlockHook", "Genesis", "Consumer", "Scheduled", "Upgrade", "GovProposal", "Proposer"]}}]}, "inLanes": ["entered"], "lane": "value"}
   ],
   "ends": [
     {"name": "called", "when": {"kinds": ["callable"]}}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
 
@@ -46,7 +47,7 @@ func (w *wholeLog) broke(id uint32, b ResBreak) {
 		return
 	}
 	o := w.open[id]
-	o.add(model.CompletenessOpen, b.Reason, b.Kind)
+	o.add(model.CompletenessOpen, b.Reason, kindOfBreak(b))
 	w.open[id] = o
 }
 
@@ -109,8 +110,9 @@ func (w *wholeLog) component(lg *subLog, members []uint32) wholeAns {
 }
 
 // wholeTab tabulates question d from every start set of starts at once (wholeLog: rule classifies its breaks) and
-// returns each start set's answer, in order, and the tabulation's work.
-func (gr *Graph) wholeTab(ctx context.Context, d *Desc, starts [][]uint32, rule func(ResBreak) bool) (answers []wholeAns, facts []int64, work int64, err error) {
+// returns each start set's answer, in order, and the tabulation's work. Past fuse (nil: none) it ends with a
+// capacity.FuseError.
+func (gr *Graph) wholeTab(ctx context.Context, d *Desc, starts [][]uint32, rule func(ResBreak) bool, fuse *capacity.Limit) (answers []wholeAns, facts []int64, work int64, err error) {
 	if len(d.Scope.Packages)+len(d.Scope.Files)+len(d.Scope.Functions) > 0 || len(d.Narrow.Vias)+len(d.Narrow.Kinds) > 0 || d.Narrow.Where != nil ||
 		d.Barrier != nil || len(d.Sinks) > 0 {
 		return nil, nil, 0, fmt.Errorf("memgraph: question %s is scoped, narrowed, barred or asks sinks: its runs are not one tabulation", d.Name)
@@ -126,7 +128,7 @@ func (gr *Graph) wholeTab(ctx context.Context, d *Desc, starts [][]uint32, rule 
 	}
 	lg.whole = &wholeLog{rule: rule, open: map[uint32]openPart{}, ruled: map[uint32][]uint32{}, pend: map[uint32]bool{}}
 	r := gr.newRun(d)
-	r.ctx, r.log = ctx, lg
+	r.ctx, r.log, r.fuse = ctx, lg, fuse
 	var all []uint32
 	for _, ss := range starts {
 		all = append(all, ss...)

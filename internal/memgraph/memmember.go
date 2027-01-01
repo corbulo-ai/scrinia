@@ -42,14 +42,12 @@ import (
 // inside or around them names its member from another object). A field write's cell on the field's own variable
 // (PartitionField) is that member's value: the variable names the member, its path is the stored value's, and a read
 // of the variable is a read of that member. A field write's cells on the variables the struct type's fields share
-// (FieldStore, Deref, PartWrite) are at a place not known: kept, each field written into one object would be a cell
-// of its own on every chain the object's one cell was followed on, and the below record cannot tell a callee's whole
-// reads from its field accesses to leave them out (measured: the reach run's facts ×3.3 per doubling of the fields
-// carried into shared helpers). A written cell holding the value itself is at a place not known too (writtenPath):
-// a value read back from memory enters no member.
+// (FieldStore, Deref, PartWrite) hold the member, then the stored value's path. A written cell holding the value itself
+// is at a place not known (writtenPath): a value read back from memory enters no member.
 //
 // A fact at a place not known, or at a proper prefix of a path, follows all a fact of the longer path would, at the
-// same node, lane and entry: the longer path's fact is followed as that one (subsumed, entrySubsumed).
+// same node, lane and entry: in a forward follow the longer path's fact is followed as that one (subsumed, entrySubsumed).
+// A backward one follows every fact with its own path (ownPaths).
 //
 // The member path of a backward follow (origins): a fact on a value node carries where in that value the asked
 // value lies: the empty path when it may be any of it, else a path of members. A copy of an aggregate is a whole
@@ -538,8 +536,9 @@ func (gr *Graph) elementWritten(path string, n uint32) string {
 // unrelatedWrite is what writer w, on the chain of a cell of partition kind whose value lies at path, stores of it
 // where no stored row relates w's object to the cell's: it may be any object on the path. A struct type is on a path
 // once (pathOwns), so a write of a field of a type on it is at that type's place: of the path's own field the rest is
-// stored, of another field none of it (take false). A write of an element is at the path's elements where they are on
-// it once. Every other write is at a place not known ("").
+// stored, of another field none of it (take false). A write of a field of a type that shares no memory with any type on
+// the path (typesApart) is of another object, and stores none of it either. A write of an element is at the path's elements
+// where they are on it once. Every other write is at a place not known ("").
 func (gr *Graph) unrelatedWrite(path string, kind model.PartitionKind, w uint32) (take bool, rest string) {
 	acc, name := gr.pathAccessOf(w)
 	element := acc == accessMember && name == elemMember || acc == accessWhole && (kind == model.PartitionElem || kind == model.PartitionMapVal)
@@ -547,7 +546,7 @@ func (gr *Graph) unrelatedWrite(path string, kind model.PartitionKind, w uint32)
 	if !element && (acc != accessMember || of == "") {
 		return true, ""
 	}
-	elements := 0
+	elements, apart := 0, !element && path != ""
 	for p := path; p != ""; {
 		head, owner, below, ok := pathHeadOwned(p)
 		switch {
@@ -559,7 +558,11 @@ func (gr *Graph) unrelatedWrite(path string, kind model.PartitionKind, w uint32)
 		case !element && owner == of && !isKeyMember(head):
 			return head == name, below
 		}
+		apart = apart && gr.typesApart(w, owner, of)
 		p = below
+	}
+	if apart {
+		return false, ""
 	}
 	if elements != 1 {
 		return true, ""
@@ -1096,12 +1099,9 @@ func (gr *Graph) memberFact(p string) uint32 {
 }
 
 // enteredPath is the path a write at value node w gives the object its base names, for a stored value of path p: a
-// field write the field, then p; a whole write p. A place not known stays not known; a member already on p, and any
-// other write, forget it.
+// field write the field, then p; a whole write p. A place not known is one inside the field; a member already on p, and
+// any other write, forget it.
 func (gr *Graph) enteredPath(w uint32, p string) string {
-	if p == pathUnknown {
-		return p
-	}
 	switch acc, name := gr.pathAccessOf(w); acc {
 	case accessMember:
 		if pathNames(p, name) && (name != elemMember || inElements(p)) {
@@ -1120,30 +1120,88 @@ func (gr *Graph) enteredPath(w uint32, p string) string {
 }
 
 // writtenPath is the path the write at value node w gives the cell it writes on a variable of identity v, for a
-// stored value of path p: a whole write's cell holds p, a field write's cell on the field's own variable the
-// member's value at p. Every other cell, and one holding the value itself, is at a place not known: a cell carries
-// a path only where it narrows a read, so the cells the follow made one before paths (a field write's on the
-// variables the type's fields share, a whole write's of the value itself, a library row's) stay one, and are not
-// followed twice along the same chains (measured on awslabs/tough: the reach run's facts +20% with the value itself
-// and the place not known as two cells). A field write's cell on a variable of the type's fields that the written
-// object owns (own: a private object written directly, Partitions.Owner) holds that object's member, then p: no
-// other object's chain carries the cell, so the member narrows its reads at no cost (a struct only
-// copied whole is such an object).
-func (gr *Graph) writtenPath(w uint32, v cellbind.Var, own bool, p string) string {
+// stored value of path p. A whole write's cell holds p, on a field's variable what p names inside the field (otherField
+// keeps it off every other field's). A field write's cell on the field's own variable holds the member's value at p; on a
+// variable the type's fields share it holds that member, then p, so a read of another field does not take it. Every other
+// cell, one holding the value itself, and one a longer path would enter twice, is at a place not known.
+func (gr *Graph) writtenPath(w uint32, v cellbind.Var, p string) string {
 	acc, name := gr.pathAccessOf(w)
 	if acc == accessMember && v.Kind == model.PartitionMapKey {
 		name = keysMember // a map write's cell on the map's keys: the key it stores, at the keys member
 	}
 	// the member's own variable: a field's, the elements' for an element write, the keys' for a map write's key
-	memberVar := v.Kind == model.PartitionField || name == elemMember && v.Kind == model.PartitionElem ||
+	field, named := gr.fieldOfVar(w, v) // the variable's field: one the written member is in, where it isn't the member
+	memberVar := v.Kind == model.PartitionField && (!named || field == name) || name == elemMember && v.Kind == model.PartitionElem ||
 		name == keysMember && v.Kind == model.PartitionMapKey
-	if own && acc == accessMember && !memberVar && p != pathUnknown && !pathNames(p, name) && !pathOwns(p, gr.memberOwner(w)) {
+	if acc == accessMember && !memberVar && p != pathUnknown && !pathNames(p, name) && !pathOwns(p, gr.memberOwner(w)) {
 		return pathEnterOwned(name, gr.memberOwner(w), p)
 	}
+	if p == "" && (acc == accessWhole && v.Kind != model.PartitionField || acc == accessMember && memberVar) {
+		return "" // the value itself, read back as itself
+	}
 	if p != "" && p != pathUnknown && (acc == accessWhole || acc == accessMember && memberVar) {
+		if acc == accessWhole && named {
+			if head, rest, ok := pathHead(p); ok && headIs(head, field) {
+				return rest // the variable of the path's first field holds the field's value
+			}
+			return pathUnknown
+		}
 		return p
 	}
 	return pathUnknown
+}
+
+// fieldOfVar is the name of the field whose variable v is, by the fields the function of value node w names (false: v is
+// no field's, or the function names none of its key).
+func (gr *Graph) fieldOfVar(w uint32, v cellbind.Var) (string, bool) {
+	if v.Kind != model.PartitionField {
+		return "", false
+	}
+	f, _, ok := gr.opOf(w)
+	if !ok {
+		return "", false
+	}
+	return gr.fieldNamed(f, v)
+}
+
+// fieldNamed is the name of the field whose variable v is, among the fields function f names.
+func (gr *Graph) fieldNamed(f *fnInfo, v cellbind.Var) (string, bool) {
+	sy, str := &f.b.Syms, func(x model.StrIx) string {
+		if x == model.NoStr {
+			return ""
+		}
+		return f.b.Strings.At(x)
+	}
+	for s, k := range sy.Kind {
+		if k != model.SymField {
+			continue
+		}
+		name := str(sy.Name[s])
+		if (model.StableKey{Package: str(sy.Pkg[s]), Receiver: str(sy.Recv[s]), Name: name}).Hash() == v.Key || (model.StableKey{Name: name}).Hash() == v.Key {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// otherField reports whether the whole value w stores, holding the followed one at path p, is written at memory node m
+// on the variable of another field than the path's first: what that field holds is not the followed value.
+func (gr *Graph) otherField(w, m uint32, p string) bool {
+	if p == "" || p == pathUnknown || gr.Kinds[m] != KindMemory || !gr.Fn(gr.Owner[m]) || gr.fns[gr.Owner[m]].absent {
+		return false
+	}
+	f := gr.fns[gr.Owner[m]]
+	mk := f.keys[m-f.off[2]]
+	if mk.kind != model.MemDef {
+		return false
+	}
+	at := f.value(mk.ref)
+	if acc, _ := gr.pathAccessOf(at); acc != accessWhole {
+		return false
+	}
+	name, named := gr.fieldOfVar(at, cellbind.VarOf(f.x, mk.part))
+	head, _, ok := pathHead(p)
+	return named && ok && !headIs(head, name)
 }
 
 // readPath is what read node m makes of path p, read from its own objects: whether it reads the followed value, and
@@ -1160,6 +1218,9 @@ func (gr *Graph) readPath(m uint32, p string) (take bool, rest string) {
 			return true, pathUnknown
 		}
 		if !headIs(head, name) {
+			if gr.inUnion(m) {
+				return true, pathUnknown // the members of a union share their place
+			}
 			return false, ""
 		}
 		return true, rest
@@ -1180,8 +1241,12 @@ func headIs(head, name string) bool {
 // cellRead is what read node m makes of written cell wc's path, reading the cell through set read of its own
 // function: on a field's own variable the read is of that member (a field op naming it, or a whole read of what
 // an address of it points at) and holds the member's value, the cell's path; on any other variable readPath, when
-// the read's objects are the cell's own (bound BindSame only). The path is forgotten otherwise.
+// the read's objects are the cell's own (bound BindSame), or hold the cell's object by one way of named members
+// (BindAbove). The path is forgotten otherwise.
 func (r *run) cellRead(o *objFn, wc cellKey, read model.SetID, m uint32) (take bool, path string) {
+	if r.otherMember(o, wc, read, m) || r.apart(o, wc, read) {
+		return false, ""
+	}
 	if wc.path == "" || wc.path == pathUnknown {
 		return true, wc.path
 	}
@@ -1192,15 +1257,258 @@ func (r *run) cellRead(o *objFn, wc cellKey, read model.SetID, m uint32) (take b
 		return true, pathUnknown
 	}
 	bs, open := o.ix.Relate(read, cellbind.Cell{Var: wc.v, Set: wc.set})
+	if !open && len(bs) == 0 && (r.otherNamed(wc, m) || r.besideWithin(wc, read)) {
+		return false, ""
+	}
 	if open || len(bs) == 0 {
+		if wc.lib == 0 && r.gr.readsOtherObject(m, wc.path) {
+			return false, ""
+		}
 		return true, pathUnknown
 	}
-	for _, b := range bs {
-		if b.Kind != cellbind.BindSame {
+	path = wc.path
+	for i, b := range bs {
+		p := wc.path
+		if b.Kind == cellbind.BindAbove { // the cell's object is inside the read's: the members down to it, then the path
+			steps, one := b.Above.Steps()
+			above, ok := "", false
+			if one && len(steps) > 0 {
+				above, ok = r.gr.abovePath(r.gr.fns[wc.owner], wc.set, steps, wc.path)
+			}
+			if !ok {
+				return true, pathUnknown
+			}
+			p = above
+		} else if b.Kind != cellbind.BindSame {
 			return true, pathUnknown
 		}
+		if i > 0 && p != path {
+			return true, pathUnknown // at one place in one object, at another in the next
+		}
+		path = p
 	}
-	return r.gr.readPath(m, wc.path)
+	return r.gr.readPath(m, path)
+}
+
+// apart reports whether the objects of set read are others than those written cell wc is in, by the ways the stored rows
+// give: none is related to one of them, nothing is open, and each way up from a read object comes to an object that holds
+// wc's too, by another named field than any way to wc's: s.blocks and all that is read out of it, where the value is in
+// s.state. No where a way up ends before, or the field is of a type declared as no struct (inUnion).
+func (r *run) apart(o *objFn, wc cellKey, read model.SetID) bool {
+	if wc.lib != 0 {
+		return false
+	}
+	gr := r.gr
+	f := gr.fns[wc.owner]
+	x := f.x
+	if bs, open := o.ix.Relate(read, cellbind.Cell{Var: wc.v, Set: wc.set}); open || len(bs) > 0 {
+		return false
+	}
+	// per object that holds the cell's, itself included: the fields its ways to the cell's objects begin with
+	holds := map[uint32]map[model.KeyHash]bool{}
+	for next := cellbind.Members(x, wc.set); len(next) > 0; {
+		c := next[len(next)-1]
+		next = next[:len(next)-1]
+		if holds[c] == nil {
+			holds[c] = map[model.KeyHash]bool{}
+		}
+		up := x.Objects.Parent[c]
+		if x.Objects.Kind[c] != model.ObjInterior || up == model.SetID(model.NoIndex) || x.Sets.Reason[up] != model.ReasonInvalid {
+			continue
+		}
+		for _, q := range cellbind.Members(x, up) {
+			if x.Objects.KeyKind[c] != model.PartitionField {
+				return false // an element or what a pointer names: not told from the others
+			}
+			if holds[q] == nil {
+				holds[q] = map[model.KeyHash]bool{}
+				next = append(next, q)
+			}
+			holds[q][x.Objects.Key[c]] = true
+		}
+	}
+	next := cellbind.Members(x, read)
+	if len(next) == 0 {
+		return false
+	}
+	for seen := map[uint32]bool{}; len(next) > 0; {
+		c := next[len(next)-1]
+		next = next[:len(next)-1]
+		if seen[c] {
+			continue
+		}
+		seen[c] = true
+		up := x.Objects.Parent[c]
+		if holds[c] != nil || x.Objects.Kind[c] != model.ObjInterior && x.Objects.Kind[c] != model.ObjRead ||
+			up == model.SetID(model.NoIndex) || x.Sets.Reason[up] != model.ReasonInvalid {
+			return false
+		}
+		for _, q := range cellbind.Members(x, up) {
+			fields := holds[q]
+			if fields == nil {
+				next = append(next, q)
+				continue
+			}
+			op := f.value(uint32(x.Objects.Op[c]))
+			if acc, _ := gr.pathAccessOf(op); len(fields) == 0 || fields[x.Objects.Key[c]] || acc != accessMember ||
+				x.Objects.KeyKind[c] != model.PartitionField || gr.inUnion(op) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// otherNamed reports whether field read m, of objects no stored row relates to written cell wc's, reads another field than
+// the one the cell's path begins with: be the two one object or not, it is no read of the value. No for a field of a type
+// declared as no struct (inUnion).
+func (r *run) otherNamed(wc cellKey, m uint32) bool {
+	gr := r.gr
+	head, _, ok := pathHead(wc.path)
+	if !ok || wc.lib != 0 || wc.path == pathUnknown || isKeyMember(head) || gr.Kinds[m] != KindValue || gr.Op[m] != model.OpFieldRead || gr.inUnion(m) {
+		return false
+	}
+	acc, name := gr.accessOf(m)
+	return acc == accessMember && name != head
+}
+
+// besideWithin reports whether every object of set read sits inside an object of written cell wc, or is what was read out of
+// it, under named fields that part from wc's path: the value is in a field beside one of them. No where a way up is open, or a step names no member, or
+// the field is of a type declared as no struct (inUnion: its members share their place), or the path leads to the object or
+// into it.
+func (r *run) besideWithin(wc cellKey, read model.SetID) bool {
+	gr := r.gr
+	if _, _, ok := pathHead(wc.path); !ok || wc.path == pathUnknown {
+		return false
+	}
+	f := gr.fns[wc.owner]
+	x := f.x
+	if x.Sets.Reason[read] != model.ReasonInvalid || x.Sets.Reason[wc.set] != model.ReasonInvalid {
+		return false
+	}
+	outer := cellbind.Members(x, wc.set)
+	// parts reports whether every way from an object of wc's down to o, and on by the members below, parts from the path
+	var parts func(o uint32, below []uint32) bool
+	parts = func(o uint32, below []uint32) bool {
+		up := x.Objects.Parent[o]
+		if slices.Contains(outer, o) || slices.Contains(below, o) || x.Objects.Kind[o] != model.ObjInterior && x.Objects.Kind[o] != model.ObjRead ||
+			up == model.SetID(model.NoIndex) || x.Sets.Reason[up] != model.ReasonInvalid {
+			return false
+		}
+		way := append(slices.Clone(below), o)
+		holders := cellbind.Members(x, up)
+		for _, q := range holders {
+			if slices.Contains(outer, q) && !r.partsFrom(f, wc.path, way) || !slices.Contains(outer, q) && !parts(q, way) {
+				return false
+			}
+		}
+		return len(holders) > 0
+	}
+	objs := cellbind.Members(x, read)
+	for _, o := range objs {
+		if !parts(o, nil) {
+			return false
+		}
+	}
+	return len(objs) > 0
+}
+
+// partsFrom reports whether the members the interior objects of way are reached by, its last one first, part from member
+// path p at a named field.
+func (r *run) partsFrom(f *fnInfo, p string, way []uint32) bool {
+	gr := r.gr
+	x := f.x
+	for _, o := range slices.Backward(way) {
+		head, rest, ok := pathHead(p)
+		op := f.value(uint32(x.Objects.Op[o]))
+		acc, name := gr.pathAccessOf(op)
+		if !ok || p == pathUnknown || isKeyMember(head) || acc != accessMember || x.Objects.KeyKind[o] != model.PartitionField || gr.inUnion(op) {
+			return false
+		}
+		if head != name {
+			return true
+		}
+		p = rest
+	}
+	return false
+}
+
+// otherMember reports whether field read m, of the objects of set read, reads another field than the one written cell wc
+// is in, by what the stored rows say of the two objects, on a variable that names no field:
+//   - the write is of a part of the read's own objects, and the variable is the one of part writes, which every read of a
+//     whole struct uses because the part's object may sit inside it by a path no row states. In one object nothing is left
+//     open: a write of the field m reads, or of what holds it, is on that field's own variable too, and reaches m there;
+//   - the write's object is inside the read's, by one path that starts at another field.
+//
+// A field written as one value and read as a struct in one function has two variables there that do not meet (a C
+// union's members, which are one field): the part writes' variable is then the only way between them, and is taken. The
+// members of a Rust union are fields of their own in one place: nothing is said of a field of a type declared as no
+// struct (inUnion).
+func (r *run) otherMember(o *objFn, wc cellKey, read model.SetID, m uint32) bool {
+	gr := r.gr
+	if wc.lib != 0 || wc.v.Kind == model.PartitionField || gr.Kinds[m] != KindValue || gr.Op[m] != model.OpFieldRead || gr.inUnion(m) {
+		return false
+	}
+	bs, open := o.ix.Relate(read, cellbind.Cell{Var: wc.v, Set: wc.set})
+	if open || len(bs) == 0 {
+		return false
+	}
+	for _, b := range bs {
+		switch b.Kind {
+		case cellbind.BindSame:
+			if wc.v.Kind != model.PartitionPartWrite || r.splitField(o, wc.owner, m) {
+				return false
+			}
+		case cellbind.BindAbove:
+			steps, one := b.Above.Steps()
+			if !one || len(steps) == 0 || steps[0].Kind != model.PartitionField || !r.readsOther(o, wc.owner, m, steps[0].Key) {
+				return false
+			}
+		case cellbind.BindExact, cellbind.BindBelow:
+			return false
+		}
+	}
+	return true
+}
+
+// inUnion reports whether field read m may be of a union that names each of its members: its owner is declared in the
+// repository with fields and as no struct (a Rust union, which the model has no kind for).
+func (gr *Graph) inUnion(m uint32) bool {
+	t, ok := gr.typeByKey[gr.memberOwner(m)]
+	return ok && t != noType && gr.typeKinds[t] == model.TypeDeclDefined
+}
+
+// splitField reports whether function owner has a variable of a field m reads that is no struct's: a write of the field
+// as one value, which a read of it as a struct does not use.
+func (r *run) splitField(o *objFn, owner, m uint32) bool {
+	parts := &r.gr.fns[owner].x.Partitions
+	for _, rc := range o.reads[m] {
+		if parts.Kind[rc.part] != model.PartitionField {
+			continue
+		}
+		for q, k := range parts.Kind {
+			if k == model.PartitionField && parts.Key[q] == parts.Key[rc.part] && parts.Flavor[q] == model.FlavorCell {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// readsOther reports whether field read m of function owner is on variables of fields, none of them key's.
+func (r *run) readsOther(o *objFn, owner, m uint32, key model.KeyHash) bool {
+	parts := &r.gr.fns[owner].x.Partitions
+	fields := false
+	for _, rc := range o.reads[m] {
+		if parts.Kind[rc.part] != model.PartitionField {
+			continue
+		}
+		if parts.Key[rc.part] == key {
+			return false
+		}
+		fields = true
+	}
+	return fields
 }
 
 // memberArrival is the read the fact rule ru's step from fact f at node n reaches value node m with, the step's own
@@ -1229,6 +1537,9 @@ func (r *run) memberArrival(ru *Rule, f fact, n, m, read uint32, edge string) ui
 	}
 	switch ru.Member {
 	case MemberKeep, MemberInside:
+		if head, rest, ok := pathHead(p); ok && head == derefMember && ru.Fam == FamLocalDef {
+			return gr.memberFact(rest) // what the address points at is what the local is given
+		}
 		return gr.memberFact(p)
 	case MemberEnter:
 		if q, ok := gr.appendedPath(n, m, p); ok && r.d.Direction == query.Backward {
@@ -1301,15 +1612,21 @@ func (r *run) subsumers(n, read uint32) []uint32 {
 	return out
 }
 
+// ownPaths reports whether the run follows each fact with the path it carries, whatever was made before it. A tabulation does:
+// its facts are any question's, and a fact made first would make an answer depend on the questions before. So does a backward
+// question. Which of two facts is made first is chance there too, and told apart they are: some breaks stand at a
+// member alone, and a callee entered for a member of what it returns, followed as one entered for the whole before, gave its
+// caller the whole for the member (a list among the origins of a string in it).
+func (r *run) ownPaths() bool { return r.log != nil || r.d.Direction == query.Backward }
+
 // subsumed is the read a fact (e, n, lane, read) is followed with: the first of read's subsumers a fact of the same
 // place and context is already made with, else read itself. Without it a value whose place is not known would be
 // followed beside every path entered at the same nodes (measured on a large Go project: 5,062 distinct paths, 6.7M facts
-// for one function value whose facts took under a second without paths). Only a question's own run subsumes: in a
-// tabulation (r.log), whose facts any question over its share made, a fact made first would make a question's answer
-// depend on the questions asked before it, so there every fact keeps its own read.
+// for one function value whose facts took under a second without paths). Only a forward question's own run
+// subsumes (ownPaths).
 func (r *run) subsumed(e entryKey, n uint32, lane uint8, read uint32) uint32 {
-	if r.log != nil {
-		return read // a tabulation's facts are any question's: none subsumes by having been made first (order-independent)
+	if r.ownPaths() {
+		return read
 	}
 	for _, id := range r.subsumers(n, read) {
 		if r.factMade(factKey{e, n, lane, id, r.carry}) {
@@ -1322,8 +1639,8 @@ func (r *run) subsumed(e entryKey, n uint32, lane uint8, read uint32) uint32 {
 // entrySubsumed is the read a push into callee node m in lane carries: the first of read's subsumers the callee was
 // already entered at m for, else read itself. Each entry stays one path's, so its summary is that path's alone.
 func (r *run) entrySubsumed(m uint32, lane uint8, read uint32) uint32 {
-	if r.log != nil {
-		return read // as subsumed: an entry another question made first never subsumes this one
+	if r.ownPaths() {
+		return read
 	}
 	for _, id := range r.subsumers(m, read) {
 		cell := uint32(0)
@@ -1374,9 +1691,72 @@ func (r *run) memberHolds(ru *Rule, f fact, n, m uint32) bool {
 		}
 		return r.members && inElements(p)
 	}
+	if r.members && ru.Fam == FamMemValue && ru.Adj == Out {
+		return !r.gr.otherField(n, m, r.gr.memberPath(f.read))
+	}
+	if ru.Fam == graphaccess.FamOperand && ru.Adj == In && r.gr.Kinds[n] == KindValue && r.gr.Op[n] == model.OpCopyMembers {
+		return r.gr.restCopied(n, r.gr.memberPath(f.read))
+	}
 	if ru.Member != MemberRead || r.gr.Kinds[n] == KindMemory {
 		return true
 	}
 	take, _ := r.gr.readPath(m, r.gr.memberPath(f.read))
 	return take
+}
+
+// restCopied reports whether member copy m (S{a: x, ..old}) gives the new object what the old one holds at path p: what is
+// in the old one at a member the new one does not set itself, never the old one as a whole. A copy of all members is no
+// such copy, as a write after it may replace one ({...old, a: x}).
+func (gr *Graph) restCopied(m uint32, p string) bool {
+	f, i, ok := gr.opOf(m)
+	head, _, in := pathHead(p)
+	return ok && in && model.CopyForm(f.b.Ops.Sub[i]) == model.CopyExcept && !gr.copyExcludes(m, head)
+}
+
+// derefMember is the whole of what a pointer points at, as a member of the pointer: a backward follow of `*q.Ptr` that
+// goes on from the pointer's value (readObjectEntry) is at it, so no origin of the pointer is taken for one of what it
+// points at. Only a plain value is asked for so (pointsAtPlain): what points at an object is followed at the object's
+// members, each at its own name. It falls away at the address of a local, whose definitions are what the pointee is
+// given.
+const derefMember = "\x00pointee"
+
+// addressOrMade are the ops whose value points at a cell that is no local's.
+var addressOrMade = map[model.OpKind]bool{model.OpAddrField: true, model.OpAddrElem: true, model.OpAddrGlobal: true,
+	model.OpConstructObject: true, model.OpConstructCollection: true}
+
+// pointeeBreak records, for backward fact f at a pointer whose pointee it asks for, the gap where the follow does not
+// name everything the pointee may be given: an address of anything but a local (a field, an element, a package variable,
+// a made object), a value that no step leaves, and a local a closure writes. steps: the steps taken from f. It reports
+// whether f is answered here: by the gap, or at a nil pointer, which points at nothing.
+func (r *run) pointeeBreak(f fact, steps int) bool {
+	gr, n := r.gr, f.node
+	if !r.members || r.d.Direction != query.Backward || gr.Kinds[n] != KindValue {
+		return false
+	}
+	if head, _, ok := pathHead(gr.memberPath(f.read)); !ok || head != derefMember {
+		return false
+	}
+	h, op, ok := gr.opOf(n)
+	if !ok {
+		return false
+	}
+	k, a := h.b.Ops.Kind[op], h.b.Ops.A[op]
+	if k == model.OpZero || k == model.OpLiteral && h.b.Lits.Kind[a] == model.LitNil {
+		return true
+	}
+	detail := "what this pointer points at: its writes are not followed"
+	if k == model.OpAddrLocal {
+		if h.b.Locals.Flags[a]&model.LocalCapturedWritten == 0 {
+			return false
+		}
+		detail = "a closure writes the variable this is the address of: that write is not followed"
+	} else if steps > 0 && !addressOrMade[k] {
+		return false
+	}
+	if r.subTabulation() {
+		r.log.broke(f.id, model.ReasonNoPointsTo, "accessor_set")
+		return true
+	}
+	r.brkKey("", ResBreak{At: n, Kind: "accessor_set", Reason: model.ReasonNoPointsTo, Detail: detail, Far: n, NoneStored: true})
+	return true
 }

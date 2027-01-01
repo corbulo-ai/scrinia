@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
@@ -77,15 +78,24 @@ type unit struct {
 	planned    bool            // a library unit whose imports were resolved: resolved again when its package's needs grow
 }
 
+// unitAsk is what a unit is asked for by: a directory's variant under a configuration (Config.String).
+type unitAsk struct {
+	dir     string
+	variant variant
+	config  string
+}
+
 // plan is the resolve plan of one run.
 type plan struct {
 	lang        *Language
+	lim         *capacity.Limits // the run's limits: the width a unit's functions are translated at (settleAll)
 	files       []lang.File
 	headers     []header
 	mods        *modules
 	byDir       map[string][]int // Go source files per directory
 	units       []*unit
-	memo        map[string]int
+	memo        map[string]int  // the unit of a directory's variant with these files (unitFor)
+	asked       map[unitAsk]int // the same by what was asked for, once found
 	uncovered   []Uncovered
 	outside     []string                   // directories with Go files outside every module
 	stated      []tree                     // the trees among them whose own imports state their import path (stated_paths.go)
@@ -119,7 +129,7 @@ func isTestFile(name string) bool { return strings.HasSuffix(name, "_test.go") }
 // build forms every unit: for each directory (not vendored) its configurations, and per configuration its prod,
 // in-package test and external test units; then the imports of every unit, creating the units they need.
 func (p *plan) build() {
-	p.byDir, p.memo, p.vendorOwned = map[string][]int{}, map[string]int{}, map[int]bool{}
+	p.byDir, p.memo, p.asked, p.vendorOwned = map[string][]int{}, map[string]int{}, map[unitAsk]int{}, map[int]bool{}
 	for i, f := range p.files {
 		if p.isGo(i) {
 			p.byDir[path.Dir(f.Path)] = append(p.byDir[path.Dir(f.Path)], i)
@@ -340,16 +350,23 @@ func majority(names map[string]int) string {
 // unitFor returns the unit checking dir variant v under c, creating it when no unit with the same files exists.
 // It returns -1 when the variant has no files under c.
 func (p *plan) unitFor(dir string, v variant, c Config, owned []int, asContext bool) int {
+	ask := unitAsk{dir: dir, variant: v, config: c.String()}
+	if u, ok := p.asked[ask]; ok {
+		return u // every import of the package asks again: the key below names each of its files
+	}
 	files, _ := p.selected(dir, v, c)
 	if len(files) == 0 {
 		return -1
 	}
 	sort.Ints(files)
-	key := dir + "\x00" + variantNames[v] + "\x00" + c.GOARCH
+	var names strings.Builder
+	names.WriteString(dir + "\x00" + variantNames[v] + "\x00" + c.GOARCH)
 	for _, f := range files {
-		key += "\x00" + p.files[f].Path
+		names.WriteString("\x00" + p.files[f].Path)
 	}
+	key := names.String()
 	if u, ok := p.memo[key]; ok {
+		p.asked[ask] = u
 		return u
 	}
 	mod := p.moduleAt(dir)
@@ -384,6 +401,6 @@ func (p *plan) unitFor(dir string, v variant, c Config, owned []int, asContext b
 		u.cgo = u.cgo || p.headers[f].Facts.Cgo
 	}
 	p.units = append(p.units, u)
-	p.memo[key] = len(p.units) - 1
+	p.memo[key], p.asked[ask] = len(p.units)-1, len(p.units)-1
 	return len(p.units) - 1
 }

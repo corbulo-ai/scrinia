@@ -1,0 +1,10 @@
+# Which part of a library do we have our own version of, and where does the library still use its own?
+# words: library default own implementation interface replaced custom plug-in extension point forgotten not passed hook adapter strategy set handed framework override
+# read: one row for each library type that holds such a part: `ours` are your versions, `without` the places that make an object and give it none of them.
+# read: `with` in the same row, or in another row of the same `part`, says that yours is used there: then two halves of the program follow two rules.
+# read: `notKnown`: the object may be given yours: look at what it is made with, and at what the field is set to later.
+# trap: a row is no fault by itself: the library's default is right where nothing depends on yours. Ask what differs between the two.
+# trap: in TypeScript a library's fields have no known type: only types that are given the part somewhere are rows.
+# next: read the library's default: { types(named: "Handler", match: EndsWith) { rows { place fields { rows { name place } } } } }, then the place that makes the object: scrinia code file:line.
+{ ownParts(missing: true) { total complete gaps { reason place read } rows(first: 200) { part { name place } ours { name place } holder { name place } field { name }
+    without { place source owner { name } } with { place owner { name } } notKnown { place owner { name } } } } }

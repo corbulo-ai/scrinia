@@ -357,6 +357,23 @@ func (a *fn) paramItem(i int, wr WiringRule, unchecked bool) wiringItem {
 	} else if name != "" {
 		it.hasPath, it.path, it.raw = true, name, name
 	}
+	if h := wr.Wiring.Handler; h != nil && !wr.Wiring.Target {
+		// the call itself names the function and, in the argument after it, the position
+		slots, at := a.operandSlots(i, *h, &catalog.Summary{Params: h.Index + 1}), a.extra(i)
+		if len(slots) == 1 && int(h.Index)+1 < len(at) {
+			x := a.operand(i, slots[0])
+			if pos, ok := a.position(at[h.Index+1]); ok && a.valid(x) && a.b.Ops.Kind[x] == model.OpFuncRef {
+				it.callable, it.subParam = a.callableOf(uint32(x)), pos
+			}
+		}
+		if it.callable == (model.KeyHash{}) {
+			open = firstReason(open, model.ReasonNotBuilt)
+		}
+		if open != model.ReasonInvalid {
+			it.compl, it.reason = model.CompletenessOpen, open
+		}
+		return it
+	}
 	apply := a.applyingCall(i)
 	if apply < 0 {
 		open = firstReason(open, model.ReasonNotBuilt)

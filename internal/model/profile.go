@@ -18,6 +18,8 @@ type Profile struct {
 	OmittedParameter    OmittedParameter    // what a parameter the call left out holds
 	WithoutResult       WithoutResult       // what a function that ends without a result gives
 	CharacterWidth      CharacterWidth      // the width of one character of a text
+	VariableAddress     VariableAddress     // whether a value can be the address of a variable
+	Subtypes            Subtypes            // how a type comes to stand for another
 }
 
 // Common is the profile of the rows p and q state alike; a row they state differently, or one of them does not
@@ -62,6 +64,12 @@ func (p Profile) Common(q Profile) Profile {
 	}
 	if p.CharacterWidth == q.CharacterWidth {
 		out.CharacterWidth = p.CharacterWidth
+	}
+	if p.VariableAddress == q.VariableAddress {
+		out.VariableAddress = p.VariableAddress
+	}
+	if p.Subtypes == q.Subtypes {
+		out.Subtypes = p.Subtypes
 	}
 	return out
 }
@@ -211,4 +219,24 @@ const (
 	CharacterWidthBits8                         // 8 bits
 	CharacterWidthBits16                        // 16 bits
 	CharacterWidthBits32                        // 32 bits
+)
+
+// VariableAddress is whether a value can be the address of a variable, so that code holding the value reads and writes the variable.
+type VariableAddress uint8
+
+// Whether a value can be the address of a variable.
+const (
+	VariableAddressInvalid VariableAddress = iota // zero value: the language's package does not state it
+	VariableAddressTaken                          // yes: an operator, or passing by reference, gives it
+	VariableAddressNever                          // no: a variable is reached by its name alone; what it holds may have any number of names
+)
+
+// Subtypes is how a type comes to stand for another: whether code that does not know a type can have a value that is used as one of it.
+type Subtypes uint8
+
+// How a type comes to stand for another.
+const (
+	SubtypesInvalid  Subtypes = iota // zero value: the language's package does not state it
+	SubtypesDeclared                 // a type stands for the types it names as its bases, and for no other: code that does not know a type has none that does
+	SubtypesByShape                  // a type with the members of another stands for it, whoever wrote it
 )

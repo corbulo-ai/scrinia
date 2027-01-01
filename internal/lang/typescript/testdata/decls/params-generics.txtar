@@ -15,7 +15,7 @@ export function assertNum(x: unknown): asserts x is number {}
 -- want decls a.ts --
 file a.ts package a.ts class Source cond - dialect 1
 d0 Callable.PackageInit _ [HasBody] (Syntax, Exact)
-d1 Callable.Function gen : func(interface{a T}, []U, ?, ...T) ??globalThis.AsyncGenerator [Exported HasBody Generic Async Generator] (Syntax, Exact)
+d1 Callable.Function gen : func(interface{a T}, []U, ?, ...T) ??globalThis.AsyncGenerator [Exported HasBody Generic Async Generator UnimportedExport] (Syntax, Exact)
 d2 TypeParam T : string parent d1 order 0 (Syntax, Exact)
 d3 TypeParam U parent d1 order 1 (Syntax, Exact)
 d4 Param.Receiver this : globalThis.Window parent d1 order 0 (Syntax, Exact)
@@ -24,10 +24,10 @@ d6 Param.Positional _ : []U parent d1 order 1 (Syntax, Exact)
 d7 Param.Optional c parent d1 order 2 value 1 [Default] (Syntax, Exact)
 d8 Param.Rest rest : []T parent d1 order 3 (Syntax, Exact)
 d9 Result.Unnamed _ : ??globalThis.AsyncGenerator parent d1 order 0 (Syntax, Exact)
-d10 Callable.Function isStr : func(unknown) bool [Exported HasBody] (Syntax, Exact)
+d10 Callable.Function isStr : func(unknown) bool [Exported HasBody UnimportedExport] (Syntax, Exact)
 d11 Param.Positional x : unknown parent d10 order 0 (Syntax, Exact)
 d12 Result.TypeGuard x : string parent d10 order 0 (Syntax, Exact)
-d13 Callable.Function assertNum : func(unknown) void [Exported HasBody] (Syntax, Exact)
+d13 Callable.Function assertNum : func(unknown) void [Exported HasBody UnimportedExport] (Syntax, Exact)
 d14 Param.Positional x : unknown parent d13 order 0 (Syntax, Exact)
 d15 Result.Assertion x : float64 parent d13 order 0 (Syntax, Exact)
 attr Export d1 gen ""

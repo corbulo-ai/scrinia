@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
@@ -306,6 +307,40 @@ func TestProveModels_room(t *testing.T) {
 		if is.Status != verification.NotFinished && alone == little || grew != (alone == little) {
 			t.Errorf("with room for %d alone: %+v", alone, is)
 		}
+	}
+}
+
+// TestProveModels_full: a run counts some of what it takes, and not all. Where the memory of the program is used up it ends whatever it has
+// counted: the place is asked again once nothing runs beside it, and is not finished, with its name, where that does not help either.
+func TestProveModels_full(t *testing.T) {
+	m, _ := modelsOf(t, "go", doubling(4, false), 2, divisions)
+	lim, err := capacity.Effective(1<<30, 2)
+	ok(t, err)
+	engines := keptEngines(t)
+	for _, still := range []bool{false, true} {
+		var alone atomic.Bool
+		p := function.Prover{Engine: engines, Cost: 1 << 20, Room: 1 << 28, Alone: func() int64 { alone.Store(true); return 1 << 28 },
+			Full:  func() bool { return still || !alone.Load() },
+			Watch: func(string) func(string, int) { return func(string, int) {} }}
+		all, _, err := p.Checks(t.Context(), lim, m.Models, nil)
+		ok(t, err)
+		if len(all) != 1 || !alone.Load() || !all[0].Again {
+			t.Fatalf("full to the end %v: %d checks, asked again alone: %v", still, len(all), alone.Load())
+		}
+		grew := slices.ContainsFunc(all[0].Missing, func(m verification.Missing) bool { return m.Kind == verification.LacksRoom && len(m.Places) == 1 })
+		if grew != still {
+			t.Errorf("full to the end %v: %+v", still, all[0])
+		}
+	}
+}
+
+// TestUsedUp: the memory of the program is used up where more is in use than it may take.
+func TestUsedUp(t *testing.T) {
+	if usedUp(1 << 40)() {
+		t.Error("1 TB is used up")
+	}
+	if !usedUp(1 << 10)() {
+		t.Error("1 KB is not")
 	}
 }
 

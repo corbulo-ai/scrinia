@@ -3,7 +3,9 @@ package npm
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"path"
 	"slices"
@@ -464,6 +466,27 @@ func pnpmVersion(n *yaml.Node) (string, error) {
 	return m.Version, nil
 }
 
+// pnpmAddress reads a version that is where the package comes from: an address ("https://…/archive.tar.gz", "git+ssh://git@host/…#<commit>"), an
+// archive beside the checkout ("file:../a.tgz"), or a repository of a known host as the locks before version 9 write it
+// ("github.com/<owner>/<repository>/<commit>"); own is the name before it ("<name>@<address>"), "" where there is none. ok is
+// false for a version of a registry and for a directory.
+func pnpmAddress(v string) (own, from string, ok bool) {
+	from = v
+	if at := strings.IndexByte(v[min(1, len(v)):], '@') + 1; at > 0 && !strings.ContainsAny(v[:at], ":#") {
+		if name := strings.TrimPrefix(v[:at], "/"); strings.Count(name, "/") == 0 || strings.HasPrefix(name, "@") {
+			own, from = name, v[at+1:]
+		}
+	}
+	switch {
+	case strings.Contains(from, "://"):
+		return own, from, true
+	case strings.HasPrefix(from, "file:"):
+		return own, from, strings.HasSuffix(from, ".tgz") || strings.HasSuffix(from, ".tar.gz") || strings.HasSuffix(from, ".tar")
+	}
+	host, _, path := strings.Cut(from, "/")
+	return "", v, path && v == from && strings.Contains(host, ".") && !strings.ContainsAny(host, "@:")
+}
+
 // mapping returns the value of key in mapping node n (nil when absent or n is no mapping).
 func mapping(n *yaml.Node, key string) *yaml.Node {
 	if n == nil || n.Kind != yaml.MappingNode {
@@ -477,17 +500,28 @@ func mapping(n *yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
-// readPNPM reads pnpm-lock.yaml importers (a single-package lockfile lists its dependencies at the top level), each
-// entry's integrity from the lockfile's packages (keyed "name@version", "/name@version" or v5's "/name/version").
+// readPNPM reads pnpm-lock.yaml: every document of it. Since version 11 pnpm writes what it needs of itself (the importer's
+// packageManagerDependencies and configDependencies) as a first document, before the one of the project.
 func (l *Lockfile) readPNPM(b []byte) error {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(b, &doc); err != nil {
-		return err
+	for docs := yaml.NewDecoder(bytes.NewReader(b)); ; {
+		var doc yaml.Node
+		if err := docs.Decode(&doc); errors.Is(err, io.EOF) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if len(doc.Content) == 0 {
+			continue
+		}
+		if err := l.readPNPMDocument(doc.Content[0]); err != nil {
+			return err
+		}
 	}
-	if len(doc.Content) == 0 {
-		return nil
-	}
-	root := doc.Content[0]
+}
+
+// readPNPMDocument reads the importers of one document (a single-package lockfile lists its dependencies at the top level), each
+// entry's integrity from the document's packages (keyed "name@version", "/name@version" or v5's "/name/version").
+func (l *Lockfile) readPNPMDocument(root *yaml.Node) error {
 	integrity := map[string]string{}
 	if pk := mapping(root, "packages"); pk != nil && pk.Kind == yaml.MappingNode {
 		for i := 0; i+1 < len(pk.Content); i += 2 {
@@ -530,11 +564,15 @@ func (l *Lockfile) readPNPM(b []byte) error {
 				if j := strings.IndexByte(v, '('); j >= 0 {
 					v = v[:j] // peer-dependency suffix
 				}
-				if v == "" || strings.HasPrefix(v, "link:") || strings.HasPrefix(v, "file:") {
-					continue
+				e := LockEntry{Line: uint32(deps.Content[i].Line)}
+				if own, from, ok := pnpmAddress(v); ok {
+					e.Name, e.Version, e.Resolved = own, from, from
+				} else if v == "" || strings.HasPrefix(v, "link:") || strings.HasPrefix(v, "file:") {
+					continue // a directory: code of the checkout
+				} else {
+					e.Version = strings.TrimPrefix(v, "/")
 				}
-				e := LockEntry{Version: strings.TrimPrefix(v, "/"), Line: uint32(deps.Content[i].Line)}
-				if at := strings.LastIndexByte(e.Version, '@'); at > 0 { // an alias: "own@version" (v6: "/own@version")
+				if at := strings.LastIndexByte(e.Version, '@'); at > 0 && e.Resolved == "" { // an alias: "own@version" (v6: "/own@version")
 					e.Name, e.Version = e.Version[:at], e.Version[at+1:]
 				}
 				own := e.Name

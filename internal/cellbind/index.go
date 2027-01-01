@@ -47,6 +47,10 @@ type Index struct {
 	// same are, per object, the objects of x that are it by a fact beyond x's own rows (NewIndexSame): the graph has
 	// an edge each way between them, so their closures are one, and Relate binds them as one object
 	same map[uint32][]uint32
+	// byName: the language has no value that is the address of a variable (ByName), so a package variable is no object that another
+	// value may be, but for those of addressed, whose own object the code names as a value (a module)
+	byName    bool
+	addressed map[uint32]bool
 	// relations are, per operand set and cell set, how their members stand to each other (relationsOf): found once
 	relations map[[2]model.SetID]relations
 	results   map[model.OpIx]uint32 // per call, or OpExtract of its slot, the object its result points at (resultObject)
@@ -122,6 +126,10 @@ func NewIndex(x *model.AcrossFacts) *Index {
 	ix.held.Store(capacity.AllocBytes(capacity.SizeOf[Index]()) + 4*capacity.MapHeadBytes)
 	return ix
 }
+
+// ByName states, before the index's first question, that in the function's language a variable is reached by its name alone
+// (model.VariableAddressNever); addressed are the package variables that stand for an object the code takes as a value.
+func (ix *Index) ByName(addressed map[uint32]bool) { ix.byName, ix.addressed = true, addressed }
 
 // Sink has the index add every step it takes from now on to s as well (s is shared by the indexes one question
 // makes).
@@ -417,11 +425,12 @@ func (ix *Index) build() {
 		for _, v := range nodes {
 			if v >= tries {
 				m := v - tries
-				f := Foreign(x, m)
+				variable := ix.byName && x.Objects.Kind[m] == model.ObjGlobal && !ix.addressed[m]
+				f := Foreign(x, m) && !variable
 				if f {
 					h |= holdsForeign
 				}
-				if x.Objects.Flags[m]&model.ObjExposed != 0 {
+				if x.Objects.Flags[m]&model.ObjExposed != 0 && !variable {
 					h |= holdsExposed
 				}
 				if f && named(x, m) {

@@ -121,6 +121,9 @@ func (gr *Graph) unreadBreaks(w *NodePred) []ResBreak {
 		return pathsMatch(names, t.Strings.At(t.Path[row]))
 	}
 	var out []ResBreak
+	if b, ok := gr.leftOutBreak(here); ok {
+		out = append(out, b)
+	}
 	for _, tree := range gr.unread {
 		first, n := uint32(0), 0
 		for _, row := range tree.rows {

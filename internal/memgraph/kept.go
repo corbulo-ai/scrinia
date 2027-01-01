@@ -202,6 +202,11 @@ func (l *keptLane) broke(i int, sub string) {
 	}
 }
 
+// decides reports whether one of these breaks of the lane's run leaves open what a fact comes to (ResBreak.Said: it does not).
+func (l *keptLane) decides(breaks []uint32) bool {
+	return slices.ContainsFunc(breaks, func(i uint32) bool { return !l.r.res.Breaks[i].Said })
+}
+
 // intoKept hands the step to fact k over to the kept lane, where k is one of its facts: false where it is the run's own.
 func (r *run) intoKept(k factKey) bool {
 	u := r.kept
@@ -331,7 +336,7 @@ func (r *run) takeKept() error {
 						k.sinks = append(k.sinks, en.node)
 					}
 				}
-				k.broken = k.broken || len(u.of.brk[f]) > 0 || len(u.of.classBrk[s.fg.node[f]]) > 0
+				k.broken = k.broken || u.of.decides(u.of.brk[f]) || u.of.decides(u.of.classBrk[s.fg.node[f]])
 			}
 			known[key] = k
 		}

@@ -20,14 +20,19 @@ import (
 // measured. With units, only those build units' callables and link rows are held (a per-scope
 // load): the call layer is held whole.
 func Profile(ctx context.Context, g *store.Generation, lim *capacity.Limits, now func() time.Time, units []uint32) (*Graph, *LoadProfile, error) {
-	return load(ctx, g, lim, now, units, false, false)
+	return load(ctx, g, lim, now, units, nil, false, false)
+}
+
+// ProfileLayers is Profile of the whole generation with the calls that layers name as store calls too (StoreLayer).
+func ProfileLayers(ctx context.Context, g *store.Generation, lim *capacity.Limits, now func() time.Time, layers []StoreLayer) (*Graph, *LoadProfile, error) {
+	return load(ctx, g, lim, now, nil, layers, false, false)
 }
 
 // LoadPublication holds generation g whole for the publication's runs, as the reach run reads it: without the
 // generation's reach record (the run computes it), keeping what the joins that read the record need (JoinReach),
 // so the runs after it hold the generation with its record without loading it again.
 func LoadPublication(ctx context.Context, g *store.Generation, lim *capacity.Limits) (*Graph, *LoadProfile, error) {
-	return load(ctx, g, lim, nil, nil, true, false)
+	return load(ctx, g, lim, nil, nil, nil, true, false)
 }
 
 // LoadPublicationFresh is LoadPublication holding none of the records the units after the reach run store (wiring,
@@ -37,12 +42,12 @@ func LoadPublication(ctx context.Context, g *store.Generation, lim *capacity.Lim
 // changes what the runs read (a held network record's payload edges are hops the site-state payloads' value calls
 // follow), and a held wiring record refuses HoldWiringRoutes.
 func LoadPublicationFresh(ctx context.Context, g *store.Generation, lim *capacity.Limits) (*Graph, *LoadProfile, error) {
-	return load(ctx, g, lim, nil, nil, true, true)
+	return load(ctx, g, lim, nil, nil, nil, true, true)
 }
 
 // load holds g; a publication load (LoadPublication) reads no reach or below record and keeps the reach joins'
 // inputs.
-func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now func() time.Time, only []uint32, publication, fresh bool) (*Graph, *LoadProfile, error) {
+func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now func() time.Time, only []uint32, layers []StoreLayer, publication, fresh bool) (*Graph, *LoadProfile, error) {
 	prof := &LoadProfile{Family: map[graphaccess.Family]time.Duration{}}
 	var last time.Time
 	if now != nil {
@@ -67,6 +72,7 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 	gr := &Graph{g: g, lim: lim, cl: cl, fns: make([]*fnInfo, len(cl.Nodes.Unit)), Decls: map[DeclKey]uint32{},
 		repo: map[unitKey]uint32{}, ext: map[extKey]uint32{}, byKey: map[model.KeyHash][]uint32{}, fallbacks: map[uint32]fallbackInfo{}, valueSets: map[uint32]valueSetInfo{}}
 	var reach, belowErr, flowErr error
+	var rr *model.ReachRecord
 	var below *model.BelowRecord     // the below run's record, held once the graph's key nodes are (HoldBelow)
 	var vflow *model.ValueFlowRecord // the value-flow record, held once the graph's functions are (holdFlow)
 	switch {
@@ -76,7 +82,7 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 	case publication:
 		gr.join = &reachJoin{} // the publication's runs store the reach and below records after this load
 	default:
-		reach = gr.loadReach(ctx)
+		rr, _, reach = gr.g.Reach(ctx, reachCode) // held once the call layer names all candidates (nameBehind)
 		below, belowErr = gr.loadBelow(ctx)
 		vflow, flowErr = gr.loadFlow(ctx)
 	}
@@ -213,6 +219,10 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 				gr.overloads = map[uint32]overload{}
 			}
 			maps.Copy(gr.overloads, ur.overloads)
+			if len(ur.standard) > 0 && gr.standard == nil {
+				gr.standard = map[uint32]bool{}
+			}
+			maps.Copy(gr.standard, ur.standard)
 			for _, r := range ur.rows {
 				if r.from&pendingBit != 0 {
 					r.from = ids[r.from&^pendingBit]
@@ -229,27 +239,6 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 	if err != nil {
 		return nil, nil, err
 	}
-	// a dispatch candidate row carries the reach record's decision (model.CandidateReach) as its flag; a record
-	// without the column (an older run) leaves every row undecided by it, every candidate kept (reachrta.go); one
-	// whose column does not match the call layer's rows is refused (holdReach)
-	var dispatch []model.CandidateReach
-	if gr.reach != nil && len(gr.reach.Dispatch) != 0 {
-		dispatch = gr.reach.Dispatch
-	}
-	for c := range cl.Fwd.Off[:len(cl.Fwd.Off)-1] {
-		e := &cl.Fwd
-		for r := e.Off[c]; r < e.Off[c+1]; r++ {
-			flag, why := uint8(0), model.ReasonInvalid
-			switch {
-			case dispatch != nil:
-				flag, why = uint8(dispatch[r]), gr.reach.DispatchWhy[r] // an undecided row's reason (candidateGap)
-			case gr.join != nil && gr.cl.Nodes.Flags[c]&model.CallableNode != 0 && e.Aux[r]&model.AuxCreation == 0:
-				flag = reachPending // a dispatch candidate row the join decides (holdDispatchDecisions)
-			}
-			rows = append(rows, row{from: uint32(c), to: e.To[r], fam: graphaccess.FamCall, kind: e.Kind[r], aux: e.Aux[r], slot: e.Sites[r], compl: e.Compl[r],
-				flag: flag, reason: why})
-		}
-	}
 	gr.gapFns = gr.withGaps()
 	if err := gr.postingRows(ctx, &rows); err != nil {
 		return nil, nil, err
@@ -261,12 +250,55 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 		return nil, nil, err
 	}
 	gr.internDefaultRouters()
+	if err := gr.noteServed(ctx); err != nil {
+		return nil, nil, err
+	}
 	if err := gr.readAggregates(ctx); err != nil { // after every other interning: the tag-key fields' nodes come last
 		return nil, nil, err
 	}
 	phase("stored rows")
+	if err := gr.addLayers(layers); err != nil {
+		return nil, nil, err
+	}
 	if err := gr.nodeColumns(ctx, lim); err != nil {
 		return nil, nil, err
+	}
+	if err := gr.holdKeys(ctx, lim); err != nil { // the names of the functions and declarations (N1), by which noteBehind knows a method
+		return nil, nil, err
+	}
+	gr.noteBehind()
+	gr.notePrinted()
+	recorded := 0
+	if rr != nil {
+		recorded = len(rr.Dispatch)
+	}
+	gr.nameBehind(recorded)
+	rows = gr.printedRows(rows)
+	if !publication {
+		if err := gr.holdReach(rr); err != nil {
+			return nil, nil, err
+		}
+	}
+	// a dispatch candidate row carries the reach record's decision (model.CandidateReach) as its flag; a record
+	// without the column (an older run) leaves every row undecided by it, every candidate kept (reachrta.go); one
+	// whose column does not match the call layer's rows is refused (holdReach)
+	var dispatch []model.CandidateReach
+	if gr.reach != nil && len(gr.reach.Dispatch) != 0 {
+		dispatch = gr.reach.Dispatch
+	}
+	for c := range gr.cl.Fwd.Off[:len(gr.cl.Fwd.Off)-1] {
+		e := &gr.cl.Fwd
+		for r := e.Off[c]; r < e.Off[c+1]; r++ {
+			flag, why := uint8(0), model.ReasonInvalid
+			switch {
+			case dispatch != nil:
+				flag, why = uint8(dispatch[r]), gr.reach.DispatchWhy[r] // an undecided row's reason (candidateGap)
+			case gr.join != nil && gr.cl.Nodes.Flags[c]&model.CallableNode != 0 && e.Aux[r]&model.AuxCreation == 0:
+				flag = reachPending // a dispatch candidate row the join decides (holdDispatchDecisions)
+			}
+			rows = append(rows, row{from: uint32(c), to: e.To[r], fam: graphaccess.FamCall, kind: e.Kind[r], aux: e.Aux[r], slot: e.Sites[r], compl: e.Compl[r],
+				flag: flag, reason: why})
+		}
 	}
 	if rows, err = gr.structureRows(rows); err != nil {
 		return nil, nil, err
@@ -287,6 +319,8 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 	if err := gr.holdAsync(ctx); err != nil {
 		return nil, nil, err
 	}
+	gr.holdLoaded()
+	gr.holdRepoPackages() // before the flow rows: which fields a library declares (libraryPartRows)
 	gr.raiseMemo = make([]atomic.Uint32, len(gr.fns))
 	gr.classes = &handlerClasses{}
 	flow, err := gr.flowRows(ctx, lim, byUnit, now, prof.Family)
@@ -320,6 +354,7 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 	}
 	rows = gr.wrapRows(rows)
 	gr.holdFullPaths()
+	gr.holdServedFiles()
 	if rows, err = gr.networkRows(rows); err != nil {
 		return nil, nil, err
 	}
@@ -332,6 +367,7 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 	if rows, err = gr.persistRows(rows); err != nil {
 		return nil, nil, err
 	}
+	rows = gr.runByRows(rows)
 	rows = gr.registrationRows(rows) // a library call → the callables it registers (registration.go)
 	gr.holdReachCalls()
 	rows = append(rows, gr.creationCallRows()...) // the reach record's creation → indirect call rows (creation_calls.go)
@@ -361,6 +397,12 @@ func load(ctx context.Context, g *store.Generation, lim *capacity.Limits, now fu
 	}
 	prof.CSRRows += 2 * len(joined)
 	phase("CSR of the joined rows")
+	gr.holdOwnInterfaces()
+	gr.holdOwnDeclared()
+	if err := gr.openRuledInterfaces(ctx); err != nil {
+		return nil, nil, err
+	}
+	gr.linkedPrints()
 	if err := gr.edgeFlags(); err != nil {
 		return nil, nil, err
 	}
@@ -398,6 +440,7 @@ var fnRowHooks = []func(gr *Graph, out []row, f *fnInfo, clock *famClock) []row{
 	(*Graph).fnControlRows,
 	(*Graph).fnWiringRows,
 	(*Graph).fnHeldRows,
+	(*Graph).putIntoRows,
 }
 
 // flowRows are the value-flow rows of every callable, per build unit through the fan-out, in unit order.

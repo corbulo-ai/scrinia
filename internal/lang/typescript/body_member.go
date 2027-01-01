@@ -153,6 +153,11 @@ func (f *fn) staticMember(obj nid, name string, n nid) (model.ValIx, bool) {
 		}
 	}
 	if !ok {
+		if sym, p, ok = f.loadedMember(obj, name); ok {
+			f.expr(obj) // the module is loaded
+		}
+	}
+	if !ok {
 		return model.NoOp, false
 	}
 	t, _ := f.staticValue(sym, p)
@@ -197,10 +202,11 @@ func (f *fn) staticName(obj nid, name string) (translate.SymSpec, model.Provenan
 
 // staticNameOf is staticName of the namespace binding b names.
 func (f *fn) staticNameOf(b int, name string) (translate.SymSpec, model.Provenance, bool) {
-	if !f.m.isGlobal(b) {
+	_, held := f.m.loadedBinding(b)
+	if !f.m.isGlobal(b) && !held {
 		return translate.SymSpec{}, syntaxExact, false
 	}
-	pl := f.globalPlace(b)
+	pl := f.readPlace(b)
 	module, ns := pl.sym.Pkg, pl.kind == plImport && pl.sym.Kind == model.SymPackage
 	if pl.kind == plImport && !ns {
 		module, ns = f.exportEqualsModule(b, pl.sym)
@@ -223,6 +229,12 @@ func (f *fn) moduleMember(module, name string, of model.Provenance) (translate.S
 	t, ok := f.g.sc.resolve(module, name, map[resolveKey]bool{})
 	if !ok {
 		return unknownMember(module, name), resolvedOpen(model.ReasonTypeCheckError) // the module does not export it
+	}
+	if c, ok := t.held[""]; ok {
+		if f.heldBy == nil {
+			f.heldBy = map[translate.SymSpec]translate.SymSpec{}
+		}
+		f.heldBy[t.sym] = c
 	}
 	if p := t.prov(); p.Compl != model.CompletenessExact || of.Compl == model.CompletenessExact {
 		return t.sym, p

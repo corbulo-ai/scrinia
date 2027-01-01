@@ -100,9 +100,9 @@ func (in Interpreter) Run(ctx context.Context, root string, types, files []strin
 	cmd.Dir = string(filepath.Separator) // see New
 	var stdin strings.Builder
 	for _, f := range files {
-		stdin.WriteString(f + "\n") // a path with a line break is read as two, and the process then fails
+		stdin.WriteString(f + "\x00") // a file's name may hold a line break
 	}
-	stdin.WriteString("\n")
+	stdin.WriteString("\x00")
 	cmd.Stdin = strings.NewReader(stdin.String())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

@@ -62,7 +62,8 @@ func (e Endpoint) part(p Part) Endpoint {
 // Arg is argument i.
 func Arg(i uint8) Endpoint { return Endpoint{Kind: model.PositionArg, Index: i} }
 
-// Named is argument i, which a call may also pass by its parameter's name (Endpoint.Keyword).
+// Named is argument i, which a call may also pass by its parameter's name (Endpoint.Keyword); past the summary's parameters, by its
+// name alone.
 func Named(i uint8, keyword string) Endpoint {
 	return Endpoint{Kind: model.PositionArg, Index: i, Keyword: keyword}
 }

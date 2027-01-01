@@ -198,6 +198,9 @@ func (x *fn) paramTypes(n *Node, params []*Node) map[*Node]*ctree.TypeRef {
 	}
 	for _, p := range append(slices.Clone(params), restParams(n)...) {
 		t := x.u.annot(x.m, x.local, p.Node("annotation"))
+		if p.Node("annotation") == nil && p.Str("arg") == "request" && x.m.readsRequests() {
+			t = ctree.PointerTo(ctree.LibraryNamed(pyPkg("django.http"), "HttpRequest"))
+		}
 		if d := defaults[p]; d != nil && p.Node("annotation") == nil {
 			if dt := x.containerDefault(d); dt != nil {
 				t = dt
@@ -342,38 +345,37 @@ func (x *fn) inferLocals(n *Node) {
 			}
 		}
 	})
-	from := map[string]*ctree.TypeRef{}
 	declared := map[string]*ctree.TypeRef{}
+	holds := func(name string, t *ctree.TypeRef) { // at once: a later assignment may be of what this one holds (p = Path(d); q = p / name)
+		if t.Kind != ctree.TypeUnknown && boundOnce(name, t, count, inPlace) {
+			x.types[name] = t
+		}
+	}
 	scopeWalk(n.List("body"), func(s *Node) {
 		switch s.C {
 		case "Assign":
 			targets := s.List("targets")
 			if len(targets) == 1 && targets[0].C == "Name" {
 				if v := s.Node("value"); v != nil && v.C != "Name" {
-					if t := x.typeOf(v); t.Kind != ctree.TypeUnknown {
-						from[targets[0].Str("id")] = t
-					}
+					holds(targets[0].Str("id"), x.typeOf(v))
 				}
 			}
 		case "AnnAssign":
 			if t := s.Node("target"); t.C == "Name" {
-				declared[t.Str("id")] = x.u.annot(x.m, x.local, s.Node("annotation"))
+				dt := x.u.annot(x.m, x.local, s.Node("annotation"))
+				declared[t.Str("id")] = dt
+				if v := s.Node("value"); v != nil && v.C != "Name" && dt.Kind == ctree.TypeUnknown {
+					holds(t.Str("id"), x.typeOf(v)) // the annotation names no type (Final), or none that is read
+				}
 			}
 		case "With", "AsyncWith": // with m as v: v is what the manager's __enter__ (__aenter__) gives
 			for _, it := range s.List("items") {
 				if v := it.Node("optional_vars"); v != nil && v.C == "Name" {
-					if t := x.enterType(it.Node("context_expr"), s.C == "AsyncWith"); t.Kind != ctree.TypeUnknown {
-						from[v.Str("id")] = t
-					}
+					holds(v.Str("id"), x.enterType(it.Node("context_expr"), s.C == "AsyncWith"))
 				}
 			}
 		}
 	})
-	for name, t := range from {
-		if boundOnce(name, t, count, inPlace) {
-			x.types[name] = t
-		}
-	}
 	for name, t := range declared { // an annotation declares the local's type wherever it is assigned
 		if t.Kind != ctree.TypeUnknown {
 			x.types[name] = t

@@ -14,9 +14,13 @@ import (
 // names it gives them: each must be named by the query and of the generation read (a written query of the tree
 // names none). MembersOnly states the answer is read only for its groups' members (MembersIndex.Of): a follow
 // grouping its starts by cohort then answers its groups over the nodes those members read — its starts and the nodes
-// where its breaks and frontier stand, with the edges between them — not its paths (a walk from every test of a
+// where its breaks and frontier stand, with the edges between them, and no node says which starts reach it — not its paths (a walk from every test of a
 // repository reaches millions of nodes the members never show). Its query, groups, breaks, frontier and completeness
-// are the whole answer's, so the members of each group are too; any other query answers whole. Flow is what an
+// are the whole answer's, so the members of each group are too; any other query answers whole. GroupsOnly states that it is read
+// for the groups alone: which starts each cohort has, or which nodes each nearest trajectory. The answer then holds these nodes and
+// those where its breaks and frontier stand, no edge but a group's to its members, and no node says which starts reach it. Its query,
+// groups, breaks, frontier and completeness are the whole answer's; any query of another kind answers whole. EndsOnly states with it that
+// of a nearest trajectory only its start and its end are read: its group then has no members. Flow is what an
 // origins or reach question is asked for (Flow): its sinks, or the whole answer; a question of any other ask takes
 // none. CompleteOnly states the answer is read for its completeness alone (whether every test's calls are known):
 // Run answers a plain find or follow with its query, its breaks at their nodes and its completeness, all the whole
@@ -28,12 +32,26 @@ type Written struct {
 	TestCode     bool
 	In           map[string]*Section
 	MembersOnly  bool
+	GroupsOnly   bool
+	EndsOnly     bool
 	Flow         Flow
 	CompleteOnly bool
+	// EachStart: the answer is read start by start alone, by the per-start in predicates of a later question from the same
+	// starts. Asked from two starts or more, what one of them reaches cannot be told from one answer of them all: the ways
+	// of two starts that pass one node are one from there on, and its starts are listed by their ids. Run then checks the
+	// question and asks nothing: its answer holds the question alone (Query.Each) and is not complete, and the later
+	// question asks it from each start as that start is decided. From one start Run answers as without it
+	EachStart bool
 	// Routes: the answer keeps how the question came to each result and each break (Section.Routes). Run of a follow
 	// only. A claim is then not decided, nor its trajectories grouped, and a results-only question answers with its
 	// paths: the answer is the plain follow's
 	Routes bool
+	// NearestWay: of a claim that some path holds, the answer is read for its verdict and one way alone. Of the ends the
+	// question looks for it then takes the one the fewest steps from the start, of those equally near the first by name,
+	// and by place where names are equal: the same one on every run. The answer holds the nodes of that way, and is not
+	// complete, for nothing behind the end is followed. Where the way goes on from a gap, or no end is found, it is the
+	// answer without this. Run of a follow from one start only, whose calls and returns need not match
+	NearestWay bool
 }
 
 // Reader is the one way into a held generation: every consumer reads through it. The held-graph
@@ -96,6 +114,27 @@ type Reader interface {
 	// it is reached by, the field the start's value is read from and its variable, with every value the variable may
 	// take (ConfigEnd).
 	ConfigEnds(ctx context.Context, s *Section) ([]ConfigEnd, error)
+	// InputKeys are, for each end of origins answer s, an answer of one start, the names the start's value was taken out of it by: the
+	// parameter of a request, a header, a field of a body, those of several reads joined by a dot; "" for the whole of it, and "?" in the
+	// place of a name that is computed.
+	InputKeys(ctx context.Context, s *Section) (map[string][]string, error)
+	// WritesByName are the writes on objects of which it is not known what they are, by the name that they set; PossibleWriters those of them that
+	// may change the store's field of handle h.
+	WritesByName(ctx context.Context) (map[string][]uint32, error)
+	PossibleWriters(ctx context.Context, h string, byName map[string][]uint32) (*PossibleWriters, error)
+	// SisterTables are the groups of tables of nearly the same form of which one is read with a condition that another's reads don't have.
+	SisterTables(ctx context.Context) (*SisterTablesAnswer, error)
+	// SchemaUnread are the statements of the schema's sources that were not read: a table or a view they make may be missing.
+	SchemaUnread(ctx context.Context) ([]SchemaUnread, error)
+	// ChangeablePointers are the pointers in stored rows that code comes to through pointers of other tables, in files whose path begins with in
+	// ("": all), with who changes them.
+	ChangeablePointers(ctx context.Context, in string) (*ChangeablePointersAnswer, error)
+	// TwoKeys are the objects of one kind that the code of one route looks up twice, by different names of the request, in files whose path
+	// begins with in ("": all).
+	TwoKeys(ctx context.Context, in string) (*TwoKeysAnswer, error)
+	// StandsBehind are the types of the program that may stand behind the library interface a call goes through, by the call's handle; none for
+	// a call of another kind.
+	StandsBehind(ctx context.Context, call string) ([]StandsBehind, error)
 	// Entries are the generation's stored entry rows, one each, in the order the generation stores
 	// them: by path (a row with none first), method and unit.
 	Entries(ctx context.Context) ([]Entry, error)
@@ -160,6 +199,9 @@ type Reader interface {
 	// LoopsRecorded reports whether the generation records which blocks each loop holds: one made before the index did
 	// has no loop to list, which says nothing of its code.
 	LoopsRecorded() bool
+	// PatternFlagsRecorded reports whether the generation has the flags that a pattern written in Ruby says behind it (/a/i): one
+	// made before the index read them has the pattern without, as if it said none.
+	PatternFlagsRecorded() bool
 	// ChecksRecorded reports whether the generation records the field reads its tests make: one made before the index
 	// did has no such read to list, which says nothing of what its tests read.
 	ChecksRecorded() bool

@@ -2,7 +2,6 @@ package bindings
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -285,7 +284,12 @@ func whole(v reflect.Value) error {
 }
 
 // key tells the function from every other, for two can have one name: one that is written and one that is generated from it.
-func (n named) key() string { return cmp.Or(n.Key, n.Name+" "+n.Place) }
+func (n named) key() string {
+	if n.Key != "" {
+		return n.Key
+	}
+	return n.Name + " " + n.Place
+}
 
 // asked is the variables that ask for the function. The answer has every one of that name in the file.
 func (n named) asked() any {

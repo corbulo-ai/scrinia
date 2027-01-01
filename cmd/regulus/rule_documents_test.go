@@ -14,7 +14,7 @@ import (
 
 // rulesByCallRole are the rules that choose their places by what a library call is to security. This program has no table
 // of that, so the graph refuses them (docs/verification/running.md).
-var rulesByCallRole = []int{9, 16, 24, 28, 40, 61, 62, 65, 67, 74, 82, 88, 89, 94, 228}
+var rulesByCallRole = []int{9, 16, 24, 28, 40, 61, 62, 65, 67, 74, 82, 88, 94, 228}
 
 // TestRuleDocuments_areOfTheSchema: every rule file is a document of the schema, and those that need the table of call
 // roles are the ones that are said to.

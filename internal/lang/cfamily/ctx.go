@@ -29,6 +29,7 @@ type Ctx struct {
 	// source: self is a file the dialect compiles on its own (a translation unit's source, never a header): no other
 	// translation unit reads a declaration it holds, so code outside the repository can name none of its records
 	source bool
+	own    bool // self is a header no code outside the repository includes (program.ownHeaders)
 	// nominal: the declaration is a class whose fields are reached only by declaration (program.nominalRecords)
 	nominal bool
 	unseen  unseen             // the fields code the index does not resolve may name (program.unseenNames)
@@ -37,6 +38,8 @@ type Ctx struct {
 	// returned holds, per Expr call in progress, the expressions its node's children's Expr calls returned: a rule
 	// returning one of them returns a child's expression, written where the child is (Expr)
 	returned [][]*ctree.Expr
+	unread   bool // the function being translated has a part that was not read
+	partial  int  // the functions translated that have one
 	err      error
 }
 
@@ -144,6 +147,9 @@ func (c *Ctx) expr(n *Node) *ctree.Expr {
 		c.Fail("clang class %s is in no row", n.C)
 		return &ctree.Expr{Kind: ctree.ExprOpaque, Site: Site(n), Reason: model.ReasonInternalFailure}
 	}
+	if n.Unknown {
+		return c.Gap(n)
+	}
 	if r.Expr == nil {
 		return c.NotModeled(n, r.No, r.Reason)
 	}
@@ -229,6 +235,24 @@ func (c *Ctx) Stmt(n *Node) *ctree.Stmt {
 	if n == nil {
 		return nil
 	}
+	switch n.C {
+	case classLost:
+		return c.lost(n)
+	case classUnder: // run as often as what stands before it says, which is not known: never, once or more
+		return &ctree.Stmt{Kind: ctree.StmtWhile, Site: Site(n), Row: RowLost, Body: c.Stmt(n.Body),
+			X: &ctree.Expr{Kind: ctree.ExprOpaque, Site: Site(n), Row: RowLost, Reason: c.gap, Type: ctree.Basic(model.BasicInt, 32)}}
+	}
+	if n.Lost != nil && !c.t.isExpr[n.C] {
+		// a statement with a part clang did not read: what of it stands, and the part (after a label, which it is under)
+		whole := *n
+		whole.Lost = nil
+		s, part := c.Stmt(&whole), c.lost(n)
+		b := &ctree.Stmt{Kind: ctree.StmtBlock, Site: Site(n), Group: true, List: []*ctree.Stmt{part, s}}
+		if labels[n.C] {
+			b.List = []*ctree.Stmt{s, part}
+		}
+		return b
+	}
 	r, ok := c.t.Row(n.C)
 	if !ok {
 		c.Fail("clang class %s is in no row", n.C)
@@ -254,6 +278,50 @@ func (c *Ctx) Stmt(n *Node) *ctree.Stmt {
 	return &ctree.Stmt{Kind: ctree.StmtOpaque, Site: Site(n), Row: r.No, Reason: r.Reason, Exprs: c.exprChildren(n), Written: written(n)}
 }
 
+// The emitter's own node classes: a run of a body's text that clang did not read (Node.Lost), and a block after a text
+// that is no statement, a loop's or a condition's head by a macro nothing defines.
+const (
+	classLost  = "Lost"
+	classUnder = "Under"
+)
+
+// labels are the statement classes that are a place to go to, and a variable's declaration, which comes before what is
+// said of the variable.
+var labels = map[string]bool{"CaseStmt": true, "DefaultStmt": true, "LabelStmt": true, "DeclStmt": true}
+
+// lost is the text of n that clang did not read (Node.Lost), as code that is not known: each function and variable it
+// names is an operand of it, so a function it may call is one whose callers are not all known, and a variable it may
+// set holds a value not known after it.
+func (c *Ctx) lost(n *Node) *ctree.Stmt {
+	c.unread = true
+	at := Site(n)
+	b := &ctree.Stmt{Kind: ctree.StmtBlock, Site: at, Row: c.RowNo("CompoundStmt"), Group: true}
+	open := &ctree.Stmt{Kind: ctree.StmtOpaque, Site: at, Row: RowLost, Reason: c.gap, Open: model.LayerControl | model.LayerValue}
+	if n.Calls {
+		open.Open |= model.LayerCall
+	}
+	if n.Through {
+		open.Hides = true
+	} else if open.Reason == model.ReasonParseRecovery {
+		open.Reason = model.ReasonTypeCheckError // its text is known, what it is not
+	}
+	b.List = append(b.List, open)
+	for _, x := range n.Lost {
+		e := c.Expr(x)
+		if e.Kind == ctree.ExprGlobal { // by its address: the text may set it
+			e = Addr(e)
+		}
+		open.Exprs = append(open.Exprs, e)
+		if id, ok := LocalOf(x.Ref); ok && x.Sets {
+			t := c.Type(x.T)
+			b.List = append(b.List, &ctree.Stmt{Kind: ctree.StmtExpr, Site: at, Row: RowLost, X: &ctree.Expr{Kind: ctree.ExprAssign, Site: at, Row: RowLost, Type: t,
+				Target: &ctree.Expr{Kind: ctree.ExprLocal, Site: at, Type: t, Local: id},
+				Y:      &ctree.Expr{Kind: ctree.ExprOpaque, Site: at, Row: RowLost, Reason: c.gap, Type: t}}})
+		}
+	}
+	return b
+}
+
 // Gap is node n as a value the unit could not read: what clang left in its tree where a declaration it found
 // invalid is used (a RecoveryExpr around an access of a member whose type an absent header declares, a sizeof of a
 // record with such a member). Its reason is the unit's (a missing dependency when an include of the unit is
@@ -261,7 +329,11 @@ func (c *Ctx) Stmt(n *Node) *ctree.Stmt {
 func (c *Ctx) Gap(n *Node) *ctree.Expr {
 	c.unchecked++
 	defer func() { c.unchecked-- }()
-	return c.NotModeled(n, 0, c.gap)
+	e := c.NotModeled(n, 0, c.gap)
+	if n.Lost != nil {
+		e.Unread = c.lost(n)
+	}
+	return e
 }
 
 // NotModeled is node n recorded on row (0: its class's row; not modelled, for reason why), its expression children
@@ -334,7 +406,7 @@ func (c *Ctx) recordType(d *Decl) *ctree.Type {
 		// an aggregate is reached by declaration, so a field code the index does not resolve may name is marked; a
 		// class's fields are open for its shape unless it is nominal, which no such code names (nominalRecords)
 		t.Fields = append(t.Fields, &ctree.Field{Name: f.Name, Type: c.declared(f.T, f.Invalid), Site: ctree.Site{Start: f.S, End: f.E},
-			Visibility: c.fieldVisibility(d.TypeName, f), NamedUnseen: agg && c.unseen.named(f.Name)})
+			Visibility: c.fieldVisibility(d.TypeName, f), Outside: outside && !c.own && c.fieldVisibility(d.TypeName, f) != model.VisibilityPrivate, NamedUnseen: agg && c.unseen.named(f.Name)})
 	}
 	for _, m := range d.Methods {
 		if m.Pure {
@@ -356,6 +428,7 @@ func (c *Ctx) recordType(d *Decl) *ctree.Type {
 		}
 		mc := &Ctx{t: c.t, owner: d, ov: c.ov, defined: c.defined, tests: c.tests, lib: c.lib, ub: c.ub, records: c.records, dups: c.dups, statics: c.statics, self: c.self, unit: c.unit, gap: c.gap}
 		t.Methods = append(t.Methods, mc.function(m, d))
+		c.partial += mc.partial
 		if mc.err != nil {
 			c.Fail("%v", mc.err)
 		}
@@ -411,6 +484,12 @@ func (c *Ctx) function(d, owner *Decl) *ctree.Func {
 		}
 	}
 	c.signature(f, d)
+	c.unread = false
+	defer func() {
+		if c.unread {
+			c.partial++
+		}
+	}()
 	switch {
 	case d.ArmsDiffer && d.Body != nil:
 		// units select different arms of an #if in this body (a header read under different macros): which body runs
@@ -420,6 +499,7 @@ func (c *Ctx) function(d, owner *Decl) *ctree.Func {
 		// clang reported errors in this declaration and recovered around them, or it names a declaration that is
 		// invalid: the body is not translated (program.placeErrors gives the reason), the unit's other
 		// declarations stand
+		c.unread = true
 		f.Body = opaqueBody(f, RowInvalidDecl, d.Open)
 	case owner != nil && d.Self.Implicit && (d.Body != nil || d.Special != ""):
 		// an implicit special member: its body is the language's rule (clang attaches its own once the member is
@@ -456,6 +536,7 @@ const (
 	RowAbsentInclude                              // an include of a file no include directory of the unit holds: what it declares is not known
 	RowAlternative                                // a definition of a name the file defines differently in another arm (program.alternatives)
 	RowEnumUnknown                                // an enumerator whose value clang could not read: its value is not known
+	RowLost                                       // text of a C function's body that clang did not read, around an error
 )
 
 // Closure is the callable of a closure (a lambda's call operator): its parameters and body, no receiver of its own.

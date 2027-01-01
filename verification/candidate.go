@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
 )
@@ -19,10 +20,59 @@ import (
 // KindMap is the list of what is to be checked in one application: per kind its candidates. It says nothing of whether
 // one is right.
 type KindMap struct {
+	// First are the places to begin with, over all kinds, where the whole map is read.
+	First     []*FirstPlace   `json:"first,omitempty"`
 	Languages []LanguageRead  `json:"languages"` // of the application, those the graph reads: first that with the most functions
 	Groups    []*GroupOfKinds `json:"groups"`
 	Searched  []Searched      `json:"searched,omitempty"` // what is asked and has no kind, in the whole map
-	whole     bool            // every kind is read, so it is known where a function is shown
+	// OrderNotFinished are the questions of who reaches what that took too long: every kind is then in its own order alone.
+	OrderNotFinished []string `json:"orderNotFinished,omitempty"`
+	// NobodyKnown is that the graph finds nobody who comes in from outside, so the order cannot tell who does.
+	NobodyKnown bool `json:"nobodyKnown,omitempty"`
+	whole       bool // every kind is read, so it is known where a function is shown
+}
+
+// Reading is how a map is read.
+type Reading struct {
+	// ListTime is the most time one list may take; 0: any. A list that takes longer is named as not finished, and the
+	// others go on.
+	ListTime time.Duration
+	// Order is what puts the candidates of a kind in order.
+	Order Ordering
+	// Write is given the text of the map in pieces, in its order, each as soon as it and those before it are ready; nil: nobody
+	// is.
+	Write func(text string) error
+}
+
+// Ordering is one of the orders of the candidates of a kind.
+type Ordering string
+
+// The values of Ordering. The places to begin with, over all kinds, are by who comes to them and what falls in each.
+const (
+	ByKind         Ordering = ""           // the kind's own
+	ByReach        Ordering = "reach"      // who comes to them and what falls, then the kind's own
+	ByReachAndWays Ordering = "reach-ways" // the same, with a point for a function of the tenth with the most ways through it
+)
+
+func (r Reading) write(text string) error {
+	if r.Write == nil {
+		return nil
+	}
+	return r.Write(text)
+}
+
+// inTime runs read, for as long as a list may take. late is that it was stopped for that.
+func (r Reading) inTime(ctx context.Context, read func(ctx context.Context) error) (late bool, err error) {
+	if r.ListTime == 0 {
+		return false, read(ctx)
+	}
+	within, cancel := context.WithTimeout(ctx, r.ListTime)
+	defer cancel()
+	err = read(within)
+	if err != nil && within.Err() != nil && ctx.Err() == nil {
+		return true, nil
+	}
+	return false, err
 }
 
 // LanguageRead is a language of the application, and what the graph shows nothing of there: the names of the kinds that it
@@ -46,22 +96,25 @@ type KindRead struct {
 	Title      string       `json:"title"`
 	Asked      []string     `json:"asked"`
 	Languages  []string     `json:"languages,omitempty"` // those it is about, where that is not any
-	Order      string       `json:"order,omitempty"`     // which candidates come first, in the front and behind it
+	Order      string       `json:"order,omitempty"`     // which candidates come first, in the front and behind it; by ByReach, of two of which First says the same
 	Candidates []*Candidate `json:"candidates"`
 	// NotLookedFor are the languages in which the graph does not look for all the kind asks, NotFound the others without a
 	// candidate, both in the order of the map's languages. Neither says that there is none.
 	NotLookedFor []NotLooked `json:"notLookedFor"`
 	NotFound     []string    `json:"notFound"`
 	Search       []string    `json:"search"`
-	LeftOut      []Count     `json:"leftOut"` // by reason
+	LeftOut      []Count     `json:"leftOut"`               // by reason
+	NotFinished  []string    `json:"notFinished,omitempty"` // the lists that took too long: nothing of them is here
 	Lists        []List      `json:"lists"`
 
 	// Refused is no part of the map, as RowMap's.
 	Refused Refusals `json:"-"`
 
-	found map[string]bool // the languages with a candidate
-	rest  bool            // a candidate of it that is shown before is no candidate here
-	of    string          // what was asked for: a name, a place or a reason to be behind; "" for the whole kind
+	found   map[string]bool // the languages with a candidate
+	rest    bool            // a candidate of it that is shown before is no candidate here
+	of      string          // what was asked for: a name, a place or a reason to be behind; "" for the whole kind
+	byReach bool            // it stands in the order of ByReach or ByReachAndWays
+	limit   time.Duration   // that the lists of NotFinished had
 }
 
 // NotLooked is what the graph does not look for in a language.
@@ -79,6 +132,7 @@ type Candidate struct {
 	Unknown   []string     `json:"unknown,omitempty"`
 	Reached   Reached      `json:"reached,omitempty"` // whether anything reaches its functions; "" where it has none
 	Functions []FunctionAt `json:"functions,omitempty"`
+	First     *First       `json:"first,omitempty"`  // why it stands where it does; nil for one candidate alone
 	Handed    any          `json:"handed,omitempty"` // of one candidate alone: the graph's answer
 
 	languages []string
@@ -127,23 +181,23 @@ var lookedDocument string
 
 // ReadKinds lists the candidates of every kind in the application asker's Asks answer of. asker is given the name of the
 // kind its Ask is for, "" for the files and lookedOperation for what the graph looks for.
-func ReadKinds(ctx context.Context, lim *capacity.Limits, asker func(kind string) (Ask, error)) (*KindMap, error) {
+func ReadKinds(ctx context.Context, lim *capacity.Limits, how Reading, asker func(kind string) (Ask, error)) (*KindMap, error) {
 	all, err := kindsIn(kindFiles)
 	if err != nil {
 		return nil, err
 	}
-	return readKinds(ctx, lim, all, asker)
+	return readKinds(ctx, lim, how, all, asker)
 }
 
 // ReadKind lists the candidates of one kind: all where of is "", those that are behind for the reason of, or the one with
 // the name or the place of, and then with what is handed over for it. It reads that kind alone, so it does not say where
 // else a function is shown.
-func ReadKind(ctx context.Context, lim *capacity.Limits, name, of string, asker func(kind string) (Ask, error)) (*KindMap, error) {
+func ReadKind(ctx context.Context, lim *capacity.Limits, how Reading, name, of string, asker func(kind string) (Ask, error)) (*KindMap, error) {
 	all, err := kindsIn(kindFiles)
 	if err != nil {
 		return nil, err
 	}
-	return readKind(ctx, lim, all, name, of, asker)
+	return readKind(ctx, lim, how, all, name, of, asker)
 }
 
 func kindsIn(files fs.FS) (*kindSet, error) {
@@ -154,29 +208,39 @@ func kindsIn(files fs.FS) (*kindSet, error) {
 	return loadKinds(files)
 }
 
-func readKinds(ctx context.Context, lim *capacity.Limits, all *kindSet, asker func(kind string) (Ask, error)) (*KindMap, error) {
+func readKinds(ctx context.Context, lim *capacity.Limits, how Reading, all *kindSet, asker func(kind string) (Ask, error)) (*KindMap, error) {
+	out := &KindMap{Searched: all.searched, whole: true}
 	var kinds []*Kind
+	var groups []*GroupOfKinds
+	var groupOf []*GroupOfKinds // of each of kinds
 	for _, g := range all.groups {
-		kinds = append(kinds, g.kinds...)
+		group := &GroupOfKinds{Name: g.name}
+		groups = append(groups, group)
+		for _, k := range g.kinds {
+			kinds, groupOf = append(kinds, k), append(groupOf, group)
+		}
 	}
-	languages, read, err := readEach(ctx, lim, all.code, kinds, asker)
+	first := map[FunctionAt]string{}
+	read, err := readEach(ctx, lim, how, all, kinds, asker, func(m *KindMap) error {
+		out.Languages, out.OrderNotFinished, out.NobodyKnown = m.Languages, m.OrderNotFinished, m.NobodyKnown
+		return how.write(out.head() + atEnd)
+	}, func(i int, k *KindRead) error {
+		k.showOnce(first)
+		groupOf[i].Kinds = append(groupOf[i].Kinds, k)
+		return how.write(out.ofKind(groupOf[i].Name, k))
+	})
 	if err != nil {
 		return nil, err
 	}
-	out := &KindMap{Languages: byLanguage(languages, read), Searched: all.searched, whole: true}
-	for _, g := range all.groups {
-		out.Groups = append(out.Groups, &GroupOfKinds{Name: g.name, Kinds: read[:len(g.kinds)]})
-		read = read[len(g.kinds):]
-	}
-	out.showOnce()
-	return out, nil
+	out.Groups, out.Languages, out.First = groups, byLanguage(out.Languages, read), all.firstPlaces(read)
+	return out, how.write(out.tail())
 }
 
 // byLanguage says of each language which of the kinds the graph shows nothing of there.
-func byLanguage(languages []Language, kinds []*KindRead) []LanguageRead {
+func byLanguage(languages []LanguageRead, kinds []*KindRead) []LanguageRead {
 	out := make([]LanguageRead, len(languages))
 	for i, l := range languages {
-		out[i].Language = l
+		out[i].Language = l.Language
 		for _, k := range kinds {
 			switch {
 			case len(k.Lists) == 0:
@@ -198,7 +262,7 @@ func (r *KindRead) notLooked(language string) []string {
 	return nil
 }
 
-func readKind(ctx context.Context, lim *capacity.Limits, all *kindSet, name, of string, asker func(kind string) (Ask, error)) (*KindMap, error) {
+func readKind(ctx context.Context, lim *capacity.Limits, how Reading, all *kindSet, name, of string, asker func(kind string) (Ask, error)) (*KindMap, error) {
 	var names []string
 	for _, g := range all.groups {
 		for _, k := range g.kinds {
@@ -206,30 +270,32 @@ func readKind(ctx context.Context, lim *capacity.Limits, all *kindSet, name, of 
 			if k.Name != name {
 				continue
 			}
-			languages, read, err := k.readAlone(ctx, lim, all.code, of, asker)
+			m := &KindMap{}
+			read, err := k.readAlone(ctx, lim, how, all, of, asker, m)
 			if err != nil {
 				return nil, fmt.Errorf("verification: kind %s: %w", name, err)
 			}
-			return &KindMap{Languages: byLanguage(languages, nil), Groups: []*GroupOfKinds{{Name: g.name, Kinds: []*KindRead{read}}}}, nil
+			m.Groups = []*GroupOfKinds{{Name: g.name, Kinds: []*KindRead{read}}}
+			return m, how.write(m.Text())
 		}
 	}
 	return nil, fmt.Errorf("verification: there is no kind %q; there are %s", name, strings.Join(names, ", "))
 }
 
-// readAlone reads the kind; with of only its candidate of that name or place, or those behind for the reason of.
-func (k *Kind) readAlone(ctx context.Context, lim *capacity.Limits, code codeClasses, of string, asker func(kind string) (Ask, error)) ([]Language, *KindRead, error) {
-	if of == "" || k.isBehind(of) {
-		languages, read, err := readEach(ctx, lim, code, []*Kind{k}, asker)
-		if err != nil {
-			return nil, nil, err
-		}
-		if of != "" {
-			read[0].keep(of, func(c *Candidate) bool { return c.Behind == of })
-		}
-		return languages, read[0], nil
+// readAlone reads the kind; with of only its candidate of that name or place, or those behind for the reason of. m gets what
+// is said beside the kind.
+func (k *Kind) readAlone(ctx context.Context, lim *capacity.Limits, how Reading, all *kindSet, of string, asker func(kind string) (Ask, error), m *KindMap) (*KindRead, error) {
+	if of != "" && !k.isBehind(of) {
+		return k.readCandidate(ctx, lim, all.code, of, asker)
 	}
-	read, err := k.readCandidate(ctx, lim, code, of, asker)
-	return nil, read, err
+	read, err := readEach(ctx, lim, how, all, []*Kind{k}, asker, func(of *KindMap) error { *m = *of; return nil }, func(int, *KindRead) error { return nil })
+	if err != nil {
+		return nil, err
+	}
+	if of != "" {
+		read[0].keep(of, func(c *Candidate) bool { return c.Behind == of })
+	}
+	return read[0], nil
 }
 
 // isBehind is whether a candidate of the kind may come behind for the reason.
@@ -260,7 +326,7 @@ func (k *Kind) readCandidate(ctx context.Context, lim *capacity.Limits, code cod
 		return nil, err
 	}
 	for _, folder := range slices.Compact([]string{near, s.folder}) {
-		read, _, err := readLists(ctx, lim, []*Kind{k}, &shared{code: code, files: s.files, folder: folder}, false, asker)
+		read, err := readLists(ctx, lim, Reading{}, []*Kind{k}, &shared{code: code, files: s.files, folder: folder}, asker, noneReady)
 		if err != nil {
 			return nil, err
 		}
@@ -281,7 +347,7 @@ func (k *Kind) folderAbout(ctx context.Context, lim *capacity.Limits, ask Ask, s
 	if s.files[file] != nil {
 		about[file], in, candidates = s.files[file], file, []*Candidate{{Place: of}}
 		if !strings.Contains(k.Document, candidateAlias+":") {
-			read, _, err := readLists(ctx, lim, []*Kind{k}, &shared{code: s.code, files: s.files, folder: file}, false, asker)
+			read, err := readLists(ctx, lim, Reading{}, []*Kind{k}, &shared{code: s.code, files: s.files, folder: file}, asker, noneReady)
 			if err != nil {
 				return "", err
 			}
@@ -313,37 +379,82 @@ func (k *Kind) folderAbout(ctx context.Context, lim *capacity.Limits, ask Ask, s
 	return folder, err
 }
 
-// readEach reads the kinds, and beside them what the graph looks for in which language.
-func readEach(ctx context.Context, lim *capacity.Limits, code codeClasses, kinds []*Kind, asker func(kind string) (Ask, error)) ([]Language, []*KindRead, error) {
+// readEach reads what the graph looks for in which language, who reaches what, and then the kinds. begin is given what is
+// known before the first of them, and ready each kind, in their order, as soon as it and those before it are read.
+func readEach(ctx context.Context, lim *capacity.Limits, how Reading, all *kindSet, kinds []*Kind, asker func(kind string) (Ask, error),
+	begin func(m *KindMap) error, ready func(i int, k *KindRead) error) ([]*KindRead, error) {
 	ask, err := asker("")
 	if err != nil {
-		return nil, nil, fmt.Errorf("verification: %w", err)
+		return nil, fmt.Errorf("verification: %w", err)
 	}
-	s, err := readShared(ctx, ask, code)
+	s, err := readShared(ctx, ask, all.code)
 	if err != nil {
-		return nil, nil, fmt.Errorf("verification: %w", err)
+		return nil, fmt.Errorf("verification: %w", err)
 	}
-	out, looked, err := readLists(ctx, lim, kinds, s, true, asker)
+	if ask, err = asker(lookedOperation); err != nil {
+		return nil, fmt.Errorf("verification: %w", err)
+	}
+	looked, err := readLooked(ctx, ask)
 	if err != nil {
-		return nil, nil, err
+		return nil, fmt.Errorf("verification: %w", err)
 	}
-	for i, r := range out {
-		r.NotLookedFor = kinds[i].notLookedFor(looked)
-		isFound := func(l Language) bool { return r.found[l.Name] }
-		if len(r.Candidates) > 0 && !slices.ContainsFunc(looked.languages, isFound) {
-			continue // what is there is written in none of them, as a workflow or a table of a schema: none lacks it
+	m := &KindMap{}
+	for _, l := range looked.languages {
+		m.Languages = append(m.Languages, LanguageRead{Language: l})
+	}
+	var by *reached
+	if all.reach != nil {
+		if by, m.OrderNotFinished, err = readReached(ctx, lim, how, all.reach, s.folder, asker); err != nil {
+			return nil, fmt.Errorf("verification: %w", err)
 		}
-		for _, l := range looked.languages {
-			if kinds[i].isAbout(l.Name) && !isFound(l) && r.notLooked(l.Name) == nil {
-				r.NotFound = append(r.NotFound, l.Name)
+	}
+	m.NobodyKnown = by != nil && !by.outsiders()
+	if err := begin(m); err != nil {
+		return nil, err
+	}
+	return readLists(ctx, lim, how, kinds, s, asker, func(i int, r *KindRead) error {
+		r.NotLookedFor = kinds[i].notLookedFor(looked)
+		if by != nil {
+			r.inOrder(by, how.Order)
+		}
+		isFound := func(l Language) bool { return r.found[l.Name] }
+		if len(r.Candidates) == 0 || slices.ContainsFunc(looked.languages, isFound) { // else it is written in none of them, as a workflow or a table of a schema: none lacks it
+			for _, l := range looked.languages {
+				if len(r.NotFinished) == 0 && kinds[i].isAbout(l.Name) && !isFound(l) && r.notLooked(l.Name) == nil {
+					r.NotFound = append(r.NotFound, l.Name)
+				}
 			}
 		}
-	}
-	return looked.languages, out, nil
+		return ready(i, r)
+	})
 }
 
-// readLists reads the kinds, each list of theirs by itself, and beside them, where look, what the graph looks for.
-func readLists(ctx context.Context, lim *capacity.Limits, kinds []*Kind, s *shared, look bool, asker func(kind string) (Ask, error)) ([]*KindRead, looked, error) {
+// inOrder says of each candidate why it is to be read early or late, and puts them in the order. By ByReach those come
+// first that the most speaks for, and of two that are equal the kind's own order stays.
+func (r *KindRead) inOrder(by *reached, order Ordering) {
+	for _, c := range r.Candidates {
+		first := by.first(c)
+		c.First = &first
+	}
+	if order != ByKind {
+		r.Candidates, r.byReach = r.mostFirst(), true
+	}
+}
+
+// mostFirst are the candidates by what speaks for them.
+func (r *KindRead) mostFirst() []*Candidate {
+	out := slices.Clone(r.Candidates)
+	slices.SortStableFunc(out, func(a, b *Candidate) int {
+		return cmp.Or(min(1, len(a.Behind))-min(1, len(b.Behind)), a.behind-b.behind, b.First.Points-a.First.Points)
+	})
+	return out
+}
+
+func noneReady(int, *KindRead) error { return nil }
+
+// readLists reads the kinds, each list of theirs by itself, and gives each kind to ready, in their order, when its lists and
+// those before them are read.
+func readLists(ctx context.Context, lim *capacity.Limits, how Reading, kinds []*Kind, s *shared, asker func(kind string) (Ask, error), ready func(i int, k *KindRead) error) ([]*KindRead, error) {
 	type listOf struct {
 		kind *Kind
 		list string
@@ -355,27 +466,41 @@ func readLists(ctx context.Context, lim *capacity.Limits, kinds []*Kind, s *shar
 			lists, names = append(lists, listOf{k, l}), append(names, k.Name)
 		}
 	}
-	if look {
-		names = append(names, lookedOperation)
-	}
-	looked := looked{}
-	parts, err := atOnce(ctx, lim, "candidates of", names, asker, func(ctx context.Context, i int, ask Ask) (*candidates, error) {
-		if i < len(lists) {
-			return lists[i].kind.readCandidates(ctx, ask, s, lists[i].list)
+	out := make([]*KindRead, 0, len(kinds))
+	var parts []*candidates // of the kind that is next
+	// next ends the kinds whose lists are all read.
+	next := func() error {
+		for len(out) < len(kinds) && len(parts) == len(kinds[len(out)].Lists) {
+			k := kinds[len(out)]
+			r := k.read(parts)
+			parts, r.limit = nil, how.ListTime
+			if err := r.nameAll(ctx, s, asker); err != nil {
+				return fmt.Errorf("the names of %s: %w", k.Name, err)
+			}
+			out = append(out, r)
+			if err := ready(len(out)-1, r); err != nil {
+				return err
+			}
 		}
-		var err error
-		looked, err = readLooked(ctx, ask)
+		return nil
+	}
+	if err := next(); err != nil {
 		return nil, err
+	}
+	err := atOnceEach(ctx, lim, "candidates of", names, asker, func(ctx context.Context, i int, ask Ask) (read *candidates, err error) {
+		late, err := how.inTime(ctx, func(ctx context.Context) error {
+			read, err = lists[i].kind.readCandidates(ctx, ask, s, lists[i].list)
+			return err
+		})
+		if late {
+			read = &candidates{late: true, list: List{Name: lists[i].list, Gaps: []any{GapsOf{Reason: "not finished in " + how.ListTime.String(), Count: 1}}}}
+		}
+		return read, err
+	}, func(_ int, read *candidates) error {
+		parts = append(parts, read)
+		return next()
 	})
-	if err != nil {
-		return nil, looked, err
-	}
-	out := make([]*KindRead, len(kinds))
-	for i, k := range kinds {
-		out[i] = k.read(parts[:len(k.Lists)])
-		parts = parts[len(k.Lists):]
-	}
-	return out, looked, nil
+	return out, err
 }
 
 // shared is what every kind is read beside.
@@ -620,6 +745,9 @@ func (k *Kind) read(lists []*candidates) *KindRead {
 			all.meet(id, l.at[id])
 		}
 		out.Lists = append(out.Lists, l.list)
+		if l.late {
+			out.NotFinished = append(out.NotFinished, l.list.Name)
+		}
 		out.Refused.add(l.list.refused)
 	}
 	for _, id := range all.order {
@@ -725,6 +853,7 @@ type candidates struct {
 	folder string // that the list is asked in
 	list   List
 	unread []string // what the graph refused where candidates would be
+	late   bool     // it took too long, and nothing of it is here
 }
 
 // meet adds what one row, or one list, says of the candidate id.
@@ -842,8 +971,15 @@ func unlessRefused(holds bool, err error) (bool, error) {
 }
 
 // knownUpTo is whether every object on the way to field is known. Where one is null, nothing is known of field, which is
-// no reason to come behind.
+// no reason to come behind. Of several with commas between them (Tally) that is so of each.
 func knownUpTo(p map[string]any, field string) (bool, error) {
+	if one, others, several := strings.Cut(field, ","); several {
+		known, err := knownUpTo(p, strings.TrimSpace(one))
+		if err != nil || !known {
+			return false, err
+		}
+		return knownUpTo(p, strings.TrimSpace(others))
+	}
 	for of, _, more := cutLast(field); more; of, _, more = cutLast(of) {
 		vs, _, err := values(p, of)
 		if err != nil || slices.Contains(vs, nil) {
@@ -1134,21 +1270,17 @@ func (c codeClasses) reasonOf(functions []map[string]any) (string, error) {
 	return out, nil
 }
 
-// showOnce says of each function where it is shown: at the first candidate it belongs to, in the order of the map.
-func (m *KindMap) showOnce() {
-	first := map[FunctionAt]string{}
-	for _, g := range m.Groups {
-		for _, k := range g.Kinds {
-			for _, c := range k.Candidates {
-				here := k.Name + " " + cmp.Or(c.Place, c.Name)
-				for i, f := range c.Functions {
-					if at, shown := first[f]; shown && at != here {
-						c.Functions[i].ShownAt = at
-						continue
-					}
-					first[f] = here
-				}
+// showOnce says of each function where it is shown: at the first candidate it belongs to, in the order of the map. first are
+// those of the kinds before.
+func (r *KindRead) showOnce(first map[FunctionAt]string) {
+	for _, c := range r.Candidates {
+		here := r.Name + " " + cmp.Or(c.Place, c.Name)
+		for i, f := range c.Functions {
+			if at, shown := first[f]; shown && at != here {
+				c.Functions[i].ShownAt = at
+				continue
 			}
+			first[f] = here
 		}
 	}
 }

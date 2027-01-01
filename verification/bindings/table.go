@@ -236,6 +236,8 @@ const (
 	LeftOut          = "OmittedParameter"
 	WithoutResult    = "WithoutResult"
 	Characters       = "CharacterWidth"
+	Addresses        = "VariableAddress"
+	Subtypes         = "Subtypes"
 	OriginKinds      = "OriginKind"
 	InputSources     = "InputSource"
 	EntryKinds       = "EntryKind"

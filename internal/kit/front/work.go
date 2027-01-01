@@ -51,7 +51,8 @@ type task struct {
 	name   string // the callable's name in the unit's file record
 	body   *model.Body
 	stats  lower.Stats
-	fused  bool // its translation passed the MaxOpsPerCallable fuse: body is Absent (declWriter.absent)
+	fused  bool  // its translation passed the MaxOpsPerCallable fuse: body is Absent (declWriter.absent)
+	failed error // why its translation failed (nil: it did not): body is Absent, and it fails alone (failedBodies)
 }
 
 // work builds the unit: the emitter outputs (read file by file as they are emitted when the language is Streamed,
@@ -61,6 +62,9 @@ func (s *steps) work(ctx context.Context, ru run.Unit, src lang.Source) ([]byte,
 	var rd Reader
 	if st, ok := s.l.h.(Streamed); ok {
 		rd = st.Reader()
+		if c, ok := rd.(ConfigReader); ok {
+			c.ReadConfig(s.config)
+		}
 	}
 	phase := ru.Profile().Phase // its phases
 	end := phase("emit")
@@ -133,64 +137,15 @@ func (s *steps) work(ctx context.Context, ru run.Unit, src lang.Source) ([]byte,
 	if m, ok := s.l.h.(MethodSets); ok {
 		sets = &methodSets{pkg: pkg, byName: m.MembersByName(), declared: map[string]bool{}}
 	}
-	var files []*lang.UnitFile
-	for _, f := range s.files {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		content, err := src.Read(f.Path)
-		if err != nil {
-			return nil, &run.ToolError{Err: err}
-		}
-		uf, err := newUnitFile(f, len(files), content)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, uf)
-		tree := byPath[f.Path]
-		delete(byPath, f.Path) // the file's tree is held by this pass alone: it is freed once its fragment and bodies are written
-		if tree == nil {
-			tree = &ctree.File{Path: f.Path}
-			if u, ok := s.l.h.(Unread); ok {
-				tree.Opaque = []ctree.FileOpaque{u.UnreadFile(f.Path)}
-			}
-		}
-		dw := &declWriter{ru: ru, l: s.l, pkg: pkg, file: f, content: content}
-		if tn, ok := s.l.h.(TagNames); ok {
-			dw.tags = tn.TagNames()
-		}
-		for _, o := range tree.Opaque { // the file's not-modelled parts outside every callable
-			total.NotModeled[s.l.rows[o.Row].Name]++
-			total.Opaque[o.Reason.String()]++
-		}
-		ft, err := s.translateFile(ru, dw, tree, failed[f.Path], &total)
-		if err != nil {
-			return nil, err
-		}
-		if ft.decl.State == run.StateFailed {
-			// the file fails alone: the unit's record names it (store.FailedRows), so its absence is the
-			// generation's and every answer that could hold its facts says so
-			total.Calls[lang.TranslateFailures]++
-			uf.Failed = append(uf.Failed, ft.decl)
-			continue
-		}
-		uf.Subs = append(uf.Subs, ft.decl)
-		if sets != nil {
-			sets.add(tree)
-		}
-		for k, row := range ft.names.Row {
-			uf.Names[row] = ft.names.Strings.At(ft.names.Name[k])
-			uf.LineOf[row] = ft.names.Line[k]
-		}
-		if !ft.hasBodies {
-			continue
-		}
-		if ft.bodies.State == run.StateFailed {
-			total.Calls[lang.TranslateFailures]++
-			uf.Failed = append(uf.Failed, ft.bodies)
-			continue
-		}
-		uf.Subs = append(uf.Subs, ft.bodies)
+	of := make([]*ctree.File, len(s.files)) // each file's tree, held by its translation alone from its start
+	for i, f := range s.files {
+		of[i] = byPath[f.Path]
+	}
+	clear(byPath)
+	clear(trees)
+	files, err := s.translateFiles(ctx, ru, src, of, failed, sets, &total)
+	if err != nil {
+		return nil, err
 	}
 	end()
 	defer phase("fragment")()
@@ -208,11 +163,20 @@ func (s *steps) work(ctx context.Context, ru run.Unit, src lang.Source) ([]byte,
 		return nil, err
 	}
 	b := store.NewBuilder(store.KindTypes, s.l.stamps())
-	var libCounts map[string]int64
+	more := map[string]int64{}
 	if libRead != nil {
-		libCounts = libRead.Counts
+		more = libRead.Counts
 	}
-	if err := b.Add(secCounts, 0, 0, countsOf(&total, libCounts)); err != nil {
+	if u, ok := rd.(Unreadable); ok {
+		functions, headers := u.Unreadable()
+		if functions > 0 {
+			more[UnreadFunctions] = int64(functions)
+		}
+		for _, h := range headers {
+			more[AbsentHeader+h] = 1
+		}
+	}
+	if err := b.Add(secCounts, 0, 0, countsOf(&total, more)); err != nil {
 		return nil, err
 	}
 	if err := b.Add(store.SecPublish, 0, 0, rec); err != nil {
@@ -259,6 +223,9 @@ func (s *steps) work(ctx context.Context, ru run.Unit, src lang.Source) ([]byte,
 // readLibraries reads the unit's trees and its libraries (Libraries.LibraryTrees), emitting the library files the
 // language asks for with the unit's compiler.
 func (s *steps) readLibraries(ctx context.Context, ru run.Unit, lh Libraries, src lang.Source, good []Output, failed []string) (_ *LibraryRead, err error) {
+	if _, ok := lh.(PerRun); ok { // its compiler has read them already: no file of them is compiled
+		return lh.LibraryTrees(ctx, good, failed, s.libraryRun(src, nil))
+	}
 	comp, err := s.compiler()
 	if err != nil {
 		return nil, err
@@ -272,7 +239,12 @@ func (s *steps) readLibraries(ctx context.Context, ru run.Unit, lh Libraries, sr
 // (total: the file's own, fresh), so a reuse of the file adds them too (translateFile).
 func (s *steps) bodies(tasks []task, total *lang.Counters) ([]byte, error) {
 	b := store.NewBuilder(store.KindFragment, s.l.stamps())
+	failed := &failedBodies{}
+	in := model.NewInterner(&failed.Strings)
 	for _, tk := range tasks {
+		if tk.failed != nil {
+			failed.add(in, &tk)
+		}
 		if err := b.Add(store.SecBody, 0, tk.row, tk.body); err != nil {
 			return nil, err
 		}
@@ -288,6 +260,11 @@ func (s *steps) bodies(tasks []task, total *lang.Counters) ([]byte, error) {
 	}
 	if err := b.Add(secFileCounts, 0, 0, countsOfFile(total)); err != nil {
 		return nil, err
+	}
+	if len(failed.Row) > 0 {
+		if err := b.Add(secFailedBodies, 0, 0, failed); err != nil {
+			return nil, err
+		}
 	}
 	return b.Bytes()
 }
@@ -308,14 +285,14 @@ func (s *steps) unitFragment(pkg string) ([]byte, error) {
 // countsOf is the unit's coverage rows (the shared counters') and its not-modelled occurrences by construct row
 // ("not-modelled construct: <row>"), so a report names what the language left open, not only why; library are the
 // counters of the unit's library reading (LibraryRead.Counts), by label.
-func countsOf(c *lang.Counters, library map[string]int64) *counts {
+func countsOf(c *lang.Counters, more map[string]int64) *counts {
 	r := &counts{}
 	in := model.NewInterner(&r.Strings)
 	cov := c.Coverage()
 	for k, n := range c.NotModeled {
 		cov["not-modelled construct: "+k] += n
 	}
-	for k, n := range library {
+	for k, n := range more {
 		cov[k] += n
 	}
 	for _, k := range sortedKeys(cov) {

@@ -21,6 +21,10 @@ type answerError struct {
 // noCallRoles is the code (gql.CodeNoCallRoles) of what asks what a call is to security of a graph that has no table of it.
 const noCallRoles = "no_call_roles"
 
+// nameOnly is the code (gql.CodeNameOnly) of what asks the body or the callers of a function of which the graph holds the name alone, such as
+// a library's. Whatever reads it has no answer, as of any refused fact. Where nothing does, nothing is missing: it is not counted.
+const nameOnly = "name_only"
+
 // notAsked puts in data, for a list that the graph has no table of call roles to answer, one that holds nothing and is
 // not complete, with the reason as its gap, and says whether it did: a kind is then shown with what is missing from it.
 func (e answerError) notAsked(data map[string]any) bool {
@@ -58,7 +62,7 @@ func (r refused) way() string {
 }
 
 // Refusals are the facts the graph refused in the answers of a row and nothing read, a fact that two lists ask once for
-// each: Example is the first, with its place.
+// each: Example is the first, with its place. One of a function of which only the name is held is none of them (nameOnly).
 type Refusals struct {
 	Count   int
 	Example string
@@ -73,7 +77,7 @@ func (r *Refusals) add(more Refusals) {
 // where a row is, "" where the row does not tell.
 func (e answerError) mark(data map[string]any, where func(row map[string]any) string) (refused, bool) {
 	const above = 3 // the list, its rows and the number of the row
-	if e.Extensions.Code != "" && e.Extensions.Code != noCallRoles || len(e.Path) <= above || e.Path[1] != listRows {
+	if !slices.Contains([]string{"", noCallRoles, nameOnly}, e.Extensions.Code) || len(e.Path) <= above || e.Path[1] != listRows {
 		return refused{}, false
 	}
 	name, ok := e.Path[len(e.Path)-1].(string)

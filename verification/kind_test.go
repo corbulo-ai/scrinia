@@ -30,6 +30,8 @@ func oneKind(members string) fstest.MapFS {
 	}
 }
 
+func oneFile(text string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(text)} }
+
 const opened = `"lists": ["opened"], "named": "name", "place": "place", "functions": ["owner"]`
 
 // Every sentence is asked: of the candidates of a kind, or of the whole program.
@@ -179,7 +181,7 @@ func readOne(t *testing.T, members string, s service) *KindRead {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := readKinds(t.Context(), limits(t, 1), kinds, s.asker)
+	m, err := readKinds(t.Context(), limits(t, 1), Reading{}, kinds, s.asker)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +218,7 @@ func TestReadKinds_aFunctionIsShownOnce(t *testing.T) {
 		"opened": {thing("y", "src/a.x:9", `, "owner": `+g), thing("x", "src/a.x:2", `, "owner": `+f), thing("x", "src/a.x:2", `, "owner": `+g)},
 		"closed": {thing("z", "src/b.x:3", `, "owner": `+f), thing("w", "src/b.x:4", `, "owner": `+h)},
 	})
-	m, err := readKinds(t.Context(), limits(t, 1), kinds, s.asker)
+	m, err := readKinds(t.Context(), limits(t, 1), Reading{}, kinds, s.asker)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +234,7 @@ func TestReadKinds_aFunctionIsShownOnce(t *testing.T) {
 		t.Errorf("the functions are shown as %q, want %q", got, want)
 	}
 	for i, name := range []string{"k", "other"} {
-		alone, err := readKind(t.Context(), limits(t, 1), kinds, name, "", s.asker)
+		alone, err := readKind(t.Context(), limits(t, 1), Reading{}, kinds, name, "", s.asker)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -280,7 +282,7 @@ func TestReadKinds_whatIsLeftOut(t *testing.T) {
 func TestReadKinds_nothingFound(t *testing.T) {
 	kinds := twoKinds(t, opened, `"lists": ["closed"], "named": "name", "place": "place", "functions": ["owner"]`)
 	s := kindService(map[string][]string{"opened": nil, "closed": {thing("x", "src/a.x:1", `, "owner": `+fn("f", "src/a.x:1", ""))}})
-	m, err := readKinds(t.Context(), limits(t, 1), kinds, s.asker)
+	m, err := readKinds(t.Context(), limits(t, 1), Reading{}, kinds, s.asker)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,7 +325,7 @@ G, k: T
 		t.Errorf("an empty list is not written as one: %s", js)
 	}
 	s = kindService(map[string][]string{"opened": {thing("x", "src/a.m:1", `, "owner": `+fn("f", "src/a.m:1", `"language": "M"`))}, "closed": nil})
-	if m, err = readKinds(t.Context(), limits(t, 1), kinds, s.asker); err != nil {
+	if m, err = readKinds(t.Context(), limits(t, 1), Reading{}, kinds, s.asker); err != nil {
 		t.Fatal(err)
 	}
 	if want := "\n  M: the graph does not look for all of this (not for E). Search here too.\n"; !strings.Contains(m.Text(), want) {
@@ -367,7 +369,7 @@ func TestReadKinds_whatNothingIsAskedAbout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := readKinds(t.Context(), limits(t, 1), kinds, kindService(map[string][]string{"opened": nil}).asker)
+	m, err := readKinds(t.Context(), limits(t, 1), Reading{}, kinds, kindService(map[string][]string{"opened": nil}).asker)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +486,7 @@ func TestReadKind_whatIsBehind(t *testing.T) {
 		thing("a", "src/a.x:1", `, "size": null, "end": 1, "owner": null`), thing("b", "src/a.x:2", `, "size": null, "end": null, "owner": null`),
 		thing("c", "src/a.x:3", `, "size": 2, "end": 1, "owner": null`), thing("d", "src/a.x:4", `, "size": 1, "end": 1, "owner": null`)}})
 	read := func(of string) *KindMap {
-		m, err := readKind(t.Context(), limits(t, 1), kinds, "k", of, s.asker)
+		m, err := readKind(t.Context(), limits(t, 1), Reading{}, kinds, "k", of, s.asker)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -534,7 +536,7 @@ func TestReadKind_looksWhereTheCandidateIs(t *testing.T) {
 				return ask(ctx, document, operation, variables)
 			}, err
 		}
-		if _, err := readKind(t.Context(), limits(t, 1), kinds, "k", tc.of, asker); err != nil {
+		if _, err := readKind(t.Context(), limits(t, 1), Reading{}, kinds, "k", tc.of, asker); err != nil {
 			t.Fatal(err)
 		}
 		if want := append(tc.want, "src/deep/c.x"); !slices.Equal(in, want) {
@@ -665,7 +667,7 @@ func TestReadKind_handsOverOneCandidate(t *testing.T) {
 	}
 	s.answers["handed"] = list(3, `{"name": "T.x", "place": "src/a.x:3"}, {"name": "T.y", "place": "src/a.x:3"}, {"name": "T.x", "place": "src/a.x:4"}`)
 	read := func(of string) (*KindRead, error) {
-		m, err := readKind(t.Context(), limits(t, 1), kinds, "k", of, s.asker)
+		m, err := readKind(t.Context(), limits(t, 1), Reading{}, kinds, "k", of, s.asker)
 		if err != nil {
 			return nil, err
 		}
@@ -694,7 +696,7 @@ func TestReadKind_handsOverOneCandidate(t *testing.T) {
 	if _, err := read("T.x"); err == nil || !strings.Contains(err.Error(), "handed") {
 		t.Errorf("got error %v for an answer that holds fewer rows than there are", err)
 	}
-	if _, err := readKind(t.Context(), limits(t, 1), kinds, "none", "", s.asker); err == nil || !strings.Contains(err.Error(), `no kind "none"; there are k`) {
+	if _, err := readKind(t.Context(), limits(t, 1), Reading{}, kinds, "none", "", s.asker); err == nil || !strings.Contains(err.Error(), `no kind "none"; there are k`) {
 		t.Errorf("got error %v for a kind that is not there", err)
 	}
 }
@@ -730,11 +732,11 @@ func manyKinds(t *testing.T) (*kindSet, service) {
 
 func TestReadKinds_isTheSameAtAnyWidth(t *testing.T) {
 	kinds, s := manyKinds(t)
-	one, err := readKinds(t.Context(), limits(t, 1), kinds, s.asker)
+	one, err := readKinds(t.Context(), limits(t, 1), Reading{}, kinds, s.asker)
 	if err != nil {
 		t.Fatal(err)
 	}
-	many, err := readKinds(t.Context(), limits(t, 4), kinds, s.asker)
+	many, err := readKinds(t.Context(), limits(t, 4), Reading{}, kinds, s.asker)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -757,7 +759,7 @@ func TestReadKinds_stopsWhenCancelled(t *testing.T) {
 			<-ctx.Done()
 			return ctx.Err()
 		}
-		if _, err := readKinds(ctx, limits(t, width), kinds, s.asker); !errors.Is(err, context.Canceled) {
+		if _, err := readKinds(ctx, limits(t, width), Reading{}, kinds, s.asker); !errors.Is(err, context.Canceled) {
 			t.Errorf("width %d: got error %v, want the cancellation", width, err)
 		}
 		if asked := s.started.Load(); asked < 3 || asked > most {
@@ -778,7 +780,7 @@ func TestReadKinds_theFileOfACandidate(t *testing.T) {
 		thing("x", "src/a.x:1", `, "at": ["src/a.x:1", "src/b.x:1"], "owner": `+fn("f", "src/a.x:1", "")):  "the file of a place: at has 2 values",
 	} {
 		s := kindService(map[string][]string{"opened": {row}})
-		if _, err := readKinds(t.Context(), limits(t, 1), kinds, s.asker); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := readKinds(t.Context(), limits(t, 1), Reading{}, kinds, s.asker); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got error %v, want %q", row, err, want)
 		}
 	}
@@ -792,7 +794,7 @@ func TestReadKinds_aPanicIsAnError(t *testing.T) {
 		}
 		return nil
 	}
-	_, err := readKinds(t.Context(), limits(t, 2), kinds, s.asker)
+	_, err := readKinds(t.Context(), limits(t, 2), Reading{}, kinds, s.asker)
 	var p *capacity.PanicError
 	if !errors.As(err, &p) {
 		t.Errorf("got error %v, want the panic", err)
@@ -809,7 +811,7 @@ func TestReadKinds_theRestOfTheCode(t *testing.T) {
 		"functions": {fn("shown", "src/a.x:1", `"size": 9`), fn("small", "src/a.x:20", `"size": 2`), fn("unknown", "src/a.x:30", `"size": null`),
 			fn("large", "src/b.x:1", `"size": 7`)},
 	})
-	m, err := readKinds(t.Context(), limits(t, 1), kinds, s.asker)
+	m, err := readKinds(t.Context(), limits(t, 1), Reading{}, kinds, s.asker)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -819,7 +821,7 @@ func TestReadKinds_theRestOfTheCode(t *testing.T) {
 	if strings.Contains(text, "    shown  src/a.x:1\n") || !strings.Contains(text, "The same is asked of the 1 functions that are shown at a candidate above.") {
 		t.Errorf("the text shows a function twice, or does not count it:\n%s", text)
 	}
-	alone, err := readKind(t.Context(), limits(t, 1), kinds, "other", "", s.asker)
+	alone, err := readKind(t.Context(), limits(t, 1), Reading{}, kinds, "other", "", s.asker)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -837,7 +839,7 @@ func TestKindMap_textOfWhatIsNotThere(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		m, err := readKinds(t.Context(), limits(t, 1), kinds, kindService(map[string][]string{"opened": nil}).asker)
+		m, err := readKinds(t.Context(), limits(t, 1), Reading{}, kinds, kindService(map[string][]string{"opened": nil}).asker)
 		if err != nil {
 			t.Fatal(err)
 		}

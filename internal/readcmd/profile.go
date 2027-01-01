@@ -26,20 +26,11 @@ func (p Program) startProfiles(ctx context.Context, f Flags) (stop func(), err e
 		}
 	}
 	if f.cpuProfile != "" {
-		pf, err := os.Create(f.cpuProfile)
+		stopCPU, err := CPUProfile(f.cpuProfile)
 		if err != nil {
 			return nil, err
 		}
-		if err := pprof.StartCPUProfile(pf); err != nil {
-			return nil, errors.Join(err, pf.Close())
-		}
-		stops = append(stops, func() error {
-			pprof.StopCPUProfile()
-			if err := pf.Close(); err != nil {
-				return fmt.Errorf("closing the CPU profile: %w", err)
-			}
-			return nil
-		})
+		stops = append(stops, stopCPU)
 	}
 	if f.memProfile != "" {
 		if f.memEvery <= 0 {
@@ -56,6 +47,24 @@ func (p Program) startProfiles(ctx context.Context, f Flags) (stop func(), err e
 		stops = append(stops, func() error { return errors.Join(stopTick(), writeHeap(f.memProfile+".final")) })
 	}
 	return stop, nil
+}
+
+// CPUProfile writes a CPU profile of the process to name until stop.
+func CPUProfile(name string) (stop func() error, err error) {
+	f, err := os.Create(name)
+	if err != nil {
+		return nil, fmt.Errorf("CPU profile: %w", err)
+	}
+	if err := pprof.StartCPUProfile(f); err != nil {
+		return nil, errors.Join(fmt.Errorf("CPU profile %s: %w", name, err), f.Close())
+	}
+	return func() error {
+		pprof.StopCPUProfile()
+		if err := f.Close(); err != nil {
+			return fmt.Errorf("closing the CPU profile: %w", err)
+		}
+		return nil
+	}, nil
 }
 
 // writeHeap writes the heap profile (live objects at the last collection) to name.

@@ -52,7 +52,12 @@ type headerRecord struct {
 		Missing, Statement []model.StrIx
 	}
 	Ambients struct{ Module, Name, Kind, From, Import []model.StrIx }
-	Rows     struct {
+	Types    struct {
+		Of    []model.StrIx
+		Names []model.Span // ranges of TypeNames
+	}
+	TypeNames []model.StrIx
+	Rows      struct {
 		No []uint16
 		N  []int64
 	}
@@ -105,6 +110,13 @@ func (l *Language) headerBlob(h *header) ([]byte, error) {
 		x := &r.Gaps
 		x.Start, x.End, x.Ln = append(x.Start, g.Start), append(x.End, g.End), append(x.Ln, g.Line)
 		x.Missing, x.Statement = append(x.Missing, in.Intern(g.Missing)), append(x.Statement, in.Intern(g.Statement))
+	}
+	for _, u := range h.Types {
+		r.Types.Of = append(r.Types.Of, in.Intern(u.Of))
+		r.Types.Names = append(r.Types.Names, model.Span{Off: uint32(len(r.TypeNames)), N: uint32(len(u.Names))})
+		for _, n := range u.Names {
+			r.TypeNames = append(r.TypeNames, in.Intern(n))
+		}
 	}
 	for _, no := range sortedRows(h.Rows) {
 		r.Rows.No, r.Rows.N = append(r.Rows.No, no), append(r.Rows.N, h.Rows[no])
@@ -191,6 +203,16 @@ func viewHeader(out []byte) (*header, error) {
 	for k := range g.Start {
 		h.Gaps = append(h.Gaps, gap{Start: g.Start[k], End: g.End[k], Line: g.Ln[k], Missing: s.at(g.Missing[k]),
 			Statement: s.at(g.Statement[k])})
+	}
+	for k := range r.Types.Of {
+		if k >= len(r.Types.Names) || int(r.Types.Names[k].Off+r.Types.Names[k].N) > len(r.TypeNames) {
+			return nil, fmt.Errorf("%w: type name columns differ", store.ErrCorrupt)
+		}
+		u := typeUse{Of: s.at(r.Types.Of[k])}
+		for j := r.Types.Names[k].Off; j < r.Types.Names[k].Off+r.Types.Names[k].N; j++ {
+			u.Names = append(u.Names, s.at(r.TypeNames[j]))
+		}
+		h.Types = append(h.Types, u)
 	}
 	for k := range r.Rows.No {
 		h.Rows[r.Rows.No[k]] += r.Rows.N[k]

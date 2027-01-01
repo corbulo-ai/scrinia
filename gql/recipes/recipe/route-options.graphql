@@ -1,0 +1,6 @@
+# What does each route ask for: its privileges, access, or that the check is switched off and why?
+# words: route options privileges authz authorization permission access public internal router own framework registration
+# read: `ownRouter: true`: found by the form of the call, a method given a constant path and a function. `options` are what the registration states, with constants, spread objects and small option builders read through; "<dynamic>" is no constant; "...=<dynamic>" is an object spread in that is not known: it may state anything.
+# read: compare routes under one path: the one that changes something (Post, Put, Patch, Delete) and asks for less than its sisters. A route without the option may still ask in its handler or in the router: read both before you call it open.
+# read: first the routes that state no privilege and no reason: the check is not switched off on purpose there, it was left out.
+{ routes { total complete gaps { place read } rows(first: 1000) { method path place ownRouter options(named: "requiredPrivileges") handler { name place } } } }

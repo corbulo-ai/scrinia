@@ -1,8 +1,10 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/capacity"
@@ -25,8 +27,10 @@ type persistInput struct {
 func persistInputs(formats []lang.Format, cat *catalog.Catalog) (persistInput, error) {
 	in := persistInput{schemaLangs: map[model.LanguageID]bool{}, rules: newStoreRules(cat)}
 	for _, f := range formats {
-		if sr, ok := f.(lang.SchemaReader); ok {
+		if _, ok := f.(lang.SchemaReader); ok {
 			in.schemaLangs[f.ID()] = true
+		}
+		if sr, ok := f.(lang.StatementReader); ok {
 			if in.ddl != nil {
 				return persistInput{}, fmt.Errorf("pipeline: two formats read statements into schema steps (%s too)", f.Name())
 			}
@@ -207,6 +211,7 @@ type storeRules struct {
 	names    map[string]bool
 	returns  map[catalog.Callee][][2]string
 	rows     map[catalog.Callee]bool
+	made     map[string]bool // Made
 }
 
 func newStoreRules(cat *catalog.Catalog) *storeRules {
@@ -268,6 +273,19 @@ func newStoreRules(cat *catalog.Catalog) *storeRules {
 			s.names[c.Name] = true
 		}
 	}
+	types := map[[2]string]bool{}
+	for _, ts := range s.returns {
+		for _, t := range ts {
+			types[t] = true
+		}
+	}
+	s.made = map[string]bool{}
+	for c := range s.byMethod {
+		s.made[c.Name] = s.made[c.Name] || types[[2]string{c.Pkg, c.Recv}]
+	}
+	for c := range s.rows {
+		s.made[c.Name] = s.made[c.Name] || types[[2]string{c.Pkg, c.Recv}]
+	}
 	return s
 }
 
@@ -275,6 +293,20 @@ func newStoreRules(cat *catalog.Catalog) *storeRules {
 func (s *storeRules) Method(pkg, typ, m string) (memgraph.StoreRule, bool) {
 	r, ok := s.byMethod[catalog.Callee{Pkg: pkg, Recv: typ, Name: m}]
 	return r, ok
+}
+
+// Methods are the library methods named m that have a store rule, by package and type.
+func (s *storeRules) Methods(m string) []memgraph.StoreMethod {
+	var out []memgraph.StoreMethod
+	for c, r := range s.byMethod {
+		if c.Name == m {
+			out = append(out, memgraph.StoreMethod{Pkg: c.Pkg, Typ: c.Recv, Rule: r})
+		}
+	}
+	slices.SortFunc(out, func(a, b memgraph.StoreMethod) int {
+		return cmp.Or(strings.Compare(a.Pkg, b.Pkg), strings.Compare(a.Typ, b.Typ))
+	})
+	return out
 }
 
 // Returns are the library types the result of library callee pkg.recv.name is (its rules' ResultTypes).
@@ -286,6 +318,9 @@ func (s *storeRules) Returns(pkg, recv, name string) [][2]string {
 func (s *storeRules) Rows(pkg, typ, m string) bool {
 	return s.rows[catalog.Callee{Pkg: pkg, Recv: typ, Name: m}]
 }
+
+// Made reports whether a rule's ResultTypes name a type that has a method m with a store rule, or one that returns rows.
+func (s *storeRules) Made(m string) bool { return s.made[m] }
 
 // Named reports whether a store rule is of a method named m.
 func (s *storeRules) Named(m string) bool { return s.names[m] }

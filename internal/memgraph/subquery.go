@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/corbulo-ai/scrinia/internal/cellbind"
 	"github.com/corbulo-ai/scrinia/internal/graphaccess"
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
@@ -60,6 +61,8 @@ var closedEnds = map[string]bool{"allocation": true, "function": true, "literal"
 // cancelled is the question's error.
 func (r *run) sub(q *SubQuery, n uint32) (*SubAnswer, error) {
 	if calleeQuery(q) {
+		r.tell(n)
+		r.entryAsked()
 		a, _ := r.flowAnswer(n, r.factEntry) // the value-flow record's answer (flow_held.go)
 		return a, nil
 	}
@@ -244,25 +247,75 @@ func (r *run) narrowed(kind model.EdgeKind, site, from, to uint32) bool {
 	if narrow {
 		return ok
 	}
-	// the callables the value-flow record says the call runs (flowAnswer): a closed site runs only those; at an
-	// open one an unknown receiver is no candidate the question can name (the call's open_dispatch break names them):
+	// the callables the value-flow record says the call runs (flowAnswer): a closed site runs only those, an open one
+	// those and others not known; there an unknown receiver is no candidate the question can name (the call's open_dispatch break names them):
 	// a candidate of an open dispatch node is not taken, nor known untaken (openRefusedBreak), unless a Pop through a
 	// site the fact's entry was entered by (matchedPop) returns from the candidate its Push took; a candidate of a
 	// closed node is taken. Entering every candidate of an open node made each question through a widely implemented
 	// interface a trajectory through all its implementations (PLAN.md R7-R9).
 	if kind != model.EdgeKCallback || gr.candidateOfRecord(site, callee) {
-		if a, _ := r.flowAnswer(site, r.factEntry); a.Closed {
+		r.tell(site)
+		r.entryAsked()
+		a := r.flowAnswerAgain(site, r.factEntry)
+		if a.Closed {
 			return a.Named[callee]
+		}
+		if a.Named[callee] { // known of this very receiver, though it may be another object too: that is a gap beside it
+			r.storedTaken++
+			return true
 		}
 	} else if gr.callsBackItself(site, callee) {
 		return true
 	}
-	if gr.Flags[site]&FlagOpenDispatch != 0 && !r.matchedPop {
+	if gr.Flags[site]&FlagOpenDispatch != 0 && !r.matchedPop && !gr.ownOnlyMethod(site, callee) {
 		r.openRefused = true
 		return false
 	}
 	r.storedTaken++
 	return true
+}
+
+// ownOnlyMethod reports whether call site is on the receiver of the function it is in (self.helper()) and method the one candidate known
+// of it: what an object made outside the program calls of itself is the method the program gives it, unless a class that is not here puts
+// another in its place, which the call's own break says.
+func (gr *Graph) ownOnlyMethod(site, method uint32) bool {
+	f, i, ok := gr.opOf(site)
+	if !ok || f.absent || f.b.Ops.Kind[i] != model.OpCall {
+		return false
+	}
+	set, ok := cellbind.OriginSet(f.x, i, 1)
+	if !ok || !cellbind.AllMembers(f.x, set, func(m uint32) bool {
+		op := uint32(f.x.Objects.Op[m])
+		return f.x.Objects.Kind[m] == model.ObjParam && op < uint32(len(f.b.Ops.Kind)) && model.ParamKind(f.b.Ops.Sub[op]) == model.ParamReceiver
+	}) {
+		return false
+	}
+	only, n := false, 0
+	gr.bindCallees(site, func(c callee) {
+		n++
+		only = gr.callableOf(c.f) == method
+	})
+	return n == 1 && only
+}
+
+// flowAnswerAgain is flowAnswer of site under e, for reading only. The edges of one call come one after another, one for each candidate, and
+// the answer holds them all: it is made once for them, again where another site has entered e since.
+func (r *run) flowAnswerAgain(site uint32, e entryKey) *SubAnswer {
+	l := &r.lastFlow
+	if l.a == nil || l.site != site || l.e != e || l.entered != len(r.inc[e]) {
+		a, _ := r.flowAnswer(site, e)
+		*l = lastFlow{site: site, e: e, entered: len(r.inc[e]), a: a}
+		r.gr.prof.Count("flow answers made", 1)
+	}
+	return l.a
+}
+
+// lastFlow is the last answer flowAnswerAgain made.
+type lastFlow struct {
+	site    uint32
+	e       entryKey
+	entered int // the sites that had entered e
+	a       *SubAnswer
 }
 
 // openRefusedBreak records the break of a step n → m (row k of a) that narrowed did not take at an open dispatch whose

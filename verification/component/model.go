@@ -37,6 +37,11 @@ type Lock struct {
 	// MaybeFreed are the places where one of its instances is given back while it is held, and nothing says whether it is that
 	// one: what is after them in Next and Unknown is so only if it is not.
 	MaybeFreed []string
+	// Others are the interfaces through which something is called while it is held, and for which only another module may have a type
+	// that the graph does not name.
+	Others []string
+	// Here are the exported functions that are taken to be called by no other module.
+	Here []string
 	// Unknown is what runs or may run while it is held and may take any lock.
 	Unknown []Unknown
 }

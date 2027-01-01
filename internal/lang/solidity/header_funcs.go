@@ -66,15 +66,14 @@ func (w *walker) funcFact(n treesitter.Node, owner string) {
 				w.unread(p, err)
 			}
 		}
-		for j := range p.ChildCount() {
-			if c, _ := p.Child(j); !c.IsNamed() && locations[w.kind(c)] != 0 {
+		for _, c := range p.Children() {
+			if !c.IsNamed() && locations[w.kind(c)] != 0 {
 				s.Loc = w.kind(c)
 			}
 		}
 		return s
 	}
-	for i := range n.NamedChildCount() {
-		c, _ := n.NamedChild(i)
+	for _, c := range n.NamedChildren() {
 		switch w.kind(c) {
 		case "parameter":
 			f.Params = append(f.Params, item(c))
@@ -83,8 +82,8 @@ func (w *walker) funcFact(n treesitter.Node, owner string) {
 		case "visibility":
 			f.Vis = strings.TrimSpace(w.text(c))
 		case "return_type_definition":
-			for j := range c.NamedChildCount() {
-				if r, _ := c.NamedChild(j); w.kind(r) == "parameter" {
+			for _, r := range c.NamedChildren() {
+				if w.kind(r) == "parameter" {
 					f.Results = append(f.Results, item(r))
 				}
 			}

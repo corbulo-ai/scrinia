@@ -12,7 +12,7 @@ type File struct {
 func NewFile(h model.FileHeader, lineStarts []uint32) *File {
 	fb := model.NewFileBuilder(h, lineStarts)
 	t := &tables{str: fb.String, addS: fb.AddSym, addT: fb.AddType, addL: fb.AddLit,
-		syms: map[SymSpec]model.SymIx{}, types: map[string]model.TypeIx{}, lits: map[string]model.LitIx{}}
+		syms: map[SymSpec]model.SymIx{}, types: map[string]model.TypeIx{}, lits: map[litKey]model.LitIx{}}
 	return &File{FileBuilder: fb, t: t}
 }
 

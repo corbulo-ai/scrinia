@@ -5,6 +5,10 @@
 // (null where clang has no child). What a class means is the Go side's table (lang/cfamily). Output order is the
 // traversal order, so the same input gives the same bytes.
 //
+// A header may be absent. In C, a name nothing declares is given a declaration to go on with (StandIns), all that is
+// said through it is written as not known, and text clang still cannot read is written in its place with the names in it
+// (Emitter::lost). In C++, a body with an error in it is marked, and given up by the reader.
+//
 // Run: clang -fsyntax-only -fplugin=okemit.so -Xclang -plugin -Xclang okemit -Xclang -plugin-arg-okemit
 //      -Xclang root=<abs checkout> [-Xclang -plugin-arg-okemit -Xclang stub=<abs empty directory>] <flags> <file>
 #include <algorithm>
@@ -24,6 +28,11 @@
 #include "clang/Lex/Lexer.h"
 #include "clang/Lex/PPCallbacks.h"
 #include "clang/Lex/Preprocessor.h"
+#include "clang/Sema/ExternalSemaSource.h"
+#include "clang/Sema/Lookup.h"
+#include "clang/Sema/Scope.h"
+#include "clang/Sema/Sema.h"
+#include "clang/Sema/SemaConsumer.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -77,6 +86,14 @@ struct Include {
   std::string to;
 };
 
+// Tok is one token of the expanded stream: its offset in the file (its expansion's, for one a macro writes), its kind
+// and, for an identifier or a keyword, its name.
+struct Tok {
+  unsigned off;
+  tok::TokenKind kind;
+  const IdentifierInfo *name;
+};
+
 // PPFacts are what the preprocessor did that the tree does not show: the conditional arms it skipped, the files it
 // entered, the includes it ran and the includes it could not find.
 struct PPFacts {
@@ -88,7 +105,12 @@ struct PPFacts {
   // named are the identifiers of the expanded token stream after the first error, per file in offset order (a
   // token a macro writes has its expansion's offset): what Emitter::mentions reads
   std::map<FileID, std::vector<std::pair<unsigned, const IdentifierInfo *>>> named;
+  // tokens is the expanded token stream of a C unit's checkout files, per file in offset order, and before the kind of
+  // the token before each identifier, by the identifier's location: what StandIns and Emitter::lost read
+  std::map<FileID, std::vector<Tok>> tokens;
+  llvm::DenseMap<unsigned, tok::TokenKind> before;
   std::vector<SourceLocation> errors; // where clang reported an error (it recovered, or the unit fails)
+  std::vector<SourceLocation> misparsed; // those of errors that are the parser's own: the text is not what it expected
   bool fatal = false;                 // a fatal error stopped the parse: the tree is incomplete
 };
 
@@ -105,7 +127,10 @@ public:
     DiagnosticConsumer::HandleDiagnostic(level, info);
     if (level >= DiagnosticsEngine::Error) f.erred = true;
     if (level >= DiagnosticsEngine::Error && info.hasSourceManager() && info.getLocation().isValid())
+    {
       f.errors.push_back(info.getLocation());
+      if (DiagnosticIDs::getCategoryNameFromID(DiagnosticIDs::getCategoryNumberForDiag(info.getID())) == "Parse Issue") f.misparsed.push_back(info.getLocation());
+    }
     if (level == DiagnosticsEngine::Fatal) f.fatal = true;
     next->HandleDiagnostic(level, info);
   }
@@ -331,6 +356,143 @@ public:
   std::vector<const DeclRefExpr *> refs;
 };
 
+// StandIns gives a C unit a declaration for each name nothing declares, where the parser looks one up: an absent header
+// declares it. Without one clang drops the whole statement around the name (a loop with its body, a return), or takes
+// the rest of a declaration for something else. The declaration is a stand-in: whatever is said of the name, or worked
+// out from it, is written as not known (Emitter::made). The text tells whether the name is a type: one before another
+// name or a run of * and a name, where a declaration can stand; every other name is a value, a constant where the
+// language asks for one. A name before ( is left alone: C declares a function by its call.
+class StandIns : public ExternalSemaSource {
+public:
+  // standardStream reports a name that is the C library's in every program (C11 7.21.1), whether <stdio.h> was found or not.
+  static bool standardStream(StringRef name) { return name == "stdin" || name == "stdout" || name == "stderr"; }
+  StandIns(ASTContext &ctx, Preprocessor &pp, const PPFacts &f, llvm::DenseSet<const Decl *> &made) : ctx(ctx), pp(pp), f(f), made(made) {}
+  bool LookupUnqualified(LookupResult &r, Scope *sc) override {
+    IdentifierInfo *ii = r.getLookupName().getAsIdentifierInfo();
+    if (!ii || r.getLookupKind() != Sema::LookupOrdinaryName || r.isForRedeclaration() || r.getNameLoc().isInvalid()) return false;
+    SourceLocation at = r.getNameLoc();
+    auto b = f.before.find(at.getRawEncoding());
+    if (b == f.before.end()) return false; // a name clang made itself
+    const bool body = sc && sc->getFnParent() != nullptr, params = sc && sc->isFunctionPrototypeScope();
+    NamedDecl *d = nullptr;
+    switch (reads(at, b->second, body, params)) {
+    case Neither: return false;
+    case Type: d = type(ii, at); break;
+    case Value: d = body && b->second != tok::kw_case ? variable(ii, at) : constant(ii, at); break;
+    }
+    r.addDecl(d);
+    r.resolveKind();
+    return true;
+  }
+
+private:
+  enum Read { Neither, Type, Value };
+
+  // starts reports a token a declaration may follow.
+  static bool starts(tok::TokenKind k) {
+    switch (k) {
+    case tok::semi: case tok::l_brace: case tok::r_brace: case tok::colon: case tok::eof: case tok::unknown:
+    case tok::kw_static: case tok::kw_extern: case tok::kw_const: case tok::kw_volatile: case tok::kw_inline:
+    case tok::kw_register: case tok::kw_typedef: case tok::kw_restrict: case tok::kw___extension__: case tok::kw__Thread_local:
+    case tok::kw__Atomic: case tok::kw___thread:
+      return true;
+    default: return false;
+    }
+  }
+
+  // reads is what the name at at, after a token of kind prev, stands for by the text around it.
+  Read reads(SourceLocation at, tok::TokenKind prev, bool body, bool params) {
+    SourceManager &sm = ctx.getSourceManager();
+    SourceLocation sp = sm.getSpellingLoc(at);
+    std::pair<FileID, unsigned> loc = sm.getDecomposedLoc(sp);
+    bool bad = false;
+    StringRef buf = sm.getBufferData(loc.first, &bad);
+    if (bad) return Neither;
+    Lexer lx(sm.getLocForStartOfFile(loc.first), ctx.getLangOpts(), buf.begin(), buf.begin() + loc.second, buf.end());
+    Token t;
+    lx.LexFromRawLexer(t); // the name itself
+    auto next = [&] { lx.LexFromRawLexer(t); return t.getKind(); };
+    auto name = [&] { // an identifier that is no keyword
+      return t.is(tok::raw_identifier) && pp.getIdentifierTable().get(t.getRawIdentifier()).getTokenID() == tok::identifier;
+    };
+    auto qualifier = [&] { return t.is(tok::raw_identifier) && (t.getRawIdentifier() == "const" || t.getRawIdentifier() == "volatile" || t.getRawIdentifier() == "restrict"); };
+    next();
+    if (t.is(tok::l_paren)) return Neither;
+    if (name()) { // two names in a row are a declaration; in a body, one before a call is a macro's word (CHECK write(fd);)
+      if (!body) return Type;
+      next();
+      return t.is(tok::l_paren) ? Neither : Type;
+    }
+    const bool declares = starts(prev) || (params && (prev == tok::l_paren || prev == tok::comma)) || (!body && !params && prev == tok::r_paren);
+    if (qualifier()) return declares || prev == tok::l_paren ? Type : Neither;
+    if (t.is(tok::star)) {
+      while (t.is(tok::star) || qualifier()) next();
+      if (t.is(tok::r_paren)) return prev == tok::l_paren || declares ? Type : Neither; // a cast, a parameter without a name
+      if (declares && (name() || t.is(tok::comma))) return Type;
+      return body && !declares ? Value : Neither;
+    }
+    if (params && (prev == tok::l_paren || prev == tok::comma) && t.isOneOf(tok::comma, tok::r_paren)) {
+      // f(a, b): the types of a declaration's parameters, or the names of an old definition's
+      for (int depth = 1; t.isNot(tok::eof); next()) {
+        if (t.is(tok::l_paren)) depth++;
+        if (t.is(tok::r_paren) && --depth == 0) break;
+      }
+      next();
+      return t.isOneOf(tok::semi, tok::comma) ? Type : Neither;
+    }
+    if (params) return Neither;
+    if (prev == tok::l_paren && t.is(tok::r_paren)) { // (x) y: a cast
+      next();
+      if (name() || t.isOneOf(tok::numeric_constant, tok::string_literal, tok::char_constant)) return Type;
+    }
+    if (!body && starts(prev) && t.isOneOf(tok::raw_identifier, tok::semi, tok::eof)) return Neither; // a word before a declaration's own type: a macro
+    return Value;
+  }
+
+  NamedDecl *type(IdentifierInfo *ii, SourceLocation at) {
+    NamedDecl *&d = types[ii];
+    if (!d) {
+      d = TypedefDecl::Create(ctx, ctx.getTranslationUnitDecl(), at, at, ii, ctx.getTrivialTypeSourceInfo(ctx.IntTy, at));
+      made.insert(d);
+    }
+    return d;
+  }
+  NamedDecl *variable(IdentifierInfo *ii, SourceLocation at) {
+    NamedDecl *&d = vars[ii];
+    if (!d) {
+      QualType t = standardStream(ii->getName()) ? ctx.VoidPtrTy : QualType(ctx.IntTy);
+      d = VarDecl::Create(ctx, ctx.getTranslationUnitDecl(), at, at, ii, t, ctx.getTrivialTypeSourceInfo(t, at), SC_Extern);
+      made.insert(d);
+    }
+    return d;
+  }
+  // constant is an enumerator, whose value is one no program gives, each its own: two labels of a switch differ.
+  NamedDecl *constant(IdentifierInfo *ii, SourceLocation at) {
+    NamedDecl *&d = constants[ii];
+    if (!d) {
+      if (!in) {
+        in = EnumDecl::Create(ctx, ctx.getTranslationUnitDecl(), at, at, nullptr, nullptr, false, false, false);
+        in->setIntegerType(ctx.UnsignedIntTy);
+      }
+      llvm::APSInt v(llvm::APInt(ctx.getIntWidth(ctx.IntTy), madeValue + constants.size()), false);
+      d = EnumConstantDecl::Create(ctx, in, at, ii, ctx.IntTy, nullptr, v);
+      made.insert(d);
+    }
+    return d;
+  }
+
+public:
+  static constexpr uint64_t madeValue = 0x50000000; // the first of the constants' values
+
+private:
+  ASTContext &ctx;
+  Preprocessor &pp;
+  const PPFacts &f;
+  llvm::DenseSet<const Decl *> &made;
+  llvm::DenseMap<const IdentifierInfo *, NamedDecl *> types, vars, constants;
+  EnumDecl *in = nullptr;
+};
+
 class Emitter {
 public:
   Emitter(ASTContext &ctx, Preprocessor &pp, std::string root)
@@ -515,6 +677,36 @@ public:
     os << "]";
   }
 
+  // swallowed writes the runs of a C unit's checkout files that are in no declaration and hold a body: a function whose
+  // head clang could not read is no declaration, and its body is skipped.
+  void swallowed(llvm::raw_ostream &os, const PPFacts &f) {
+    os << ",\"swallowed\":[";
+    bool first = true;
+    if (!whole() && f.erred)
+      for (const auto &kv : f.tokens) {
+        std::string fl = kv.second.empty() ? "" : file(sm.getLocForStartOfFile(kv.first));
+        if (fl.empty() || !errored(kv.first, 0, ~0u)) continue;
+        std::vector<Span> has;
+        Span at;
+        for (const Decl *d : ctx.getTranslationUnitDecl()->decls())
+          if (!made.count(d) && span(d->getSourceRange(), kv.first, at)) has.push_back(at);
+        for (const Span &run : lostRuns(kv.first, 0, ~0u, has)) {
+          auto t = std::lower_bound(kv.second.begin(), kv.second.end(), run.first, [](const Tok &x, unsigned o) { return x.off < o; });
+          bool body = false;
+          for (; t != kv.second.end() && t->off < run.second; ++t) body = body || (t->kind == tok::l_brace && t != kv.second.begin() && (t - 1)->kind == tok::r_paren);
+          if (!body) continue;
+          if (!first) os << ",";
+          first = false;
+          os << "{\"file\":";
+          str(os, fl);
+          os << ",\"text\":";
+          lostStmt(os, kv.first, run);
+          os << "}";
+        }
+      }
+    os << "]";
+  }
+
   // expansion writes, for a node whose own token (at loc) a macro's definition spells, the macro that wrote it: its
   // name, the checkout-relative file of the definition ("" outside the checkout), the token's offset and line there,
   // and which expansion of the declaration being written it belongs to (its expansions numbered in the order first
@@ -612,15 +804,274 @@ public:
   llvm::DenseSet<const IdentifierInfo *> unknown;
   const PPFacts *facts = nullptr;
   llvm::DenseMap<const Type *, bool> guesses;
+  llvm::DenseSet<const Decl *> made; // the declarations that stand in for names nothing declares (StandIns)
+
+  // standIn reports a value worked out from a stand-in or from a type that is not known: an expression naming one, a
+  // size of one.
+  bool standIn(const Stmt *s) {
+    if (!s || made.empty()) return false;
+    if (const auto *e = dyn_cast<DeclRefExpr>(s))
+      if (made.count(e->getDecl())) return true;
+    if (const auto *e = dyn_cast<UnaryExprOrTypeTraitExpr>(s))
+      if (unsized(e->getTypeOfArgument())) return true;
+    if (const auto *e = dyn_cast<OffsetOfExpr>(s))
+      if (unsized(e->getTypeSourceInfo()->getType())) return true;
+    for (const Stmt *c : s->children())
+      if (standIn(c)) return true;
+    return false;
+  }
+
+  // unsized reports a type whose size is worked out from one that is not known: such a type itself (not a pointer to
+  // it), an array of it, or a record with a member of it.
+  bool unsized(QualType q, unsigned depth = 0) {
+    if (q.isNull() || made.empty() || depth > 64 || q->isDependentType()) return false;
+    if (q->isPointerType() || q->isFunctionType()) return false;
+    if (const auto *at = dyn_cast_or_null<ConstantArrayType>(q->getAsArrayTypeUnsafe()); at && at->getSize().getLimitedValue() >= StandIns::madeValue / 64) return true;
+    if (const ArrayType *at = q->getAsArrayTypeUnsafe()) return unsized(at->getElementType(), depth + 1);
+    if (const RecordDecl *rd = q->getAsRecordDecl()) {
+      auto it = unsizedRecords.find(rd);
+      if (it != unsizedRecords.end()) return it->second;
+      bool u = false;
+      for (const FieldDecl *fd : rd->fields()) u = u || unsized(fd->getType(), depth + 1) || (fd->isBitField() && standIn(fd->getBitWidth()));
+      return unsizedRecords[rd] = u;
+    }
+    return guessed(q);
+  }
+  llvm::DenseMap<const RecordDecl *, bool> unsizedRecords;
+
+  // whole is false in C: there a function's body is written with what clang could read of it, each part it could not is
+  // written as lost, and nothing else of the body is given up. In C++ a body with an error is given up as a whole
+  // (badRef, and the errors' places).
+  bool whole() const { return ctx.getLangOpts().CPlusPlus; }
+
+  // errored reports an error clang gave in [from, to) of file.
+  bool errored(FileID file, unsigned from, unsigned to) {
+    if (!erredBuilt) {
+      erredBuilt = true;
+      if (facts)
+        for (SourceLocation l : facts->errors) {
+          std::pair<FileID, unsigned> at = sm.getDecomposedExpansionLoc(l);
+          erredAt[at.first].push_back(at.second);
+        }
+      for (auto &kv : erredAt) std::sort(kv.second.begin(), kv.second.end());
+    }
+    auto it = erredAt.find(file);
+    if (it == erredAt.end()) return false;
+    auto at = std::lower_bound(it->second.begin(), it->second.end(), from);
+    return at != it->second.end() && *at < to;
+  }
+  std::map<FileID, std::vector<unsigned>> erredAt;
+
+  // misparsed is the place of a parser's error in [from, to] of file, or to + 1.
+  unsigned misparsed(FileID file, unsigned from, unsigned to) {
+    unsigned at = to + 1;
+    for (SourceLocation l : facts->misparsed) {
+      std::pair<FileID, unsigned> x = sm.getDecomposedExpansionLoc(l);
+      if (x.first == file && x.second >= from && x.second < at) at = x.second;
+    }
+    return at;
+  }
+  bool erredBuilt = false;
+
+  // torn reports that the function being written has a part clang lost: an error in it, or a name of an invalid
+  // declaration, whose statement clang drops without a word. locals are the variables a name means where the writing is, by
+  // name: a block's end takes its own away.
+  bool torn = false;
+  llvm::DenseMap<const IdentifierInfo *, const VarDecl *> locals;
+  std::set<const LabelDecl *> labels, jumps;
+
+  // notRead counts what was written as not known or lost, and a C++ body or initialiser that is given up as more than
+  // any other; a declaration states how much of it that is ("unread"): of two units that read one declaration, the one
+  // that read more of it is believed.
+  unsigned notRead = 0;
+  static constexpr unsigned givenUp = 1u << 20;
+  void unread(llvm::raw_ostream &os, unsigned before) {
+    if (notRead != before) os << ",\"unread\":" << notRead - before;
+  }
+  void giveUp(const Stmt *s) {
+    if (!whole() || !s || !facts || !facts->erred) return;
+    std::pair<FileID, unsigned> from = sm.getDecomposedExpansionLoc(s->getBeginLoc());
+    if (badRef || errored(from.first, from.second, endOff(s->getEndLoc()))) notRead += givenUp;
+  }
+
+  void visible(const VarDecl *vd) {
+    if (torn && vd->getIdentifier()) locals[vd->getIdentifier()] = vd;
+  }
+
+  typedef std::pair<unsigned, unsigned> Span;
+  bool span(SourceRange r, FileID file, Span &out) {
+    std::pair<FileID, unsigned> b = sm.getDecomposedExpansionLoc(r.getBegin());
+    if (r.isInvalid() || b.first != file || sm.getDecomposedExpansionLoc(r.getEnd()).first != file) return false;
+    out = {b.second, std::max(b.second, endOff(r.getEnd()))};
+    return true;
+  }
+
+  // lostRuns are the runs of tokens in [from, to) of file that no span of has covers and that say something: a name, or
+  // an error's place. has need not be sorted.
+  std::vector<Span> lostRuns(FileID file, unsigned from, unsigned to, std::vector<Span> has) {
+    std::vector<Span> out;
+    auto it = facts->tokens.find(file);
+    if (it == facts->tokens.end()) return out;
+    std::sort(has.begin(), has.end());
+    const std::vector<Tok> &v = it->second;
+    auto t = std::lower_bound(v.begin(), v.end(), from, [](const Tok &x, unsigned o) { return x.off < o; });
+    size_t h = 0;
+    unsigned reach = 0;
+    bool open = false, says = false;
+    Span run;
+    auto close = [&] {
+      if (open && (says || errored(file, run.first, run.second))) out.push_back(run);
+      open = says = false;
+    };
+    for (; t != v.end() && t->off < to; ++t) {
+      for (; h < has.size() && has[h].first <= t->off; h++) {
+        if (has[h].second > reach) reach = has[h].second;
+        close();
+      }
+      if (t->off < reach) {
+        close();
+        continue;
+      }
+      if (!open) {
+        if (t->kind == tok::semi || t->kind == tok::r_brace || t->kind == tok::l_brace) continue;
+        open = true;
+        run.first = t->off;
+      }
+      run.second = endOff(sm.getComposedLoc(file, t->off));
+      says = says || t->kind == tok::identifier;
+    }
+    close();
+    return out;
+  }
+
+  // lost writes what the tokens of runs name: each function and variable, as a node naming it ("lost"), a variable they
+  // may set with "sets", and each member's name ("members"). "calls" says that they hold a call, "through" that one is
+  // of a member, which no function's name tells.
+  void lost(llvm::raw_ostream &os, FileID file, const std::vector<Span> &runs) {
+    const std::vector<Tok> &v = facts->tokens.at(file);
+    notRead += runs.size();
+    os << ",\"lost\":[";
+    bool first = true, calls = false, through = false;
+    std::set<const Decl *> done;
+    std::set<std::string> members;
+    for (const Span &run : runs)
+    for (auto t = std::lower_bound(v.begin(), v.end(), run.first, [](const Tok &x, unsigned o) { return x.off < o; }); t != v.end() && t->off < run.second; ++t) {
+      calls = calls || t->kind == tok::l_paren;
+      if (t->kind != tok::identifier) continue;
+      tok::TokenKind prev = t == v.begin() ? tok::unknown : (t - 1)->kind, next = t + 1 == v.end() ? tok::unknown : (t + 1)->kind;
+      if (prev == tok::period || prev == tok::arrow) {
+        members.insert(t->name->getName().str());
+        through = through || next == tok::l_paren;
+        continue;
+      }
+      std::vector<const ValueDecl *> named;
+      auto in = locals.find(t->name);
+      if (in != locals.end()) named.push_back(in->second);
+      else
+        for (const NamedDecl *d : ctx.getTranslationUnitDecl()->lookup(DeclarationName(t->name)))
+          if (const auto *vd = dyn_cast<ValueDecl>(d); vd && !vd->isImplicit() && (isa<FunctionDecl>(vd) || isa<VarDecl>(vd))) named.push_back(vd);
+      bool sets = prev == tok::amp || prev == tok::plusplus || prev == tok::minusminus || next == tok::plusplus || next == tok::minusminus ||
+                  next == tok::equal || next == tok::plusequal || next == tok::minusequal || next == tok::starequal || next == tok::slashequal ||
+                  next == tok::percentequal || next == tok::ampequal || next == tok::pipeequal || next == tok::caretequal ||
+                  next == tok::lesslessequal || next == tok::greatergreaterequal;
+      for (const ValueDecl *d : named) {
+        if (made.count(d) || (!done.insert(d).second && !sets)) continue;
+        if (!first) os << ",";
+        first = false;
+        os << "{\"c\":\"DeclRefExpr\",\"s\":" << t->off << ",\"e\":" << endOff(sm.getComposedLoc(file, t->off));
+        type(os, "t", d->getType());
+        ref(os, "ref", d);
+        if (sets && isa<VarDecl>(d)) os << ",\"sets\":true";
+        os << "}";
+      }
+    }
+    os << "],\"members\":[";
+    first = true;
+    for (const std::string &m : members) {
+      if (!first) os << ",";
+      first = false;
+      str(os, m);
+    }
+    os << "]";
+    if (calls) os << ",\"calls\":true";
+    if (through) os << ",\"through\":true";
+  }
+
+  // lostStmt writes run as a statement clang lost.
+  void lostStmt(llvm::raw_ostream &os, FileID file, Span run) {
+    os << "{\"c\":\"Lost\",\"s\":" << run.first << ",\"e\":" << run.second;
+    lost(os, file, {run});
+    os << "}";
+  }
+
+  // lostBeside writes what clang lost of statement s beside its parts has: a part of it that is not read (the branch of
+  // an if clang put nothing in the place of).
+  void lostBeside(llvm::raw_ostream &os, const Stmt *s, std::vector<SourceRange> parts) {
+    if (!torn) return;
+    FileID file = sm.getDecomposedExpansionLoc(s->getBeginLoc()).first;
+    Span all, at;
+    std::vector<Span> has;
+    if (!span(s->getSourceRange(), file, all)) return;
+    for (const Stmt *c : s->children())
+      if (c) parts.push_back(c->getSourceRange());
+    for (SourceRange r : parts)
+      if (span(r, file, at)) has.push_back(at);
+    std::vector<Span> runs = lostRuns(file, all.first, all.second, has);
+    if (!runs.empty()) lost(os, file, runs);
+  }
+
+  // statements writes the statements of block s, and between them what clang lost there.
+  void statements(llvm::raw_ostream &os, const CompoundStmt *s) {
+    const auto outer = locals;
+    FileID file = sm.getDecomposedExpansionLoc(s->getBeginLoc()).first;
+    std::vector<Span> has;
+    std::vector<std::pair<Span, const Stmt *>> kids;
+    Span all;
+    bool placed = span(s->getSourceRange(), file, all);
+    for (const Stmt *c : s->body()) {
+      Span at{0, 0};
+      if (c && !span(c->getSourceRange(), file, at)) placed = false;
+      has.push_back(at);
+      kids.push_back({at, c});
+    }
+    std::vector<Span> runs;
+    if (placed) runs = lostRuns(file, all.first, all.second, has);
+    bool first = true;
+    size_t r = 0;
+    auto sep = [&] {
+      if (!first) os << ",";
+      first = false;
+    };
+    unsigned end = all.first; // of what was written before
+    for (const auto &k : kids) {
+      bool between = r < runs.size() && runs[r].first < k.first.first;
+      for (; r < runs.size() && runs[r].first < k.first.first; r++) sep(), lostStmt(os, file, runs[r]), end = runs[r].second;
+      // the parser's error between two statements: the first is no whole one. A block after it is run under what is
+      // not known (FOREACH(x, l) { … }: how often, if at all); before any other, how the two hang together is not known
+      unsigned broke = placed && !between && end > all.first ? misparsed(file, end - 1, k.first.first) : k.first.first + 1;
+      sep();
+      if (broke <= k.first.first && isa_and_nonnull<CompoundStmt>(k.second)) {
+        os << "{\"c\":\"Under\",\"s\":" << end << ",\"e\":" << k.first.second;
+        part(os, "body", k.second);
+        os << "}";
+      } else {
+        if (broke <= k.first.first) lostStmt(os, file, {broke, k.first.first}), os << ",";
+        node(os, k.second);
+      }
+      end = k.first.second;
+    }
+    for (; r < runs.size(); r++) sep(), lostStmt(os, file, runs[r]);
+    locals = outer;
+  }
 
   // guessed reports a type written through a typedef clang found invalid, at any depth of the type's structure.
   bool guessed(QualType q, unsigned depth = 0) {
-    if (!facts || !facts->erred || q.isNull() || depth > 64) return false;
+    if (!facts || (!facts->erred && made.empty()) || q.isNull() || depth > 64) return false;
     const Type *t = q.getTypePtr();
     auto it = guesses.find(t);
     if (it != guesses.end()) return it->second;
     bool g = false;
-    if (const auto *tt = dyn_cast<TypedefType>(t)) g = tt->getDecl()->isInvalidDecl() || guessed(tt->desugar(), depth + 1);
+    if (const auto *tt = dyn_cast<TypedefType>(t)) g = tt->getDecl()->isInvalidDecl() || made.count(tt->getDecl()) || guessed(tt->desugar(), depth + 1);
     else if (const auto *pt = dyn_cast<PointerType>(t)) g = guessed(pt->getPointeeType(), depth + 1);
     else if (const auto *rt = dyn_cast<ReferenceType>(t)) g = guessed(rt->getPointeeTypeAsWritten(), depth + 1);
     else if (const auto *at = dyn_cast<ArrayType>(t)) g = guessed(at->getElementType(), depth + 1);
@@ -644,7 +1095,7 @@ public:
     if (!ed) return !c->isInvalidDecl();
     bool known = true;
     for (const EnumConstantDecl *e : ed->enumerators()) {
-      if (const Expr *init = e->getInitExpr()) known = !init->containsErrors() && !e->isInvalidDecl();
+      if (const Expr *init = e->getInitExpr()) known = !init->containsErrors() && !e->isInvalidDecl() && !standIn(init);
       else if (writesInit(e)) known = false; // the source gives a value clang dropped
       else known = known && !e->isInvalidDecl();
       if (e == c) return known;
@@ -680,6 +1131,7 @@ public:
   // is not the source's, so neither are the record's size and its members' offsets.
   bool invalidRecord(QualType q) {
     if (q.isNull() || q->isDependentType()) return false;
+    if (unsized(q)) return true;
     const RecordDecl *rd = ctx.getBaseElementType(q)->getAsRecordDecl();
     return rd && rd->isInvalidDecl();
   }
@@ -767,23 +1219,27 @@ public:
   }
 
   // type writes a type: its spelling and its canonical form as a term (typeTerm).
-  void type(llvm::raw_ostream &os, const char *key, QualType q) {
+  void type(llvm::raw_ostream &os, const char *key, QualType q, bool notKnown = false) {
     if (q.isNull()) return;
     os << ",\"" << key << "\":";
-    typeTerm(os, q, true);
+    typeTerm(os, q, true, notKnown);
   }
 
   // typeTerm writes a type's canonical form: its clang class, and by class what it is made of: the pointee of a
   // pointer or reference, the element and length of an array, the result and parameters of a function, the
   // qualified name of a record or enum (an enum with its underlying integer), the name of a builtin. A record is
   // never expanded, so the term is finite.
-  void typeTerm(llvm::raw_ostream &os, QualType q, bool top) {
+  void typeTerm(llvm::raw_ostream &os, QualType q, bool top, bool notKnown = false) {
     QualType c = q.getCanonicalType();
     os << "{\"class\":";
     str(os, c->getTypeClassName());
     if (top) {
       os << ",\"spell\":";
       str(os, typeName(q));
+      if (notKnown || (!whole() && guessed(q))) { // made on a stand-in for a type nothing declares
+        notRead++;
+        os << ",\"guess\":true";
+      }
     }
     if (c->isPointerType() || c->isReferenceType()) {
       os << ",\"elem\":";
@@ -791,7 +1247,7 @@ public:
     } else if (const ArrayType *at = ctx.getAsArrayType(c)) {
       os << ",\"elem\":";
       typeTerm(os, at->getElementType(), false);
-      if (const auto *ca = dyn_cast<ConstantArrayType>(at)) os << ",\"len\":" << ca->getSize().getZExtValue();
+      if (const auto *ca = dyn_cast<ConstantArrayType>(at); ca && (made.empty() || ca->getSize().getLimitedValue() < StandIns::madeValue / 64)) os << ",\"len\":" << ca->getSize().getZExtValue();
     } else if (const auto *fp = c->getAs<FunctionProtoType>()) {
       os << ",\"result\":";
       typeTerm(os, fp->getReturnType(), false);
@@ -852,7 +1308,7 @@ public:
   // linkage read. A local variable or parameter is identified by its declaration's offset in the function.
   void ref(llvm::raw_ostream &os, const char *key, const Decl *d) {
     if (!d) return;
-    if (d->isInvalidDecl()) badRef = true;
+    if (d->isInvalidDecl() && whole()) badRef = true;
     // a template instantiation is named by the template's own declaration (its pattern): the one the index declares,
     // with its USR, signature and overload ordinal. The operator== clang declares beside a defaulted operator<=> is
     // made from it as if instantiated, and names it as its pattern: it is an operator of its own, not one of it
@@ -929,7 +1385,7 @@ public:
     if (const auto *td = dyn_cast<TagDecl>(d); td && td->getName().empty()) {
       if (const TypedefNameDecl *tn = anonTypedef(td)) return qname(tn); // typedef struct {…} P
       // an anonymous struct, union or enum: named by its position, which tells one from another in a file
-      return qname(d) + "@" + std::to_string(off(td->getLocation()));
+      return qname(d) + "@" + position(td);
     }
     if (const auto *sd = dyn_cast<ClassTemplateSpecializationDecl>(d)) {
       if (sd->getSpecializationKind() == TSK_ExplicitSpecialization || isa<ClassTemplatePartialSpecializationDecl>(sd)) {
@@ -963,10 +1419,39 @@ public:
     return tn;
   }
 
+  // position tells an anonymous record or enum (and the member it makes) from every other one of its file: its offset. All that one macro
+  // expands to has the offset of its use: the second one there and the ones after it are numbered, in their order.
+  std::string position(const Decl *d) {
+    std::string at = std::to_string(off(d->getLocation()));
+    if (!d->getLocation().isMacroID()) return at;
+    if (!numbered) {
+      numbered = true;
+      struct Find : RecursiveASTVisitor<Find> {
+        bool VisitTagDecl(TagDecl *t) {
+          if (t->getName().empty() && t->getLocation().isMacroID()) found.push_back(t);
+          return true;
+        }
+        std::vector<const Decl *> found;
+      } find;
+      find.TraverseDecl(ctx.getTranslationUnitDecl());
+      std::map<std::pair<FileID, unsigned>, std::set<SourceLocation>> there; // the places in one expansion, in its order
+      auto key = [&](const Decl *x) { return sm.getDecomposedExpansionLoc(x->getLocation()); };
+      for (const Decl *x : find.found) there[key(x)].insert(x->getLocation());
+      for (const Decl *x : find.found) {
+        const std::set<SourceLocation> &all = there[key(x)];
+        numbers[x] = std::distance(all.begin(), all.find(x->getLocation()));
+      }
+    }
+    auto it = numbers.find(d);
+    return it == numbers.end() || it->second == 0 ? at : at + "." + std::to_string(it->second);
+  }
+  bool numbered = false;
+  llvm::DenseMap<const Decl *, unsigned> numbers;
+
   // fieldName is a member's name; an anonymous struct or union member (struct { int a; }; inside a record), which
   // has none, is named by its position, as an anonymous record is: a record may hold several.
   std::string fieldName(const FieldDecl *fd) {
-    if (fd->isAnonymousStructOrUnion()) return "(anonymous)@" + std::to_string(off(fd->getLocation()));
+    if (fd->isAnonymousStructOrUnion()) return "(anonymous)@" + position(fd->getType()->getAsRecordDecl());
     return fd->getNameAsString();
   }
 
@@ -994,6 +1479,7 @@ public:
   // variable writes a variable of static storage the program owns (file scope, a static member, a static local):
   // its type and its initialiser.
   void variable(llvm::raw_ostream &os, const VarDecl *vd, const std::string &f) {
+    const unsigned before = notRead;
     os << "{\"decl\":\"Var\",\"file\":";
     str(os, f);
     os << ",\"at\":" << off(vd->getLocation()); // the name's offset: what tells one declaration of a file from another
@@ -1009,7 +1495,10 @@ public:
     os << ",\"init\":";
     node(os, vd->getInit());
     if (mentions(vd->getBeginLoc(), vd->getEndLoc())) badRef = true;
+    giveUp(vd->getInit());
     closeRefs(os, outer);
+    if (!whole()) os << ",\"parts\":true";
+    unread(os, before);
     os << "}";
   }
 
@@ -1046,10 +1535,39 @@ public:
     const auto *ex = dyn_cast<Expr>(s);
     expansion(os, ex ? ex->getExprLoc() : s->getBeginLoc());
     if (const auto *e = ex) {
-      type(os, "t", e->getType());
+      const auto *me = whole() ? nullptr : dyn_cast<MemberExpr>(s);
+      type(os, "t", e->getType(), me && me->getMemberDecl()->isInvalidDecl()); // a member whose type is not the source's
       if (e->isGLValue()) os << ",\"lv\":true";
-      if (guessed(e->getType())) badRef = true;
+      if (guessed(e->getType()) && whole()) badRef = true;
     }
+    if (const auto *e = dyn_cast<DeclRefExpr>(s); e && !whole() && (made.count(e->getDecl()) || (isa<VarDecl>(e->getDecl()) && e->getDecl()->isInvalidDecl()))) {
+      if (made.count(e->getDecl()) && StandIns::standardStream(e->getDecl()->getName())) {
+        os << ",\"ref\":{\"kind\":\"Var\",\"name\":";
+        str(os, e->getDecl()->getName());
+        os << ",\"q\":";
+        str(os, e->getDecl()->getName());
+        os << ",\"externc\":true}}";
+        return;
+      }
+      notRead++;
+      os << ",\"unknown\":true}"; // what the name declares is not known
+      return;
+    }
+    if (const auto *e = dyn_cast<RecoveryExpr>(s); e && !whole()) {
+      FileID file = sm.getDecomposedExpansionLoc(e->getBeginLoc()).first;
+      Span all, at;
+      std::vector<Span> has;
+      bool placed = span(e->getSourceRange(), file, all);
+      for (const Stmt *c : static_cast<const Stmt *>(e)->children())
+        if (c && span(c->getSourceRange(), file, at)) has.push_back(at);
+      if (placed) {
+        std::vector<Span> runs = lostRuns(file, all.first, all.second, has);
+        if (!runs.empty()) lost(os, file, runs);
+      }
+    }
+    if (isa<IfStmt>(s) || isa<WhileStmt>(s) || isa<ForStmt>(s) || isa<DoStmt>(s) || isa<SwitchStmt>(s) || isa<CaseStmt>(s) || isa<DefaultStmt>(s))
+      lostBeside(os, s, {});
+    if (const auto *x = dyn_cast<LabelStmt>(s)) lostBeside(os, s, {SourceRange(x->getIdentLoc(), x->getIdentLoc())});
     if (const auto *e = dyn_cast<DeclRefExpr>(s)) {
       ref(os, "ref", e->getDecl());
       Expr::EvalResult fv; // a foreign constant: the integer it is, when it is one
@@ -1113,6 +1631,12 @@ public:
       if (const auto *rd = t.isNull() ? nullptr : t->getAsCXXRecordDecl())
         if (rd->hasDefinition()) ref(os, "dtor", rd->getDestructor());
     }
+    if (const auto *e = dyn_cast<CXXNewExpr>(s); e && e->isArray()) { // its children: the length (null: none written), the initialiser, what the allocator is given
+      os << ",\"array\":true";
+      if (e->hasInitializer()) os << ",\"filled\":true";
+      if (const auto size = e->getArraySize(); size && *size && !(*size)->isInstantiationDependent() && (*size)->isCXX11ConstantExpr(ctx)) os << ",\"fixed\":true"; // known as it is compiled, where a wrong one is refused
+      if (e->shouldNullCheckAllocation()) os << ",\"nullable\":true"; // the allocator throws nothing: a length too large gives a null pointer
+    }
     if (const auto *e = dyn_cast<BinaryOperator>(s)) {
       os << ",\"op\":";
       str(os, e->getOpcodeStr());
@@ -1150,7 +1674,7 @@ public:
         first = false;
         os << "{";
         if (const auto *vd = dyn_cast<VarDecl>(d)) {
-          if (vd->isInvalidDecl() || guessed(vd->getType())) badRef = true;
+          if ((vd->isInvalidDecl() || guessed(vd->getType())) && whole()) badRef = true;
           os << "\"kind\":\"Var\",\"name\":";
           str(os, vd->getNameAsString());
           os << ",\"local\":" << localId(vd->getLocation()) << ",";
@@ -1162,8 +1686,20 @@ public:
           type(os, "t", vd->getType());
           if (const auto *rd = vd->getType()->getAsCXXRecordDecl())
             if (rd->hasDefinition() && !rd->hasTrivialDestructor()) ref(os, "dtor", rd->getDestructor());
+          if (vd->getType()->isVariableArrayType()) { // a length computed as the declaration runs, one a dimension (null: a constant, which the type has)
+            os << ",\"lengths\":[";
+            bool outer = true;
+            for (const auto *at = ctx.getAsArrayType(vd->getType()); at; at = ctx.getAsArrayType(at->getElementType())) {
+              if (!outer) os << ",";
+              outer = false;
+              const auto *va = dyn_cast<VariableArrayType>(at);
+              node(os, va ? va->getSizeExpr() : nullptr);
+            }
+            os << "]";
+          }
           os << ",\"init\":";
           node(os, vd->getInit());
+          visible(vd);
         } else {
           os << "\"kind\":";
           str(os, d->getDeclKindName());
@@ -1172,7 +1708,19 @@ public:
         }
         os << "}";
       }
-      os << "]}";
+      os << "]";
+      if (torn) { // an initialiser clang lost: what follows a variable's name is in none of the variables' ranges
+        FileID file = sm.getDecomposedExpansionLoc(ds->getBeginLoc()).first;
+        Span all, at;
+        std::vector<Span> has;
+        bool placed = span(ds->getSourceRange(), file, all);
+        for (const Decl *d : ds->decls())
+          if (span(d->getSourceRange(), file, at)) has.push_back(at);
+        std::vector<Span> runs;
+        if (placed && errored(file, all.first, all.second)) runs = lostRuns(file, all.first, all.second, has);
+        if (!runs.empty()) lost(os, file, runs);
+      }
+      os << "}";
       return;
     }
     // statements whose children() leave absent parts out: their parts by name
@@ -1198,11 +1746,13 @@ public:
       return;
     }
     if (const auto *x = dyn_cast<ForStmt>(s)) {
+      const auto outer = locals;
       part(os, "init", x->getInit());
       part(os, "condvar", x->getConditionVariableDeclStmt());
       part(os, "cond", x->getCond());
       part(os, "inc", x->getInc());
       part(os, "body", x->getBody());
+      locals = outer;
       os << "}";
       return;
     }
@@ -1238,6 +1788,7 @@ public:
       return;
     }
     if (const auto *x = dyn_cast<LabelStmt>(s)) {
+      labels.insert(x->getDecl());
       os << ",\"label\":";
       str(os, x->getName());
       part(os, "body", x->getSubStmt());
@@ -1245,6 +1796,7 @@ public:
       return;
     }
     if (const auto *x = dyn_cast<GotoStmt>(s)) {
+      jumps.insert(x->getLabel());
       os << ",\"label\":";
       str(os, x->getLabel()->getName());
       os << "}";
@@ -1347,6 +1899,11 @@ public:
       return;
     }
     os << ",\"n\":[";
+    if (const auto *x = dyn_cast<CompoundStmt>(s); x && torn) {
+      statements(os, x);
+      os << "]}";
+      return;
+    }
     bool first = true;
     for (const Stmt *c : s->children()) {
       if (!first) os << ",";
@@ -1368,6 +1925,7 @@ public:
   }
 
   void function(llvm::raw_ostream &os, const FunctionDecl *fd, const std::string &f) {
+    const unsigned before = notRead;
     os << "{\"decl\":\"Function\",\"file\":";
     str(os, f);
     os << ",\"at\":" << off(fd->getLocation()); // the name's offset: what tells one declaration of a file from another
@@ -1376,6 +1934,7 @@ public:
     range(os, fd->getSourceRange());
     type(os, "result", fd->getReturnType());
     if (fd->isMain()) os << ",\"main\":true";
+    if (!whole()) os << ",\"parts\":true"; // what clang could not read of the body is written in its place
     if (fd->isVariadic()) os << ",\"variadic\":true"; // a C-style ... after the named parameters
     // its doc comment (///, //!, /** */ or /*! */ attached to a declaration of it; clang's rule), as written
     if (const RawComment *rc = ctx.getRawCommentForAnyRedecl(fd)) {
@@ -1447,14 +2006,50 @@ public:
     badRef = false;
     os << "],\"body\":";
     emitting.push_back(fd);
-    node(os, body);
+    if (whole() || !body) node(os, body);
+    else parts(os, fd, body);
     emitting.pop_back();
-    if (body && mentions(body->getBeginLoc(), fd->getEndLoc())) badRef = true;
+    if (whole() && body && mentions(body->getBeginLoc(), fd->getEndLoc())) badRef = true;
+    giveUp(body);
     closeRefs(os, outer);
+    unread(os, before);
     os << "}";
   }
 
+  // parts writes the body of C function fd with what clang lost of it (torn). A body whose tree leaves out a label it
+  // jumps to, or that does not end where it began, is written as lost whole.
+  void parts(llvm::raw_ostream &os, const FunctionDecl *fd, const Stmt *body) {
+    FileID file = sm.getDecomposedExpansionLoc(body->getBeginLoc()).first;
+    Span all;
+    bool placed = span(body->getSourceRange(), file, all);
+    torn = facts && facts->erred && (!placed || errored(file, all.first, all.second) || mentions(body->getBeginLoc(), body->getEndLoc()));
+    locals.clear(), labels.clear(), jumps.clear();
+    if (!torn) {
+      node(os, body);
+      return;
+    }
+    for (const ParmVarDecl *p : fd->parameters()) visible(p);
+    std::string text;
+    llvm::raw_string_ostream to(text);
+    if (placed) node(to, body);
+    bool jumpsOut = std::any_of(jumps.begin(), jumps.end(), [&](const LabelDecl *l) { return !labels.count(l); });
+    if (placed && !jumpsOut) os << to.str();
+    else {
+      range(os << "{\"c\":\"Lost\",", body->getSourceRange());
+      locals.clear();
+      for (const ParmVarDecl *p : fd->parameters()) visible(p);
+      if (placed) lost(os, file, {all});
+      else os << ",\"calls\":true,\"through\":true";
+      os << "}";
+    }
+    torn = false;
+    locals.clear();
+  }
+
   void record(llvm::raw_ostream &os, const RecordDecl *rd, const std::string &f) {
+    const unsigned before = notRead;
+    std::pair<FileID, unsigned> from = sm.getDecomposedExpansionLoc(rd->getBeginLoc());
+    if (facts && facts->erred && errored(from.first, from.second, endOff(rd->getEndLoc()))) notRead++; // it may lack a member
     const auto *cx = dyn_cast<CXXRecordDecl>(rd); // nil for a C record: fields only
     os << "{\"decl\":\"Record\",\"file\":";
     str(os, f);
@@ -1490,7 +2085,10 @@ public:
       range(os, fd->getSourceRange());
       type(os, "t", fd->getType());
       access(os, fd->getAccess());
-      if (fd->isInvalidDecl() || guessed(fd->getType())) os << ",\"invalid\":true";
+      if (fd->isInvalidDecl() || guessed(fd->getType())) {
+        if (whole()) notRead++;
+        os << ",\"invalid\":true";
+      }
       specials(os, fd->getType());
       if (const Expr *in = fd->getInClassInitializer()) part(os, "init", in);
       os << "}";
@@ -1509,7 +2107,10 @@ public:
       first = false;
       function(os, md, file(md->getLocation()));
     }
-    os << "]}";
+    os << "]";
+    if (!whole()) os << ",\"parts\":true";
+    unread(os, before);
+    os << "}";
   }
 
   // enumeration writes an enum definition with its constants and their values.
@@ -1643,11 +2244,17 @@ public:
   bool first = true;
 };
 
-class Consumer : public ASTConsumer {
+class Consumer : public SemaConsumer {
 public:
   Consumer(std::string root, Preprocessor &pp) : root(std::move(root)), pp(pp) {}
+  void InitializeSema(Sema &s) override {
+    if (s.getLangOpts().CPlusPlus) return;
+    standIns = new StandIns(s.getASTContext(), pp, facts, made);
+    s.addExternalSource(standIns.get());
+  }
   void HandleTranslationUnit(ASTContext &ctx) override {
     Emitter em(ctx, pp, root);
+    em.made = made;
     em.facts = &facts;
     if (facts.erred) Names(em).TraverseDecl(ctx.getTranslationUnitDecl());
     llvm::raw_ostream &os = llvm::outs();
@@ -1656,11 +2263,14 @@ public:
     v.TraverseDecl(ctx.getTranslationUnitDecl());
     os << "\n]";
     em.ppFacts(os, facts);
+    em.swallowed(os, facts);
     os << "}\n";
   }
   std::string root;
   Preprocessor &pp;
   PPFacts facts;
+  llvm::DenseSet<const Decl *> made;
+  llvm::IntrusiveRefCntPtr<StandIns> standIns;
 };
 
 class Action : public PluginASTAction {
@@ -1676,7 +2286,19 @@ public:
     ci.getPreprocessor().addPPCallbacks(std::make_unique<Recorder>(c->facts, ci.getPreprocessor(), root, stub, disk));
     PPFacts *f = &c->facts;
     SourceManager *sm = &ci.getSourceManager();
-    ci.getPreprocessor().setTokenWatcher([f, sm](const Token &t) {
+    const bool parts = !ci.getLangOpts().CPlusPlus;
+    tok::TokenKind prev = tok::unknown;
+    ci.getPreprocessor().setTokenWatcher([f, sm, parts, prev](const Token &t) mutable {
+      if (parts && !t.isAnnotation()) {
+        const IdentifierInfo *ii = t.isLiteral() ? nullptr : t.getIdentifierInfo();
+        if (t.is(tok::identifier)) f->before[t.getLocation().getRawEncoding()] = prev;
+        prev = t.getKind();
+        if (!sm->isInSystemHeader(t.getLocation())) {
+          std::pair<FileID, unsigned> at = sm->getDecomposedExpansionLoc(t.getLocation());
+          std::vector<Tok> &v = f->tokens[at.first];
+          if (v.empty() || v.back().off <= at.second) v.push_back({at.second, t.getKind(), ii});
+        }
+      }
       if (!f->erred || !t.is(tok::identifier) || !t.getIdentifierInfo()) return;
       std::pair<FileID, unsigned> at = sm->getDecomposedExpansionLoc(t.getLocation());
       f->named[at.first].push_back({at.second, t.getIdentifierInfo()});

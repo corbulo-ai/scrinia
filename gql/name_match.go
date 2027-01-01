@@ -139,7 +139,21 @@ func typed(name string) bool { return strings.ContainsAny(name, "()") }
 // nameRegex is the expression of the full names that name means.
 func nameRegex(name string) string {
 	text, mark := askedName(name)
-	return nameStart(mark, text) + namePattern(text, mark) + nameEnd(mark, text)
+	re := nameStart(mark, text) + namePattern(text, mark) + nameEnd(mark, text)
+	if bare, ok := withoutOwner(text, mark); ok {
+		re += `|^(` + langPrefix[1:] + `)?` + pattern(bare) + nameEnd(mark, bare)
+	}
+	return re
+}
+
+// withoutOwner is what follows "*." or "." at the start of a name: whoever asks for a method of any owner asks for the calls too of which
+// the owner is not known, whose callee has the method's name alone (x.find_by of an x without a type). ok is false for other names.
+func withoutOwner(text, mark string) (bare string, ok bool) {
+	if mark == markExact {
+		return "", false
+	}
+	bare = strings.TrimPrefix(strings.TrimPrefix(text, "*"), ".")
+	return bare, bare != "" && strings.HasSuffix(text, "."+bare)
 }
 
 // anyRegex is nameRegex of any of names; one marked exactName is a whole name.
@@ -151,6 +165,9 @@ func anyRegex(names []string) string {
 			continue
 		}
 		if text, mark := askedName(n); mark == "" && !typed(text) {
+			if bare, ok := withoutOwner(text, mark); ok {
+				ends = append(ends, pattern(bare))
+			}
 			ends = append(ends, pattern(text)) // the names stored questions ask: one expression, whose endings are looked up
 			continue
 		}

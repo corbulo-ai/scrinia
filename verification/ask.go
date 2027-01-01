@@ -19,7 +19,9 @@ type given struct {
 	After   string   `json:"after,omitempty"` // the rows before the page
 	Effects []string `json:"effects,omitempty"`
 	Events  []string `json:"events,omitempty"`
+	Calls   []string `json:"calls,omitempty"`
 	In      string   `json:"in,omitempty"`
+	At      string   `json:"at,omitempty"`
 	Name    string   `json:"name,omitempty"`
 }
 
@@ -71,7 +73,9 @@ func (r *Row) ask(ctx context.Context, ask Ask, operation string, variables []by
 			messages = append(messages, e.Message)
 			continue
 		}
-		refusals.add(Refusals{Count: 1, Example: r.Error()})
+		if e.Extensions.Code != nameOnly {
+			refusals.add(Refusals{Count: 1, Example: r.Error()})
+		}
 	}
 	if len(messages) > 0 {
 		return nil, refusals, fmt.Errorf("the graph did not answer %s: %s", operation, strings.Join(messages, "; "))

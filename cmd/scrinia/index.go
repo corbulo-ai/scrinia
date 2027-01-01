@@ -16,6 +16,7 @@ import (
 	"github.com/corbulo-ai/scrinia/indexer"
 	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/local"
+	"github.com/corbulo-ai/scrinia/internal/readcmd"
 )
 
 // checkout is one directory to index: its files and the commit they are at.
@@ -35,7 +36,9 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	name := fs.String("name", "", "the name to index a checkout under (default: its directory's)")
 	as := fs.String("as", "", "index the checkouts given as one graph with this name: calls between them are followed")
 	offline := fs.Bool("offline", false, "send nothing to the network: only libraries fetched before are read from their sources")
+	maven := fs.String("maven", "", "the folder that Java libraries are read from, as Maven or Gradle keeps it, or the .m2 or .gradle it is in (default: ~/.m2/repository and ~/.gradle/caches/modules-2)")
 	verbose := fs.Bool("v", false, "print the whole report of the run")
+	cpuProfile := fs.String("cpuprofile", "", "write a CPU profile of the run to this file, for the question why it is slow (go tool pprof)")
 	given := toolFlags{}
 	for _, l := range languages() {
 		given[l.flag] = fs.String(strings.TrimPrefix(l.flag, "-"), "", "the program "+l.name+" is read with: "+l.needs+" (default: looked for on PATH)")
@@ -54,6 +57,13 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 		return usage("-cpus %d: want 1 or more", *cpus)
 	case *keep < 1:
 		return usage("-keep %d: want 1 or more", *keep)
+	}
+	if *cpuProfile != "" {
+		stop, err := readcmd.CPUProfile(*cpuProfile)
+		if err != nil {
+			return usage("-cpuprofile: %w", err)
+		}
+		defer func() { err = errors.Join(err, stop()) }()
 	}
 	h, err := local.OpenHome()
 	if err != nil {
@@ -93,6 +103,9 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 		return usage("-memory: %w", err)
 	}
 	debug.SetMemoryLimit(limit)
+	// a package's functions are translated at the run's width inside a step that has the same width: the processors are
+	// what bounds both together
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(min(*cpus, runtime.NumCPU())))
 
 	cfg.Checkout, cfg.Project, cfg.Repository = x.Path, x.ID, local.Repository
 	cfg.Out, cfg.Cache, cfg.Scratch, cfg.Store = h.Dir("runs", x.ID, cfg.Commit), h.Dir("cache"), h.Dir("scratch"), h.Dir("store")
@@ -110,10 +123,12 @@ func runIndex(ctx context.Context, std streams, args []string) (err error) {
 	}
 	defer func() { err = errors.Join(err, libs.close()) }()
 	cfg.Libraries = libs.dir
-	if !*offline {
-		if err := libs.fetch(ctx, &cfg, src.source, public, share); err != nil {
-			return err
-		}
+	from := public
+	if from.Maven, err = mavenFolders(*maven); err != nil {
+		return err
+	}
+	if err := libs.fetch(ctx, &cfg, src.source, from, share, *offline); err != nil {
+		return err
 	}
 	res, err := indexer.Index(ctx, cfg, src.source, &progress{w: std.err, all: *verbose})
 	if *verbose {
@@ -144,6 +159,17 @@ func finish(w io.Writer, h local.Home, x local.Index, cfg indexer.Config, res in
 		return err
 	}
 	fmt.Fprintf(w, "%s is indexed: graph %d, commit %s, %s.\n", x.Name, res.Pointer.Generation, cfg.Commit, took.Round(100*time.Millisecond))
+	if n := res.Report.Unread; n > 0 {
+		why := ""
+		if hs := res.Report.AbsentHeaders; len(hs) > 0 {
+			why = " Headers that were not found: " + strings.Join(hs[:min(len(hs), 5)], ", ")
+			if len(hs) > 5 {
+				why += fmt.Sprintf(" and %d more (all: %s)", len(hs)-5, report)
+			}
+			why += "."
+		}
+		fmt.Fprintf(w, "Functions with a part that was not read: %d. Answers say where it matters.%s\n", n, why)
+	}
 	for _, s := range res.Report.BudgetStops {
 		if s.Claim > 0 {
 			fmt.Fprintf(w, "%s ran out of memory and is left open in the graph; it needs -memory %dG.\n", s.Unit, (s.Claim+(1<<30)-1)>>30)

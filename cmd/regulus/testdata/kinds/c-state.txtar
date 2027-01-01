@@ -17,7 +17,7 @@ struct worker { /* MAP changing-type worker */
 
 static struct worker *shared; /* MAP variable shared */
 
-static void step(struct worker *w, const char *name) { /* MISSED clock step */
+static void step(struct worker *w, const char *name) { /* MAP clock step */
     w->state = BUSY;
     w->runs++;
     w->slots[0] = w->slots[1]; /* MAP cache slots behind */

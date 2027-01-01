@@ -1,5 +1,7 @@
 package model
 
+import "slices"
+
 // Linearise is the C3 linearisation of node root, most specific first: root, then the merge of its bases'
 // linearisations and the list of its bases, each step taking the first head no list holds in its tail (Python's
 // method resolution order; Solidity's linearisation, its bases passed in the order solc reads them). bases gives a
@@ -13,6 +15,43 @@ package model
 // its place unless u's own linearisation holds it: adding nodes to u's list only adds tails that block a head. All
 // of lin is known when no node is unread.
 func Linearise[K comparable](root K, bases func(K) []K, read func(K) bool, mayHold func(u, x K) bool) (lin []K, known int, ok bool) {
+	return LineariseIn(root, bases, nil, nil, read, mayHold)
+}
+
+// mixedIn is the linearisation of x whose bases, by their linearisations, are mixed in one after another, the last of ls first (Ruby's
+// include_modules_at): each goes directly behind x, its own bases behind it, but one that is there already keeps its place and the
+// rest of them goes behind that. What the superclass has (sup) isn't taken in again.
+func mixedIn[K comparable](x K, ls [][]K, sup []K) []K {
+	own := []K{x}
+	for i := len(ls) - 1; i >= 0; i-- {
+		at := 0
+		for _, y := range ls[i] {
+			if slices.Contains(sup, y) {
+				continue
+			}
+			if j := slices.Index(own, y); j >= 0 {
+				at = j
+				continue
+			}
+			at++
+			own = slices.Insert(own, at, y)
+		}
+	}
+	return append(own, sup...)
+}
+
+// LineariseIn is Linearise in a language that orders the types among whose members it looks for one in a way of its own. before gives those of a
+// read node's bases that stand before the node itself (BasePrepends), most specific first: they come with their own linearisations before the
+// node, which is then not the first of its own; what is among them is not repeated in the rest. mixed reports a node whose bases are mixed in
+// (DeclMixesIn), and whether the last of them is its superclass; C3 merges those of any other. nil: no node has any, or is one.
+func LineariseIn[K comparable](root K, bases, before func(K) []K, mixed func(K) (mixed, derived bool), read func(K) bool,
+	mayHold func(u, x K) bool) (lin []K, known int, ok bool) {
+	mixes := func(x K) (bool, bool) {
+		if mixed == nil {
+			return false, false
+		}
+		return mixed(x)
+	}
 	memo := map[K][]K{}
 	busy := map[K]bool{}
 	var unread []K
@@ -43,10 +82,40 @@ func Linearise[K comparable](root K, bases func(K) []K, read func(K) bool, mayHo
 			}
 			seqs = append(seqs, append([]K(nil), l...))
 		}
-		seqs = append(seqs, append([]K(nil), bs...))
-		out, good := c3Merge(x, seqs)
-		if !good {
-			return nil, false
+		var out []K
+		if in, derived := mixes(x); in {
+			var sup []K
+			if derived && len(seqs) > 0 {
+				seqs, sup = seqs[:len(seqs)-1], seqs[len(seqs)-1]
+			}
+			out = mixedIn(x, seqs, sup)
+		} else {
+			seqs = append(seqs, append([]K(nil), bs...))
+			merged, good := c3Merge(x, seqs)
+			if !good {
+				return nil, false
+			}
+			out = merged
+		}
+		if before != nil {
+			var front []K
+			for _, b := range before(x) {
+				l, good := of(b)
+				if !good {
+					return nil, false
+				}
+				for _, y := range l {
+					if y != x && !slices.Contains(front, y) {
+						front = append(front, y)
+					}
+				}
+			}
+			for _, y := range out {
+				if !slices.Contains(front, y) {
+					front = append(front, y)
+				}
+			}
+			out = front
 		}
 		memo[x] = out
 		return out, true
@@ -55,10 +124,9 @@ func Linearise[K comparable](root K, bases func(K) []K, read func(K) bool, mayHo
 	if !ok {
 		return nil, 0, false
 	}
-	ancestor := func(u, x K) bool { // u is in x's linearisation after x
-		l := memo[x]
-		for _, y := range l[min(1, len(l)):] {
-			if y == u {
+	ancestor := func(u, x K) bool { // u is in x's linearisation beside x
+		for _, y := range memo[x] {
+			if y == u && y != x {
 				return true
 			}
 		}

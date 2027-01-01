@@ -26,6 +26,8 @@ type Input struct {
 	// callable of a routed file under one of its rule's export names is called by the framework. nil: no file
 	// routes (a run with no file rules, a test of link alone).
 	Routes catalog.UnitFileRoutes
+	// Limits are the run's: the width a unit reads its body parts with (allBodies)
+	Limits *capacity.Limits
 }
 
 // unitLimits are the limits a link unit reads: the link-row shard bound.
@@ -88,7 +90,7 @@ func ScanStep(in Input) (run.Step, error) {
 				return run.KeyOf(append(append([][]byte{[]byte("link scan"), sb}, st...), partsOf(u)...)...), nil
 			},
 			Work: func(ctx context.Context, ru run.Unit, _ []run.Result) ([]byte, error) {
-				return scanUnit(ctx, ru, in.Reader, u, own)
+				return scanUnit(ctx, ru, in, u, own)
 			},
 			Reuse: storedCheck(in.Reader, scanHolds),
 			Holds: scanHolds,
@@ -176,7 +178,7 @@ func Step(in Input, scans []run.Result, narrowed *Narrowing) (run.Step, error) {
 				}
 				end()
 				defer prof.Phase("link")()
-				out, err := linkUnit(ctx, ru, in.Reader, u, uint32(v.self), rec, v.scans[v.self], v.paths, in.Catalog, narrowed.Units[i], narrowed.Overrides[i])
+				out, err := linkUnit(ctx, ru, in, u, uint32(v.self), rec, v.scans[v.self], v.paths, in.Catalog, narrowed.Units[i], narrowed.Overrides[i])
 				return out, errors.Join(err, v.close())
 			},
 			// The catalogue is not in the key: a unit is reused while every catalogue key it looked up still

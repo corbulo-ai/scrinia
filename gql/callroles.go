@@ -35,6 +35,8 @@ type CallRoleTable struct {
 	commands withheld.Options
 	// managers are the names of package managers' files: which of a repository's were not read is not said without them
 	managers query.ManagerFiles
+	// readAt is what the library of a callee was read at (WithReadAt); nil: not known to this reader
+	readAt func(key string) (library string, versions []string)
 	// keysOnly: the table states the calls that take a key and nothing of the others
 	keysOnly bool
 }
@@ -87,6 +89,13 @@ type LaterSettings = query.LaterSettings
 // (query.ManagerFiles), and returns it.
 func (t *CallRoleTable) WithManagerFiles(files, manifests []string, later []LaterSettings) *CallRoleTable {
 	t.managers = query.ManagerFiles{Files: files, Manifests: manifests, Later: later}
+	return t
+}
+
+// WithReadAt gives the table which library a callee is of, and the versions of it that what is known of the callee was read at, and
+// returns it.
+func (t *CallRoleTable) WithReadAt(of func(key string) (library string, versions []string)) *CallRoleTable {
+	t.readAt = of
 	return t
 }
 
@@ -172,4 +181,6 @@ func (e *Engine) opCallRoles(o *obj, n *query.Node) {
 	o.lazy["claims"] = func(ctx context.Context, _ call) (any, error) { return e.claimsOf(ctx, n) }
 	o.lazy["claimedBy"] = func(ctx context.Context, _ call) (any, error) { return e.claimedBy(ctx, n) }
 	o.lazy["callRoles"] = func(context.Context, call) (any, error) { return e.callRoleFacts(n) }
+	o.lazy["compares"] = func(ctx context.Context, _ call) (any, error) { return e.comparesText(ctx, n) }
+	o.lazy["changesText"] = func(ctx context.Context, _ call) (any, error) { return e.changesText(ctx, n) }
 }

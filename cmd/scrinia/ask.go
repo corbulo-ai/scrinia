@@ -22,6 +22,7 @@ import (
 	"github.com/corbulo-ai/scrinia/held"
 	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/internal/query"
+	"github.com/corbulo-ai/scrinia/internal/readcmd"
 )
 
 // question is what ask and overview share: the graph and how it is read.
@@ -34,9 +35,11 @@ type question struct {
 	limit      time.Duration
 	session    string
 	verbose    bool
-	hints      bool // say what can be changed in the question to be told more
-	code       bool // show the answer as code
-	budget     int  // the most bytes of it; 0: no limit
+	cpuProfile string // the file that a CPU profile of answering is written to, "" for none
+	hints      bool   // say what can be changed in the question to be told more
+	code       bool   // show the answer as code
+	budget     int    // the most bytes of it; 0: no limit
+	layer      string // a file that names the calls of the project that are a layer over its store
 }
 
 // codeFlag declares the most an answer shown as code may hold.
@@ -50,7 +53,8 @@ func (q *question) flags(fs *flag.FlagSet) {
 	fs.BoolVar(&q.json, "json", false, "answer in JSON")
 	fs.Var(&q.memory, "memory", "memory to use, such as 8G (default: half of what is free)")
 	fs.IntVar(&q.cpus, "cpus", runtime.NumCPU(), "processors to use")
-	fs.DurationVar(&q.limit, "limit", 0, "the most time a document may take, such as 30s: a field not answered by then is null with an error (default: no limit)")
+	fs.DurationVar(&q.limit, "limit", 0, "the most time a document may take, such as 30s: a list then has the rows that were ready and is not complete, and any other field not answered is null, with an error (default: no limit)")
+	fs.StringVar(&q.layer, "layer", "", "a file that says which calls of the project are a layer over its store, so that its tables are known (docs/graphql.md)")
 	fs.BoolVar(&q.verbose, "v", false, "say how long loading and answering took")
 }
 
@@ -61,6 +65,7 @@ func runAsk(ctx context.Context, std streams, args []string) error {
 	fs.StringVar(&q.session, "session", "", "a directory to keep answer ids in, so that a later command can use them (within: \"a1\")")
 	fs.BoolVar(&q.code, "code", false, "show the answer as code: the lines it names, each with its facts, read from the checkout")
 	q.codeFlag(fs)
+	fs.StringVar(&q.cpuProfile, "cpuprofile", "", "write a CPU profile of answering to this file, for the question why it is slow (go tool pprof); a running scrinia serve is then not asked")
 	noHints := fs.Bool("no-hints", false, "leave out what can be changed in the question to be told more")
 	var files []string
 	fs.Func("f", "read a document from this file (- for standard input); may be repeated", func(f string) error {
@@ -149,10 +154,17 @@ func answer(ctx context.Context, std streams, q question, docs []string) (err er
 	if err != nil {
 		return err
 	}
-	if ok, err := askServer(ctx, std, h, x, q, docs); ok {
-		return err
+	var layers []held.Layer
+	if q.layer != "" {
+		if layers, err = readLayers(q.layer); err != nil {
+			return usage("-layer %s: %w", q.layer, err)
+		}
+	} else if q.cpuProfile == "" { // a graph that is kept in memory has no layers, and is not profiled
+		if ok, err := askServer(ctx, std, h, x, q, docs); ok {
+			return err
+		}
 	}
-	r, err := newReader(h, q.memory, q.cpus)
+	r, err := newReader(h, q.memory, q.cpus, layers)
 	if err != nil {
 		return err
 	}
@@ -189,10 +201,17 @@ func (r *reader) answer(ctx context.Context, std streams, x local.Index, q quest
 	if q.json || q.code {
 		format = gql.JSON
 	}
+	if q.cpuProfile != "" {
+		stop, err := readcmd.CPUProfile(q.cpuProfile)
+		if err != nil {
+			return usage("-cpuprofile: %w", err)
+		}
+		defer func() { err = errors.Join(err, stop()) }()
+	}
 	invalid := false
 	for _, doc := range docs {
 		asked := time.Now()
-		cfg := gql.Config{Pin: pin, Session: session, CallRoles: keys, Checkout: x.Path, Bound: q.limit, Hints: q.hints}
+		cfg := gql.Config{Pin: pin, Session: session, CallRoles: keys, Checkout: x.Path, Bound: q.limit, Hints: q.hints, RefuseAbsent: true}
 		out, err := gql.Run(ctx, cfg, doc, format)
 		if err == nil && q.code {
 			out, err = asCode(ctx, cfg, doc, out, q.budget)
@@ -493,4 +512,13 @@ func runRemove(ctx context.Context, std streams, args []string) error {
 	}
 	fmt.Fprintf(std.out, "The index of %s is deleted. The checkout is untouched.\n", x.Name)
 	return nil
+}
+
+// readLayers reads the file that names the calls of the project that are a layer over its store.
+func readLayers(file string) ([]held.Layer, error) {
+	text, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	return held.ReadLayers(text)
 }

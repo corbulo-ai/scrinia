@@ -176,7 +176,7 @@ func (c *Ctx) memberInit(in Init) *ctree.Stmt {
 // opaqueBody is a body not translated, for reason why: one opaque statement, then, for a function with a result, a
 // return of an opaque value (its result is not known, for the same reason; a caller's answer names it).
 func opaqueBody(f *ctree.Func, row uint16, why model.Reason) *ctree.Stmt {
-	b := &ctree.Stmt{Kind: ctree.StmtBlock, Site: f.Site, List: []*ctree.Stmt{{Kind: ctree.StmtOpaque, Site: f.Site, Row: row, Reason: why}}}
+	b := &ctree.Stmt{Kind: ctree.StmtBlock, Site: f.Site, List: []*ctree.Stmt{{Kind: ctree.StmtOpaque, Site: f.Site, Row: row, Reason: why, Hides: true}}}
 	if f.Result != nil && !f.Result.IsVoid() {
 		b.List = append(b.List, &ctree.Stmt{Kind: ctree.StmtReturn, Site: f.Site,
 			X: &ctree.Expr{Kind: ctree.ExprOpaque, Site: f.Site, Row: row, Reason: why, Type: f.Result}})

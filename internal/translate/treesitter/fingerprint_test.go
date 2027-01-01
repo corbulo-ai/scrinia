@@ -24,6 +24,10 @@ func sourceOf(t *testing.T, f any) string {
 	fn := runtime.FuncForPC(reflect.ValueOf(f).Pointer())
 	require.NotNil(t, fn)
 	file, _ := fn.FileLine(fn.Entry())
+	// built with -trimpath the path begins with the module's name: below the checkout's root, three folders up from here
+	if rest, ok := strings.CutPrefix(file, "github.com/corbulo-ai/scrinia/"); ok {
+		file = filepath.Join("..", "..", "..", filepath.FromSlash(rest))
+	}
 	_, err := os.Stat(file)
 	require.NoError(t, err, "the runtime's source is not at %s", file)
 	return file

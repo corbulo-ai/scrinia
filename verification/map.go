@@ -90,12 +90,21 @@ func readRowMap(ctx context.Context, lim *capacity.Limits, r *Row, asker func(ro
 // run's width allows. out is in the order of names, whatever the width.
 func atOnce[T any](ctx context.Context, lim *capacity.Limits, what string, names []string, asker func(name string) (Ask, error),
 	read func(ctx context.Context, i int, ask Ask) (T, error)) (out []T, err error) {
+	out = make([]T, len(names))
+	if err := atOnceEach(ctx, lim, what, names, asker, read, func(i int, one T) error { out[i] = one; return nil }); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// atOnceEach is atOnce that gives each result to ready, in the order of names, as soon as it and those before it are there.
+func atOnceEach[T any](ctx context.Context, lim *capacity.Limits, what string, names []string, asker func(name string) (Ask, error),
+	read func(ctx context.Context, i int, ask Ask) (T, error), ready func(i int, one T) error) error {
 	units := make([]capacity.Unit, len(names))
 	for i, name := range names {
 		units[i] = capacity.Unit{Name: name}
 	}
-	out = make([]T, len(names))
-	err = capacity.Ordered(ctx, lim, capacity.QuestionMemory, "verification map", units, nil,
+	return capacity.Ordered(ctx, lim, capacity.QuestionMemory, "verification map", units, nil,
 		func(ctx context.Context, i int) (T, error) {
 			ask, err := asker(names[i])
 			if err == nil {
@@ -106,15 +115,7 @@ func atOnce[T any](ctx context.Context, lim *capacity.Limits, what string, names
 			}
 			var none T
 			return none, fmt.Errorf("%s %s: %w", what, names[i], err)
-		},
-		func(i int, one T) error {
-			out[i] = one
-			return nil
-		})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+		}, ready)
 }
 
 // mapOf asks the row's list and gives each place its status.

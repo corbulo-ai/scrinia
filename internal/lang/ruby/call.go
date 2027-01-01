@@ -1,6 +1,7 @@
 package ruby
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/corbulo-ai/scrinia/internal/kit/ctree"
@@ -16,6 +17,7 @@ type recv struct {
 	lib    string
 	self   bool
 	nonNil bool // the value cannot be nil
+	only   bool // the value is of no class below c, or none of them has another method of the name that is called
 	exact  bool // the value is the namespace c names (a constant): its singleton is c, no subclass's
 }
 
@@ -64,6 +66,8 @@ func (x *fn) recvExpr(e *ctree.Expr) recv {
 	}
 	if c := x.u.nss[name]; c != nil {
 		rv.c = c
+		// staticType has the class of a local or an instance variable from C.new, or from a query, which alone may give a record of a class below
+		rv.only = constructed(e) || (e.Kind == ctree.ExprLocal || e.Kind == ctree.ExprField) && !x.u.isModel(c)
 	} else if strings.HasPrefix(name, "#<Class:") {
 		if c := x.u.nss[strings.TrimSuffix(strings.TrimPrefix(name, "#<Class:"), ">")]; c != nil {
 			rv.c = c.meta
@@ -74,10 +78,60 @@ func (x *fn) recvExpr(e *ctree.Expr) recv {
 
 // selfLookup is method name called with no receiver here.
 func (x *fn) selfLookup(name string) found {
-	if c := x.selfType(); c != nil {
+	c := x.selfType()
+	if x.u.kernelWord(c, name) {
+		return found{lib: "Kernel"}
+	}
+	if c != nil {
 		return x.u.lookup(c, name, 0, true)
 	}
 	return x.u.objectMethod(name, true, false)
+}
+
+// kernelWords are the functions of Kernel (private methods of every object) that hardly a class gives another meaning:
+// control flow, blocks made values, references by name, processes. In a class of a library's superclass they are
+// Kernel's, though that superclass isn't read; a name that is often a class's own (open, select, puts, format) isn't
+// here. With each stand the classes of Ruby 3.4's core and standard library that do define it (counted over every class
+// they load): in a class below one of these it is that class's.
+var kernelWords = map[string][]string{"raise": {"Thread", "Fiber"}, "fail": nil, "loop": nil, "lambda": nil, "proc": nil,
+	"method": nil, "instance_variable_get": nil, "instance_variable_set": nil, "block_given?": nil, "catch": nil, "throw": nil,
+	"caller": nil, "caller_locations": nil, "at_exit": nil, "sprintf": nil, "require": nil, "require_relative": nil,
+	"system": nil, "spawn": nil, "fork": {"#<Class:Thread>"}, "sleep": {"Thread::Mutex"}, "exit": {"Monitor", "Thread", "#<Class:Thread>"},
+	"exit!": nil, "abort": {"OptionParser", "PStore"}, "exec": {"Net::HTTPGenericRequest"}}
+
+// kernelWord reports that name called with no receiver on an instance of c (nil: of no class the source fixes) is
+// Kernel's (kernelWords).
+func (u *unit) kernelWord(c *ns, name string) bool {
+	own, ok := kernelWords[name]
+	if !ok || u.defines(c, name) {
+		return false
+	}
+	if c != nil {
+		for _, a := range u.ancestors(c) {
+			if a.ns == nil && slices.Contains(own, a.lib) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// defines reports that the program defines method name where a receiverless call on an instance of c (nil: of no class
+// the source fixes) may find it.
+func (u *unit) defines(c *ns, name string) bool {
+	if len(u.top[name]) > 0 {
+		return true
+	}
+	if c == nil {
+		return false
+	}
+	for _, a := range u.ancestors(c) {
+		if a.ns != nil && (a.ns.loose[name] || len(a.ns.methods[name]) > 0) {
+			return true
+		}
+	}
+	b := u.definedBelow(c)
+	return b != nil && b.names[name]
 }
 
 // declarations are the calls of a class body that declare (decls.go): their methods, ancestors and visibility are
@@ -88,6 +142,15 @@ var declarations = map[string]bool{"attr_reader": true, "attr_writer": true, "at
 
 // call is a method call.
 func (x *fn) call(n *Node) *ctree.Expr {
+	if e := x.webCallAt(n); e != nil {
+		return e
+	}
+	if e := x.jobCall(n); e != nil {
+		return e
+	}
+	if e := x.recordCall(n); e != nil {
+		return e
+	}
 	at := site(n)
 	name := n.Str("name")
 	r := n.N("receiver")
@@ -134,13 +197,22 @@ func (x *fn) call(n *Node) *ctree.Expr {
 					}
 				}
 			}
-		case "eval", "instance_eval", "class_eval", "module_eval":
-			if n.N("block") == nil && len(args) >= 1 {
-				return x.dynamic(n, x.recvOf(r))
-			}
 		}
 	}
 	rv := x.recvOf(r)
+	if of := x.runsText(rv, r, name, args, n.N("block") != nil); of != "" {
+		pos, kws := x.arguments(args)
+		return x.libCall(at, rv.e, of, name, append([]*ctree.Expr{nilLit(at)}, pos...), kws, unknown())
+	}
+	if !self && rv.c == nil && rv.lib == "" {
+		if rv.c = x.recordReceiver(r, name); rv.c != nil {
+			// the value has no type of its own, so the class is stated here: without it a method of a module would be any class's that has the module
+			rv.only = !x.u.overriddenBelow(rv.c, name) && !x.u.remade(rv.c, name)
+			if !rv.only && rv.c.of == nil && rv.e.Kind == ctree.ExprCall {
+				rv.e.Type = ctree.PointerTo(ctree.Named(rv.c.qn))
+			}
+		}
+	}
 	// send on a receiver of a class of the program that defines no send of its own, of a library class, or of no class
 	// the source fixes: the call of the method it names
 	if !self && (name == "send" || name == "__send__" || name == "public_send") && len(args) >= 1 && (rv.c == nil || x.u.lookup(rv.c, name, 0, false).lib != "") {
@@ -160,10 +232,41 @@ func (x *fn) call(n *Node) *ctree.Expr {
 	return x.plainCall(n, rv, self && r == nil, name, args)
 }
 
+// textRunners are the methods that run a text they are given as Ruby, each by the class that has it.
+var textRunners = map[string]string{"eval": "Kernel", "instance_eval": "BasicObject", "class_eval": "Module", "module_eval": "Module"}
+
+// runsText is the library class whose method the call of name on rv (receiver node r) is, where it makes code of a text: a runner given one
+// and no block, and constantize, which Active Support gives to String alone, on a value of no known class. "" for any other call, and where the
+// program defines a method of that name that may be meant.
+func (x *fn) runsText(rv recv, r *Node, name string, args []*Node, block bool) string {
+	of := textRunners[name]
+	switch {
+	case of != "" && len(args) > 0 && !block:
+		if r != nil && r.T != "SelfNode" && name == "eval" { // another class's eval, but for that of a binding
+			if r.T != "CallNode" || r.Str("name") != "binding" || r.N("receiver") != nil {
+				return ""
+			}
+			of = "Binding"
+		}
+	case (name == "constantize" || name == "safe_constantize") && r != nil && len(args) == 0 && rv.c == nil && rv.lib == "":
+		of = "String"
+	default:
+		return ""
+	}
+	if rv.c != nil && x.u.lookup(rv.c, name, 0, r == nil).m != nil || x.u.objectMethod(name, true, false).m != nil {
+		return ""
+	}
+	return of
+}
+
 // plainCall is call n of method name on rv with argument nodes args and n's block.
 func (x *fn) plainCall(n *Node, rv recv, receiverless bool, name string, args []*Node) *ctree.Expr {
 	at := site(n)
+	if of := fileResults[rv.lib][name]; of != "" && opens[name] {
+		x.yields = libType(of)
+	}
 	blk, bfn := x.blockArg(n.N("block"))
+	x.yields = nil
 	if blk == nil {
 		blk = nilLit(at)
 	}
@@ -256,7 +359,7 @@ func (x *fn) blockArg(b *Node) (*ctree.Expr, *fn) {
 // symbolProc is &:name: a block whose one parameter's method name it calls.
 func (x *fn) symbolProc(at ctree.Site, name string) *ctree.Expr {
 	fc := &ctree.Func{Kind: model.CallableClosure, Site: at, Result: unknown()}
-	c := &fn{u: x.u, f: x.f, fnc: fc, parent: x, lex: x.lex, caps: map[capKey]int{}, labels: x.labels, closure: true,
+	c := &fn{u: x.u, f: x.f, fnc: fc, parent: x, lex: x.lex, caps: map[capKey]int{}, sent: map[*Node]bool{}, kept: map[*Node]func() *ctree.Expr{}, labels: x.labels, closure: true,
 		destructured: map[*Node]ctree.LocalID{}, sigParams: map[*Node]*ctree.Param{}}
 	bp := &ctree.Param{Name: "&", Local: c.id(), Type: unknown(), Site: at}
 	arg := &ctree.Param{Name: "x", Local: c.id(), Type: unknown(), Site: at}
@@ -348,10 +451,16 @@ func (x *fn) callOn(at ctree.Site, rv recv, receiverless bool, name string, args
 		return x.construct(at, rv, args, kws)
 	case rv.c != nil:
 		fd := x.u.lookup(rv.c, name, 0, receiverless)
+		if receiverless && x.u.kernelWord(rv.c, name) {
+			fd = found{lib: "Kernel"}
+		}
+		if fd.m == nil && !rv.c.loose[name] && fileResults[rv.c.qn][name] != "" {
+			fd = found{lib: rv.c.qn} // the library's own, of a class or module that the program opens again
+		}
 		// a block may run with another self (a library's instance_eval or instance_exec: a DSL's block): a
 		// receiverless call there that only a library ancestor of the written self answers is open, unless every
-		// object answers it (Kernel's, Object's)
-		if receiverless && x.closure && fd.m == nil && fd.lib != "" && !everyObject[fd.lib] {
+		// object answers it (Kernel's, Object's), or it is known to be the ancestor's (libMethods: params in a block of an action)
+		if receiverless && x.closure && fd.m == nil && fd.lib != "" && !everyObject[fd.lib] && libOwner(x.u.ancestors(rv.c), name) == "" {
 			fd = found{}
 		}
 		// a top-level def or a library method is called by its own identity, never dispatched: where a class of
@@ -360,11 +469,24 @@ func (x *fn) callOn(at ctree.Site, rv recv, receiverless bool, name string, args
 		if !rv.exact && (fd.m != nil && fd.m.owner == nil || fd.lib != "") && x.u.overriddenBelow(rv.c, name) {
 			fd = found{}
 		}
+		if !rv.exact && !rv.only && fd != (found{}) && x.u.remade(rv.c, name) {
+			fd.other = true // the object may be of a class made while the program runs, which has its own
+		}
+		if rv.self && fd == (found{}) {
+			if fd = x.u.byIncluders(rv.c, name); x.closure && fd.lib != "" && !everyObject[fd.lib] && !libKnown(fd.lib, name) {
+				fd = found{}
+			}
+		}
 		return x.dispatch(at, rv, fd, name, args, kws)
 	case rv.lib != "":
 		t := unknown()
 		if name == "new" && strings.HasPrefix(rv.lib, "#<Class:") {
 			t = libType(strings.TrimSuffix(strings.TrimPrefix(rv.lib, "#<Class:"), ">"))
+		}
+		if of := requestValues[rv.lib][name]; of != "" {
+			t = libType(of)
+		} else if of := givenBy(rv.lib, name, args); of != "" {
+			t = libType(of)
 		}
 		return x.mayNil(rv, receiverless, x.libCall(at, rv.e, rv.lib, name, args, kws, t))
 	case rv.self && receiverless:
@@ -397,10 +519,23 @@ func (x *fn) dispatch(at ctree.Site, rv recv, fd found, name string, args, kws [
 	case fd.m != nil && fd.m.owner == nil:
 		return &ctree.Expr{Kind: ctree.ExprCall, Site: at, Type: unknown(), Sym: methodSym(fd.m), Args: args, Keywords: kws}
 	case fd.m != nil:
-		return x.mayNil(rv, false, &ctree.Expr{Kind: ctree.ExprCall, Site: at, Type: unknown(), Recv: rv.e, Sym: methodSym(fd.m), Args: args, Keywords: kws,
-			Static: rv.exact})
+		e := &ctree.Expr{Kind: ctree.ExprCall, Site: at, Type: givenParameters(fd.m), Recv: rv.e, Sym: methodSym(fd.m), Args: args, Keywords: kws, Static: rv.exact || rv.only}
+		if fd.other {
+			e.Other, e.Static = model.ReasonDynamicName, rv.only || rv.c == nil || !x.u.overriddenBelow(rv.c, name)
+		}
+		return x.mayNil(rv, false, e)
 	case fd.lib != "":
-		return x.mayNil(rv, false, x.libCall(at, rv.e, fd.lib, name, args, kws, unknown()))
+		t := unknown()
+		if of := requestValues[fd.lib][name]; of != "" {
+			t = libType(of)
+		} else if of := givenBy(fd.lib, name, args); of != "" {
+			t = libType(of)
+		}
+		e := x.libCall(at, rv.e, fd.lib, name, args, kws, t)
+		if fd.other {
+			e.Other = model.ReasonDynamicName
+		}
+		return x.mayNil(rv, false, e)
 	}
 	// an open call may raise anything already: it carries no mark
 	return &ctree.Expr{Kind: ctree.ExprOpaque, Site: at, Row: rowOpenCall, Reason: model.ReasonOutsideCode,
@@ -418,6 +553,9 @@ func (x *fn) mayNil(rv recv, receiverless bool, e *ctree.Expr) *ctree.Expr {
 
 // libCall is the call of library method owner#name.
 func (x *fn) libCall(at ctree.Site, r *ctree.Expr, owner, name string, args, kws []*ctree.Expr, t *ctree.TypeRef) *ctree.Expr {
+	if note := runsNote(at, owner, name); note != nil {
+		kws = append(clip(kws), note)
+	}
 	return &ctree.Expr{Kind: ctree.ExprCall, Site: at, Type: t, Recv: r, Sym: ctree.Sym{Kind: ctree.SymMethod, Pkg: Lib, Owner: owner, Name: name},
 		Args: args, Keywords: kws}
 }
@@ -551,6 +689,19 @@ func (x *fn) indexWrite(at ctree.Site, row uint16, rv recv, idx []*ctree.Expr, v
 	}
 	args := append([]*ctree.Expr{nilLit(at)}, idx...)
 	return x.callOn(at, rv, false, "[]=", append(args, v), nil)
+}
+
+// constructed is whether e is C.new, or an assignment of it: an object of C itself.
+func constructed(e *ctree.Expr) bool {
+	switch e.Kind {
+	case ctree.ExprConstruct:
+		return true
+	case ctree.ExprAssign:
+		return constructed(e.Y)
+	case ctree.ExprBlock:
+		return e.X != nil && constructed(e.X)
+	}
+	return false
 }
 
 // made is whether e makes the value it evaluates to (a literal, an object constructed, a collection, an operator's

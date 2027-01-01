@@ -11,6 +11,9 @@ import (
 // the object a member is read from is its first input). The record names the member the expression reads or calls
 // (memberSym), so a call of `close` is told from a call of `read` on a receiver of no established type.
 func (l *lowerer) opaque(e *ctree.Expr) model.ValIx {
+	if e.Unread != nil {
+		l.stmt(e.Unread)
+	}
 	recv := l.Expr(e.Recv)
 	ins := l.callArgs(e)
 	sym := l.memberSym(e)
@@ -55,6 +58,9 @@ func (l *lowerer) memberStore(e *ctree.Expr) model.ValIx {
 // field) or called (a method). It has no package and no owner: the name is all the source states. NoSym when the
 // expression names none.
 func (l *lowerer) memberSym(e *ctree.Expr) model.SymIx {
+	if e.Class != "" && e.Sym.Name == "" {
+		return l.b.Sym(translate.SymSpec{Kind: model.SymType, Pkg: l.env.Pkg, Name: e.Class})
+	}
 	if e.Sym.Name == "" {
 		return model.NoSym
 	}

@@ -131,13 +131,14 @@ func (f *fn) arity(d int) int {
 	return k
 }
 
-// contextParam is the type the call passing this closure gives its parameter pos (not established when none did).
+// contextParam is the type the code around this closure gives its parameter pos (context; not established when it gives
+// none).
 func (f *fn) contextParam(pos uint32) model.TypeIx {
-	ps, ok := f.g.ctx[f.decl]
+	ps, ok := f.context(f.decl)
 	if !ok || int(pos) >= len(ps) {
 		return f.unknown()
 	}
-	return f.imported(ps[pos])
+	return ps[pos]
 }
 
 // signature is the signature a call of c with args runs: the overload of its declarations the arguments select
@@ -290,7 +291,7 @@ func (f *fn) sharedContext(left []overloadSig, args []model.ValIx, typeArgs []mo
 		}
 		var ctx []model.TypeIx
 		for k, o := range left {
-			ps := paramTypes(f, o.sig(f, typeArgs))
+			ps := paramTypes(f, f.instantiated(o, args, typeArgs))
 			if i >= len(ps) {
 				ctx = nil
 				break
@@ -305,8 +306,10 @@ func (f *fn) sharedContext(left []overloadSig, args []model.ValIx, typeArgs []mo
 				continue
 			}
 			for j := range ctx {
-				if j >= len(this) || this[j] != ctx[j] {
+				if j >= len(this) {
 					ctx[j] = f.unknown()
+				} else {
+					ctx[j] = f.meet(ctx[j], this[j])
 				}
 			}
 		}
@@ -314,6 +317,19 @@ func (f *fn) sharedContext(left []overloadSig, args []model.ValIx, typeArgs []mo
 			f.g.ctx[d] = f.exportAll(ctx) // its destructured parameters read it
 		}
 	}
+}
+
+// instantiated is overload o's signature with its type parameters given by the arguments other than callbacks, else by their bounds.
+func (f *fn) instantiated(o overloadSig, args []model.ValIx, typeArgs []model.TypeIx) model.TypeIx {
+	sig := o.sig(f, typeArgs)
+	sub := tsubst{}
+	for i, p := range paramTypes(f, sig) {
+		if _, cb := f.closures[argAt(args, i)]; i < len(args) && !cb {
+			f.unify(p, f.vt[args[i]], sub)
+		}
+	}
+	fixUninferred(o.typeParams(f, sig), sub, o.bounds(f))
+	return f.subst(sig, sub)
 }
 
 // sharedResult is the result type of a call whose arguments leave several overloads: what every one's result agrees
@@ -325,15 +341,7 @@ func (f *fn) sharedResult(left []overloadSig, args []model.ValIx, typeArgs []mod
 
 	out := model.NoType
 	for _, o := range left {
-		sig := o.sig(f, typeArgs)
-		sub := tsubst{}
-		for i, p := range paramTypes(f, sig) {
-			if _, cb := f.closures[argAt(args, i)]; i < len(args) && !cb {
-				f.unify(p, f.vt[args[i]], sub)
-			}
-		}
-		fixUninferred(o.typeParams(f, sig), sub, o.bounds(f))
-		r := f.subst(f.resultType(sig), sub)
+		r := f.resultType(f.instantiated(o, args, typeArgs))
 		if out == model.NoType {
 			out = r
 			continue
@@ -344,8 +352,8 @@ func (f *fn) sharedResult(left []overloadSig, args []model.ValIx, typeArgs []mod
 }
 
 // meet is the type two results agree on: the type itself where they are one; an array, a slice or a union of the
-// members they agree on where both are one of that shape (a union member by member, in order); not established
-// otherwise.
+// members they agree on where both are one of that shape (a union member by member, in order); two instances of one
+// generic type are that type of the arguments they agree on; not established otherwise.
 func (f *fn) meet(a, b model.TypeIx) model.TypeIx {
 	if a == b {
 		return a
@@ -380,7 +388,18 @@ func (f *fn) meet(a, b model.TypeIx) model.TypeIx {
 			sp.Members[i] = m
 		}
 		return f.tb.Type(sp)
-	case model.TypeBasic, model.TypeChan, model.TypeFunc, model.TypeInstance, model.TypeInterface, model.TypeIntersection,
+	case model.TypeInstance:
+		if sa.Sym == model.NoSym || f.tb.syms[sa.Sym] != f.tb.syms[sb.Sym] || len(sa.Members) != len(sb.Members) {
+			return f.unknown()
+		}
+		sp := sa
+		sp.Members = make([]model.MemberSpec, len(sa.Members))
+		for i, m := range sa.Members {
+			m.Type = f.meet(m.Type, sb.Members[i].Type)
+			sp.Members[i] = m
+		}
+		return f.tb.Type(sp)
+	case model.TypeBasic, model.TypeChan, model.TypeFunc, model.TypeInterface, model.TypeIntersection,
 		model.TypeLiteral, model.TypeMap, model.TypeMemberType, model.TypeMeta, model.TypeNamed, model.TypeParam,
 		model.TypePointer, model.TypeStruct, model.TypeTuple, model.TypeUnresolved, model.TypeVariant, model.TypeInvalid:
 	}
@@ -486,8 +505,8 @@ var overloadPrimitives = map[model.BasicKind]bool{model.BasicString: true, model
 // differ). None where they differ: the callback's parameters are not established, never the first signature's.
 func (f *fn) callSignature(t model.TypeIx, nargs int) model.TypeIx {
 	sigs, _ := f.callSignatures(t)
-	if len(sigs) == 1 && sigs[0] == f.reduce(t) {
-		return sigs[0] // a function type: its signature, as written
+	if len(sigs) == 1 {
+		return sigs[0] // the one way to call it: a function may leave out parameters it does not read
 	}
 	out := model.NoType
 	for _, s := range sigs {

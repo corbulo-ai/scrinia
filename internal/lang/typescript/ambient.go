@@ -27,7 +27,9 @@ type ambientTable struct {
 	modules map[string]map[string]ambientRef
 	stars   map[string][]string
 	imports map[string]map[string]ambientRef
-	hash    run.Key
+	// added are the members the program's ambient modules add to interfaces, by the interface (merge.go)
+	added map[tname]map[string]addedMember
+	hash  run.Key
 }
 
 // isScript reports a file TypeScript treats as a script (moduleDetection auto): no ES module syntax, no CommonJS at
@@ -64,7 +66,7 @@ func (p *plan) buildAmbients() {
 	p.ambient = make([]*ambientTable, len(p.configs))
 	for ci := range p.configs {
 		t := &ambientTable{globals: map[string][]ambientRef{}, modules: map[string]map[string]ambientRef{}, stars: map[string][]string{},
-			imports: map[string]map[string]ambientRef{}}
+			imports: map[string]map[string]ambientRef{}, added: map[tname]map[string]addedMember{}}
 		var lines []string
 		for _, f := range sortedMembers(p.members[ci]) {
 			h := p.headers[f]
@@ -85,6 +87,8 @@ func (p *plan) buildAmbients() {
 						recv = ""
 					}
 					t.globals[a.Name] = append(t.globals[a.Name], ambientRef{file: path, kind: a.Kind, recv: recv})
+				case a.Kind == ambientField || a.Kind == ambientMethod:
+					t.add(p.mergesInto(t, ci, f, a), a, path)
 				default:
 					if t.modules[a.Module] == nil {
 						t.modules[a.Module] = map[string]ambientRef{}
@@ -112,6 +116,7 @@ func (p *plan) buildAmbients() {
 				lines = append(lines, path+" "+a.Module+" "+a.Name+" "+a.Kind+" "+strconv.FormatBool(script)+" "+strconv.Quote(a.From)+" "+strconv.Quote(a.Import))
 			}
 		}
+		lines = append(lines, t.addedLines()...)
 		sort.Strings(lines)
 		t.hash = run.KeyOf([]byte(strings.Join(lines, "\n")))
 		p.ambient[ci] = t

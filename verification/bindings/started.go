@@ -15,7 +15,7 @@ type startsRow struct {
 }
 
 func (c *Code) whereStarts(ctx context.Context, ask Ask) (*startsRow, error) {
-	return made(ctx, c, c.startsAt, "", func() (*startsRow, error) {
+	return made(ctx, c, c.startsAt, "", func(ctx context.Context) (*startsRow, error) {
 		var effects []string
 		for _, b := range Table() {
 			if b.List == Effects && b.Acts == model.Start {

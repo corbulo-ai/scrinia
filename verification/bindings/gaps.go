@@ -20,6 +20,7 @@ var gaps = of(Gaps,
 	Binding{Entry: "no_such_argument", Open: "what the call is given: it has no argument at the position that was asked for", Form: model.AValue},
 	Binding{Entry: "not_stated", Open: "what it is: the code and its settings do not say it", Form: model.AValue},
 	Binding{Entry: "path_not_told", Open: "by which way it is reached", Form: model.Places},
+	Binding{Entry: "schema_not_read", Open: "the tables and views that the statement makes or changes", Form: model.ACall},
 	Binding{Entry: "store_call_not_read", Open: "what the statement reads or changes in the store", Form: model.ACall},
 )
 

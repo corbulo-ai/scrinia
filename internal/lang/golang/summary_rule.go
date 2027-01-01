@@ -26,8 +26,8 @@ func (w *walk) ruleOf(c *ast.CallExpr) (bool, []lang.LibraryRule) {
 
 // applyRule applies a ruled callee's statement at call c: its flows to the call's results and
 // below its arguments, its writes, its callbacks, its panics, and its labels as effects about the inputs its operand
-// roles' operands carry.
-func (w *walk) applyRule(c *ast.CallExpr, by string, sig *types.Signature, es []lang.LibraryRule, recv ast.Expr, args []ast.Expr) {
+// roles' operands carry. name is the callee's own name.
+func (w *walk) applyRule(c *ast.CallExpr, by, name string, sig *types.Signature, es []lang.LibraryRule, recv ast.Expr, args []ast.Expr) {
 	spread := c.Ellipsis.IsValid()
 	at := func(e lang.RulePos) []ast.Expr {
 		switch e.Kind {
@@ -103,6 +103,7 @@ func (w *walk) applyRule(c *ast.CallExpr, by string, sig *types.Signature, es []
 	}
 	for _, e := range es {
 		for _, l := range e.Labels {
+			l = w.effectOn(l, recv, name)
 			about := false
 			for _, r := range roles {
 				if r.At.Kind != model.PositionReceiver && r.At.Kind != model.PositionArg {

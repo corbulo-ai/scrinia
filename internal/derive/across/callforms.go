@@ -36,7 +36,10 @@ var (
 	unlistedOps   = map[model.OpKind]bool{model.OpConstructObject: true, model.OpLiteral: true, model.OpClosure: true, model.OpFuncRef: true}
 	listKinds     = map[model.TypeKind]bool{model.TypeSlice: true, model.TypeArray: true, model.TypeTuple: true}
 	unlistedKinds = map[model.TypeKind]bool{model.TypeLiteral: true, model.TypeFunc: true, model.TypeStruct: true}
-	anyBasics     = map[model.BasicKind]bool{model.BasicAny: true, model.BasicUnknown: true, model.BasicObject: true}
+	// what makes a map, a struct or a function here (sq.Eq{…}), and the type kinds that may hold a text and do not say so
+	madeWhole = map[model.OpKind]bool{model.OpConstructObject: true, model.OpConstructCollection: true, model.OpClosure: true, model.OpFuncRef: true}
+	anyKinds  = map[model.TypeKind]bool{model.TypeInvalid: true, model.TypeInterface: true, model.TypeParam: true, model.TypeUnresolved: true, model.TypeUnion: true}
+	anyBasics = map[model.BasicKind]bool{model.BasicAny: true, model.BasicUnknown: true, model.BasicObject: true}
 )
 
 // listArg reports whether operand x is an array or a tuple as the call site states it: known false when its type may be
@@ -123,15 +126,118 @@ func (a *fn) formHolds(i int, c *catalog.Condition) (holds, known bool) {
 			return false, false
 		}
 		return isFn == (c.Form == catalog.FormFunction), true
-	case catalog.FormNotList:
+	case catalog.FormNotList, catalog.FormList:
 		if !passed {
 			return false, true
 		}
 		isList, known := a.listArg(args[k])
-		return known && !isList, known
+		return known && isList == (c.Form == catalog.FormList), known
+	case catalog.FormTrue, catalog.FormNotTrue:
+		if !passed {
+			return c.Form == catalog.FormNotTrue, true
+		}
+		l, literal := a.b.AsLiteral(model.OpIx(args[k]))
+		if !literal {
+			return false, false // a variable decides it
+		}
+		lits, n := &a.b.Lits, l.Lit()
+		isTrue := int(n) < len(lits.Kind) && lits.Kind[n] == model.LitBool && lits.Bits[n] == 1
+		return isTrue == (c.Form == catalog.FormTrue), true
+	case catalog.FormSet, catalog.FormNotSet:
+		if !passed {
+			return c.Form == catalog.FormNotSet, true
+		}
+		set, known := a.memberSet(args[k], c.Subject.Field)
+		return known && set == (c.Form == catalog.FormSet), known
+	case catalog.FormText:
+		if !passed {
+			return false, true
+		}
+		return a.textArg(args[k])
 	case catalog.FormInvalid:
 	}
 	return false, false
+}
+
+// textArg reports whether operand x is a text as the call site states it: known false where its type may hold one and does not say so, as an
+// interface's does.
+func (a *fn) textArg(x model.Operand) (is, known bool) {
+	if !a.valid(x) {
+		return false, false
+	}
+	if l, literal := a.b.AsLiteral(model.OpIx(x)); literal && int(l.Lit()) < len(a.b.Lits.Kind) {
+		return a.b.Lits.Kind[l.Lit()] == model.LitString, true
+	}
+	if madeWhole[a.b.Ops.Kind[a.madeBy(x)]] { // its type may be known by its name alone
+		return false, true
+	}
+	t := a.seenThrough(x)
+	k := a.kind(t)
+	if k == model.TypeNamed || k == model.TypeInstance { // what a declared type is built on
+		if t = a.b.Types.Elem[t]; t == model.NoType || int(t) >= len(a.b.Types.Kind) {
+			return false, false
+		}
+		k = a.kind(t)
+	}
+	if k == model.TypeBasic {
+		return a.b.Types.Basic[t] == model.BasicString, !anyBasics[a.b.Types.Basic[t]]
+	}
+	return false, !anyKinds[k]
+}
+
+// madeBy is the operation that makes value x, seen through what converts it to an interface.
+func (a *fn) madeBy(x model.Operand) model.Operand {
+	o := &a.b.Ops
+	for steps := 0; steps < len(o.Kind) && o.Kind[x] == model.OpConvert && model.ConvertKind(o.Sub[x]) == model.ConvertToInterface && a.valid(o.A[x]); steps++ {
+		a.w.Add(1)
+		x = o.A[x]
+	}
+	return x
+}
+
+// memberSet reports whether argument x is an options object whose member name holds (catalog.FormSet): known false when x is
+// no object written at the call, when a spread or a computed key may give the member, or when its value is no constant. A
+// list, a function and a constant have no such member.
+func (a *fn) memberSet(x model.Operand, name string) (set, known bool) {
+	if !a.valid(x) {
+		return false, false
+	}
+	kind := a.b.Ops.Kind[x]
+	if kind == model.OpLiteral {
+		return false, true
+	}
+	if kind == model.OpConstructObject {
+		w, found, decided := a.literalMember(x, name)
+		if !decided || !found {
+			return false, decided
+		}
+		return a.isTrue(a.b.Ops.C[w])
+	}
+	if is, known := a.listArg(x); is && known {
+		return false, true
+	}
+	is, known := a.functionArg(x)
+	return false, is && known
+}
+
+// isTrue reports whether constant x counts as true in a condition: true, and a text that is not empty. known false for any other value.
+func (a *fn) isTrue(x model.Operand) (is, known bool) {
+	if a.nilConstant(x) {
+		return false, true
+	}
+	l, literal := a.b.AsLiteral(model.OpIx(x))
+	if !a.valid(x) || !literal {
+		return false, false
+	}
+	lits, n := &a.b.Lits, l.Lit()
+	if int(n) >= len(lits.Kind) {
+		return false, false
+	}
+	if lits.Kind[n] == model.LitBool {
+		return lits.Bits[n] == 1, true
+	}
+	s, ok := a.constString(x)
+	return ok && s != "", ok
 }
 
 // formUndecided reports whether call op i does not establish a condition on its form that rule's summary or

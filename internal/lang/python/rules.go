@@ -1,6 +1,8 @@
 package python
 
 import (
+	"strings"
+
 	"github.com/corbulo-ai/scrinia/internal/kit/ctree"
 	"github.com/corbulo-ai/scrinia/internal/model"
 )
@@ -355,6 +357,8 @@ func (x *fn) expr(n *Node) *ctree.Expr {
 		return x.constant(n)
 	case "JoinedStr":
 		return x.fstring(n)
+	case "TemplateStr":
+		return x.template(n)
 	case "Name":
 		return x.name(n)
 	case "Attribute":
@@ -362,6 +366,15 @@ func (x *fn) expr(n *Node) *ctree.Expr {
 	case "Subscript":
 		if n.Node("slice").C == "Slice" {
 			return x.opaque(n, x.row(n), model.ReasonUnsupportedConstruct, n.Children())
+		}
+		if b := x.u.dotted(x.m, x.local, n.Node("value")); b.kind == kLibrary && (strings.HasPrefix(b.qn, "typing.") || strings.HasPrefix(b.qn, "typing_extensions.")) {
+			// Annotated[str, Depends(f)], Optional[C]: an object of its own that holds the arguments (typing, "get_args"), no element
+			// read from anywhere. It is kept as the tuple of them.
+			args := []*Node{n.Node("slice")}
+			if args[0].C == "Tuple" {
+				args = args[0].List("elts")
+			}
+			return &ctree.Expr{Kind: ctree.ExprCollection, Site: at, Type: builtinTypeOf(&Node{C: "Tuple"}), Args: x.exprs(args)}
 		}
 		var k *ctree.Expr // translated once: subscripts nest in each other's keys
 		if x.classOf(n.Node("value")) != "" {
@@ -528,7 +541,7 @@ func (x *fn) name(n *Node) *ctree.Expr {
 		}
 		return &ctree.Expr{Kind: ctree.ExprGlobal, Site: at, Type: t, Sym: ctree.Sym{Kind: ctree.SymGlobal, Name: b.qn}}
 	case b.kind == kDynamic:
-		return x.opaque(n, rowDynamicCall, model.ReasonOutsideCode, nil)
+		return x.dynamicRef(n, b.qn)
 	case b.kind == kFunction:
 		return &ctree.Expr{Kind: ctree.ExprFuncRef, Site: at, Type: unknownType(), Sym: ctree.Sym{Kind: ctree.SymFunction, Name: b.qn}}
 	case b.kind == kFailed:
@@ -541,7 +554,23 @@ func (x *fn) name(n *Node) *ctree.Expr {
 	case b.kind == kModule:
 		return moduleRef(at, b.qn) // a module of the unit as a value: its module object
 	}
-	return x.opaque(n, rowValueRef, model.ReasonUnsupportedConstruct, nil) // a class of the unit as a value
+	return x.classRef(n, b.qn)
+}
+
+// dynamicRef is a name the source does not fix, read at n: what the decorators of a class made of it names the class.
+func (x *fn) dynamicRef(n *Node, qn string) *ctree.Expr {
+	e := x.opaque(n, rowDynamicCall, model.ReasonOutsideCode, nil)
+	if c := x.u.classes[qn]; c != nil && c.mod.lib == nil {
+		e.Class = qn
+	}
+	return e
+}
+
+// classRef is class qn of the unit as a value, named at n.
+func (x *fn) classRef(n *Node, qn string) *ctree.Expr {
+	e := x.opaque(n, rowValueRef, model.ReasonUnsupportedConstruct, nil)
+	e.Class = qn
+	return e
 }
 
 // attribute reads a field of a value whose class is fixed, or a module's variable; any other attribute is open.
@@ -556,6 +585,13 @@ func (x *fn) attributeOf(n, v *Node, attr string) *ctree.Expr {
 	at := site(n)
 	if attr == "__dict__" {
 		return x.libraryCall(n, "vars", []*ctree.Expr{x.expr(v)}, nil)
+	}
+	if pkg, cls := libraryClassOf(x.typeOf(v)); pkg == pyPkg("django.http") && cls == "HttpRequest" && (requestParts[attr] || attr == "body") {
+		t := unknownType()
+		if requestParts[attr] {
+			t = ctree.PointerTo(ctree.LibraryNamed(pkg, "QueryDict"))
+		}
+		return &ctree.Expr{Kind: ctree.ExprCall, Site: at, Type: t, Recv: x.expr(v), Sym: ctree.Sym{Kind: ctree.SymMethod, Pkg: pkg, Owner: cls, Name: attr}} // its getter
 	}
 	if cls := x.classOf(v); cls != "" && x.u.isProperty(cls, attr) {
 		if read, ok := x.accessorCall(at, v, cls, attr, accessorGetter); ok {
@@ -588,6 +624,15 @@ func (x *fn) attributeOf(n, v *Node, attr string) *ctree.Expr {
 				return &ctree.Expr{Kind: ctree.ExprFuncRef, Site: at, Type: unknownType(), Sym: ctree.Sym{Kind: ctree.SymFunction, Name: m.qn}}
 			case kModule:
 				return moduleRef(at, m.qn) // a submodule (app.urls): its module object
+			case kClass:
+				if x.u.libraryClass(m.qn) {
+					return &ctree.Expr{Kind: ctree.ExprGlobal, Site: at, Type: unknownType(), Sym: librarySym(ctree.SymGlobal, m.qn)}
+				}
+				return x.classRef(n, m.qn) // views.A
+			case kDynamic:
+				if c := x.u.classes[m.qn]; c != nil && c.mod.lib == nil {
+					return x.dynamicRef(n, m.qn)
+				}
 			}
 		case kFailed:
 			return x.failedRef(n, nil, nil)

@@ -1,4 +1,4 @@
-package pipeline
+package catalog
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 // projectFiles indexes n projects p<i> of one ecosystem (and the repository root's) and asks the nearest project of a
 // file in each: the directories nearest looks up (its work) for the n files.
 func projectFiles(n int) int64 {
-	x := &projectIndex{}
+	x := &Projects{}
 	x.add(&project{dir: ".", ecosystem: "e1"})
 	for i := 0; i < n; i++ {
 		x.add(&project{dir: fmt.Sprintf("p%d", i), ecosystem: "e1"})
@@ -41,7 +41,7 @@ func TestNearestProject(t *testing.T) {
 	root1, root2 := &project{dir: ".", ecosystem: "e1"}, &project{dir: ".", ecosystem: "e1"}
 	a, a2, ab := &project{dir: "a", ecosystem: "e1"}, &project{dir: "a", ecosystem: "e1"}, &project{dir: "a/b", ecosystem: "e1"}
 	other := &project{dir: "a/b/c", ecosystem: "e2"}
-	x := &projectIndex{}
+	x := &Projects{}
 	for _, p := range []*project{root1, a, ab, root2, a2, other} {
 		x.add(p)
 	}

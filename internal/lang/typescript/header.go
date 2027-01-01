@@ -114,6 +114,7 @@ type header struct {
 	Directives []directive
 	Gaps       []gap
 	Ambients   []ambient        // declarations visible without an import (and top-level ones, global in a script)
+	Types      []typeUse        // what the top-level declarations name in their types
 	CJS        bool             // the top level uses CommonJS: module.exports, exports.x or require
 	Rows       map[uint16]int64 // construct rows that fired
 	TreeBytes  int64            // C heap the tree retained (measured, never stored)

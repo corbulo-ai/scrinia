@@ -31,31 +31,46 @@ func (w *declWalker) iface(n nid, c ctx) {
 		recv = c.recv + "." + name
 	}
 	at := ctx{owner: w.decls[i].path(), recv: recv, parent: i, callable: c.callable}
-	order := uint32(0)
-	body := s.child(n, "body")
-	if body == noNode {
-		return
+	if body := s.child(n, "body"); body != noNode {
+		w.typeMembers(at, body)
 	}
-	for _, m := range s.children(body) {
-		switch s.k(m) {
-		case "property_signature":
-			f := at.decl(model.DeclField, uint8(model.FieldNamed), propertyName(s, s.child(m, "name")), m)
-			f.typ, f.typeNode = annotated(s, m)
-			f.flags, f.order, f.vis = model.DeclExported, order, model.VisibilityPublic // an interface's members are public
-			if s.token(m, "readonly") {
-				f.flags |= model.DeclReadOnly
+}
+
+// typeMembers declares the properties and methods of an interface's body or of the object types an alias names, in
+// order, a name once.
+func (w *declWalker) typeMembers(at ctx, bodies ...nid) {
+	s := w.s
+	order := uint32(0)
+	in := map[string]int{} // a member's name → the body that declared it
+	for b, body := range bodies {
+		for _, m := range s.children(body) {
+			name := propertyName(s, s.child(m, "name"))
+			if first, ok := in[name]; ok && first != b {
+				continue // a & { x } & { x: T }: one member, the first body's
 			}
-			order++
-			w.add(f)
-		case "method_signature":
-			f := at.decl(model.DeclCallable, uint8(model.CallableInterfaceMethod), propertyName(s, s.child(m, "name")), m)
-			f.typ, f.typeNode, f.flags, f.vis = tyFunc, m, model.DeclExported, model.VisibilityPublic
-			w.add(f)
+			switch s.k(m) {
+			case "property_signature":
+				in[name] = b
+				f := at.decl(model.DeclField, uint8(model.FieldNamed), name, m)
+				f.typ, f.typeNode = annotated(s, m)
+				f.flags, f.order, f.vis = model.DeclExported, order, model.VisibilityPublic // an interface's members are public
+				if s.token(m, "readonly") {
+					f.flags |= model.DeclReadOnly
+				}
+				order++
+				w.add(f)
+			case "method_signature":
+				in[name] = b
+				f := at.decl(model.DeclCallable, uint8(model.CallableInterfaceMethod), name, m)
+				f.typ, f.typeNode, f.flags, f.vis = tyFunc, m, model.DeclExported, model.VisibilityPublic
+				w.add(f)
+			}
 		}
 	}
 }
 
-// alias declares a type alias with its aliased type and type parameters.
+// alias declares a type alias with its aliased type and type parameters, and the members of the object types it is written
+// with (type Context = Base & { store: Store }) as an interface's: accesses name them on the alias (literalLookup).
 func (w *declWalker) alias(n nid, c ctx) {
 	s := w.s
 	d := c.decl(model.DeclTypeDecl, uint8(model.TypeDeclAlias), s.text(s.child(n, "name")), n)
@@ -64,7 +79,31 @@ func (w *declWalker) alias(n nid, c ctx) {
 	if s.child(n, "type_parameters") != noNode {
 		d.flags |= model.DeclGeneric
 	}
-	w.typeParams(w.add(d), n)
+	i := w.add(d)
+	w.typeParams(i, n)
+	if w.m.library {
+		return // what a library's options and results mean is the catalogue's, by the names it gives them
+	}
+	recv := joinRecv(c.recv, w.decls[i].name)
+	w.typeMembers(ctx{owner: w.decls[i].path(), recv: recv, parent: i, callable: c.callable}, w.objectTypes(s.child(n, "value"))...)
+}
+
+// objectTypes are the object types type node n is, or is an intersection of; none for a mapped type.
+func (w *declWalker) objectTypes(n nid) []nid {
+	s := w.s
+	switch s.k(n) {
+	case "parenthesized_type":
+		return w.objectTypes(lastChild(s, n))
+	case "intersection_type":
+		var out []nid
+		for _, c := range s.children(n) {
+			out = append(out, w.objectTypes(c)...)
+		}
+		return out
+	case "object_type":
+		return []nid{n}
+	}
+	return nil
 }
 
 // enum declares an enum and its members as variants with their constant values (a const or declare'd enum has no

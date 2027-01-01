@@ -13,6 +13,7 @@ import (
 	"github.com/corbulo-ai/scrinia/internal/lang/java"
 	"github.com/corbulo-ai/scrinia/internal/lang/jsonfile"
 	"github.com/corbulo-ai/scrinia/internal/lang/makefile"
+	"github.com/corbulo-ai/scrinia/internal/lang/prismafile"
 	"github.com/corbulo-ai/scrinia/internal/lang/procfile"
 	"github.com/corbulo-ai/scrinia/internal/lang/python"
 	"github.com/corbulo-ai/scrinia/internal/lang/ruby"
@@ -62,6 +63,9 @@ func CodeSources() map[string]fs.FS {
 		out[p.Path] = p.Source
 	}
 	for _, p := range dotenv.CodePackages() {
+		out[p.Path] = p.Source
+	}
+	for _, p := range prismafile.CodePackages() {
 		out[p.Path] = p.Source
 	}
 	for _, p := range sqlfile.CodePackages() {

@@ -61,10 +61,14 @@ func (a *fn) routerArg(i int, wr catalog.Wiring, calls Calls, lib *Library) bool
 		return false
 	}
 	x := a.operand(i, slots[0])
-	if !a.valid(x) || a.b.Ops.Kind[x] != model.OpCall || !a.live[x] {
+	if !a.valid(x) {
 		return false
 	}
-	rule, _ := a.wiringRule(int(x), calls, lib)
+	made := a.makerOf(int(x))
+	if a.b.Ops.Kind[made] != model.OpCall || !a.live[made] {
+		return false
+	}
+	rule, _ := a.wiringRule(made, calls, lib)
 	if rule == nil {
 		return false
 	}
@@ -76,6 +80,29 @@ func (a *fn) routerArg(i int, wr catalog.Wiring, calls Calls, lib *Library) bool
 		}
 	}
 	return false
+}
+
+// makerOf is the call that makes value v: v itself, or, for an object of a class whose code is held, the first call run on it, its
+// constructor.
+func (a *fn) makerOf(v int) int {
+	if a.b.Ops.Kind[v] != model.OpConstructObject {
+		return v
+	}
+	if a.constructors == nil {
+		a.constructors = map[int]int{}
+		for i, k := range a.b.Ops.Kind {
+			a.w.Add(1)
+			if b := a.b.Ops.B[i]; k == model.OpCall && a.valid(b) && a.b.Ops.Kind[b] == model.OpConstructObject {
+				if _, has := a.constructors[int(b)]; !has {
+					a.constructors[int(b)] = i
+				}
+			}
+		}
+	}
+	if i, ok := a.constructors[v]; ok {
+		return i
+	}
+	return v
 }
 
 // listElems are, per list display op of the function (an OpConstructCollection of an array literal), its element
@@ -107,8 +134,8 @@ func (a *fn) heldRule(i int, calls Calls, lib *Library) (WiringRule, bool) {
 	}
 	for _, wr := range rule.Wiring {
 		a.w.Add(1)
-		if wr.Wiring.Kind == catalog.WireRoute && wr.Wiring.Held {
-			return wr, true
+		if wr.Wiring.Kind == catalog.WireRoute && wr.Wiring.Held || wr.Wiring.Kind == catalog.WireSub && wr.Wiring.Path != nil && (!a.valid(a.b.Ops.B[i]) || a.b.Ops.Kind[a.b.Ops.B[i]] == model.OpConstructObject) {
+			return wr, true // or a sub-router of no receiver: a list of mounts
 		}
 	}
 	return WiringRule{}, false
@@ -124,7 +151,7 @@ func (a *fn) listItems(c int, elems []int, calls Calls, lib *Library, out []wiri
 	for _, e := range elems {
 		a.w.Add(1)
 		if v := o.C[e]; a.valid(v) {
-			if wr, ok := a.heldRule(int(v), calls, lib); ok {
+			if wr, ok := a.heldRule(a.makerOf(int(v)), calls, lib); ok {
 				held, found = wr, true
 				break
 			}

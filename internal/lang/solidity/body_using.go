@@ -84,8 +84,7 @@ func (x *bx) lookupIn(file int, name string) nameRef {
 func (x *bx) attachments(t *st) []attachment {
 	var out []attachment
 	root := x.w.t.Root()
-	for i := range root.NamedChildCount() {
-		c, _ := root.NamedChild(i)
+	for _, c := range root.NamedChildren() {
 		switch x.w.kind(c) {
 		case "using_directive":
 			if !x.w.hasToken(c, "global") {

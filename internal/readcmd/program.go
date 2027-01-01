@@ -94,7 +94,18 @@ func (p Program) hold(ctx context.Context, f Flags, quiet bool, scratch string, 
 		return ExitRefused
 	}
 	debug.SetMemoryLimit(limit)
-	h, err := held.NewHolder(held.HolderConfig{Claim: f.Claim, Width: f.Width, Scratch: scratch, Sink: events{say: p.Say, quiet: quiet},
+	var layers []held.Layer
+	if f.Layer != "" {
+		text, err := os.ReadFile(f.Layer)
+		if err == nil {
+			layers, err = held.ReadLayers(text)
+		}
+		if err != nil {
+			p.Tell("-layer:", err)
+			return ExitRefused
+		}
+	}
+	h, err := held.NewHolder(held.HolderConfig{Layers: layers, Claim: f.Claim, Width: f.Width, Scratch: scratch, Sink: events{say: p.Say, quiet: quiet},
 		ClaimsSince: registry.ClaimsSince(), Now: p.Now, Heartbeat: heartbeat})
 	if err != nil {
 		p.Tell("-claim and -width:", err)

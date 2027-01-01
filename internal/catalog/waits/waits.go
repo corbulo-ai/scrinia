@@ -1,7 +1,7 @@
 // Package waits is the catalogue of how long library calls wait: which operand limits the wait, what a missing one
 // means, and which calls make, keep or drop the limit of a context (model.EffectWait…, EffectLimit…). Each rule was read
 // from the callee's source (testdata/oracles.txt). What else a callee does is its own package's rule; a callee whose
-// operands have roles in another package states its wait there (net/http in roles, Requests in requests).
+// operands have roles in another package states its wait there (net/http in roles, Requests in requests, subprocess in pysystem).
 //
 // "No limit" is the program's: the system may end a wait earlier (a TCP connect after some minutes).
 package waits
@@ -27,9 +27,6 @@ func cmdCells() []c.Cell {
 	}
 	return out
 }
-
-// keywordOnly is a position no call passes an argument at: the parameter is given by its name alone.
-const keywordOnly = 100
 
 func entries() []c.Entry {
 	type role = c.OperandRole
@@ -79,17 +76,6 @@ func entries() []c.Entry {
 	for _, m := range []string{"Output", "CombinedOutput"} {
 		out = append(out, rule(c.M("os/exec", "Cmd", m), append(slices.Clone(program), is(model.EffectWaitCopied))...))
 	}
-	// subprocess: the timeout is a number of seconds, after which the program is killed (run, call and what calls them) or
-	// the call raises with it running (Popen's methods); None, the default, is no limit. Popen itself comes back at once
-	const sub = "py:subprocess"
-	timeout := func(e c.Endpoint) []role {
-		return []role{unlimited, at(model.EffectWait, e), at(model.EffectWaitSeconds, e), at(model.EffectWaitNoneUnlimited, e)}
-	}
-	for _, f := range []string{"run", "call", "check_call", "check_output"} {
-		out = append(out, rule(c.Fn(sub, f), timeout(c.Named(keywordOnly, "timeout"))...))
-	}
-	out = append(out, rule(c.Fn(sub, "getoutput"), unlimited), rule(c.Fn(sub, "getstatusoutput"), unlimited),
-		rule(c.M(sub, "Popen", "wait"), timeout(c.Named(0, "timeout"))...),
-		rule(c.M(sub, "Popen", "communicate"), timeout(c.Named(1, "timeout"))...))
-	return append(out, rule(c.M("os/exec", "Cmd", "Start"), is(model.EffectWaitNothing)), rule(c.Fn("os", "StartProcess"), is(model.EffectWaitNothing)))
+	return append(out, rule(c.M("os/exec", "Cmd", "Start"), is(model.EffectWaitNothing)), rule(c.Fn("os", "StartProcess"), is(model.EffectWaitNothing),
+		c.OperandRole{Role: model.EffectCommand, At: c.Arg(0)}, c.OperandRole{Role: model.EffectCommandArg, At: c.Arg(1)}))
 }

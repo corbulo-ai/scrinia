@@ -22,6 +22,8 @@ type step struct {
 	Dir      query.Direction      `json:"dir,omitempty"`      // neighbours
 	Path     string               `json:"path,omitempty"`     // at
 	Line     uint32               `json:"line,omitempty"`     // at
+	Lines    map[string][]uint32  `json:"lines,omitempty"`    // lines: by file
+	Around   bool                 `json:"around,omitempty"`   // lines: the functions around them, not the operations on them
 	Group    *query.GroupSpec     `json:"group,omitempty"`    // group
 	Agg      *query.AggregateSpec `json:"agg,omitempty"`      // aggregate
 	Cycles   *query.CycleSpec     `json:"cycles,omitempty"`   // cycles of an earlier aggregate (Args[0]); over imports, with the files' imports (Args[1])
@@ -33,8 +35,17 @@ type step struct {
 
 	// query, from: the answer is read only by a members step (query.Written MembersOnly)
 	MembersOnly bool `json:"membersOnly,omitempty"`
+	// query: the answer is read for its groups alone (query.Written GroupsOnly)
+	GroupsOnly bool `json:"groupsOnly,omitempty"`
+	// query: of these groups only the starts and the ends (query.Written EndsOnly)
+	EndsOnly bool `json:"endsOnly,omitempty"`
+	// query, from: the answer is read only by the per-start in predicates of a later step from the same starts (query.Written
+	// EachStart)
+	EachStart bool `json:"eachStart,omitempty"`
 	// query: the answer keeps how the question came to each row and gap (query.Written Routes): the path of one is asked for
 	Routes bool `json:"routes,omitempty"`
+	// query: the answer is read for its verdict and the way to the nearest end alone (query.Written NearestWay)
+	NearestWay bool `json:"nearestWay,omitempty"`
 }
 
 // The step kinds.
@@ -42,6 +53,7 @@ const (
 	doQuery      = "query"
 	doNeighbours = "neighbours"
 	doAt         = "at"
+	doLines      = "lines" // what is on many lines (Lines, Around)
 	doGroup      = "group"
 	doOn         = "on"      // the written query run on an earlier answer (Args[0])
 	doMembers    = "members" // the members of one group (Key) of a group answer (Args[0])
@@ -139,6 +151,8 @@ type runner struct {
 	members map[*query.Section]*query.MembersIndex
 	// configs are the configuration ends of the held origins answers Origin.config read, each once
 	configs map[*query.Section][]query.ConfigEnd
+	// keys are the names by which the held origins answers took their value out of each input, each once
+	keys map[*query.Section]map[string][]string
 	// secrets are the variables whose value no answer shows (Engine.secretVariables), once; nil: not asked
 	secrets *secretVariables
 	// trails are the held answers' trail indexes the paths of their rows read (Origin.path, Op.path), each once
@@ -156,7 +170,7 @@ type runner struct {
 func newRunner(rd query.Reader, store HeldAnswers) *runner {
 	return &runner{rd: rd, held: map[string]*query.Section{}, heldSet: map[*query.Section]bool{},
 		rows: map[string]weak.Pointer[query.Section]{}, operands: map[*query.Section]*query.Operand{},
-		hashes: map[*query.Section]string{}, members: map[*query.Section]*query.MembersIndex{}, configs: map[*query.Section][]query.ConfigEnd{},
+		hashes: map[*query.Section]string{}, members: map[*query.Section]*query.MembersIndex{}, configs: map[*query.Section][]query.ConfigEnd{}, keys: map[*query.Section]map[string][]string{},
 		trails: map[*query.Section]*query.TrailIndex{}, wrapped: map[*query.Section]*section{}, store: store,
 		paged: map[string]bool{}, lists: map[string]bool{}}
 }
@@ -310,12 +324,22 @@ func (rn *runner) answerHash(s *query.Section) (string, error) {
 	return h, nil
 }
 
-// operand is answer s read as a set operation's input: once for a held answer, each time for a row's.
-func (rn *runner) operand(s *query.Section) (*query.Operand, error) {
+// operand is answer s of a step that does do read as a set operation's input: once for a held answer, each time for a row's. The
+// answer of a run or of a set operation is named by its question: to name it by all it holds costs as much as making it.
+func (rn *runner) operand(s *query.Section, do string) (*query.Operand, error) {
 	if o, ok := rn.operands[s]; ok {
 		return o, nil
 	}
-	o, err := query.NewOperand(s)
+	read := query.NewOperand
+	switch do {
+	case doQuery, doFrom:
+		if s.Query.Ask == query.AskFind || len(s.Query.Starts) > 0 { // else an answer of no rows that no question gave (emptyFrom)
+			read = query.NewOperandNamed
+		}
+	case string(query.AskIntersect), string(query.AskMinus), string(query.AskUnion):
+		read = query.NewOperandNamed
+	}
+	o, err := read(s)
 	if err != nil {
 		return nil, err
 	}
@@ -423,7 +447,7 @@ func (rn *runner) step(ctx context.Context, s step, made recipe, earlier []*quer
 			return nil, err
 		}
 		return fromEngine(rn.rd.Run(ctx, query.Written{Text: s.Text, Starts: s.Starts, TestCode: s.TestCode, In: in,
-			MembersOnly: s.MembersOnly, Routes: s.Routes}))
+			MembersOnly: s.MembersOnly, GroupsOnly: s.GroupsOnly, EndsOnly: s.EndsOnly, EachStart: s.EachStart, Routes: s.Routes, NearestWay: s.NearestWay}))
 	case doOn:
 		e, err := arg(0)
 		if err != nil {
@@ -438,6 +462,8 @@ func (rn *runner) step(ctx context.Context, s step, made recipe, earlier []*quer
 		return fromEngine(rn.rd.Neighbours(ctx, s.Starts, []string{s.Family}, s.Dir))
 	case doAt:
 		return fromEngine(rn.rd.At(ctx, s.Path, s.Line))
+	case doLines:
+		return rn.onLines(ctx, s)
 	case doAggregate:
 		if s.Agg == nil {
 			return nil, fmt.Errorf("gql: an aggregate step names no table")
@@ -494,7 +520,7 @@ func (rn *runner) step(ctx context.Context, s step, made recipe, earlier []*quer
 			return nil, err
 		}
 		return fromEngine(rn.rd.Run(ctx, query.Written{Text: s.Text, Starts: starts, TestCode: s.TestCode, In: in,
-			MembersOnly: s.MembersOnly}))
+			MembersOnly: s.MembersOnly, EachStart: s.EachStart}))
 	case doMembers:
 		e, err := arg(0)
 		if err != nil {
@@ -524,11 +550,11 @@ func (rn *runner) step(ctx context.Context, s step, made recipe, earlier []*quer
 		if err != nil {
 			return nil, err
 		}
-		oa, err := rn.operand(a)
+		oa, err := rn.operand(a, made[s.Args[0]].Do)
 		if err != nil {
 			return nil, err
 		}
-		ob, err := rn.operand(b)
+		ob, err := rn.operand(b, made[s.Args[1]].Do)
 		if err != nil {
 			return nil, err
 		}

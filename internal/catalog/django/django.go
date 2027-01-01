@@ -27,7 +27,23 @@ const viewSource = "Django 5.0 django/views/generic/base.py: View.http_method_na
 	"View.dispatch (getattr(self, request.method.lower(), self.http_method_not_allowed))"
 
 // Package is the Django catalogue package.
-var Package = &c.Package{ID: 305, Name: "django", Entries: entries()}
+var Package = &c.Package{ID: 305, Name: "django", Entries: append(entries(), requestParts()...)}
+
+// requestParts are what a view reads of the request (Django 5, HttpRequest; REST framework 3, Request), each a property: the query, the form, the
+// files, the cookies, the headers and the body, all from the client.
+func requestParts() []c.Entry {
+	var out []c.Entry
+	for _, p := range []struct {
+		name string
+		src  model.InputSource
+	}{{"GET", model.InputQuery}, {"query_params", model.InputQuery}, {"POST", model.InputForm}, {"FILES", model.InputForm}, {"COOKIES", model.InputCookie},
+		{"META", model.InputHeader}, {"headers", model.InputHeader}, {"body", model.InputBody}, {"data", model.InputBody}} {
+		out = append(out, c.Rule(c.M("py:django.http", "HttpRequest", p.name), c.Entry{Source: "Django 5, HttpRequest; REST framework 3, Request",
+			Summary: &c.Summary{NResults: 1, Results: []c.Result{{Slot: 0, Nil: c.NilNever}},
+				Externals: []c.External{{To: c.Res(0), Source: p.src}, {To: c.Res(0).Elem(), Source: p.src}}}}))
+	}
+	return out
+}
 
 func entries() []c.Entry {
 	a0, a1 := c.Arg(0), c.Arg(1)
@@ -50,7 +66,12 @@ func entries() []c.Entry {
 		Wiring: []c.Wiring{{Kind: c.WireRoute, Held: true, Handler: &recv, Runs: model.RunsConcurrent,
 			Methods: &c.MethodFilter{Form: c.MethodsNames, Names: []string{"get", "post", "put", "patch", "delete", "head", "options", "trace"}}}},
 		Source: viewSource}
+	// QueryDict.get(key, default), getlist(key), pop and the like take out what was sent under key
+	part := c.Entry{Source: "Django 5, QueryDict", Summary: &c.Summary{Params: 2, Variadic: true, NResults: 1, Results: []c.Result{{Slot: 0, Nil: c.NilMaybe}},
+		Flows: []c.Flow{{From: c.Recv(), To: c.Res(0), How: c.HowDerived}, {From: c.Recv(), To: c.Res(0).Elem(), How: c.HowDerived}, {From: a1, To: c.Res(0), How: c.HowCopy}}}}
 	return []c.Entry{
+		c.Rule(c.M("py:django.http", "QueryDict", "get"), part), c.Rule(c.M("py:django.http", "QueryDict", "getlist"), part),
+		c.Rule(c.M("py:django.http", "QueryDict", "pop"), part),
 		c.Rule(c.M("py:django.views", "View", "as_view"), asView),
 		c.Rule(c.M("py:django.views.generic", "View", "as_view"), asView),
 		c.Rule(c.M("py:django.views.generic.base", "View", "as_view"), asView),

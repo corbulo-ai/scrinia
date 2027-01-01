@@ -81,4 +81,12 @@ var languages = slices.Concat(
 		Binding{Entry: "Bits16", Means: "The length of a text counts units of 16 bits; a rare character has two."},
 		Binding{Entry: "Bits32", Means: "The length of a text counts its characters."},
 	),
+	of(Addresses,
+		Binding{Entry: "Taken", Means: "A value can be the address of a variable, and code that has the value reads and changes the variable without naming it.", Unsaid: "whether the address of this variable is taken, and where the value goes", Form: model.Places},
+		Binding{Entry: "Never", Means: "No value is the address of a variable: the variable is read and changed only where its name stands.", Unsaid: "whether code changes it by its name in a text, as reflection does", Form: model.Places},
+	),
+	of(Subtypes,
+		Binding{Entry: "Declared", Means: "A value is used as one of a type only where its own type names that type as a base, itself or through its bases."},
+		Binding{Entry: "ByShape", Means: "A value is used as one of a type where it has the members of it, whoever wrote its own type.", Unsaid: "which types of other code have them", Form: model.Places},
+	),
 )

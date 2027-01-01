@@ -17,7 +17,7 @@ query callersOf($name: String!, $after: String) {
   functions(named: $name, match: Exact, tests: true) { total complete rows(first: 100) {
     place entry outside reached testOnly async
     ops(op: [Param]) { total complete rows(first: 10000) { id parameter { position kind } } }
-    callers(tests: true) { total complete gaps { kind reason } rows(first: 1000, after: $after) {
+    callers(tests: true) { total complete onlyOtherModules gaps { kind reason } rows(first: 1000, after: $after) {
       id place op mode calleeComplete
       callee { name }
       arguments { form op { id } binds { position } }

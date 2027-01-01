@@ -181,18 +181,21 @@ func (m *mod) heldValue(b int) (nid, bool) {
 	} else {
 		return noNode, false // a parameter, a pattern's binding, a function: no single stated value
 	}
-	value, writes := noNode, 0
-	for i := range m.b.refs {
-		rf := &m.b.refs[i]
-		if rf.kind != refBinding || rf.binding != b || !rf.write {
-			continue
+	if m.writesAt == nil {
+		m.writesAt = map[int][]nid{}
+		for i := range m.b.refs {
+			if rf := &m.b.refs[i]; rf.kind == refBinding && rf.write {
+				m.writesAt[rf.binding] = append(m.writesAt[rf.binding], rf.node)
+			}
 		}
-		writes++
-		if a := s.parent[rf.node]; s.k(a) == "assignment_expression" && s.child(a, "left") == rf.node && s.token(a, "=") {
+	}
+	value, writes := noNode, m.writesAt[b]
+	for _, n := range writes {
+		if a := s.parent[n]; s.k(a) == "assignment_expression" && s.child(a, "left") == n && s.token(a, "=") {
 			value = s.child(a, "right")
 		}
 	}
-	return value, writes == 1 && value != noNode
+	return value, len(writes) == 1 && value != noNode
 }
 
 // definedProperty reads Object.defineProperty(obj, "name", { get: function () { return v; } }) (or { value: v })

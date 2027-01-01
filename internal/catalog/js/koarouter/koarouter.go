@@ -36,6 +36,13 @@ func entries() []c.Entry {
 	var out []c.Entry
 	for _, m := range modules {
 		out = append(out, c.Rule(c.M(m, "Router", "constructor"), s.Sig(1).Void().Wire(c.Wiring{Kind: c.WireRouter}).Entry()))
+		// use(path?, ...middleware) is in front of the routes registered after it, under the path; a router's routes() given to it
+		// mounts that router (lib/router.js Router.prototype.use, routes: the function returned names its router)
+		out = append(out, c.Rule(c.M(m, "Router", "use"), s.Sig(2).Variadic().Alias(s.Self).
+			Calls(c.Callback{Function: s.A0, When: c.WhenRepeated, Params: []c.Passed{{Kind: c.PassExternal, Source: model.InputRequest}, c.Made()}}).
+			Wire(c.Wiring{Kind: c.WireUse, Path: s.P(s.A0), Join: c.JoinConcat, OptionalPath: true, Handler: s.P(s.A1), Rest: true, Scope: c.UseLater}).Entry()),
+			c.Rule(c.M(m, "Router", "routes"), s.Sig(0).Alias(s.Self).Entry()),
+			c.Rule(c.M(m, "Router", "middleware"), s.Sig(0).Alias(s.Self).Entry()))
 		for _, v := range verbs {
 			// the path at argument 0, then the chain: every middleware runs per request with the context and next;
 			// the last is the handler (a route name in argument 0 moves the path to argument 1: a string there is no

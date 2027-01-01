@@ -34,54 +34,56 @@ type posting struct {
 
 // linker links one unit.
 type linker struct {
-	ru          run.Unit // the link unit: what it writes in this run is reported through it (Wrote)
-	lk          *lookup
-	self        uint32                  // repository unit row
-	out         *model.LinkOutputTables // the tables its portion blob holds
-	head        store.LinkOutput        // its output
-	in          *model.Interner
-	rows        map[unitID]uint32
-	converted   map[[2]string]bool  // library interfaces (package, name) its bodies convert to a repository interface: posted as candidates (methodPostings)
-	names       map[[2]any]declName // external (unit row, key) → its name row
-	published   map[[2]any]string   // (unit row, key) → the name the run publishes the declaration under (publish)
-	namesRead   map[string]bool     // the packages whose published names are a lookup of the unit (publishedNames): no rule is looked up by those
-	part        uint32              // part of the body being linked
-	edges       []edge
-	posts       []posting
-	counts      run.Counts
-	callable    map[model.KeyHash]uint32 // callable key → directory row
-	constRows   []constRow               // its constant postings (consts)
-	stubOpen    map[string]bool          // imports typed from a stub of another module version (StubVersion)
-	layouts     *model.LayoutPostings    // the unit's layout rows (layoutPostings)
-	stubNear    map[string]bool          // of them, the ones of the required major line: a callee with a rule is closed (AuxVersionAssumed)
-	required    map[string]string        // per import path, the version of its module the unit's module requires, else the one its declarations were read at (rules)
-	unstated    map[string]bool          // of them, the ones the unit's module requires no version of: a rule set is then assumed (rules)
-	deps        map[string]dependency    // per import path of a dependency module, that module (demand)
-	demand      map[demandKey]uint64     // the library callees looked up with no rule, and the call ops that did (demand)
-	demandSites map[demandSite]bool
-	cat         *catalog.Catalog
-	tiers       map[[2]any]uint8                // external (unit row, key) → its tier
-	lookups     map[model.KeyHash]model.KeyHash // catalogue key looked up → the digest of its rules (zero: a miss)
-	fns         map[[2]uint32]*fn               // (file, decl) → body
-	fileFns     map[uint32][]*fn                // per file, its bodies in declaration order (captures' nested members)
-	nodes       map[model.KeyHash]bool          // dispatch nodes recorded in the output
-	seals       map[model.KeyHash]string        // a closed structural node's sealing package, by node key
-	view        []unitID                        // the units whose declarations its build holds (unitView)
-	rec         *store.UnitRecord               // the unit's publication record (its files, for the aggregate portion)
-	libPkgs     map[string]bool                 // packages a library slice's unit declares (libraryPackage), memoised
-	agg         *aggregateFacts                 // what the aggregate portion reads of the unit's mapped parts
-	labels      []labelFact                     // per row of out.Labels: what the aggregate portion needs of the labelled call
-	tagFacts    []tagFact                       // per row of out.Tags: what the aggregate portion needs of the tag
-	inputs      []inputRead                     // the reads a member rule states come from outside the program
-	opaqueLibs  []opaqueLibrary                 // the opaque calls whose record names a member of a package outside the repository
-	hier        []hierRow                       // its hierarchy postings (hierarchyPostings)
-	uses        map[*model.Body]*bodyUses       // per body asked about: its value uses (usesOf)
-	bases       map[string]classBase            // per class it declares, by its owner-qualified name, its extends base (a super call's lookup starts there)
-	virtual     map[model.KeyHash]virtualNode   // the virtual nodes its calls go through, by node key
-	nominal     map[model.KeyHash]nominalNode   // the nominal nodes its calls go through, by node key
-	fallbacks   map[model.KeyHash]fallbackReq   // the fallback nodes its indirect calls name, by node key
-	narrowed    map[callOp][]NarrowedTarget     // its member calls on parameters whose classes the callers fix (ParamStep)
-	unsurfaced  bool                            // its surface types no untyped member call's receiver (unsurfaced)
+	ru           run.Unit // the link unit: what it writes in this run is reported through it (Wrote)
+	lk           *lookup
+	self         uint32                  // repository unit row
+	out          *model.LinkOutputTables // the tables its portion blob holds
+	head         store.LinkOutput        // its output
+	in           *model.Interner
+	rows         map[unitID]uint32
+	converted    map[[2]string]bool  // library interfaces (package, name) its bodies convert to a repository interface: posted as candidates (methodPostings)
+	memberValues []memberValue       // the functions its bodies write to an interface's method (methodPostings)
+	names        map[[2]any]declName // external (unit row, key) → its name row
+	published    map[[2]any]string   // (unit row, key) → the name the run publishes the declaration under (publish)
+	namesRead    map[string]bool     // the packages whose published names are a lookup of the unit (publishedNames): no rule is looked up by those
+	part         uint32              // part of the body being linked
+	edges        []edge
+	posts        []posting
+	counts       run.Counts
+	callable     map[model.KeyHash]uint32 // callable key → directory row
+	constRows    []constRow               // its constant postings (consts)
+	stubOpen     map[string]bool          // imports typed from a stub of another module version (StubVersion)
+	layouts      *model.LayoutPostings    // the unit's layout rows (layoutPostings)
+	ownNear      map[string]bool          // of stubNear, the packages of the language's own library: a callee is closed with or without a rule (targetRow)
+	stubNear     map[string]bool          // of them, the ones of the required major line: a callee with a rule is closed (AuxVersionAssumed)
+	required     map[string]string        // per import path, the version of its module the unit's module requires, else the one its declarations were read at (rules)
+	unstated     map[string]bool          // of them, the ones the unit's module requires no version of: a rule set is then assumed (rules)
+	deps         map[string]dependency    // per import path of a dependency module, that module (demand)
+	demand       map[demandKey]uint64     // the library callees looked up with no rule, and the call ops that did (demand)
+	demandSites  map[demandSite]bool
+	cat          *catalog.Catalog
+	tiers        map[[2]any]uint8                // external (unit row, key) → its tier
+	lookups      map[model.KeyHash]model.KeyHash // catalogue key looked up → the digest of its rules (zero: a miss)
+	fns          map[[2]uint32]*fn               // (file, decl) → body
+	fileFns      map[uint32][]*fn                // per file, its bodies in declaration order (captures' nested members)
+	nodes        map[model.KeyHash]bool          // dispatch nodes recorded in the output
+	seals        map[model.KeyHash]string        // a closed structural node's sealing package, by node key
+	view         []unitID                        // the units whose declarations its build holds (unitView)
+	rec          *store.UnitRecord               // the unit's publication record (its files, for the aggregate portion)
+	libPkgs      map[string]bool                 // packages a library slice's unit declares (libraryPackage), memoised
+	agg          *aggregateFacts                 // what the aggregate portion reads of the unit's mapped parts
+	labels       []labelFact                     // per row of out.Labels: what the aggregate portion needs of the labelled call
+	tagFacts     []tagFact                       // per row of out.Tags: what the aggregate portion needs of the tag
+	inputs       []inputRead                     // the reads a member rule states come from outside the program
+	opaqueLibs   []opaqueLibrary                 // the opaque calls whose record names a member of a package outside the repository
+	hier         []hierRow                       // its hierarchy postings (hierarchyPostings)
+	uses         map[*model.Body]*bodyUses       // per body asked about: its value uses (usesOf)
+	bases        map[string]classBase            // per class it declares, by its owner-qualified name, its extends base (a super call's lookup starts there)
+	virtual      map[model.KeyHash]virtualNode   // the virtual nodes its calls go through, by node key
+	nominal      map[model.KeyHash]nominalNode   // the nominal nodes its calls go through, by node key
+	fallbacks    map[model.KeyHash]fallbackReq   // the fallback nodes its indirect calls name, by node key
+	narrowed     map[callOp][]NarrowedTarget     // its member calls on parameters whose classes the callers fix (ParamStep)
+	unsurfaced   bool                            // its surface types no untyped member call's receiver (unsurfaced)
 
 	// its lookup indexes, each made at the first ask and read for the rest of the unit (CountLinkLookupRows)
 	creations   map[*fn]map[creationKey]uint32        // per body asked about, its first Closure op of each creation key (creationOps)
@@ -156,17 +158,18 @@ func (l *linker) post(key model.KeyHash, kind uint8, f *fn, op int) {
 
 // linkUnit links unit u (repository row self) against the record of the units it touches (the packages of paths)
 // and returns its link output.
-func linkUnit(ctx context.Context, ru run.Unit, rd store.Reader, u *store.Unit, self uint32,
+func linkUnit(ctx context.Context, ru run.Unit, inp Input, u *store.Unit, self uint32,
 	rec *store.RepoRecord, scan *model.LinkScan, paths []string, cat *catalog.Catalog, narrowed []NarrowedSite, overrides []NominalOverride) ([]byte, error) {
+	rd := inp.Reader
 	phase := ru.Profile().Phase // its top-level passes
 	end := phase("read bodies")
-	fns, parts, release, err := unitBodies(ctx, ru, rd, u)
+	fns, parts, release, err := unitBodies(ctx, ru, inp, u)
 	if err != nil {
 		return nil, err
 	}
 	end()
 	l := &linker{ru: ru, lk: unitLookup(rec, paths), self: self, out: &model.LinkOutputTables{}, rows: map[unitID]uint32{}, names: map[[2]any]declName{},
-		narrowed: narrowedSites(narrowed), counts: run.Counts{}, callable: map[model.KeyHash]uint32{}, fns: map[[2]uint32]*fn{}, stubOpen: map[string]bool{}, stubNear: map[string]bool{}, required: map[string]string{},
+		narrowed: narrowedSites(narrowed), counts: run.Counts{}, callable: map[model.KeyHash]uint32{}, fns: map[[2]uint32]*fn{}, stubOpen: map[string]bool{}, stubNear: map[string]bool{}, ownNear: map[string]bool{}, required: map[string]string{},
 		deps: map[string]dependency{}, demand: map[demandKey]uint64{}, demandSites: map[demandSite]bool{},
 		cat: cat, lookups: map[model.KeyHash]model.KeyHash{}, tiers: map[[2]any]uint8{}, view: unitView(u), rec: &u.Rec,
 		bases: map[string]classBase{}, virtual: map[model.KeyHash]virtualNode{}, nominal: map[model.KeyHash]nominalNode{},
@@ -181,7 +184,9 @@ func linkUnit(ctx context.Context, ru run.Unit, rd store.Reader, u *store.Unit, 
 		}
 		if u.Rec.External.Module[i] != model.NoStr && u.Rec.External.Exact[i] != store.StubExact {
 			l.stubOpen[u.Rec.Strings.At(p)] = true
-			l.stubNear[u.Rec.Strings.At(p)] = u.Rec.External.Exact[i] == store.StubSameMajor
+			near := u.Rec.External.Exact[i] == store.StubSameMajor
+			l.stubNear[u.Rec.Strings.At(p)] = near
+			l.ownNear[u.Rec.Strings.At(p)] = near && strings.HasPrefix(u.Rec.Strings.At(u.Rec.External.Module[i]), catalog.StandardModule+"@")
 		}
 	}
 	var frag *model.UnitFragment
@@ -231,8 +236,9 @@ func linkUnit(ctx context.Context, ru run.Unit, rd store.Reader, u *store.Unit, 
 	l.agg = aggregateFactsOf(fns, parts)
 	end()
 	end = phase("directories")
+	dirs := l.directoryParts(u, scan, fns)
 	for k := range u.Rec.Parts.Addr {
-		dir, err := l.directory(u, scan, fns, uint32(k))
+		dir, err := l.directory(u, scan, dirs, uint32(k))
 		if err != nil {
 			return nil, errors.Join(err, release())
 		}
@@ -401,6 +407,9 @@ func (l *linker) body(f *fn) {
 			s := f.tab.sym(model.SymIx(o.B[i]))
 			if k == model.OpFieldRead {
 				l.member(f, i, s)
+			}
+			if k == model.OpFieldWrite && s.kind == model.SymMethod {
+				l.memberWrite(f, i, s)
 			}
 			ts := l.fieldTargets(s)
 			prov, reason := exact, model.ReasonInvalid

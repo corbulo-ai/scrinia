@@ -69,6 +69,8 @@ func (w *abiWriter) class(c *Class) {
 	w.typ("super", c.Super)
 	w.types("ifaces", c.Ifaces)
 	w.types("permits", c.Permits)
+	w.strs("missing", c.Missing)
+	w.types("missingOf", c.MissingOf)
 	w.str("members[" + strconv.Itoa(len(c.Members)))
 	for _, m := range c.Members {
 		w.member(m)

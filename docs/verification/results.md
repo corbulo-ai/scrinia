@@ -147,6 +147,8 @@ Broken: f.go:17 (m.within) TxBegin
 | Line | Meaning |
 |---|---|
 | `rests on: …` | Something the answer takes to be true. For Safe, these are the assumptions to know. A name that nothing is called by may be a name you have to replace |
+| `rests on: no other module brings a type of its own for store.Driver` | A call goes through this interface. All its implementations in the repository were followed. Another module that imports this one could add its own, and that one was not checked |
+| `rests on: no other module calls store.Open` | The function is exported, and whoever imports its package may call it. All its callers in the repository were followed. Of many such functions three are named, with how many more there are |
 | `taken for granted, the code does not say it: …` | Under Safe if: the facts to verify |
 | `through g at f:7` | The path leads through a call: the function, and where in it the path goes on |
 | `lacks …` | Under Not finished: what is missing |
@@ -165,7 +167,7 @@ With `-json`, the fields are `status`, `way`, `through`, `input` (the `with` lin
 
 ## How far to trust it today
 
-These numbers were taken on 2026-12-27, before the program came into this repository, with a graph that had the table of call roles. They have not been taken again here, where [16 of the rules](running.md#what-needs-the-table-of-call-roles) are not asked.
+These numbers were taken on 2026-12-27, before the program came into this repository, with a graph that had the table of call roles. Rule 89 was a solver rule then; the graph answers it now. They have not been taken again here, where [15 of the rules](running.md#what-needs-the-table-of-call-roles) are not asked.
 
 | | Rules |
 |---|---|

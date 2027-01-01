@@ -43,7 +43,7 @@ func ReadRows(ctx context.Context, lim *capacity.Limits, name, of string, identi
 			k.keepsRows = true
 		}
 	}
-	read, err := readKind(ctx, lim, all, name, of, asker)
+	read, err := readKind(ctx, lim, Reading{}, all, name, of, asker)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -40,6 +40,16 @@ query leading($name: String!, $file: String, $tests: Boolean) {
   } }
 }
 
+# Whatever leads to one of these functions, by their stable keys, and these.
+query leadingToAny($keys: [String!]) {
+  functions(leadsTo: $keys, tests: true) { total complete gaps { ...missing } rows(first: 1000000) { ...named kind } }
+}
+
+# A way by which an entry comes to a function.
+query reached($name: String!, $file: String) {
+  functions(named: $name, in: $file, match: Exact, tests: true) { total complete rows(first: 100000) { ...named reachable { path { id } } } }
+}
+
 # The functions that a function's calls lead to.
 query below($name: String!, $file: String) {
   functions(named: $name, in: $file, match: Exact, tests: true) { total complete gaps { ...missing } rows(first: 100000) {
@@ -67,7 +77,7 @@ query file($file: String!) {
 
 # The operations that a rule names, and the functions of a name.
 query marked($callee: [String!], $match: NameMatch, $effect: [Effect!], $op: [OpKind!]) {
-  ops(callee: $callee, match: $match, effect: $effect, op: $op, tests: true) { total complete gaps { ...missing } rows(first: 1000000) { id place owner { ...named } calleeComplete callee { ...named } } }
+  ops(callee: $callee, match: $match, effect: $effect, op: $op, tests: true) { total complete gaps { ...missing } rows(first: 1000000) { id place owner { ...named } calleeComplete calleeOnlyOtherModules callee { ...named } } }
 }
 
 # What the calls at a place run.
@@ -144,6 +154,14 @@ query typed($name: String!, $file: String) {
   } }
 }
 
+# Where the type is declared, and what has its methods: a type of the application has a place.
+query declared($name: String!) {
+  types(named: $name, match: Exact) { total complete gaps { ...missing } rows(first: 100000) {
+    name place
+    subtypes { total complete gaps { ...missing } rows(first: 100000) { name place } }
+  } }
+}
+
 # All of them at once: the graph finds one only by going through all.
 query objects {
   syncObjects { total complete gaps { ...missing } rows(first: 100000) { id events { ...touching } } }
@@ -156,7 +174,7 @@ query column($name: String!) {
 # Of what may run beside the callees it is only asked whether it is code of the application, which has a place.
 fragment runs on Op { calleeComplete callee { ...named } calleeGaps { ...missing candidates { total rows(first: 100000) { name function { place } } } } }
 
-fragment missing on Gap { kind reason place at read }
+fragment missing on Gap { kind reason place at read onlyOtherModules }
 
 fragment named on Function { name place stableKey }
 

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +23,37 @@ import (
 // "map <kind> <name or place>" one candidate with what is handed over for it. It reads the generation
 // through GraphQL documents alone, by the schema a customer is served.
 const mapCommand = "map"
+
+// mapKindTime is what one question for a kind may take where -kind-time says nothing. On repositories of 13,000 functions
+// the slowest takes half a minute on a busy machine; one that takes four times that is not worth holding back the others.
+const mapKindTime = 2 * time.Minute
+
+// kindTimeFits refuses -kind-time with anything but the map, and a time that is none.
+func kindTimeFits(command string, most time.Duration) error {
+	if _, _, is := listed(command); most != 0 && !is {
+		return errors.New("-kind-time goes with map")
+	}
+	if most < 0 {
+		return fmt.Errorf("-kind-time %s: want more than 0", most)
+	}
+	return nil
+}
+
+// orderNames are the values of -order.
+const orderNames = "reach, reach-ways"
+
+func orderFits(command, order string) error {
+	if order == "" {
+		return nil
+	}
+	if _, _, is := listed(command); !is {
+		return errors.New("-order goes with map")
+	}
+	if !slices.Contains(strings.Split(orderNames, ", "), order) {
+		return fmt.Errorf("-order %q: want %s", order, orderNames)
+	}
+	return nil
+}
 
 // listed is the kind and the candidate that the command names, if it is a map command; "" for none.
 func listed(command string) (kind, candidate string, is bool) {
@@ -38,29 +71,30 @@ func runMap(ctx context.Context, o options, pin *held.Pin, kind, candidate strin
 		program.Tell("-claim and -width:", err)
 		return readcmd.ExitRefused
 	}
-	m, err := readMap(ctx, lim, mapAsker(pin, readcmd.NewRoom(pin.ClaimLeft), time.Now), kind, candidate)
+	how := verification.Reading{ListTime: cmp.Or(o.kindTime, mapKindTime), Order: verification.Ordering(o.order)}
+	if !o.JSON {
+		how.Write = func(text string) error { _, err := fmt.Print(text); return err }
+	}
+	m, err := readMap(ctx, lim, how, mapAsker(pin, readcmd.NewRoom(pin.ClaimLeft), time.Now), kind, candidate)
 	if err != nil {
 		program.Tell("map:", err)
 		return readcmd.ExitFault
 	}
 	fmt.Fprint(os.Stderr, refusedOfKinds(m))
 	if o.JSON {
-		err = json.NewEncoder(os.Stdout).Encode(m)
-	} else {
-		_, err = fmt.Print(m.Text())
-	}
-	if err != nil {
-		program.Tell("map: writing it:", err)
-		return readcmd.ExitFault
+		if err := json.NewEncoder(os.Stdout).Encode(m); err != nil {
+			program.Tell("map: writing it:", err)
+			return readcmd.ExitFault
+		}
 	}
 	return readcmd.ExitAnswered
 }
 
-func readMap(ctx context.Context, lim *capacity.Limits, of func(part string) (verification.Ask, error), kind, candidate string) (*verification.KindMap, error) {
+func readMap(ctx context.Context, lim *capacity.Limits, how verification.Reading, of func(part string) (verification.Ask, error), kind, candidate string) (*verification.KindMap, error) {
 	if kind == "" {
-		return verification.ReadKinds(ctx, lim, of)
+		return verification.ReadKinds(ctx, lim, how, of)
 	}
-	return verification.ReadKind(ctx, lim, kind, candidate, of)
+	return verification.ReadKind(ctx, lim, how, kind, candidate, of)
 }
 
 // refusedOfKinds says, an event for each kind of the map, how many facts the graph refused in its answers that the kind did
@@ -94,6 +128,16 @@ func mapAsker(pin *held.Pin, r *readcmd.Room, now func() time.Time) func(kind st
 // of. The time of each document is an event: which list of which row a slow map waits for.
 func asker(work string, pin *held.Pin, r *readcmd.Room, now func() time.Time) func(part string) (verification.Ask, error) {
 	return askerWith(work, r, now, func(kept gql.HeldAnswers) (gql.Config, error) { return readcmd.Asked(pin, "", kept) })
+}
+
+// asker is the Ask of what the command names. The program's own documents are asked of every repository, so one about a language that this
+// one does not have has no rows. A document that was typed is refused it, since it is a slip of whoever wrote it.
+func (o options) asker(work string, pin *held.Pin) func(part string) (verification.Ask, error) {
+	return askerWith(work, readcmd.NewRoom(pin.ClaimLeft), time.Now, func(kept gql.HeldAnswers) (gql.Config, error) {
+		cfg, err := readcmd.Asked(pin, "", kept)
+		cfg.RefuseAbsent = o.typed
+		return cfg, err
+	})
 }
 
 // askerWith is the same with what each Ask is answered with.

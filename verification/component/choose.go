@@ -133,6 +133,7 @@ func (g *group) guarded(ctx context.Context, r *reader, core map[*fun]bool) (map
 	}
 	calls := map[*fun][]call{}
 	out := map[*fun]bool{}
+	taken := map[*fun][]string{} // to be called by no other module
 	next := slices.Collect(maps.Keys(core))
 	for len(next) > 0 {
 		if err := g.readCallers(ctx, r, namesOfFuns(next)); err != nil {
@@ -143,7 +144,9 @@ func (g *group) guarded(ctx context.Context, r *reader, core map[*fun]bool) (map
 			of := g.callersOf(f)
 			out[f] = true
 			for _, c := range of {
-				if !c.Callers.Complete || !c.Callers.whole() || len(c.Entry) > 0 {
+				known, here := c.known()
+				taken[f] = append(taken[f], here...)
+				if !known || len(c.Entry) > 0 {
 					out[f] = false
 					break
 				}
@@ -181,6 +184,11 @@ func (g *group) guarded(ctx context.Context, r *reader, core map[*fun]bool) (map
 			if is && slices.ContainsFunc(calls[f], func(c call) bool { return !c.held && !out[c.by] }) {
 				out[f], changed = false, true
 			}
+		}
+	}
+	for f, is := range out {
+		if is {
+			g.here = append(g.here, taken[f]...)
 		}
 	}
 	// Those above one that is not guarded are of no use, but for another.

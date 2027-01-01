@@ -103,7 +103,9 @@ type qFile struct {
 	// StartsAsOne has no node state the starts that reach it (desc.go).
 	StartsAsOne bool `json:"startsAsOne"`
 	// Kept names the lane whose facts the held graph keeps for later questions (desc.go KeptLane).
-	Kept       string                     `json:"kept"`
+	Kept string `json:"kept"`
+	// Last names the lanes followed after all others, for a bounded work (desc.go Last).
+	Last       []string                   `json:"last"`
 	Extends    string                     `json:"extends"`
 	Lanes      []string                   `json:"lanes"`
 	Defs       map[string]json.RawMessage `json:"defs"`
@@ -131,10 +133,16 @@ type qFile struct {
 	// Assume are the assumptions a path question's verdict may rest on (query.Assumption): each stated on the verdict
 	// with the breaks it was taken at.
 	Assume []string `json:"assume"`
+	// IfReturns: an unresolved verdict also says what it is if the calls on its paths return (query.Verdict IfReturns)
+	IfReturns bool `json:"ifReturns"`
+	// Here: the starts grouped by verdict (trajectories verdict) have those decided for this repository alone in groups of their own (query.HereGroup)
+	Here bool `json:"here"`
 	// StartArgument starts the query at argument n of each start, a call, instead of the call (desc.go).
 	StartArgument *int `json:"startArgument"`
 	// StartOperand starts the query at the value each start, an operation, uses at operand slot n (desc.go).
 	StartOperand *int `json:"startOperand"`
+	// StartFailing starts the query at the value that decides whether each start, an operation, fails (desc.go).
+	StartFailing bool `json:"startFailing"`
 	// StartSubject starts the query at the object each start, an operation, acts on (desc.go).
 	StartSubject bool `json:"startSubject"`
 	// StartEntry starts the query at the entry of each start, a callable: its entry block's start (desc.go).
@@ -272,9 +280,11 @@ type qEnd struct {
 	// UnlessBuilt: see EndRule.UnlessBuilt
 	UnlessBuilt bool `json:"unlessBuilt"`
 	// MemberZero: see EndRule.MemberZero
-	MemberZero bool     `json:"memberZero"`
-	InLanes    []string `json:"inLanes"`
-	Context    string   `json:"context"`
+	MemberZero bool `json:"memberZero"`
+	// Reference: see EndRule.Reference
+	Reference bool     `json:"reference"`
+	InLanes   []string `json:"inLanes"`
+	Context   string   `json:"context"`
 }
 
 type qBreak struct {

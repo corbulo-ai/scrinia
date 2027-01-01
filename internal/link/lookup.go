@@ -24,6 +24,37 @@ type lookup struct {
 	// repository-wide units); a lookup in a package outside them is recorded in outside.
 	touches map[string]bool
 	outside map[string]bool
+	// exported is where the exports of a symbol asked for begin (export): a unit names the same symbol many times
+	exported map[symName]int
+}
+
+// symName is what an export is found by.
+type symName struct{ pkg, recv, name string }
+
+// export is the first row of the exports named s, or the row they would be at.
+func (lk *lookup) export(s symName) int {
+	if i, ok := lk.exported[s]; ok {
+		return i
+	}
+	e := &lk.r.Exports
+	i := sort.Search(len(e.Key), func(i int) bool { return lk.exportCmp(i, s) >= 0 })
+	if lk.exported == nil {
+		lk.exported = map[symName]int{}
+	}
+	lk.exported[s] = i
+	return i
+}
+
+// exportCmp orders export row i against s: by package, receiver, then name.
+func (lk *lookup) exportCmp(i int, s symName) int {
+	e := &lk.r.Exports
+	if c := strings.Compare(lk.str(e.Path[i]), s.pkg); c != 0 {
+		return c
+	}
+	if c := strings.Compare(lk.str(e.Recv[i]), s.recv); c != 0 {
+		return c
+	}
+	return strings.Compare(lk.str(e.Name[i]), s.name)
 }
 
 // unitLookup is a link unit's lookup: restricted to its touch paths (touchedOf's).
@@ -165,21 +196,10 @@ func (lk *lookup) resolve(b *repoBuilder, s sym) []target {
 		return []target{t}
 	}
 	e := &lk.r.Exports
-	cmp := func(i int) int {
-		for _, p := range [][2]string{{lk.str(e.Path[i]), s.pkg}, {lk.str(e.Recv[i]), s.recv}, {lk.str(e.Name[i]), s.name}} {
-			if p[0] != p[1] {
-				if p[0] < p[1] {
-					return -1
-				}
-				return 1
-			}
-		}
-		return 0
-	}
-	n := len(e.Key)
-	i := sort.Search(n, func(i int) bool { return cmp(i) >= 0 })
+	n, at := len(e.Key), symName{s.pkg, s.recv, s.name}
+	i := lk.export(at)
 	var out []target
-	for ; i < n && cmp(i) == 0; i++ {
+	for ; i < n && lk.exportCmp(i, at) == 0; i++ {
 		closure := e.Kind[i] == model.DeclCallable && model.CallableKind(e.Sub[i]) == model.CallableClosure
 		if (s.name == "" || closure || s.flags&model.SymOverload != 0) && e.Ord[i] != s.ord {
 			continue // a closure (named by its binding or not: two of one maker may share a name), or one overload of the name: the declaration of that ordinal

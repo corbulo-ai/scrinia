@@ -53,12 +53,23 @@ type Operand struct {
 }
 
 // NewOperand reads s as a set operation's input. s is not changed after (AnswerHash orders it first).
-func NewOperand(s *Section) (*Operand, error) {
+func NewOperand(s *Section) (*Operand, error) { return operandOf(s, AnswerHash) }
+
+// NewOperandNamed is NewOperand of an answer that its query names (RunName): the whole answer of a written query, or of a set
+// operation on answers so named, whose query's hash names its inputs. It is not encoded to be named.
+func NewOperandNamed(s *Section) (*Operand, error) {
+	return operandOf(s, func(s *Section) (string, error) {
+		Order(s)
+		return RunName(s.Query)
+	})
+}
+
+func operandOf(s *Section, name func(*Section) (string, error)) (*Operand, error) {
 	s, err := Materialized(s) // a set operation reads the answer's groups with their members
 	if err != nil {
 		return nil, err
 	}
-	h, err := AnswerHash(s)
+	h, err := name(s)
 	if err != nil {
 		return nil, err
 	}

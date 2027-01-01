@@ -50,7 +50,7 @@ func (e *Engine) valuesOf(ctx context.Context, h string) ([]string, error) {
 	for i := range s.Nodes {
 		n := &s.Nodes[i]
 		if n.Handle == h {
-			call = attr(n, "op") == "Call"
+			call = slices.Contains(callOps, attr(n, "op")) // one into code that is not held too
 		} else if attr(n, "op") == "Extract" {
 			from[n.Handle] = true
 		}

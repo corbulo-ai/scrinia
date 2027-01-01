@@ -33,7 +33,7 @@ type Engine struct {
 	Machine string        // the program that runs it
 	Jar     string        // the file it is in
 	Dir     string        // where each question has a directory of its own while it is asked
-	Time    time.Duration // the most one question may take
+	Time    time.Duration // the most processor time one question may take; by the clock it may take a multiple of it (clocks)
 	Memory  int64         // the most memory the process may take, in bytes
 }
 
@@ -63,20 +63,24 @@ func (e Engine) Ask(ctx context.Context, q *component.Question) (answers *compon
 			return nil, fmt.Errorf("writing the question: %w", err)
 		}
 	}
-	bounded, cancel := context.WithTimeout(ctx, e.Time)
-	defer cancel()
-	cmd := exec.CommandContext(bounded, e.Machine, "-Xmx"+strconv.FormatInt((e.Memory-beside)/mega, 10)+"m", "-XX:+UseSerialGC", "-Djava.io.tmpdir="+dir,
-		"-cp", e.Jar, "tlc2.TLC", "-metadir", filepath.Join(dir, "states"), "-config", "locks.cfg")
-	cmd.Args = append(append(cmd.Args, strings.Fields(options)...), "locks.tla")
-	cmd.Dir = dir
 	var said, complaint bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &said, &complaint
-	ended := cmd.Run()
+	runs := 0
+	tooLate, ended := e.run(ctx, func(run context.Context) *exec.Cmd {
+		runs++ // each keeps its states in a directory of its own
+		cmd := exec.CommandContext(run, e.Machine, "-Xmx"+strconv.FormatInt((e.Memory-beside)/mega, 10)+"m", "-XX:+UseSerialGC", "-Djava.io.tmpdir="+dir,
+			"-cp", e.Jar, "tlc2.TLC", "-metadir", filepath.Join(dir, "states"+strconv.Itoa(runs)), "-config", "locks.cfg")
+		cmd.Args = append(append(cmd.Args, strings.Fields(options)...), "locks.tla")
+		cmd.Dir = dir
+		said.Reset()
+		complaint.Reset()
+		cmd.Stdout, cmd.Stderr = &said, &complaint
+		return cmd
+	})
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	late := bounded.Err() != nil
-	answers, err = readAnswers(said.String(), q, late, "no answer in "+e.Time.String())
+	late := tooLate != ""
+	answers, err = readAnswers(said.String(), q, late, tooLate)
 	if err != nil {
 		return nil, fmt.Errorf("TLC: %w", errors.Join(err, ended, errorOf(complaint.String())))
 	}

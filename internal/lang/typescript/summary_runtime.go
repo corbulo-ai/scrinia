@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/corbulo-ai/scrinia/internal/capacity"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 	"github.com/corbulo-ai/scrinia/internal/model"
 	"github.com/corbulo-ai/scrinia/internal/run"
@@ -28,6 +29,9 @@ type runtimeWorld struct {
 	slots map[codeKey]map[int]model.LocalIx // each translated callable's slots, by binding
 	pairs map[string][]string               // a declaration file an import's type view reached → the run-time files of the same imports
 	lib   map[string]bool                   // the packages (by root) some import reaches run-time code of
+	reads *fileReads                        // the files parsed and bound, for every configuration
+	// exports are the names the entries export a declaration under (declaredAs)
+	exports map[[2]string][]exportAt
 }
 
 // codeKey names one translated callable: its configuration, module and declaration.
@@ -37,17 +41,17 @@ type codeKey struct {
 	decl int
 }
 
-// newRuntimeWorld starts the run-time reading over plan p.
-func newRuntimeWorld(ctx context.Context, p *plan, z *summarizer) *runtimeWorld {
+// newRuntimeWorld starts the run-time reading over plan p; each summary gives it its context.
+func newRuntimeWorld(p *plan, z *summarizer) *runtimeWorld {
 	rp := &plan{lang: p.lang, byPath: map[string]int{}, m: p.m, configs: p.configs, resolvers: p.resolvers, unitOf: map[[2]int]int{},
 		owner: map[int]int{}, ambient: p.ambient, std: p.std, src: p.src, census: math.MaxInt, needs: newLibNeeds(false),
 		libPkg: map[int]*libPackage{}, libWipes: map[int][]span{}, libHash: map[int][32]byte{}}
 	for range p.configs {
 		rp.members, rp.res = append(rp.members, map[int]how{}), append(rp.res, map[int][]outcome{})
 	}
-	w := &runtimeWorld{ctx: ctx, p: p, rp: rp, z: z, scs: map[int]*surfaces{}, fail: map[string]model.Reason{}, code: map[codeKey]*lang.SummaryCode{},
+	w := &runtimeWorld{p: p, rp: rp, z: z, scs: map[int]*surfaces{}, fail: map[string]model.Reason{}, code: map[codeKey]*lang.SummaryCode{},
 		slots: map[codeKey]map[int]model.LocalIx{},
-		pairs: map[string][]string{}, lib: map[string]bool{}}
+		pairs: map[string][]string{}, lib: map[string]bool{}, reads: &fileReads{by: map[string]*fileRead{}}}
 	set := map[string]map[string]bool{}
 	for ci := range p.configs {
 		for f, outs := range p.res[ci] {
@@ -73,6 +77,7 @@ func newRuntimeWorld(ctx context.Context, p *plan, z *summarizer) *runtimeWorld 
 	for t, rs := range set {
 		w.pairs[t] = sortedKeys(rs)
 	}
+	w.exports = w.declaredAs()
 	return w
 }
 
@@ -124,19 +129,23 @@ func (w *runtimeWorld) load(ci int, path string) (*mod, model.Reason) {
 	if d == DialectDeclaration {
 		return refuse(model.ReasonDeclarationWithoutBody)
 	}
-	data, err := lib.read(path)
-	if err != nil {
+	r, err := w.reads.read(w.ctx, w.rp.lang, path, lib.opener(path))
+	var pe *capacity.PanicError
+	switch {
+	case err != nil:
+		return nil, model.ReasonParseRecovery // cancelled: the summary ends with the run
+	case errors.As(r.err, &pe):
+		panic(pe.Value) // as if it were read here: the callable alone is open, and each other that needs the file
+	case r.gone:
 		return refuse(model.ReasonMissingDependency)
+	case r.err != nil:
+		return refuse(model.ReasonParseRecovery)
 	}
 	rp := w.rp
 	f, ok := rp.byPath[path]
 	if !ok {
-		h, err := rp.lang.readHeader(w.ctx, d, data)
-		if err != nil {
-			return refuse(model.ReasonParseRecovery)
-		}
 		f = len(rp.files)
-		rp.files, rp.headers, rp.failed = append(rp.files, lib.file(path, data)), append(rp.headers, h), append(rp.failed, "")
+		rp.files, rp.headers, rp.failed = append(rp.files, lib.file(path, r.data)), append(rp.headers, r.h), append(rp.failed, "")
 		rp.byPath[path] = f
 	}
 	h := rp.headers[f]
@@ -147,10 +156,7 @@ func (w *runtimeWorld) load(ci int, path string) (*mod, model.Reason) {
 		}
 		rp.res[ci][f], rp.members[ci][f], rp.owner[f] = outs, howImport, ci
 	}
-	m, err := rp.lang.analyze(w.ctx, path, f, h, rp.m.formatOf(path), data, rp.res[ci][f])
-	if err != nil {
-		return refuse(model.ReasonParseRecovery)
-	}
+	m := boundModule(path, f, h, rp.m.formatOf(path), r.s, r.b, rp.res[ci][f], false)
 	sc.mods[path] = m
 	return m, model.ReasonInvalid
 }

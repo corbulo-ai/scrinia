@@ -87,11 +87,12 @@ var means = map[string]string{
 	"async":              "null without a body, says the schema: one with steps has a body",
 	"ops.noReturn":       "null where the call returns, or where noReturnOpen says why that is not known, says the schema; without both, a way on is there beside the failure",
 	"callbacksOpen":      "null where all are known, says the schema; it is asked for the rules of a document, and there it is a gap (TestProveModels_rules): in a check of a state the function that is called says itself where it runs what it was given",
+	"onlyOtherModules":   "null where more may be missing than what a module that imports this one adds, says the schema: the gap then counts as it stands",
 	"ops.runsAs":         "null for a call that sends no message, or where runsAsOpen says why that is not known, says the schema",
 	"reached":            "what starts the function is open only where this is false",
 	"testOnly":           "a row is left out only where this is true",
 	// Asked for the rules of a document alone.
-	"transitiveCallers.rows.kind": "one that is not known counts as a method that a library may run (TestOfObject)",
+	"leadingToAny.functions.rows.kind": "one that is not known counts as a method that a library may run (TestOfObject)",
 	// What the model then says by leaving a value out.
 	"ops.arguments":                 "a call that is not followed is named with what it is passed, and nothing rests on that: a sink says itself that its value is not known",
 	"ops.arguments.op":              "as for ops.arguments",
@@ -112,13 +113,13 @@ var means = map[string]string{
 	"inside.owner.ops.rows.local":          "as for inside.owner.ops.complete",
 	"inside.owner.ops.rows.captures.local": "as for inside.owner.ops.complete",
 	// What was open before.
-	"entries.complete":      "who else calls the function was said before, where the call that registers it is not followed",
-	"field.fields.complete": "of a field that is not found nobody is known who writes it: others may change it, as it said before",
-	"field.readOnly":        "it is then not known that nothing changes the field after its object is made: whatever changes a field may change it, as every other one",
-	"leading.functions.rows.transitiveCallers.rows.stableKey": "then not all that lead to the function are known, and that counts only for a call below which not all is known either",
-	"languageProfile.failure":                                 "whether a failure undoes what was written is said where a function of the chain goes on after one: else nobody sees what was undone",
-	"languageProfile.operatorRunsCode":                        "asked only for the entry that says no: without one an operator may run code, as with the others",
-	"languageProfile.typeExcludesNothing":                     "asked only for the entry that says always: without one a value may be nothing, as with the others",
+	"entries.complete":                      "who else calls the function was said before, where the call that registers it is not followed",
+	"field.fields.complete":                 "of a field that is not found nobody is known who writes it: others may change it, as it said before",
+	"field.readOnly":                        "it is then not known that nothing changes the field after its object is made: whatever changes a field may change it, as every other one",
+	"leadingToAny.functions.rows.stableKey": "then not all that lead to the function are known, and that counts only for a call below which not all is known either",
+	"languageProfile.failure":               "whether a failure undoes what was written is said where a function of the chain goes on after one: else nobody sees what was undone",
+	"languageProfile.operatorRunsCode":      "asked only for the entry that says no: without one an operator may run code, as with the others",
+	"languageProfile.typeExcludesNothing":   "asked only for the entry that says always: without one a value may be nothing, as with the others",
 }
 
 var why = regexp.MustCompile(`(?i)^why .* not known`)

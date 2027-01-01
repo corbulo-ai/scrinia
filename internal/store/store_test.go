@@ -284,6 +284,23 @@ var recordedLayout = map[int]string{
 	204: "960b0d65b140ce48729aca7171a83718b0c27b0ec8b18103033569ef9b2d0a81", // 203 with the constructor and the parameter an argument is written for (model.CallArgs.Base and Param), and with what a library function writes (LibrarySummaryStores, LibrarySummaryConditions.Store); model 265
 	205: "5fc2f07e9f52594a560020c9cf825eb31cb0ffe4a7ec24f3b1e94b2f75e5f6e2", // 204 with the programs that run each command of a package script or a make target, and the lines between them (CommandRuns, CommandRunPlaces); model 266
 	206: "b7cbc715f75ddb969665859985c64f6271bdc073b2b1abb07d031d0fde4439a0", // 205 with the effect roles EffectSyncOption to EffectNoSyncOption; model 267
+	207: "c51d2a7829255f3a54400f65a1f5ebd58fe054b3e19084550047dbb60441f7a5", // 206 with AcrossWiring.PathParts and the effect role EffectDocuments; model 269
+	208: "1a9d149b24c3abd403d4687427182d427e93d49ef16e35867e3448bc14cc4641", // 207 with the use scopes of model 270
+	209: "9c01f1131bec200e452dc125b3bdfa196c7802659f3ad62c67baddc72af3bbad", // 208 with the effect role EffectCommandLine; model 271
+	210: "9ee5903c9a5fa730f7e5c1fe8fd2bd25f66fe72cde877589a70ba0fdb0f5fdf4", // 209 with the base kind Prepends and the hierarchy row Before; model 275
+	211: "fe73f72115d70032f6f55b171e67a623d308696b766b39a2785aea17c98d6de4", // 210 with the front columns of model 277
+	212: "761f09e91ae6badbb847cb1bca2e989425442fd43d73a6a977c0d44661da5465", // 211 with the effect roles EffectCode and EffectModule; model 288
+	213: "058a44fd431623b18c72dba9e42bbd947ab7305a2f9749507ecf4128d3120958", // 212 with the effect role EffectQueryPart; model 294
+	214: "50f79d6c1a84e109d6229508eff7a7cb628fa22518ba04dbebf68ef10d4e2234", // 213 with the library flag LibFieldBoth; model 299
+	216: "04ecfd1785eabe83d55994fa76336891ad154248f13156fb5d1b7bf5b836a196", // 213 with ProfileRows.VariableAddress; model 306; 214 and 215 are other branches'
+	219: "87bb63857094ae5deec3e8bf9b280964b9bd7e91e64936c7aa10be25021ff7c1", // 216 with Body.InterfaceTurns; model 309; 217 and 218 are other branches'
+	220: "16a4f4a10c7c583c4dfb19210dec21cab2f6f375b6a1fd14293ece7e56d56ed9", // 219 with Body.Prints and ReasonPrintedValue; model 318
+	223: "48b1355df6ce1f492a6bf66d7a403b732dff316e58538d7f8e1333b7ed282659", // 220 with ProfileRows.Subtypes; model 321; 221 and 222 are other branches'
+	224: "462886c64e16ea8627dac1c5f100676b3b151e71548d9dbf1bac700ef1ad51ae", // 219 with SchemaConstraints.Condition and Line, the persist record's ConsCondition, ConsPath and ConsLine; model 314
+	237: "d952eaeeb11ada71a71efa7ec17b4de9bb77def884c8ec3b77f7aefc728e1e14", // 224 with Profile.Subtypes (223 on its branch); model 327
+	244: "7d9a5aa9f1ac496d8e17c82e84ee184e3a8ec2eff64e99b8ba2dc4cd489011a2", // 237 with the declaration flags LibraryCalls, LanguageCalls and UnimportedExport; model 345; 238 to 243 are other branches'
+	246: "06ee55cd648edfb475055eec214007146b40f12b3a179db1b378898564df57a6", // 237 with 16 bits for an access's flags (AccFlags)
+	248: "903d1833d715a3839977d125bf42113ed37ba28f6fca76b47c0cd5a0511bd445", // 246 with the three declaration flags of TypeScript's 244; 245 and 247 are other branches'
 }
 
 func TestCorruptionIsATypedError(t *testing.T) {

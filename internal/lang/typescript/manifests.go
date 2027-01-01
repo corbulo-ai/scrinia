@@ -19,6 +19,7 @@ import (
 // resolutions read).
 type manifests struct {
 	pkgs       map[string]*pkgJSON          // by package.json path
+	schemas    []string                     // the files that a client of a database is written from (generated_client.go)
 	raw        map[string]*rawConfig        // tsconfig and jsconfig files by path
 	configs    map[string]*config           // the same, resolved over their extends chains
 	workspaces []*workspace                 // in root order
@@ -97,6 +98,11 @@ func readManifests(ctx context.Context, files []lang.File, src lang.Source) (*ma
 				return nil, err
 			}
 			m.settings = append(append(m.settings, readNpmrc(f.Path, b)...), readRegistries(f.Path, b)...)
+		case isSchema(base):
+			if _, err := read(); err != nil {
+				return nil, err
+			}
+			m.schemas = append(m.schemas, f.Path)
 		case base == npm.YarnrcName:
 			if _, err := read(); err != nil {
 				return nil, err

@@ -61,3 +61,35 @@ func TestClassify(t *testing.T) {
 		require.Equal(t, want, c.Class, p)
 	}
 }
+
+// TestClassify_loadedCode: a file of app/ or lib/ with a test's name and no test in it is source; with a test it is one, and
+// so is any file with such a name elsewhere.
+func TestClassify_loadedCode(t *testing.T) {
+	var l *Language
+	endpoint := "module Hooks\n  class TriggerTest < Grape::API\n    post ':id/test' do\n    end\n  end\nend\n"
+	for _, c := range []struct {
+		path, content string
+		want          model.CodeClass
+	}{
+		{"lib/api/hooks/trigger_test.rb", endpoint, model.CodeClassSource},
+		{"app/services/run_test.rb", "class RunTest\n  def call = 1\nend\n", model.CodeClassSource},
+		{"lib/test_plan.rb", "class TestPlan\nend\n", model.CodeClassSource},
+		{"lib/reports/test_suite.rb", "class TestSuite\n  def add(x) = @all << TestCase.new(x)\nend\n", model.CodeClassSource},
+		{"lib/a_test.rb", "class ATest < Minitest::Test\n  def test_a = 1\nend\n", model.CodeClassTest},
+		{"lib/a_spec.rb", "RSpec.describe A do\nend\n", model.CodeClassTest},
+		{"lib/b_spec.rb", "require 'spec_helper'\ndescribe B do\nend\n", model.CodeClassTest},
+		{"app/models/user_test.rb", "class UserTest < ActiveSupport::TestCase\n  test 'name' do\n  end\nend\n", model.CodeClassTest},
+		{"trigger_test.rb", endpoint, model.CodeClassTest},
+		{"engines/shop/spec/lib/trigger_test.rb", endpoint, model.CodeClassTest},
+		{"app/services/integrations/test/group_service.rb", "module Integrations\n  module Test\n    class GroupService\n      def execute = 1\n    end\n  end\nend\n", model.CodeClassSource},
+		{"lib/gitlab/ci/parsers/test/junit.rb", "class Junit\n  def parse!(xml) = xml\nend\n", model.CodeClassSource},
+		{"gems/shop/lib/shop/test/run.rb", "class Run\nend\n", model.CodeClassSource},
+		{"gems/shop/test/lib/run.rb", "class Run\nend\n", model.CodeClassTest},
+		{"test/dummy/app/models/user.rb", "class User\nend\n", model.CodeClassTest},
+		{"lib/shop/test/run_test.rb", "class RunTest < Minitest::Test\n  def test_a = 1\nend\n", model.CodeClassTest},
+	} {
+		got, err := l.Classify(c.path, []byte(c.content))
+		require.NoError(t, err)
+		require.Equal(t, c.want, got.Class, c.path)
+	}
+}

@@ -133,8 +133,8 @@ func (x *bx) macro(n treesitter.Node, want *rt) model.ValIx {
 
 // tokenTree is a macro invocation's token tree.
 func (x *bx) tokenTree(n treesitter.Node) (treesitter.Node, bool) {
-	for i := range n.NamedChildCount() {
-		if c, ok := n.NamedChild(i); ok && x.w.kind(c) == "token_tree" {
+	for _, c := range n.NamedChildren() {
+		if x.w.kind(c) == "token_tree" {
 			return c, true
 		}
 	}
@@ -165,36 +165,31 @@ func (x *bx) unexpandedMacro(n, tt treesitter.Node) model.ValIx {
 // namedCalls visits each call by name in token tree tt, at any depth: an identifier, with the `ident ::` segments
 // before it, followed by a parenthesised token tree (the path's segments; the identifier's node).
 func (x *bx) namedCalls(tt treesitter.Node, visit func(at treesitter.Node, segs []string)) {
-	n := tt.ChildCount()
-	for i := range n {
-		c, ok := tt.Child(i)
-		if !ok {
-			continue
-		}
+	children := tt.Children()
+	for i, c := range children {
 		if x.w.kind(c) == "token_tree" {
 			x.namedCalls(c, visit)
 			continue
 		}
-		if x.w.kind(c) != "identifier" || i+1 >= n {
+		if x.w.kind(c) != "identifier" || i+1 >= len(children) {
 			continue
 		}
-		next, ok := tt.Child(i + 1)
-		if !ok || x.w.kind(next) != "token_tree" || !strings.HasPrefix(x.w.text(next), "(") {
+		next := children[i+1]
+		if x.w.kind(next) != "token_tree" || !strings.HasPrefix(x.w.text(next), "(") {
 			continue
 		}
 		segs := []string{x.w.text(c)}
 		first := i
 		for j := i - 2; j >= 0; j -= 2 {
-			sep, okS := tt.Child(j + 1)
-			prev, okP := tt.Child(j)
-			if !okS || !okP || x.w.text(sep) != "::" || x.w.kind(prev) != "identifier" {
+			sep, prev := children[j+1], children[j]
+			if x.w.text(sep) != "::" || x.w.kind(prev) != "identifier" {
 				break
 			}
 			segs = append([]string{x.w.text(prev)}, segs...)
 			first = j
 		}
 		if first > 0 {
-			if p, ok := tt.Child(first - 1); ok && (x.w.text(p) == "." || x.w.text(p) == "::") {
+			if p := x.w.text(children[first-1]); p == "." || p == "::" {
 				continue // a method call (x.name(…)) or a path this walk did not read whole
 			}
 		}
@@ -302,8 +297,8 @@ func (x *bx) macroArgs(s, e int) ([]treesitter.Node, bool) {
 		return nil, false
 	}
 	var out []treesitter.Node
-	for i := range as.NamedChildCount() {
-		if c, ok := as.NamedChild(i); ok && x.w.kind(c) != "line_comment" && x.w.kind(c) != "block_comment" {
+	for _, c := range as.NamedChildren() {
+		if x.w.kind(c) != "line_comment" && x.w.kind(c) != "block_comment" {
 			out = append(out, c)
 		}
 	}

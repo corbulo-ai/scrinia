@@ -1,6 +1,7 @@
 package memgraph
 
 import (
+	"github.com/corbulo-ai/scrinia/internal/catalog/imports"
 	"github.com/corbulo-ai/scrinia/internal/cellbind"
 	"github.com/corbulo-ai/scrinia/internal/graphaccess"
 	"github.com/corbulo-ai/scrinia/internal/model"
@@ -12,10 +13,17 @@ import (
 // the value goes on through them. Written into any other object, the value escapes, for the reason the object leaves
 // the function by; a read of such a property elsewhere is Open (valueExpr: no declaration to read).
 
+// typeScript is the language whose library and syntax call methods by the names of imports.LanguageCalls.
+var typeScript = []string{"TypeScript/JavaScript"}
+
 // propertyWrite handles field write op i of f when it writes a property of no declaration: what it stores escapes
 // unless every object it is written into is one f makes and keeps.
 func (vf *valueFlow) propertyWrite(f *fnInfo, i uint32) {
 	gr := vf.gr
+	name, named := gr.memberName(f.value(i))
+	if named && imports.LanguageCalls(name) && gr.ownIn(f.fileNode, typeScript) {
+		vf.into(vf.operand(f, i, 2), vf.escTo(model.ReasonOutsideCode)) // the language calls it, of any object: JSON.stringify({toJSON: f})
+	}
 	decl := false
 	gr.Fwd.Edges(f.value(i), graphaccess.FamLink, func(k uint32) {
 		decl = decl || gr.Fwd.Kind[k] == model.EdgeVFieldWrite && gr.Kinds[gr.Fwd.To[k]] == KindDecl
@@ -24,7 +32,7 @@ func (vf *valueFlow) propertyWrite(f *fnInfo, i uint32) {
 		return
 	}
 	why := model.ReasonInvalid
-	if _, named := gr.memberName(f.value(i)); !named {
+	if !named {
 		why = model.ReasonNotBuilt // a property of no name (a computed key): no read names it
 	}
 	if why == model.ReasonInvalid {
@@ -78,6 +86,17 @@ func (vf *valueFlow) keptWhy(f *fnInfo, m uint32) model.Reason {
 	return held[m]
 }
 
+// looksAt reports whether the function that call op of f names only looks at what it is given in operand slot, and
+// gives nothing of it back (imports.LookedAt, GivesNothingBack).
+func looksAt(f *fnInfo, op, slot uint32) bool {
+	if slot == model.OperandSelf || slot < firstArgument {
+		return false
+	}
+	pkg, name := outsideCallee(f, op)
+	all, first := imports.LookedAt(pkg, name)
+	return imports.GivesNothingBack(pkg) && (all || first && slot == firstArgument)
+}
+
 // heldBeyond is, per object f makes that leaves it, why (keptWhy).
 func (vf *valueFlow) heldBeyond(f *fnInfo) map[uint32]model.Reason {
 	gr := vf.gr
@@ -97,6 +116,8 @@ func (vf *valueFlow) heldBeyond(f *fnInfo) map[uint32]model.Reason {
 			// the object whose property is read or written
 		case (kd == model.OpCall || kd == model.OpOpaqueCall) && operand <= 1:
 			// the callee value, or the object a method is called on
+		case kd == model.OpCall && looksAt(f, uint32(op), operand):
+			// given to a function that only looks at it (JSON.stringify({ … })): it stays in f
 		case (kd == model.OpCall || kd == model.OpOpaqueCall) && operand != model.OperandSelf:
 			v := f.value(uint32(op))
 			why := model.ReasonNoPointsTo

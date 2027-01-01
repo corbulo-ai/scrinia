@@ -31,6 +31,12 @@ func pinned(t *testing.T, files map[string]string) *held.Pin {
 // pinnedUnder is pinned with the checkout read under sc (nil: no scope).
 func pinnedUnder(t *testing.T, files map[string]string, sc *scope.Scope) *held.Pin {
 	t.Helper()
+	return pinnedWith(t, files, func(c *indexer.Config) { c.Scope = sc })
+}
+
+// heldWith indexes files, with the index run configured by set, and makes the holder of its graphs, which holds them with layers.
+func heldWith(t *testing.T, files map[string]string, set func(*indexer.Config), layers []held.Layer) (*held.Holder, *held.Store) {
+	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
 	co := filepath.Join(root, "checkout")
@@ -40,15 +46,24 @@ func pinnedUnder(t *testing.T, files map[string]string, sc *scope.Scope) *held.P
 	}
 	cfg := indexer.Config{Checkout: co, Out: filepath.Join(root, "out"), Cache: filepath.Join(root, "cache"),
 		Scratch: filepath.Join(root, "scratch"), Store: filepath.Join(root, "store"), Project: "p", Repository: "r",
-		Commit: "c1", Claim: 1 << 28, Width: 2, CacheBound: 1 << 40, ScratchBound: 1 << 30, Retain: 1, Now: fixedNow, Scope: sc}
+		Commit: "c1", Claim: 1 << 28, Width: 2, CacheBound: 1 << 40, ScratchBound: 1 << 30, Retain: 1, Now: fixedNow}
+	set(&cfg)
 	res, err := indexer.Index(ctx, cfg, indexer.WalkSource(), discard{})
 	require.NoError(t, err)
 	require.Equal(t, indexer.ExitClean, res.Exit)
 	st, err := held.OpenStore(cfg.Store)
 	require.NoError(t, err)
 	h, err := held.NewHolder(held.HolderConfig{ClaimsSince: map[string]int{}, Claim: 1 << 30, Width: 2, Scratch: t.TempDir(), Sink: discard{}, Now: fixedNow,
-		Heartbeat: time.Minute})
+		Heartbeat: time.Minute, Layers: layers})
 	require.NoError(t, err)
+	return h, st
+}
+
+// pinnedWith is pinned with the index run configured by set.
+func pinnedWith(t *testing.T, files map[string]string, set func(*indexer.Config)) *held.Pin {
+	t.Helper()
+	ctx := context.Background()
+	h, st := heldWith(t, files, set, nil)
 	pin, err := h.Pin(ctx, st, "p", "r", 0)
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, pin.Release()) })

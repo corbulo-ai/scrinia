@@ -3,6 +3,8 @@ package memgraph
 import (
 	"github.com/corbulo-ai/scrinia/internal/graphaccess"
 	"github.com/corbulo-ai/scrinia/internal/model"
+	"slices"
+	"strings"
 )
 
 // The end names whose node names a call site in a sub-query's answer (SubAnswer.Sites): a value reaching a call's
@@ -60,6 +62,24 @@ type brkKind struct {
 	kind string
 	why  model.Reason
 }
+
+// writtenOutside stands for a break that leaves nothing open but what code importing the repository may do with an exported variable:
+// write it, or read it (outsideDetails). Its name comes after every other kind's, so an answer that is open for anything else names that.
+const writtenOutside = "written_outside"
+
+// kindOfBreak is the kind an answer that names one break of its own states b by.
+func kindOfBreak(b ResBreak) string { return breakKindOf(b.Kind, b.Reason, b.Detail) }
+
+func breakKindOf(kind string, why model.Reason, detail string) string {
+	if kind == "accessor_set" && why == model.ReasonOutsideCode && slices.ContainsFunc(outsideDetails, func(d string) bool { return strings.HasPrefix(detail, d) }) {
+		return writtenOutside
+	}
+	return kind
+}
+
+// outsideDetails are the details of those breaks in the stored questions (queries/callee-values.json, queries/value-calls.json).
+var outsideDetails = []string{"code outside the repository may write the declaration",
+	"the declaration's reader set is not closed: code outside the stored rows may read it"}
 
 // least is the lesser of k and o, a zero kind counting as none.
 func (k brkKind) least(o brkKind) brkKind {

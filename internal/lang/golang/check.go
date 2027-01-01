@@ -253,7 +253,7 @@ func (p *plan) check(ctx context.Context, ru run.Unit, i int, src lang.Source, d
 		if err != nil {
 			return nil, err
 		}
-		st, r, err := p.translateUnit(ru, i, src, depText, fset, syntax, info, pkg, rec, stripped)
+		st, r, err := p.translateUnit(ctx, ru, i, src, depText, fset, syntax, info, pkg, rec, stripped)
 		if err != nil {
 			return nil, err
 		}

@@ -1,0 +1,10 @@
+# How long the calls of subprocess wait, read from CPython 3.10.
+# callee|roles (role position)|library lines and what they say
+py:subprocess#run|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:461-528: communicate(input, timeout=timeout); when it is over the program is killed and waited for, and its pipes are not read again (505-518; Windows reads them again)
+py:subprocess#call|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:337-351: p.wait(timeout=timeout); when it is over the program is killed, and __exit__ waits for it
+py:subprocess#check_call|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:354-370: call(*popenargs, **kwargs)
+py:subprocess#check_output|WaitUnlimited; Wait arg 100; WaitSeconds arg 100; WaitNoneUnlimited arg 100|CPython 3.10 Lib/subprocess.py:373-422: run(..., timeout=timeout)
+py:subprocess#getoutput|WaitUnlimited|CPython 3.10 Lib/subprocess.py:635-645: getstatusoutput(cmd)
+py:subprocess#getstatusoutput|WaitUnlimited|CPython 3.10 Lib/subprocess.py:604-632: check_output with no timeout
+py:subprocess.Popen#wait|WaitUnlimited; Wait arg 0; WaitSeconds arg 0; WaitNoneUnlimited arg 0|CPython 3.10 Lib/subprocess.py:1204-1224, 1927-1951: None waits for the program with no limit, else TimeoutExpired after timeout seconds
+py:subprocess.Popen#communicate|WaitUnlimited; Wait arg 1; WaitSeconds arg 1; WaitNoneUnlimited arg 1|CPython 3.10 Lib/subprocess.py:1110-1178, 1968-2047: None reads the pipes to their end with no limit, else TimeoutExpired after timeout seconds

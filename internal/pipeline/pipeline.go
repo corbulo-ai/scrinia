@@ -139,6 +139,7 @@ func runIndex(ctx context.Context, exec *run.Executor, src discover.FileSource, 
 		if len(files) == 0 || !exec.Runs(model.StageParse) {
 			continue
 		}
+		files = append(files, census.Along(lg)...)
 		steps := lang.WithCheckoutLibraries(lg, lang.CheckoutLibraryFiles(lg, census.ThirdParty(lg.ID()), census.ToolVendored(lg.ID()))).Steps()
 		parsed, err := exec.Step(ctx, steps.Parse(files, src, lim))
 		if err != nil {
@@ -306,7 +307,7 @@ func publish(ctx context.Context, exec *run.Executor, pub *store.Publication, la
 		return nil, nil
 	}
 	routes := fileRoutes(cat, recs, modules)
-	linked, llines, err := linkAll(ctx, exec, recs, rd, cat, fileModules(langs, formats), routes, failed)
+	linked, llines, err := linkAll(ctx, exec, recs, rd, cat, fileModules(langs, formats), routes, lim, failed)
 	if err != nil || linked == nil {
 		return nil, err
 	}

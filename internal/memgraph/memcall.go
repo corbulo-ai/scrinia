@@ -393,7 +393,7 @@ func (r *run) libraryCells(g *fnInfo, c cellKey, site uint32, add func(to, site,
 			continue
 		}
 		writes := false
-		libraryWrites(g, r.objFn(c.owner), call, r.gr.memberCell(g, c), func(uint32, uint32, model.Completeness) { writes = true })
+		r.gr.libraryWrites(g, r.objFn(c.owner), call, r.gr.memberCell(g, c), func(uint32, uint32, model.Completeness) { writes = true })
 		if writes {
 			add(g.off[2]+at, site, r.gr.cellOf(c))
 		}

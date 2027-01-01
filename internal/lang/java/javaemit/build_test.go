@@ -337,3 +337,19 @@ func TestADirectoryWithAColonIsOneDirectory(t *testing.T) {
 	require.Contains(t, doc, `"bin":"a.C"`)
 	require.NotContains(t, doc, `"bin":"a.Outside"`)
 }
+
+// TestRunReadsAnyName: a line break in a file's name is part of the name, and the batch's other files stand.
+func TestRunReadsAnyName(t *testing.T) {
+	e := realEmitter(t)
+	root := t.TempDir()
+	files := []string{"A.java", "x\nB.java", "y\r/C.java", "D.java"}
+	write(t, root, map[string]string{files[0]: "class A { B b; }\n", files[1]: "class B {}\n", files[2]: "class C {}\n", files[3]: "class D {}\n", "e\nf/E.java": "class E {}\n"})
+	var got []string
+	require.NoError(t, e.Run(context.Background(), Batch{Root: root, Files: files, Context: []string{"e\nf/E.java"}, SourcePath: []string{"e\nf"},
+		Declared: map[string]string{"C": "y\r"}, Release: "21", Kinds: []string{"CLASS", "VARIABLE", "IDENTIFIER"}, Memory: Memory(5, 0)}, func(o Output) error {
+		require.Contains(t, string(o.Bytes), `"errors":[]`)
+		got = append(got, o.Path)
+		return nil
+	}))
+	require.Equal(t, files, got)
+}

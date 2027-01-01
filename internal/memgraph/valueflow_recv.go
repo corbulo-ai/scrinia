@@ -438,6 +438,7 @@ type vfChains struct {
 	classLangs map[model.LanguageID]bool // languages whose object types the hierarchy rows key (classLanguages)
 	bases      map[model.KeyHash][]model.KeyHash
 	ownerOf    map[model.KeyHash][]model.KeyHash // method declaration → the classes declaring it (HierarchyMethod rows)
+	derived    map[model.KeyHash]bool            // the declarations that another names as a base
 	opened     map[model.KeyHash]bool            // a base row of the declaration is open
 	memo       map[model.KeyHash]uint8           // 1: being decided, 2: whole, 3: open
 }
@@ -445,7 +446,7 @@ type vfChains struct {
 // loadChains reads the hierarchy postings' class contracts (type key → declaration), base rows and subtype rows.
 func (vf *valueFlow) loadChains(ctx context.Context) error {
 	ch := vfChains{declOf: map[model.KeyHash]model.KeyHash{}, bases: map[model.KeyHash][]model.KeyHash{}, ownerOf: map[model.KeyHash][]model.KeyHash{},
-		opened: map[model.KeyHash]bool{}, memo: map[model.KeyHash]uint8{}}
+		derived: map[model.KeyHash]bool{}, opened: map[model.KeyHash]bool{}, memo: map[model.KeyHash]uint8{}}
 	hidden := map[string]int64{}
 	_, err := vf.gr.g.EachHierarchyPostings(ctx, func(p *model.HierarchyPostings) error {
 		for r, kind := range p.Kind {
@@ -454,13 +455,17 @@ func (vf *valueFlow) loadChains(ctx context.Context) error {
 				if tk := p.TypeKey[r]; tk != (model.KeyHash{}) {
 					ch.declOf[tk] = p.Key[r]
 				}
-			case model.HierarchyBase: // Key's base Sub, or Reason why it is not stated
+			case model.HierarchyBase, model.HierarchyBefore: // Key's base Sub, or Reason why it is not stated
+				if p.Sub[r] != (model.KeyHash{}) {
+					ch.derived[p.Sub[r]] = true // also where what that base has above it isn't known
+				}
 				if p.Reason[r] != model.ReasonInvalid || p.Sub[r] == (model.KeyHash{}) {
 					ch.opened[p.Key[r]] = true
 					continue
 				}
 				ch.bases[p.Key[r]] = append(ch.bases[p.Key[r]], p.Sub[r])
 			case model.HierarchySub: // Sub inherits from Key, or Reason why the language does not establish it
+				ch.derived[p.Key[r]] = true
 				if p.Reason[r] != model.ReasonInvalid {
 					ch.opened[p.Sub[r]] = true
 					continue

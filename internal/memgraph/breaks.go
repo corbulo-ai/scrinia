@@ -20,6 +20,9 @@ func (gr *Graph) reasonAt(n uint32) model.Reason {
 	if gr.Kinds[n] == KindValue && gr.Flags[n]&FlagOpenDispatch != 0 {
 		return model.ReasonOpenDispatch // an open-dispatch call with no stored gap row: the flag is the reason
 	}
+	if gr.Kinds[n] == KindCallable && gr.onlyImporters(n) {
+		return model.ReasonOutsideCode // all callers that the repository has are named (library_calls.go); of its code this says nothing
+	}
 	if c := gr.Owner[n]; c != model.NoIndex {
 		return gr.callerReason(c)
 	}
@@ -102,7 +105,28 @@ func (gr *Graph) edgeReason(n uint32, br *BreakRule, code Code) model.Reason {
 			why, found = a.Reason[k], true
 		}
 	})
+	if found && why == model.ReasonInvalid && gr.otherVersion(n) {
+		return model.ReasonStubVersion // what the library calls back is known of the version read
+	}
 	return why
+}
+
+// otherVersion reports whether value n calls a function of a library that was read at another version than the program has, not of the
+// language's own.
+func (gr *Graph) otherVersion(n uint32) (other bool) {
+	if gr.Kinds[n] != KindValue {
+		return false
+	}
+	gr.Fwd.Edges(n, graphaccess.FamLink, func(e uint32) {
+		other = other || gr.restsOnOtherVersion(e)
+	})
+	return other
+}
+
+// restsOnOtherVersion reports whether forward edge e is such a call's.
+func (gr *Graph) restsOnOtherVersion(e uint32) bool {
+	return callKinds[gr.Fwd.Kind[e]] && gr.Fwd.Kind[e] != model.EdgeKCallback &&
+		gr.Fwd.Aux[e]&(model.AuxCreation|model.AuxVersionAssumed|model.AuxOwnLibrary) == model.AuxVersionAssumed
 }
 
 // candidates are the far side of break rule br at node n: its candidate steps applied in order from the far key,
@@ -129,6 +153,31 @@ func (gr *Graph) candidates(n, far uint32, br *BreakRule, code Code) []ResEdge {
 // could-arrive question), so the detail says what the node stands for.
 // A rule that states none takes what the language wrote of the value the break is at (opaqueStated).
 func (gr *Graph) breakDetail(n uint32, br *BreakRule, cands []ResEdge) string {
+	if said := gr.calledByLibrary[n]; said != "" && br.Kind == breakOpenCallers {
+		return said
+	}
+	if br.Kind == breakOpenCallers && br.Detail == "" {
+		c := n
+		if gr.Kinds[n] != KindCallable {
+			c = gr.Owner[n]
+		}
+		if c != model.NoIndex {
+			if way := gr.handedOut(c); way != "" {
+				return way
+			}
+			if way, ok := gr.libraryCalls(c); ok {
+				return way
+			}
+		}
+	}
+	if br.Detail == printedDetail || gr.onlyPrints(n, cands) {
+		return gr.printed[n].text()
+	}
+	for _, c := range cands {
+		if said := gr.behindLibrary[c.To]; said != "" && gr.calls(n, c.To) {
+			return said
+		}
+	}
 	if br.Detail == "" && len(cands) == 0 {
 		return gr.opaqueStated(n)
 	}
@@ -197,6 +246,8 @@ type Result struct {
 	facts *factGraph
 	// sources is what each start reaches, where the question's kept lane was read (kept.go); nil: read off facts
 	sources []*sourceEnds
+	// untagged: the answer is not to say which starts reach its nodes (query.Written GroupsOnly)
+	untagged bool
 	// routes is the run's record of how each fact was first reached (route_log.go); nil: not asked for
 	routes *routeLog
 	// storedTaken, byIdentity and refused are how the question decided its dispatches with no callee query
@@ -285,6 +336,21 @@ type ResBreak struct {
 	Candidates []ResEdge
 	Far        uint32 // the far key: the one node the far side is about
 	NoneStored bool   // the generation stores nothing past Far
+	// Said: the break is stated and decides nothing: a question whose sub-query meets it goes by what is known, and says on what that rests
+	Said      bool
+	LinesLost int // query.Break.LinesLost
+	// Unruled are the writes that may have changed what Read reads since its function was called (none: the break is
+	// of another kind); the answer's detail states them (unruledText)
+	Unruled openWrites
+	Read    uint32
+}
+
+// breakID tells a question's breaks apart (brkKey).
+type breakID struct {
+	at, far   uint32
+	reason    model.Reason
+	none      bool
+	kind, sub string
 }
 
 // brkKey records break b at its node, once per (node, kind, sub, reason, far side): sub discriminates a call's break
@@ -293,8 +359,10 @@ type ResBreak struct {
 func (r *run) brkKey(sub string, b ResBreak) {
 	if r.tabulating() {
 		f := &r.log.facts[r.log.src]
-		f.brk, f.why, f.kind = true, leastReason(f.why, b.Reason), f.kind.least(brkKind{b.Kind, b.Reason})
-		if b.Kind == "no_stored_hop" {
+		if !b.Said {
+			f.brk, f.why, f.kind = true, leastReason(f.why, b.Reason), f.kind.least(brkKind{kindOfBreak(b), b.Reason})
+		}
+		if b.Kind == "no_stored_hop" || b.Said {
 			// a whole question's tabulation answers from its own breaks (wholeLog.broke); no question takes its defects
 			if i := r.log.defect(b); r.subTabulation() && !slices.Contains(f.defects, i) {
 				f.defects = append(f.defects, i)
@@ -308,10 +376,10 @@ func (r *run) brkKey(sub string, b ResBreak) {
 		}
 		return
 	}
-	if r.fg != nil {
+	if r.fg != nil && !b.Said {
 		r.fg.broke(b.At)
 	}
-	key := [2]string{fmt.Sprint(b.At), fmt.Sprintf("%s\x00%s\x00%d\x00%d\x00%v", b.Kind, sub, b.Reason, b.Far, b.NoneStored)}
+	key := breakID{at: b.At, far: b.Far, reason: b.Reason, none: b.NoneStored, kind: b.Kind, sub: sub}
 	if r.keeps != nil {
 		i, ok := r.breaks[key]
 		if !ok {
@@ -319,12 +387,23 @@ func (r *run) brkKey(sub string, b ResBreak) {
 		}
 		r.keeps.broke(i, sub)
 	}
+	if m := r.memo; m != nil && m.recording {
+		i, ok := r.breaks[key]
+		if !ok {
+			i = len(r.res.Breaks)
+		}
+		m.brk = append(m.brk, uint32(i))
+	}
 	if i, ok := r.breaks[key]; ok {
 		have := &r.res.Breaks[i]
 		have.Paths++
 		for _, c := range b.Candidates {
-			if !slices.ContainsFunc(have.Candidates, func(h ResEdge) bool { return h.To == c.To && h.Via == c.Via }) {
+			at := slices.IndexFunc(have.Candidates, func(h ResEdge) bool { return h.To == c.To && h.Via == c.Via })
+			switch {
+			case at < 0:
 				have.Candidates = append(have.Candidates, c)
+			case c.From < have.Candidates[at].From:
+				have.Candidates[at] = c // met from several places: the first by number, whichever the follow came to first
 			}
 		}
 		return
@@ -410,7 +489,7 @@ func (gr *Graph) sectionBreak(b ResBreak) query.Break {
 		far = query.FarNoneStored
 	}
 	qb := query.Break{At: at, Kind: b.Kind, Reason: b.Reason.String(), Detail: b.Detail, Paths: b.Paths, Far: far,
-		FarKey: gr.NodeID(b.Far), Candidates: []query.Edge{}}
+		FarKey: gr.NodeID(b.Far), Candidates: []query.Edge{}, OtherModules: gr.otherModules(b), Followed: gr.allFollowed(b), RestOutside: gr.restOutside(b), Said: b.Said, LinesLost: b.LinesLost}
 	for _, c := range b.Candidates {
 		// a candidate is on the break's far side: the trajectory did not reach it, so it is no node of the
 		// Section; it carries its handle instead. Of a step against the stored direction (a parameter back
@@ -420,7 +499,13 @@ func (gr *Graph) sectionBreak(b ResBreak) query.Break {
 			to = c.From
 		}
 		qb.Candidates = append(qb.Candidates, query.Edge{From: at, To: gr.NodeID(to), Kind: c.Via,
-			Evidence: query.Candidate, Handle: gr.handle(to).String()})
+			Evidence: query.Candidate, Handle: gr.handle(to).String(), Outside: gr.outsideFunction(to)})
 	}
 	return qb
+}
+
+// outsideFunction reports whether node n is a function of code outside the graph, by its own name: no dispatch node, which stands for
+// whatever its candidates are.
+func (gr *Graph) outsideFunction(n uint32) bool {
+	return gr.Kinds[n] == KindCallable && !gr.Fn(n) && n < uint32(len(gr.cl.Nodes.Kind)) && gr.cl.Nodes.Kind[n] == model.LinkUnitLibrary
 }

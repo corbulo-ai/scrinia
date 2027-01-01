@@ -11,16 +11,19 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/mod/module"
 
+	"github.com/corbulo-ai/scrinia/fanout"
 	"github.com/corbulo-ai/scrinia/internal/lang"
 )
 
 // registries are the configured registry and proxy URLs, one per ecosystem; none has a default.
 type registries struct {
 	goProxy, npm, crates, pypiFiles string
+	maven                           []string     // the folders on this machine that poms and jars are read from
 	pypiIndex                       string       // the PEP 691 index a pypi archive is looked up on by its lock hash
 	gitURLs                         []string     // the URL prefixes a git repository is fetched under
 	git                             string       // the git program, which reads what was fetched, offline
@@ -231,59 +234,144 @@ func (sp *space) copy(w io.Writer, r io.Reader) (int64, error) {
 	return n, err
 }
 
-// fetchEach fetches every item not held, one at a time (a manual or worker job: its cost is the registry's, and one
-// connection at a time is the polite default), handing each item's result to report in list order. An item mal lists
-// is refused before any request (and is not reported as held when an earlier fetch holds it). With bound > 0 the held
-// directory holds at most bound bytes: an item whose archive or source does not fit what is left is OverBound, alone,
-// and the items after it are still tried (a smaller one may fit). The items that succeeded stay held. The error is
-// the context's, or report's.
+// fetchEach fetches every item not held, beside of them side by side, and hands each item's result to report in list
+// order. An item mal lists is refused before any request (and is not reported as held when an earlier fetch holds
+// it). With bound > 0 the held directory holds at most bound bytes, what is being fetched included: an item whose
+// archive or source does not fit what is left is OverBound, alone, and the others are still tried (a smaller one may
+// fit). The items that succeeded stay held. The error is the context's, or report's; the items done before the
+// context ended are reported.
+//
+// An item is fetched alone after the others, in list order, when it may not share: a git version, whose pack git reads in
+// memory of its own (gitMemory); a second line of a version the list names already; and one that did not fit its share
+// of the bound, which then has all that is left.
 // now times each requested version (Result.Timing); nil times none (fetchAll prints no timing).
 func fetchEach(ctx context.Context, c *http.Client, reg registries, mal malicious, held string, bound int64, items []item,
-	now func() time.Time, report func(Result) error) error {
-	var sp space
+	beside int, now func() time.Time, report func(Result) error) error {
+	f := &fetcher{c: c, reg: reg, mal: mal, kr: &keyring{of: map[string]map[string]npmKey{}}, held: held, now: now}
 	if bound > 0 {
 		used, err := HeldBytes(held)
 		if err != nil {
 			return err
 		}
-		sp = space{bounded: true, left: max(bound-used, 0)}
+		f.space = space{bounded: true, left: max(bound-used, 0)}
 	}
-	kr := keyring{}
-	for _, it := range items {
-		if err := ctx.Err(); err != nil {
-			return err
+	width := fanout.Width{Lane: "library fetch", N: max(beside, 1), Derivation: "what the request gives (FetchRequest.Beside)"}
+	share := f.space.left / int64(width.N)
+	results := make([]*Result, len(items))
+	g, err := fanout.NewGroup(ctx, fanout.Config{Width: width.Within(len(items))})
+	if err != nil {
+		return err
+	}
+	seen := map[Dependency]bool{}
+	for i, it := range items {
+		d := it.dependency()
+		if it.eco == ecoGit || seen[d] {
+			continue
 		}
-		r := Result{Dependency: Dependency{Ecosystem: it.eco, Module: it.module, Version: it.version}}
-		if ids := mal.of(it); len(ids) > 0 {
-			r.Outcome = Malicious
-			r.Err = fmt.Errorf("%s %s@%s: OSV lists it as a malicious package (%s): never fetched", it.eco, it.module, it.version, strings.Join(ids, ", "))
-		} else if ok, err := isHeld(held, it); err != nil {
-			r.Outcome, r.Err = Failed, err
-		} else if ok {
-			r.Outcome = Held
-		} else if dir, n, err := fetchOne(ctx, c, reg, kr, held, it, sp, now, &r.Timing, &r.Provenance); err != nil {
-			if cerr := ctx.Err(); cerr != nil {
-				return cerr
+		seen[d] = true
+		err := g.Go(fanout.Unit{Index: i, Name: d.String()}, func(ctx context.Context) error {
+			r, err := f.fetch(ctx, it, share)
+			if err == nil && r.Outcome != OverBound {
+				results[i] = &r
 			}
-			r.Outcome, r.Err = Failed, fmt.Errorf("%s %s@%s: %w", it.eco, it.module, it.version, err)
-			if errors.Is(err, ErrOverBound) {
-				r.Outcome = OverBound
-			}
-		} else {
-			r.Outcome, r.Dir, r.Bytes = Fetched, dir, n
-			sp.left -= n
-		}
-		if err := report(r); err != nil {
 			return err
+		})
+		if err != nil {
+			break // stopped: Wait says why
 		}
 	}
-	return nil
+	err = g.Wait()
+	for i, it := range items {
+		if err == nil && results[i] == nil {
+			var r Result
+			if r, err = f.fetch(ctx, it, f.space.left); err == nil {
+				results[i] = &r
+			}
+		}
+		if results[i] == nil {
+			continue
+		}
+		if rerr := report(*results[i]); rerr != nil {
+			return rerr
+		}
+	}
+	if cerr := ctx.Err(); err != nil && cerr != nil {
+		return cerr
+	}
+	return err
+}
+
+// fetcher is one fetch into a held directory.
+type fetcher struct {
+	c    *http.Client
+	reg  registries
+	mal  malicious
+	kr   *keyring
+	held string
+	now  func() time.Time
+
+	mu    sync.Mutex
+	space space // what the fetches under way have not taken
+}
+
+// take takes up to n bytes of what is left for one item.
+func (f *fetcher) take(n int64) space {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	sp := space{bounded: f.space.bounded, left: min(n, f.space.left)}
+	f.space.left -= sp.left
+	return sp
+}
+
+// giveBack returns what an item took of the space and does not hold.
+func (f *fetcher) giveBack(n int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.space.left += n
+}
+
+// fetch fetches one item, unless it is held or refused, within room bytes of what is left. The error is the context's.
+func (f *fetcher) fetch(ctx context.Context, it item, room int64) (Result, error) {
+	if err := ctx.Err(); err != nil {
+		return Result{}, err
+	}
+	r := Result{Dependency: it.dependency()}
+	if ids := f.mal.of(it); len(ids) > 0 {
+		r.Outcome = Malicious
+		r.Err = fmt.Errorf("%s %s@%s: OSV lists it as a malicious package (%s): never fetched", it.eco, it.module, it.version, strings.Join(ids, ", "))
+		return r, nil
+	}
+	ok, err := isHeld(f.held, it)
+	switch {
+	case err != nil:
+		r.Outcome, r.Err = Failed, err
+		return r, nil
+	case ok:
+		r.Outcome = Held
+		return r, nil
+	}
+	sp := f.take(room)
+	dir, n, err := fetchOne(ctx, f.c, f.reg, f.kr, f.held, it, sp, f.now, &r.Timing, &r.Provenance)
+	if err != nil {
+		f.giveBack(sp.left)
+		if cerr := ctx.Err(); cerr != nil {
+			return Result{}, cerr
+		}
+		r.Outcome, r.Err = Failed, fmt.Errorf("%s %s@%s: %w", it.eco, it.module, it.version, err)
+		if errors.Is(err, ErrOverBound) {
+			r.Outcome = OverBound
+		}
+		return r, nil
+	}
+	f.giveBack(sp.left - n)
+	r.Outcome, r.Dir, r.Bytes = Fetched, dir, n
+	return r, nil
 }
 
 // fetchAll is fetchEach with no bound, reporting each item on w. Every failed item is named in the error.
 func fetchAll(ctx context.Context, c *http.Client, reg registries, mal malicious, held string, items []item, w io.Writer) error {
 	var errs []error
-	err := fetchEach(ctx, c, reg, mal, held, 0, items, nil, func(r Result) error {
+	err := fetchEach(ctx, c, reg, mal, held, 0, items, 1, nil, func(r Result) error {
 		var err error
 		switch r.Outcome {
 		case Held:
@@ -301,7 +389,7 @@ func fetchAll(ctx context.Context, c *http.Client, reg registries, mal malicious
 // fetchOne downloads it's archive, checks its hash and unpacks it into its held directory, VERIFIED last, and
 // returns that directory and the bytes of its source. An unfinished earlier fetch's directory (no VERIFIED) is
 // removed first. Neither the archive nor the source may pass what sp leaves.
-func fetchOne(ctx context.Context, c *http.Client, reg registries, kr keyring, held string, it item, sp space, now func() time.Time,
+func fetchOne(ctx context.Context, c *http.Client, reg registries, kr *keyring, held string, it item, sp space, now func() time.Time,
 	tm *Timing, provenance *string) (_ string, _ int64, err error) {
 	// since is the time from start on now's clock; 0 with no clock (fetchEach)
 	since := func(start time.Time) time.Duration {
@@ -322,7 +410,10 @@ func fetchOne(ctx context.Context, c *http.Client, reg registries, kr keyring, h
 			return "", 0, err
 		}
 	}
-	url, err := reg.archiveURL(it)
+	url := ""
+	if it.eco != ecoMaven && it.eco != ecoMavenPom { // no request is made for those
+		url, err = reg.archiveURL(it)
+	}
 	if err != nil {
 		return "", 0, err
 	}
@@ -342,6 +433,13 @@ func fetchOne(ctx context.Context, c *http.Client, reg registries, kr keyring, h
 		return "", 0, err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(tmp)) }()
+	if it.eco == ecoMaven || it.eco == ecoMavenPom {
+		verified, unpacked, n, err := readMaven(reg.maven, tmp, it, sp)
+		if err != nil {
+			return "", 0, err
+		}
+		return dir, n + int64(len(verified)), hold(unpacked, dir, verified)
+	}
 	archive := filepath.Join(tmp, "archive")
 	if it.eco == ecoGit {
 		err = downloadGit(ctx, c, reg, url, it.version, archive, sp)
@@ -410,13 +508,18 @@ func fetchOne(ctx context.Context, c *http.Client, reg registries, kr keyring, h
 	if it.eco == ecoGit {
 		*provenance = noGitAdvisories
 	}
+	return dir, n + int64(len(verified)), hold(unpacked, dir, verified)
+}
+
+// hold puts what was unpacked at its place in the held directory, verified the last file of it.
+func hold(unpacked, dir, verified string) error {
 	if err := os.WriteFile(filepath.Join(unpacked, lang.HeldVerified), []byte(verified), 0o644); err != nil {
-		return "", 0, err
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-		return "", 0, err
+		return err
 	}
-	return dir, n + int64(len(verified)), os.Rename(unpacked, dir)
+	return os.Rename(unpacked, dir)
 }
 
 // tmpDir is the directory under the held directory a fetch downloads and unpacks in, before the rename that holds a

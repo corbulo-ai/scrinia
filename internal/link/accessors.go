@@ -258,7 +258,7 @@ func memberSets(mem accessorMember, fields, every map[model.KeyHash]*fieldAcc, e
 	ex := &mem.scan.Exports
 	str := func(x model.StrIx) string { return mem.scan.Strings.At(x) }
 	typeOf := map[string]model.KeyHash{} // owner name (as field rows spell it) → type key
-	shaped := map[string]bool{}          // owner name → a class or an interface (its fields are reached by shape)
+	shaped := map[string]bool{}          // owner name → a class, an interface or an alias of a shape (its fields are reached by shape)
 	for i := range ex.Key {
 		if ex.Kind[i] == model.DeclTypeDecl {
 			owner := str(ex.Name[i])
@@ -267,9 +267,9 @@ func memberSets(mem accessorMember, fields, every map[model.KeyHash]*fieldAcc, e
 			}
 			typeOf[owner] = ex.Key[i]
 			switch model.TypeDeclKind(ex.Sub[i]) {
-			case model.TypeDeclClass, model.TypeDeclInterface:
+			case model.TypeDeclClass, model.TypeDeclInterface, model.TypeDeclAlias: // an alias has fields where it names a shape
 				shaped[owner] = ex.Flags[i]&model.ExportNominalMembers == 0
-			case model.TypeDeclInvalid, model.TypeDeclStruct, model.TypeDeclDefined, model.TypeDeclAlias, model.TypeDeclEnum, model.TypeDeclEvent, model.TypeDeclError:
+			case model.TypeDeclInvalid, model.TypeDeclStruct, model.TypeDeclDefined, model.TypeDeclEnum, model.TypeDeclEvent, model.TypeDeclError:
 			}
 		}
 	}
@@ -303,7 +303,8 @@ func memberSets(mem accessorMember, fields, every map[model.KeyHash]*fieldAcc, e
 			switch {
 			case flags[k]&model.ExportBodyNotImported != 0:
 				return model.CompletenessOpen, model.ReasonLibraryBodyNotImported
-			case flags[k]&model.ExportOutside != 0:
+			case flags[k]&model.ExportOutside != 0 && (readers || byShape[k] || flags[k]&model.ExportNotSetOutside == 0):
+				// (what no code outside can write once the object is made keeps its writers: Java's public final field)
 				return model.CompletenessOpen, model.ReasonOutsideCode
 			case mem.failed || e.failed:
 				return model.CompletenessOpen, model.ReasonInternalFailure

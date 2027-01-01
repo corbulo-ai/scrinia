@@ -12,15 +12,19 @@ func TestParseRuleFile(t *testing.T) {
 		text string
 		want RuleFile // of number 0: refused
 	}{
-		"a proof":            {"# rule 7: A thing: it ends.\n# kind: proof\n# names: none\n" + document, RuleFile{Number: 7, Text: "A thing: it ends.", Kind: ByProof}},
-		"the graph, and why": {"# rule 12: T.\n# kind: graph   (it is no proof)\n" + document, RuleFile{Number: 12, Text: "T.", Kind: ByGraph}},
-		"no number":          {"# rule x: T.\n# kind: proof\n" + document, RuleFile{}},
-		"no text":            {"# rule 7:\n# kind: proof\n" + document, RuleFile{}},
-		"no kind":            {"# rule 7: T.\n# names: none\n" + document, RuleFile{}},
-		"an unknown kind":    {"# rule 7: T.\n# kind: proofs\n" + document, RuleFile{}},
-		"an empty kind":      {"# rule 7: T.\n# kind:\n" + document, RuleFile{}},
-		"no first lines":     {document, RuleFile{}},
-		"nothing":            {"", RuleFile{}},
+		"a proof":             {"# rule 7: A thing: it ends.\n# kind: proof\n# names: none\n" + document, RuleFile{Number: 7, Text: "A thing: it ends.", Kind: ByProof}},
+		"the graph, and why":  {"# rule 12: T.\n# kind: graph   (it is no proof)\n" + document, RuleFile{Number: 12, Text: "T.", Kind: ByGraph}},
+		"names of an example": {"# rule 7: T.\n# kind: proof\n# names: Cache.Set is of an example\n" + document, RuleFile{Number: 7, Text: "T.", Kind: ByProof, Names: "Cache.Set is of an example"}},
+		"nonesuch":            {"# rule 7: T.\n# kind: proof\n# names: nonesuch is of an example\n" + document, RuleFile{Number: 7, Text: "T.", Kind: ByProof, Names: "nonesuch is of an example"}},
+		"none, and why":       {"# rule 7: T.\n# kind: proof\n# names: none; the callees are of the Go library\n" + document, RuleFile{Number: 7, Text: "T.", Kind: ByProof}},
+		"call roles":          {"# rule 7: T.\n# kind: proof\n# names: none\n{ ops(callRole: [Sink]) { total } }\n", RuleFile{Number: 7, Text: "T.", Kind: ByProof, CallRoles: true}},
+		"no number":           {"# rule x: T.\n# kind: proof\n" + document, RuleFile{}},
+		"no text":             {"# rule 7:\n# kind: proof\n" + document, RuleFile{}},
+		"no kind":             {"# rule 7: T.\n# names: none\n" + document, RuleFile{}},
+		"an unknown kind":     {"# rule 7: T.\n# kind: proofs\n" + document, RuleFile{}},
+		"an empty kind":       {"# rule 7: T.\n# kind:\n" + document, RuleFile{}},
+		"no first lines":      {document, RuleFile{}},
+		"nothing":             {"", RuleFile{}},
 	} {
 		got, err := parseRuleFile(c.text)
 		if c.want.Number > 0 {

@@ -167,12 +167,8 @@ func callsUnit(ctx context.Context, ru run.Unit, in Input, views *sharedPortions
 	// value (a literal or a function whose value is used other than as the callee of its call: its callers are also
 	// the calls that value reaches, spec 1 row 33), a method a library calls by reflection, a method of a type
 	// implementing an open interface, or callable by a unit that failed. A literal only called where it is written has exactly its stored rows. Taken as a value
-	// is marked last: a caller set open UsedAsValue is open for no other reason.
-	for i, f := range uc.flags {
-		if f&model.CallableOutside != 0 {
-			uc.compl[i], uc.reason[i] = model.CompletenessOpen, model.ReasonOutsideCode
-		}
-	}
+	// is marked last: a caller set open UsedAsValue is open for no other reason. Callable from outside is marked just
+	// before it: an exported function that a library calls too has the library's reason, where that has one of its own.
 	// A callable carrying a macro the index does not expand (CallableMacroApplied: a Rust proc-macro attribute such
 	// as #[rstest] or #[fixture]) may be registered or called by the code the macro writes.
 	for i, f := range uc.flags {
@@ -280,6 +276,11 @@ func callsUnit(ctx context.Context, ru run.Unit, in Input, views *sharedPortions
 		})
 		if err != nil {
 			return nil, err
+		}
+	}
+	for i, f := range uc.flags {
+		if f&model.CallableOutside != 0 {
+			uc.mark(uint32(i), model.ReasonOutsideCode)
 		}
 	}
 	for i := range uc.keys {

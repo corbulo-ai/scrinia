@@ -8,7 +8,6 @@
     "Text from outside is",
     "Secrets and personal",
     "The browser is",
-    "Text from outside cannot",
     "An error message"
   ],
   "effects": ["ProcExec"],

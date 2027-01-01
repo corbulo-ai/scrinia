@@ -35,8 +35,10 @@ type bodyIndex struct {
 	rows    map[int]uint32
 	names   map[int]string
 	order   []int              // the callables with a body, in row order
+	groups  map[int][]int      // order by the top-level callable that holds each (top)
 	caps    map[int][]localKey // each closure's captures (captures)
 	bindsOf map[int][]int      // each scope's bindings, in source order
+	refsOf  map[int][]int      // each binding's references (refsOf); nil before the first is asked for
 }
 
 // index builds (once) the module's body index.
@@ -45,7 +47,7 @@ func (m *mod) index() *bodyIndex {
 		return m.bix
 	}
 	x := &bodyIndex{declAt: map[nid]int{}, scopeOf: map[int]int{}, rows: map[int]uint32{}, names: map[int]string{},
-		caps: map[int][]localKey{}, bindsOf: map[int][]int{}}
+		groups: map[int][]int{}, caps: map[int][]localKey{}, bindsOf: map[int][]int{}}
 	for b := range m.b.binds {
 		x.bindsOf[m.b.binds[b].scope] = append(x.bindsOf[m.b.binds[b].scope], b)
 	}
@@ -68,6 +70,9 @@ func (m *mod) index() *bodyIndex {
 		}
 	}
 	m.staticBlockOwners(x)
+	for _, i := range x.order {
+		x.groups[m.top(i)] = append(x.groups[m.top(i)], i)
+	}
 	used := map[string]int{}
 	for _, i := range x.order {
 		name := m.bodyName(i, x.names)
@@ -122,10 +127,8 @@ func (p *plan) translateGroup(u *unit, m *mod, sc *surfaces, env *tenv, ru run.U
 	g := &group{p: p, u: u, m: m, sc: sc, ru: ru, st: newBodyStats(), env: env, ctx: map[int][]*ptype{}}
 	x := m.index()
 	b := store.NewBuilder(store.KindFragment, p.lang.stamps())
-	for _, i := range x.order {
-		if m.top(i) != top {
-			continue
-		}
+	for _, i := range x.groups[top] {
+		m.declReads.Add(1)
 		body, err := g.translate(i)
 		if err != nil {
 			return nil, err
@@ -153,10 +156,8 @@ func (p *plan) absentGroup(m *mod, top int) ([]byte, error) {
 	x := m.index()
 	b := store.NewBuilder(store.KindFragment, p.lang.stamps())
 	r, _ := rowByNo(rProgram)
-	for _, i := range x.order {
-		if m.top(i) != top {
-			continue
-		}
+	for _, i := range x.groups[top] {
+		m.declReads.Add(1)
 		start, end := 0, len(m.s.src)
 		if d := &m.decls[i]; d.sub != uint8(model.CallablePackageInit) {
 			start, end = int(m.s.start[d.node]), int(m.s.end[d.node])
@@ -188,7 +189,7 @@ func (g *group) translate(i int) (*model.Body, error) {
 		locals: map[localKey]model.LocalIx{}, ltype: map[model.LocalIx]model.TypeIx{}, over: map[int]model.LocalIx{},
 		vt: map[model.ValIx]model.TypeIx{}, prot: -1, inTry: map[model.BlockIx]int{}, ftypes: map[fragTypeKey]model.TypeIx{},
 		closures: map[model.ValIx]int{}, fuse: lang.NewFuse(maxOps)}
-	f.w = &fragWriter{p: g.p, u: g.u, m: m, sc: g.sc, t: tb}
+	f.w = &fragWriter{p: g.p, u: g.u, m: m, sc: g.sc, t: tb, evaluates: true}
 	switch f.kind {
 	case model.CallablePackageInit:
 		f.node, f.scope = m.s.root(), 0

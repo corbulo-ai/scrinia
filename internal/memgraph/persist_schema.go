@@ -28,6 +28,8 @@ type schemaColl struct {
 	dropped bool
 	// keyValue: a key space of the key-value store (keySpace), apart from the schema's collections
 	keyValue bool
+	// document: an index of the document store (index), the same
+	document bool
 }
 
 // schemaField is one field of a collection.
@@ -55,6 +57,9 @@ type schemaCons struct {
 	onUpdate model.RefAction
 	values   []string
 	flags    model.ConstraintFlags
+	// condition is its text, where it is a check or a partial index; path and line are where it stands
+	condition, path string
+	line            uint32
 }
 
 // schemaStepRef is a step that made or changed a collection or a field.
@@ -208,6 +213,19 @@ func (s *schema) keySpace(n string) *schemaColl {
 	return c
 }
 
+// index is the index named n of the document store, made when first met: no schema source declares it, and it is never the
+// relational collection or the key space of the same name.
+func (s *schema) index(n string) *schemaColl {
+	k := "\x00doc " + n
+	if c := s.by[k]; c != nil {
+		return c
+	}
+	c := &schemaColl{name: n, flags: model.CollectionUndeclared, document: true}
+	s.colls = append(s.colls, c)
+	s.by[k] = c
+	return c
+}
+
 // undeclaredField is c's field named n, made with FieldUndeclared when the schema has no such field; nil for no
 // name (a use that names no field: the access's own row stands for it).
 func (c *schemaColl) undeclaredField(n string) *schemaField {
@@ -323,7 +341,8 @@ func (s *schema) apply(src schemaSource) error {
 			}
 			cons = &schemaCons{kind: ct.Kind[ci], name: str(ct.Name[ci]), fields: names(ct.Fields[ci]),
 				refColl: str(ct.RefCollection[ci]), refs: names(ct.RefFields[ci]), onDelete: ct.OnDelete[ci],
-				onUpdate: ct.OnUpdate[ci], values: names(ct.Values[ci]), flags: ct.Flags[ci]}
+				onUpdate: ct.OnUpdate[ci], values: names(ct.Values[ci]), flags: ct.Flags[ci],
+				condition: str(ct.Condition[ci]), path: src.path, line: line + ct.Line[ci]}
 		}
 		c := s.coll(cn)
 		switch k {

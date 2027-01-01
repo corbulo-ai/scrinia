@@ -40,7 +40,9 @@ func (f *fn) taggedArgs(n nid) callArgs {
 	}
 	out := callArgs{vals: []model.ValIx{arr}}
 	for _, e := range subs {
-		out.vals = append(out.vals, f.expr(e))
+		v := f.expr(e)
+		f.keep(e, v)
+		out.vals = append(out.vals, v)
 	}
 	return out
 }

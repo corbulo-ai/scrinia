@@ -31,6 +31,15 @@ func (f *fn) ownLookup(recv, name string, static bool, ex expansion) mlook {
 		cur = base
 	}
 	if static {
+		if td := f.typeDeclOf(cur); td >= 0 { // a class of another module that the last one extends
+			for _, b := range f.ownBases(td) {
+				if sp, ok := f.tb.specs[b]; ok && (sp.Kind == model.TypeNamed || sp.Kind == model.TypeInstance) {
+					if r := f.lookupNamed(f.tb.syms[sp.Sym], nil, name, true, ex); r.decl >= 0 || len(r.fds) > 0 {
+						return r
+					}
+				}
+			}
+		}
 		return res
 	}
 	res.recv = cur
@@ -54,8 +63,11 @@ func (f *fn) ownLookup(recv, name string, static bool, ex expansion) mlook {
 		}
 		return res
 	}
+	if r, ok := f.addedMember(symOf(f.m.path, &f.m.decls[td]), name); ok {
+		return r
+	}
 	for _, b := range f.ownBases(td) {
-		if r := f.lookupIn(b, name, symOf(f.m.path, &f.m.decls[td]), in); r.ok && (r.decl >= 0 || len(r.fds) > 0) {
+		if r := f.lookupIn(b, name, symOf(f.m.path, &f.m.decls[td]), in); r.ok && (r.decl >= 0 || len(r.fds) > 0 || r.added) {
 			return r
 		}
 	}

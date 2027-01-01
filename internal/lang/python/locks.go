@@ -89,6 +89,61 @@ func readPoetryLock(raw []byte) ([]locked, error) {
 	return out, nil
 }
 
+// poetryRemote are the packages of a poetry.lock that no registry has, by PEP 503 name: where each comes from (lock.remote).
+func poetryRemote(raw []byte) map[string]string {
+	var pf poetryFile
+	if _, err := toml.Decode(string(raw), &pf); err != nil {
+		return nil // readPoetryLock says so
+	}
+	out := map[string]string{}
+	for _, p := range pf.Package {
+		switch from := withheld.WithoutCredentials(p.Source.URL); p.Source.Type {
+		case "", "legacy":
+		case "git", "url":
+			out[NormalizedName(p.Name)] = from
+		default: // a file or a directory
+			if outside(from) {
+				out[NormalizedName(p.Name)] = from
+			}
+		}
+	}
+	return out
+}
+
+// pipfileRemote is poetryRemote of a Pipfile.lock: its entries that state where they come from in place of a version.
+func pipfileRemote(raw []byte) map[string]string {
+	var pl map[string]map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &pl) // its _meta is of another form, and readPipfileLock says what does not parse
+	out := map[string]string{}
+	for _, section := range []string{"develop", "default"} {
+		for name, entry := range pl[section] {
+			var e struct{ Git, File, Path string }
+			if json.Unmarshal(entry, &e) != nil {
+				continue
+			}
+			for _, from := range []string{e.Git, e.File, e.Path} {
+				if from = withheld.WithoutCredentials(from); strings.Contains(from, "://") || outside(from) {
+					out[NormalizedName(name)] = from
+					break
+				}
+			}
+		}
+	}
+	return out
+}
+
+// requirementsRemote is poetryRemote of the requirements a project declares: those that name an address ("name @ https://…", PEP 508).
+func requirementsRemote(of []declared) map[string]string {
+	out := map[string]string{}
+	for _, d := range of {
+		if _, from, ok := strings.Cut(d.req, "@"); ok && strings.Contains(from, ":/") {
+			from, _, _ = strings.Cut(strings.TrimSpace(from), " ")
+			out[NormalizedName(requirementName(d.req))] = from
+		}
+	}
+	return out
+}
+
 // headerLines are the 1-based lines of raw that are header, in file order.
 func headerLines(raw []byte, header string) []uint32 {
 	var lines []uint32

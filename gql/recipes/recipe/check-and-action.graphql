@@ -1,0 +1,7 @@
+# Does a check look at the object that the action then works on?
+# words: authorization check permission access confused deputy idor id parameter request project tenant other object
+# read: a row is two lookups of one kind for one route, by other names of the request, or by one name in two parts of it (`input`: Query, Body, Path). `either: true`: the first takes one of several names (`params[:a] || params[:b]`), and whoever sends both chooses what it finds. `routesInFront`: it runs before the handler, as checks do.
+# trap: two objects are often meant: the source and the target of a copy. A name that reaches the lookup by a field is not seen, so no row is no proof.
+{ lookedUpTwice { total lookups sameNames noRoute complete gaps { read } rows(first: 20) { of routeCount routesInFront routes(first: 3)
+    first { at { place source owner { name } } keys { input name } either }
+    others(first: 5) { at { place source owner { name } } keys { input name } either } otherCount } } }

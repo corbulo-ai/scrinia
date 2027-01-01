@@ -188,7 +188,7 @@ func (r *runs) outOf(procedure int) *runs {
 // ends examines the ways out of the procedure that has the position. Where whoever called it may end what it leaves, those of its
 // callers are examined instead, and so on up to where the application begins.
 func (k Checking) ends(ctx context.Context, m *model.Model, c model.Check) (*checking, error) {
-	base := prepared(m, c, k.Room)
+	base := prepared(m, c, k.Room).within(k.Full)
 	all := &checking{Checking: k, runs: base, out: Checked{Alone: true}}
 	seen := map[beginning]bool{}
 	for next := []beginning{{c.At[0].Procedure, whatever}}; len(next) > 0; next = next[1:] {

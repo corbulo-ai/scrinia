@@ -107,3 +107,24 @@ func TestRuleFiles_areFollowed(t *testing.T) {
 		t.Error("no file has a rule")
 	}
 }
+
+// TestAbsentLanguage: the program's own documents are asked of every repository, so one about a language that this one does not have has
+// no rows; a document that was typed is refused it.
+func TestAbsentLanguage(t *testing.T) {
+	t.Parallel()
+	pin := pinnedOf(t, transactions)
+	for command, want := range map[string]string{
+		"map": `"total":0`,
+		`model { functions(language: "Solidity") { total } }`: "this graph has no Solidity. It has Go",
+	} {
+		o, _, err := parseOptions([]string{"-store", t.TempDir(), "-project", "p", "-repository", "r", "-claim", "1073741824", "-width", "2", command})
+		ok(t, err)
+		ask, err := o.asker("test", pin)("")
+		ok(t, err)
+		got, err := ask(t.Context(), `query q { functions(language: "Solidity") { total } }`, "q", []byte("{}"))
+		ok(t, err)
+		if !strings.Contains(string(got), want) {
+			t.Errorf("%s: %s, want %s", command, got, want)
+		}
+	}
+}

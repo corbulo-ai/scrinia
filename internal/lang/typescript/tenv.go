@@ -165,11 +165,11 @@ type tenv struct {
 	globals map[string][]ambientRef
 }
 
-// scriptGlobal reports whether (pkg, recv, name) is a script file's top-level declaration of a global interface or
-// type (no class, value or function of that name is a global): the global type itself (globalThis), whose
+// mergedGlobal reports whether (pkg, recv, name) is a declaration of a global interface or type, a script file's top-level one or one in a
+// module's declare global (no class, value or function of that name is a global): the global type itself (globalThis), whose
 // declarations merge. A global class keeps its file's identity (its calls dispatch on its own declaration).
-func (e *tenv) scriptGlobal(pkg, recv, name string) bool {
-	if e == nil || recv != "" {
+func (e *tenv) mergedGlobal(pkg, recv, name string) bool {
+	if e == nil || recv != "" && recv != "global" {
 		return false
 	}
 	found := false
@@ -177,7 +177,7 @@ func (e *tenv) scriptGlobal(pkg, recv, name string) bool {
 		if r.kind != "type" {
 			return false
 		}
-		found = found || r.file == pkg && r.recv == ""
+		found = found || r.file == pkg && r.recv == recv
 	}
 	return found
 }
@@ -205,7 +205,7 @@ func (e *tenv) decls(pkg, recv, name string) []tloc {
 		}
 		// the checkout's declarations merging into the global type, after the Standard ones
 		for _, r := range e.globals[name] {
-			if x := e.modules[r.file]; x != nil && e.scriptGlobal(r.file, r.recv, name) {
+			if x := e.modules[r.file]; x != nil && e.mergedGlobal(r.file, r.recv, name) {
 				out = append(out, x.decls[tname{pkg: r.file, recv: r.recv, name: name}]...)
 			}
 		}

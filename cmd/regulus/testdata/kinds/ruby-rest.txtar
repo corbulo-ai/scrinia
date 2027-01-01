@@ -15,7 +15,7 @@ LIMIT = 10 # MISSED alike ::LIMIT
 LOCK = Mutex.new # MAP lock LOCK
 
 class App < Sinatra::Base
-  post "/finish" do # MAP route /finish; function rb#0 MISSED service-call rb#0; file rb#0; bytes rb#0; built-text rb#0; text-test rb#0
+  post "/finish" do # MAP route /finish; function rb#0; service-call rb#0; file rb#0; built-text rb#0 MISSED bytes rb#0; text-test rb#0
     body = JSON.parse(request.body.read)
     halt 403 if body["id"].start_with?("..")
     Net::HTTP.get(URI("http://example.com/" + body["id"]))

@@ -28,6 +28,10 @@ type item struct {
 	registry string
 }
 
+func (it item) dependency() Dependency {
+	return Dependency{Ecosystem: it.eco, Module: it.module, Version: it.version}
+}
+
 func (it item) String() string {
 	s := it.eco + " " + it.module + " " + it.version + " " + it.hash
 	if it.url != "" {
@@ -40,7 +44,7 @@ func (it item) String() string {
 }
 
 // ecosystems are the ones above.
-var ecosystems = []string{ecoGo, ecoNPM, ecoCrates, ecoPyPI, ecoGit}
+var ecosystems = []string{ecoGo, ecoNPM, ecoCrates, ecoPyPI, ecoGit, ecoMaven, ecoMavenPom}
 
 // namesURL reports whether a version of the ecosystem is given with a URL: a pypi archive's (uv.lock), a git version's
 // repository.

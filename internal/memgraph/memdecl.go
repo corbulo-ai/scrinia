@@ -23,7 +23,8 @@ func init() {
 // FamElemsWrite and FamLink besides their stored rows the sends through a copy of a channel (sentThroughCopy), or for the view
 // families FamGuardOf and FamNearestGuard the rows of the stored guard table (guard_view.go), for FamExitGuard the stored exit facts
 // (exit_guard.go), for FamIdentity the stored use identities (value_identity.go), for FamArg and FamRet besides their
-// stored rows the dispatched calls' rows the hubs bind (dispatch_hub.go).
+// stored rows the dispatched calls' rows the hubs bind (dispatch_hub.go), for FamCreationCall besides them the calls that
+// read a field of an object not told apart (field_calls.go).
 func (gr *Graph) eachEdge(a *Adj, n uint32, fam graphaccess.Family, visit func(a *Adj, k uint32)) {
 	if fam == FamGuardOf || fam == FamNearestGuard {
 		gr.guardEdges(fam, a == &gr.Rev, n, visit)
@@ -45,6 +46,11 @@ func (gr *Graph) eachEdge(a *Adj, n uint32, fam graphaccess.Family, visit func(a
 	if fam == FamArg || fam == FamRet {
 		a.Edges(n, fam, func(k uint32) { visit(a, k) })
 		gr.dispatchEdges(a == &gr.Rev, n, fam, visit) // the dispatched calls' rows (dispatch_hub.go)
+		return
+	}
+	if fam == FamCreationCall {
+		a.Edges(n, fam, func(k uint32) { visit(a, k) })
+		gr.fieldCallEdges(a == &gr.Rev, n, visit) // the calls of what any object's field holds (field_calls.go)
 		return
 	}
 	if fam != FamDeclRead {

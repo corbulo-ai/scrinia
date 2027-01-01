@@ -140,11 +140,16 @@ func (f *fn) bindingCallee(n nid, b int) (callee, bool) {
 // module, sym its target): its members are the module's exports, as a namespace import's are, so React.createElement of import React from 'react' is
 // (npm:react, "", createElement).
 func (f *fn) exportEqualsModule(b int, sym translate.SymSpec) (string, bool) {
-	fb, ok := f.m.imports[f.m.b.binds[b].name]
-	if imported := f.m.h.Facts[fb[0]].Bindings[fb[1]].Imported; !ok || imported != "default" && imported != "module" {
+	fact, imported := -1, ""
+	if l, ok := f.m.loadedBinding(b); ok {
+		fact, imported = l.fact, f.m.loadedName(l)
+	} else if fb, ok := f.m.imports[f.m.b.binds[b].name]; ok {
+		fact, imported = fb[0], f.m.h.Facts[fb[0]].Bindings[fb[1]].Imported
+	}
+	if imported != "default" && imported != "module" {
 		return "", false
 	}
-	module := f.g.sc.factModule(f.m, fb[0])
+	module := f.g.sc.factModule(f.m, fact)
 	t, ok := f.g.sc.resolve(module, "export=", map[resolveKey]bool{})
 	if !ok || t.outcome != exExact || t.sym != sym {
 		return "", false

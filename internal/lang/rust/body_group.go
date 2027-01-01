@@ -55,10 +55,8 @@ func (p *plan) openFileBodies(ctx context.Context, u *unit, content []byte, t *c
 	var index func(n treesitter.Node)
 	index = func(n treesitter.Node) {
 		nodes[[2]uint32{n.Start(), n.End()}] = n
-		for i := range n.NamedChildCount() {
-			if c, ok := n.NamedChild(i); ok {
-				index(c)
-			}
+		for _, c := range n.NamedChildren() {
+			index(c)
 		}
 	}
 	index(tr.Root())
@@ -98,11 +96,7 @@ func (p *plan) openFileBodies(ctx context.Context, u *unit, content []byte, t *c
 // too: an arm's items are in no tree but the one it is parsed into (reparseItems).
 func (fb *fileBodies) cfgSelectNodes(scope treesitter.Node, index func(treesitter.Node)) error {
 	w, fc := fb.ty.w, fb.fc
-	for i := range scope.NamedChildCount() {
-		n, ok := scope.NamedChild(i)
-		if !ok {
-			continue
-		}
+	for _, n := range scope.NamedChildren() {
 		if m, ok := semiMacro(n, w.kind); ok {
 			n = m
 		}

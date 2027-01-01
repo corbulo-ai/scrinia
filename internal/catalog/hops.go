@@ -145,6 +145,9 @@ func Hops(s *Summary, pos Positions) []Hop {
 		}
 		field, flags := FieldKey(f.To, f.From)
 		flags |= partFlags[f.To.Part] // into the elements or keys of the target (heldPart): cells of the object it is
+		if f.To.Field != "" && f.From.Field == f.To.Field && f.To.Part == PartWhole && f.From.Part == PartWhole {
+			flags |= model.LibFieldBoth
+		}
 		depth := FieldDepth(f.To, f.From)
 		srcMember := "" // a part of a member of the source (memberPart): its row loads the member first (Hop.Member)
 		if memberPart(f.From) {

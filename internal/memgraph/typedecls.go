@@ -27,15 +27,22 @@ import (
 //   - an implementation written apart from its type (a DeclBase row with no Parent naming the type by Recv: Rust's
 //     impl Trait for T) is a FamImplements row T → Trait (held_types.go holds the method-set ones), both joined by
 //     name as the uses are.
+//   - FamTypeHeld is a field → each type that a value in it has, or that is in a pointer, a collection or a type argument
+//     there: a type-use row without those of a function's parameters and results, which the field is not given.
 const (
 	FamTypeField graphaccess.Family = 93 + iota
 	FamTypeUse
 )
 
+// FamTypeHeld: see above.
+const FamTypeHeld graphaccess.Family = 103
+
 func init() {
-	Families = append(Families, FamTypeField, FamTypeUse)
+	Families = append(Families, FamTypeField, FamTypeUse, FamTypeHeld)
 	familyNames[FamTypeField] = "type-field"
 	familyNames[FamTypeUse] = "type-use"
+	familyNames[FamTypeHeld] = "type-held"
+	familyDecls[FamTypeHeld] = famDecl{Fanout: PerNode, Pairs: []pair{{KindDecl, KindDecl}}}
 	familyDecls[FamTypeField] = famDecl{Fanout: PerNode, Pairs: []pair{{KindDecl, KindDecl}}, AuxData: "the field's position among its type's fields"}
 	familyDecls[FamTypeUse] = famDecl{Fanout: PerNode, Pairs: []pair{{KindDecl, KindDecl}, {KindCallable, KindDecl}},
 		AuxValues: enumVocab(model.DeclKindValues())()}
@@ -73,6 +80,7 @@ type typeUse struct {
 	kind        model.DeclKind
 	key         string
 	implementer string
+	held        bool // the row is one of FamTypeHeld
 }
 
 // typeDecls interns the type declarations and declared fields of fragment f of repository unit u (package pkg),
@@ -127,6 +135,7 @@ func (gr *Graph) typeDecls(u uint32, pkg string, f *model.FileFragment, rows *[]
 			}
 			*rows = append(*rows, row{from: node(int(d.Parent[x])), to: fn, fam: FamTypeField, aux: d.Order[x]})
 			gr.declaredTypeUses(f, d.Type[x], fn, k, uses)
+			heldTypes(f, d.Type[x], fn, uses)
 		case model.DeclBase:
 			// an implementation written apart from the type (Rust's impl Trait for T): Recv names the implementing type,
 			// Type the contract; held as the implements row the type states (typeUseRows resolves both names)
@@ -290,6 +299,36 @@ func (gr *Graph) declaredTypeUses(f *model.FileFragment, t model.TypeIx, user ui
 	walk(t)
 }
 
+// heldTypes records the types that a value of type t has or holds, by field user (FamTypeHeld).
+func heldTypes(f *model.FileFragment, t model.TypeIx, user uint32, uses *[]typeUse) {
+	ty, seen := &f.Types, map[model.TypeIx]bool{}
+	var walk func(t model.TypeIx)
+	walk = func(t model.TypeIx) {
+		if t == model.NoType || int(t) >= len(ty.Kind) || seen[t] {
+			return
+		}
+		seen[t] = true
+		k := ty.Kind[t]
+		if k == model.TypeNamed || k == model.TypeInstance {
+			if s := ty.Sym[t]; s != model.NoSym && int(s) < len(f.Syms.Name) {
+				if key, ok := fragSymKey(f, s); ok {
+					*uses = append(*uses, typeUse{user: user, key: key, held: true})
+				}
+			}
+		}
+		if k == model.TypeNamed || k == model.TypeFunc || k == model.TypeStruct || k == model.TypeInterface {
+			return
+		}
+		walk(ty.Elem[t])
+		if sp := ty.Members[t]; sp.N > 0 {
+			for m := sp.Off; m < sp.Off+sp.N && int(m) < len(f.TypeMembers.Type); m++ {
+				walk(f.TypeMembers.Type[m])
+			}
+		}
+	}
+	walk(t)
+}
+
 // fragSymKey is symbol s of fragment f as symKey names it: package, receiver and name.
 func fragSymKey(f *model.FileFragment, s model.SymIx) (string, bool) {
 	sy := &f.Syms
@@ -323,6 +362,10 @@ func (gr *Graph) typeUseRows(uses []typeUse, rows *[]row) {
 				implemented[[2]uint32{from, to}] = true
 				*rows = append(*rows, row{from: from, to: to, fam: FamImplements})
 			}
+			continue
+		}
+		if u.held {
+			*rows = append(*rows, row{from: u.user, to: to, fam: FamTypeHeld})
 			continue
 		}
 		if seen[k{u.user, to, u.kind}] {

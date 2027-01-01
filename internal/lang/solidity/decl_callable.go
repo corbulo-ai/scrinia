@@ -37,23 +37,21 @@ func (dw *declWriter) readSig(n treesitter.Node, contract string) sig {
 	item := func(p treesitter.Node) sigItem {
 		dw.site = site(p)
 		it := sigItem{name: dw.nameOf(p), typ: dw.typeAt(p, contract), at: p}
-		for j := range p.ChildCount() {
-			c, _ := p.Child(j)
+		for _, c := range p.Children() {
 			if t := dw.w.kind(c); !c.IsNamed() && locations[t] != 0 {
 				it.typ = dw.located(it.typ, t)
 			}
 		}
 		return it
 	}
-	for i := range n.NamedChildCount() {
-		c, _ := n.NamedChild(i)
+	for _, c := range n.NamedChildren() {
 		if dw.w.kind(c) == "parameter" {
 			s.params = append(s.params, item(c))
 		}
 	}
 	if rt, ok := n.Field(dw.w.f.returnType); ok {
-		for i := range rt.NamedChildCount() {
-			if c, _ := rt.NamedChild(i); dw.w.kind(c) == "parameter" {
+		for _, c := range rt.NamedChildren() {
+			if dw.w.kind(c) == "parameter" {
 				s.results = append(s.results, item(c))
 			}
 		}
@@ -102,8 +100,7 @@ func (dw *declWriter) callable(n treesitter.Node, sc scope) {
 	default:
 		vis = "public"
 	}
-	for i := range n.ChildCount() {
-		c, _ := n.Child(i)
+	for _, c := range n.Children() {
 		switch {
 		case dw.w.kind(c) == "state_mutability":
 			mut = strings.TrimSpace(dw.w.text(c))
@@ -129,8 +126,8 @@ func (dw *declWriter) callable(n treesitter.Node, sc scope) {
 	if (sc.deployable || inherited) && outside && kind != "modifier_definition" {
 		ds.Flags |= model.DeclOutside
 	}
-	for i := range n.NamedChildCount() {
-		if c, _ := n.NamedChild(i); dw.w.kind(c) == "virtual" {
+	for _, c := range n.NamedChildren() {
+		if dw.w.kind(c) == "virtual" {
 			ds.Flags |= model.DeclVirtual
 		}
 	}

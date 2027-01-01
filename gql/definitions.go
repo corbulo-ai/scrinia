@@ -23,6 +23,7 @@ func (d *definitions) readDefinitions(ctx context.Context, b *hopBatch, h string
 	}
 	b.add(h)
 	asked := slices.DeleteFunc(slices.Clone(b.rows), func(r string) bool { _, is := d.of[r]; return is })
+	asked = b.parts.next("definitions", asked, h)
 	got, err := read(ctx, asked)
 	if err != nil {
 		return nil, err

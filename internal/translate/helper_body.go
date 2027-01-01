@@ -30,7 +30,7 @@ type loop struct {
 func NewBody(lang model.LanguageID, origin int) *Body {
 	mb := model.NewBodyBuilder()
 	t := &tables{str: mb.String, addS: mb.AddSym, addT: mb.AddType, addL: mb.AddLit,
-		syms: map[SymSpec]model.SymIx{}, types: map[string]model.TypeIx{}, lits: map[string]model.LitIx{}}
+		syms: map[SymSpec]model.SymIx{}, types: map[string]model.TypeIx{}, lits: map[litKey]model.LitIx{}}
 	return &Body{b: mb, t: t, lang: lang, origin: origin, locals: map[any]model.LocalIx{}, labels: map[string]model.BlockIx{}}
 }
 

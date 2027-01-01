@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -153,8 +154,8 @@ func (l *Listing) classify(e listed, t tree) (Row, error) {
 	return row, nil
 }
 
-// ownerRule states what owner does; it is part of the unit's key (Key).
-const ownerRule = "a file that is none of its claimer's is the next one's that claims it, unless the claimer knows its form; one claimed for its content alone that is nobody's has no language"
+// ownerRule states what owner, named and wideText do; it is part of the unit's key (Key).
+const ownerRule = "a link that leads out of the checkout has the language of its name; a text in UTF-16 or UTF-32 is unreadable; a file that is none of its claimer's is the next one's that claims it, unless the claimer knows its form; one claimed for its content alone that is nobody's has no language"
 
 // owner is the claimer file p with content b belongs to, and its verdict: the first that claims the path and finds the
 // content its own. A claim sees the path alone, so a file it takes may hold something else (IgnoredNotLanguage), which
@@ -182,6 +183,27 @@ func (l *Listing) owner(p string, b []byte, t tree) (own lang.Claimer, c lang.Cl
 	return own, c, nil
 }
 
+// named is the language whose the name of p is; 0 for none.
+func (l *Listing) named(p string) model.LanguageID {
+	for _, lg := range l.langs {
+		if lg.Claims(p) && !byContent(lg, p) {
+			return lg.ID()
+		}
+	}
+	return 0
+}
+
+// wideText says of a text that begins with the mark of UTF-16 or UTF-32 that it is one; "" for any other content. The languages' readers take
+// UTF-8: they find nothing in such a file, and not all of them say so.
+func wideText(b []byte) string {
+	for _, m := range []struct{ mark, name string }{{"\xff\xfe\x00\x00", "UTF-32"}, {"\x00\x00\xfe\xff", "UTF-32"}, {"\xff\xfe", "UTF-16"}, {"\xfe\xff", "UTF-16"}} {
+		if bytes.HasPrefix(b, []byte(m.mark)) {
+			return "the file is in " + m.name + ", and is read in UTF-8 alone"
+		}
+	}
+	return ""
+}
+
 // byContent reports a claim of path p that only the file's content can bear out (lang.ContentClaimer).
 func byContent(c lang.Claimer, p string) bool {
 	cc, ok := c.(lang.ContentClaimer)
@@ -197,6 +219,9 @@ func (l *Listing) languageRow(e listed, t tree) (row Row, claimer lang.Claimer, 
 	switch e.Kind {
 	case EntrySymlink:
 		row.Skip, row.Message = SkipSymlink, linkLeads(e.Path, e.Target)
+		if strings.HasSuffix(row.Message, linkOutside) { // of a link inside, the target is a row of its own
+			row.Lang = l.named(e.Path)
+		}
 		return row, claimer, false, nil
 	case EntryOther:
 		row.Skip = SkipNotRegular
@@ -227,6 +252,10 @@ func (l *Listing) languageRow(e listed, t tree) (row Row, claimer lang.Claimer, 
 	}
 	if sha256.Sum256(b) != e.content {
 		return row, claimer, false, run.Fail(run.ClassTransient, model.ReasonInternalFailure, "%s changed during the run", e.Path)
+	}
+	if wide := wideText(b); wide != "" {
+		row.Skip, row.Message = SkipUnreadable, wide
+		return row, claimer, false, nil
 	}
 	header = scope.GeneratedHeader(b)
 	claimer, cl, err := l.owner(e.Path, b, t)

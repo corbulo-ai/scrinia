@@ -105,6 +105,9 @@ func (a *fn) touchPrivate(x access) (uses, defs []partition) {
 	case x.form != formFlat && a.aggregate(x.cell):
 		uses = []partition{v(x.key, model.FlavorWhole), v(x.key, model.FlavorPart), v(derefA, model.FlavorWhole), v(derefA, model.FlavorPart)}
 		defs = []partition{v(x.key, model.FlavorWhole), v(derefA, model.FlavorWhole)}
+		if a.unknown(x.cell) { // see touch
+			uses, defs = append(uses, v(x.key, model.FlavorCell)), append(defs, v(x.key, model.FlavorCell))
+		}
 	default:
 		uses = []partition{v(x.key, model.FlavorCell)}
 		defs = []partition{v(x.key, model.FlavorCell)}

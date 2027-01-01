@@ -4,12 +4,14 @@
     "No entry point",
     "The image that",
     "What is shipped",
-    "The library versions"
+    "The library versions",
+    "A part of a library"
   ],
-  "lists": ["known", "libraries", "builds", "images"],
+  "lists": ["parts", "known", "libraries", "builds", "images"],
   "named": "name",
   "placeElse": "place",
   "byList": {
+    "parts": {"each": "without", "named": "of.holder.name", "functions": ["owner"]},
     "known": {"each": "advisories", "named": "ids", "placeElse": "of.function.place", "functions": ["of.function"]},
     "builds": {"named": "module", "placeElse": "manifest"},
     "images": {"named": "image"}

@@ -44,13 +44,15 @@ func (a *fn) libraryKeeps(calls Calls, lib *Library) {
 				ok = false
 				break
 			}
-			keep := func(e catalog.Endpoint, written bool) {
+			// content: what is written there comes from an operand or from outside the program, into memory that no declared cell names: the
+			// write is the call's own (other code), and an object only this function's accesses are seen of would not show it
+			keep := func(e catalog.Endpoint, written, content bool) {
 				for _, s := range a.operandSlots(i, e, rule.Summary) {
 					a.w.Add(1)
 					if written {
 						kept.writes[s] = true
 					}
-					if x := a.operand(i, s); !written || uint32(x) < uint32(len(o.Kind)) && o.Kind[x] == model.OpAddrField {
+					if x := a.operand(i, s); !written || content && !a.declaredCell(lib, e) && !a.justMade(i, e, x) || uint32(x) < uint32(len(o.Kind)) && o.Kind[x] == model.OpAddrField {
 						kept.memory[s] = true
 					}
 				}
@@ -58,8 +60,8 @@ func (a *fn) libraryKeeps(calls Calls, lib *Library) {
 			for _, f := range rule.Summary.Flows {
 				a.w.Add(1)
 				if f.To.Kind != model.PositionResult {
-					keep(f.From, false)
-					keep(f.To, true)
+					keep(f.From, false, false)
+					keep(f.To, true, true)
 					continue
 				}
 				if !a.mayHold(a.resultType(i, int(f.To.Index))) {
@@ -72,16 +74,22 @@ func (a *fn) libraryKeeps(calls Calls, lib *Library) {
 					}
 				}
 			}
+			for _, x := range rule.Summary.Externals {
+				a.w.Add(1)
+				if x.To.Kind != model.PositionResult {
+					keep(x.To, true, true)
+				}
+			}
 			for _, e := range rule.Summary.Writes {
 				a.w.Add(1)
 				if e.Kind != model.PositionResult {
-					keep(e, true)
+					keep(e, true, false)
 				}
 			}
 			for _, k := range rule.Summary.Conditional {
 				a.w.Add(1)
 				if k.Write != nil && k.Write.Kind != model.PositionResult {
-					keep(*k.Write, true)
+					keep(*k.Write, true, false)
 				}
 			}
 		}
@@ -89,6 +97,19 @@ func (a *fn) libraryKeeps(calls Calls, lib *Library) {
 			a.keeps[i] = kept
 		}
 	}
+}
+
+// justMade reports whether call op i is a constructor's, on the object that operand x makes at endpoint e: what it writes there is how the
+// object begins, and no other code has the object yet.
+func (a *fn) justMade(i int, e catalog.Endpoint, x model.Operand) bool {
+	return e.Kind == model.PositionReceiver && a.valid(x) && a.b.Ops.Kind[x] == model.OpConstructObject && a.b.Ops.B[i] == x
+}
+
+// declaredCell reports whether endpoint e names a cell the catalogue declares, whose writes are its own variable's (cellAccesses).
+func (a *fn) declaredCell(lib *Library, e catalog.Endpoint) bool {
+	field, _ := catalog.FieldKey(e, e)
+	_, declared := lib.cells[field]
+	return declared
 }
 
 // heldGiven reports whether call op i gives the operand in slot s to other code: its rules carry it into memory, or

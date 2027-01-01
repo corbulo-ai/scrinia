@@ -56,8 +56,8 @@ func (p *plan) heldDir(sel *lockPackage) (dir string, held bool, err error) {
 		return "", false, nil
 	}
 	dir, err = lang.HeldDir(libs.Held, ecosystem, sel.Name, sel.Version)
-	if err != nil {
-		return "", false, err
+	if err != nil { // it names no directory, so it is held nowhere: the fetch list says why it is not fetched
+		return "", false, nil
 	}
 	hash, ok, err := lang.HeldHash(dir)
 	if err != nil {

@@ -57,7 +57,59 @@ func (e *Engine) verdict(ctx context.Context, name, h string) (*obj, error) {
 		slices.Reverse(way)
 	}
 	o.vals["path"] = way
-	o.vals["assumed"] = []*obj{} // a stored question states no assumption
+	o.vals["assumed"], o.vals["assumedTotal"], o.vals["ifCallsReturn"] = []*obj{}, 0, (*obj)(nil) // a stored question states no assumption
+	e.here(o, sec.Verdict)
+	return o, nil
+}
+
+// reachable is Function.reachable of the function at handle h, asks the fields the document selects of it (nil: not known). Its
+// path begins at the nearest entry, whatever else is asked. What leads to the function besides is followed only where more than
+// the result and the path is asked.
+func (e *Engine) reachable(ctx context.Context, h string, asks []string) (*obj, error) {
+	nearest := func(ctx context.Context) (*section, error) {
+		s, err := storedStep("reachable", []string{h}, false)
+		if err != nil {
+			return nil, err
+		}
+		s.NearestWay = true
+		sec, err := e.rn.run(ctx, recipe{s})
+		if err != nil {
+			return nil, err
+		}
+		if g := sec.Query.Generation; g != "" {
+			if err := e.sess.pin(g); err != nil {
+				return nil, err
+			}
+		}
+		return e.rn.wrap(sec), nil
+	}
+	path := func(sec *section) ([]*obj, error) {
+		way, err := e.wayOf(sec)
+		slices.Reverse(way) // the question goes back from what runs last
+		return way, err
+	}
+	if len(asks) > 0 && !slices.ContainsFunc(asks, func(f string) bool { return f != "result" && f != "path" && f != "__typename" }) {
+		sec, err := nearest(ctx)
+		if err != nil {
+			return nil, err
+		}
+		o := newObj("Verdict")
+		o.vals["result"] = outcome(sec.Verdict.Outcome)
+		o.vals["path"], err = path(sec)
+		return o, err
+	}
+	o, err := e.verdict(ctx, "reachable", h)
+	if err != nil {
+		return nil, err
+	}
+	delete(o.vals, "path")
+	o.lazy["path"] = func(ctx context.Context, _ call) (any, error) {
+		sec, err := nearest(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return path(sec)
+	}
 	return o, nil
 }
 
@@ -106,6 +158,10 @@ func witnesses(o *obj, n int, write func(int) (string, error)) {
 
 func outcome(o string) string {
 	switch o {
+	case query.HereGroup(query.Holds):
+		return "HoldsHere"
+	case query.HereGroup(query.Refuted):
+		return "RefutedHere"
 	case "holds":
 		return "Holds"
 	case "refuted":
@@ -136,6 +192,9 @@ func (e *Engine) then(ctx context.Context, h string, a map[string]any) (any, err
 func (e *Engine) claim(ctx context.Context, h string, a, q map[string]any, unknown []*obj) (any, error) {
 	if entry, _ := a["fromEntry"].(bool); entry {
 		q["startEntry"] = true
+	}
+	if err := e.lockKnown(ctx, h, a); err != nil {
+		return nil, err
 	}
 	r, err := thenRecipe(q, []string{h}, a)
 	if err != nil {
@@ -170,26 +229,60 @@ func (e *Engine) claimed(r recipe, sec *section, id string) (*obj, error) {
 		return nil, err
 	}
 	o.vals["path"] = way
-	assumed := []*obj{}
-	if v := sec.Verdict; v != nil {
-		for _, a := range v.Assumed {
-			n, ok := sec.byID[a.At]
-			if !ok {
-				return nil, fmt.Errorf("gql: the verdict assumed at %s, no node of its answer", a.At)
-			}
-			c := newObj("AssumedCall")
-			c.vals["kind"] = string(a.Kind)
-			c.vals["place"] = nilIfEmpty(place(n))
-			callees := []string{}
-			for _, x := range attrs(n, "callee") {
-				callees = append(callees, e.short(x))
-			}
-			c.vals["callee"] = callees
-			assumed = append(assumed, c)
-		}
+	assumed, err := e.assumedCallsOf(sec, sec.Verdict)
+	if err != nil {
+		return nil, err
 	}
-	o.vals["assumed"] = assumed
+	o.vals["assumed"], o.vals["assumedTotal"], o.vals["ifCallsReturn"] = assumed, len(assumed), (*obj)(nil)
+	e.here(o, sec.Verdict)
+	if v := sec.Verdict; v != nil && v.IfReturns != nil {
+		then := newObj("ConditionalVerdict")
+		calls, err := e.assumedCallsOf(sec, v.IfReturns)
+		if err != nil {
+			return nil, err
+		}
+		then.vals["result"], then.vals["calls"], then.vals["callsTotal"] = outcome(v.IfReturns.Outcome), calls, len(calls)
+		witnesses(then, len(v.IfReturns.Witness), func(i int) (string, error) { return e.witness(sec, v.IfReturns.Witness[i]) })
+		o.vals["ifCallsReturn"] = then
+	}
 	return o, nil
+}
+
+// here gives verdict o what v is for this repository alone, and the types at which another module could change it; null where that is not so.
+func (e *Engine) here(o *obj, v *query.Verdict) {
+	o.vals["inThisRepository"], o.vals["onlyOtherModules"] = nil, nil
+	if v == nil || v.Here == "" {
+		return
+	}
+	modules := make([]string, len(v.OtherModules))
+	for i, m := range v.OtherModules {
+		modules[i] = e.short(m)
+	}
+	o.vals["inThisRepository"], o.vals["onlyOtherModules"] = outcome(v.Here), modules
+}
+
+// assumedCallsOf are the calls that verdict v of answer sec takes to return.
+func (e *Engine) assumedCallsOf(sec *section, v *query.Verdict) ([]*obj, error) {
+	out := []*obj{}
+	if v == nil {
+		return out, nil
+	}
+	for _, a := range v.Assumed {
+		n, ok := sec.byID[a.At]
+		if !ok {
+			return nil, fmt.Errorf("gql: the verdict assumed at %s, no node of its answer", a.At)
+		}
+		c := newObj("AssumedCall")
+		c.vals["kind"] = string(a.Kind)
+		c.vals["place"], c.vals["source"] = nilIfEmpty(place(n)), nilIfEmpty(e.source(n.File, n.Line))
+		callees := []string{}
+		for _, x := range attrs(n, "callee") {
+			callees = append(callees, e.short(x))
+		}
+		c.vals["callee"] = callees
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 // witness writes one witness trajectory of a path verdict: where it ends, or, for a path leaving the function,
@@ -343,8 +436,9 @@ func (e *Engine) originRow(n *query.Node, s *section, base recipe) *obj {
 		slices.Sort(out)
 		return slices.Compact(out), nil
 	}
+	id := n.ID
+	o.lazy["keys"] = func(ctx context.Context, _ call) (any, error) { return e.inputKeys(ctx, base, id) }
 	if end == "configuration" || end == "external_source" && slices.Contains(ins, "Env") {
-		id := n.ID
 		o.lazy["config"] = func(ctx context.Context, _ call) (any, error) { return e.configOf(ctx, base, id) }
 	} else {
 		o.vals["config"] = (*obj)(nil)
@@ -365,7 +459,31 @@ func (e *Engine) originRow(n *query.Node, s *section, base recipe) *obj {
 }
 
 // objectAnswer names the per-start object answer of each SameObject value.
-var objectAnswer = map[string]string{"Subject": "subject", "Result": "result"}
+var objectAnswer = map[string]string{"Subject": "subject", "Result": "result", "Lock": "lock"}
+
+// objectQuestion is the question whose answer from a start is the object that same: kind means.
+func objectQuestion(kind string) map[string]any {
+	if kind == "Lock" { // the field or variable that holds the lock the start takes or gives back
+		return map[string]any{"ask": "follow", "direction": "forward", "lanes": []string{"value", "object"},
+			"rules": []any{map[string]any{"via": "acts on", "family": "event", "adj": "out", "edge": map[string]any{"aux": lockEvents},
+				"inLanes": []string{"value"}, "lane": "object", "stop": true}},
+			"ends": []any{map[string]any{"name": "target", "inLanes": []string{"object"}, "when": map[string]any{"kinds": []string{"decl", "value"}}}}}
+	}
+	return wholeFlow(map[string]any{"ask": "follow", "extends": "object", "startSubject": kind == "Subject"},
+		"every object the operation may act on is a member of the answer an in predicate reads")
+}
+
+// lockEvents are the events by which an operation takes or gives back a lock.
+var lockEvents = []string{"LockAcquire", "RLockAcquire", "LockTryAcquire", "RLockTryAcquire", "LockRelease", "RLockRelease"}
+
+// actsOnLock is an operation that takes or gives back a lock whose field or variable is known, of those that x holds of (nil: any).
+func actsOnLock(x map[string]any) map[string]any {
+	e := map[string]any{"family": "event", "adj": "out", "edge": map[string]any{"aux": lockEvents}}
+	if x != nil {
+		e["to"] = x
+	}
+	return e
+}
 
 // thenRecipe is the claim follow q from starts, after the object answers its same predicates name (the written
 // query object from each start's subject or result, TASKS D5).
@@ -376,15 +494,15 @@ func thenRecipe(q map[string]any, starts []string, a map[string]any) (recipe, er
 	if b, ok := a["before"].(map[string]any); ok {
 		same = append(same, strArg(b, "same"))
 	}
-	for _, kind := range []string{"Subject", "Result"} {
+	for _, kind := range []string{"Subject", "Result", "Lock"} {
 		if !slices.Contains(same, kind) {
 			continue
 		}
-		obj, err := queryStep(wholeFlow(map[string]any{"ask": "follow", "extends": "object", "startSubject": kind == "Subject"},
-			"every object the operation may act on is a member of the answer an in predicate reads"), starts, false)
+		obj, err := queryStep(objectQuestion(kind), starts, false)
 		if err != nil {
 			return nil, err
 		}
+		obj.EachStart = true
 		in[objectAnswer[kind]] = len(r)
 		r = append(r, obj)
 	}
@@ -429,6 +547,22 @@ func (e *Engine) configEnds(ctx context.Context, r recipe) ([]query.ConfigEnd, e
 		e.rn.configs[s] = ends
 	}
 	return ends, nil
+}
+
+// inputKeys is Origin.keys of end id of origins answer base, each answer's read once.
+func (e *Engine) inputKeys(ctx context.Context, base recipe, id string) (any, error) {
+	s, err := e.rn.run(ctx, base)
+	if err != nil {
+		return nil, err
+	}
+	keys, ok := e.rn.keys[s]
+	if !ok {
+		if keys, err = e.rn.rd.InputKeys(ctx, s); err != nil {
+			return nil, err
+		}
+		e.rn.keys[s] = keys
+	}
+	return orEmpty(keys[id]), nil
 }
 
 // configOf is Origin.config of end id of origins answer base: per member path the answer reaches it by, the field
