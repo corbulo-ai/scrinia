@@ -1,0 +1,30 @@
+{
+  "title": "Library, build, image",
+  "asked": [
+    "No entry point",
+    "The image that",
+    "What is shipped",
+    "The library versions"
+  ],
+  "lists": ["known", "libraries", "builds", "images"],
+  "named": "name",
+  "placeElse": "place",
+  "byList": {
+    "known": {"each": "advisories", "named": "ids", "placeElse": "of.function.place", "functions": ["of.function"]},
+    "builds": {"named": "module", "placeElse": "manifest"},
+    "images": {"named": "image"}
+  },
+  "counts": {
+    "reaches": { "members": {"known": "of.function"} }
+  },
+  "order": {"text": "first the known defects that most functions lead to", "by": [{"count": "reaches", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "a known defect, and no way in leads to it", "field": "of.reachable.result", "in": ["Refuted"], "throughout": true, "lists": ["known"]},
+    {"text": "only the lock file or another library asks for it", "field": "relation", "in": ["Indirect", "Transitive"], "lists": ["libraries"]},
+    {"text": "asked for by the program, and no defect of it is known here", "field": "relation", "in": ["Direct", "Inherited"], "lists": ["libraries"]}
+  ],
+  "search": [
+    "The version that is built against the one that is asked for, and what is copied into the image from elsewhere.",
+    "How the released program is compiled: the checks that are on in a test build and off in a released one."
+  ]
+}

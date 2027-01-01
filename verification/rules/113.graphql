@@ -1,0 +1,11 @@
+# rule 113: What is meant for one person never comes out of a cache or an object shared by many.
+# kind: proof
+# names: icache.get is versitygw's cache of accounts; put in the repository's own caches. sync.Pool is of the Go library.
+# limits: pooled shows that an object goes back into a pool only after a Reset; emptied in another way (x = x[:0]) or right after Get it comes out Broken.
+# limits: cached shows only that the answer of the cache is looked at (found or not) before the function ends, not that it is this person's: whether the key names the person is rule 112. Caches outside the program (browser, proxy, CDN) are not covered.
+# limits: "Safe if ... what is ended here is what was begun at the place that is looked at" means: something is compared, but it is not shown to be this value. Read such a row as not shown.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ pooled: ops(callee: ["sync.Pool.Get"], op: [Call]) { total complete rows(first: 100) { id place
+    never_back_dirty: then(callee: ["sync.Pool.Put"], claim: SomePath, before: {callee: ["Reset"]}) { result witness } } }
+  cached: ops(callee: ["icache.get"], op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_looked_at: then(op: [Operator, Extract], claim: EveryPath, same: Result) { result witness } key: origins(argument: 0) { complete rows { kind inputs at { place local } } } } } }

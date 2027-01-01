@@ -1,0 +1,9 @@
+# rule 192: A result that is reported as good is there: "nothing, and no error" is not taken for success.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that after reading lines or rows to the end the error is asked, so that a broken read is not taken for the end. Ways that leave the loop early count too and may come out Broken.
+# limits: The other half is a list: under returns, a row whose returnOrigin is Nil and Nil gives nothing and no error; who calls it has to be read. Rows of pgx and other drivers need their names.
+# checked: on two repositories, nothing was read, for it had no locations.
+{ read: ops(callee: ["bufio.Scanner.Scan", "database/sql.Rows.Next"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    must_ask_for_the_error: then(callee: ["bufio.Scanner.Err", "database/sql.Rows.Err"], match: Exact, claim: EveryPath) { result witness } } }
+  returns: functions(language: "Go") { total complete rows(first: 2000) { name place exits(kind: [Return]) { complete rows(first: 20) { returnOrigin } } } } }

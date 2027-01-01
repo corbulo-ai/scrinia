@@ -1,0 +1,10 @@
+# rule 153: Tasks that must keep each other out take the same lock, not each a lock of its own.
+# kind: graph
+# (the graph lists which lock is held at each use of a field; that two lists name one lock is a comparison of rows, which no must or never states)
+# names: CLIStore. is of an example (gogrlx/grlx) and must be replaced by the type whose fields are shared; the first list has no names
+# limits: a lock with grain Declaration is one for every object: the same name may still be two locks. sameInstance says whether it is the one of the object used.
+# limits: a lock whose object is not known is missing from heldLocks: empty is not "no lock". A lock made inside the function that takes it (kind Made) is the sign of a lock of its own. What a lock is meant to protect is not in the code.
+{ locks: syncObjects(kind: [LockAcquire, RLockAcquire]) { total complete rows(first: 200) { name place kind grain events(kind: [LockAcquire, RLockAcquire]) { total rows(first: 50) { place owner { name } } } } }
+  fields(named: "CLIStore.") { total complete rows(first: 20) { name place
+    writers { total complete rows(first: 50) { place owner { name } heldLocks { takenAt { place } read sameInstance objects { name } } } }
+    readers { total complete rows(first: 50) { place owner { name } heldLocks { takenAt { place } read sameInstance objects { name } } } } } } }

@@ -1,0 +1,7 @@
+# rule 5: The initial set-up can run only once, and nobody can run it before the people it is meant for.
+# kind: proof
+# names: none of a repository; initialize is the usual name of a set-up, the callees are the run-once guards of OpenZeppelin and Aragon. _initialize, initialized and _checkContractVersion are of an example (Lido): put the repository's own guard there.
+# limits: It covers the first half: a run-once guard is asked on every way. A guard written inline (require(owner == address(0))) comes out Broken or Safe if. That the set-up is run in the same transaction as the deployment, before a stranger can, is not in the code of the function: read callerTests and the deployment scripts.
+# limits: Set-up functions under another name (init, setUp) are no rows. Solidity only.
+{ setups: functions(named: "initialize", match: EndsWith, language: "Solidity", entry: Exported) { total complete rows(first: 200) { name place callerTests { complete text }
+    must_run_once: then(callee: ["initializer", "reinitializer", "onlyInit", "initialized", "_initialize", "_checkContractVersion"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } } }

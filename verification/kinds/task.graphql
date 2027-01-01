@@ -1,0 +1,27 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query run($after: String, $in: String) {
+  ops(in: $in, mode: [Spawn]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { id place calleeComplete events { kind } callee { ...function ops(op: [FieldWrite, ElemWrite, GlobalWrite, Append, Store]) { total complete rows(first: 10000) { place } } } callbacks { function { ...function } } owner { ...function } }
+  }
+}
+
+query started($after: String, $in: String, $effects: [Effect!]) {
+  ops(in: $in, effect: $effects, mode: [Plain, Defer, Iterate]) {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { id place callee { name } events { kind } callbacks { function { ...function ops(op: [FieldWrite, ElemWrite, GlobalWrite, Append, Store]) { total complete rows(first: 10000) { place } } } } owner { ...function } }
+  }
+}
+
+query handed($in: String = "", $effects: [Effect!]) {
+  run: ops(mode: [Spawn], in: $in, tests: true) {
+    total complete
+    rows(first: 10000) { place callee { name place } loops { counted } owner { name place } }
+  }
+  started: ops(effect: $effects, mode: [Plain, Defer, Iterate], in: $in, tests: true) {
+    total complete
+    rows(first: 10000) { place effect callbacksOpen callbacks { function { name place } } loops { counted } owner { name place } }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

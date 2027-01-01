@@ -1,0 +1,52 @@
+-- package.json --
+{"name": "m", "version": "1.0.0", "main": "main.js"}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2020", "module": "commonjs"}, "include": ["*.ts"]}
+-- main.ts --
+function begin(): void { console.log("begin"); }
+function finish(): void { console.log("finish"); }
+function burn(): void { console.log("burn"); }
+
+function paired(n: number): void {
+  begin(); // must: Safe, never: Safe
+  if (n > 3) finish();
+  if (!(n > 3)) finish();
+}
+
+function left(n: number): void {
+  begin(); // must: Broken, never: Safe
+  if (n > 3) finish();
+}
+
+function burned(): void {
+  begin(); // must: Safe, never: Broken
+  finish();
+  burn();
+}
+
+function handed(f: () => void): void {
+  begin(); // must: Safe if, never: Safe if
+  f();
+}
+
+async function launch(): Promise<void> { console.log("work"); }
+async function other(): Promise<number> { return 1; }
+
+async function waited(): Promise<void> {
+  const t = launch(); // awaited: Safe
+  await t;
+}
+
+// Something is waited for, but not what was started.
+async function dropped(): Promise<number> {
+  launch(); // awaited: Broken
+  return await other();
+}
+
+void waited();
+void dropped();
+paired(1);
+left(1);
+burned();
+handed(burn);
+handed(finish);

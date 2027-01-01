@@ -1,0 +1,11 @@
+# rule 150: Two requests handled at the same time give what one after the other would give.
+# kind: proof
+# names: none
+# limits: The proof is about package variables: no handler writes one before it took a lock. Any lock counts, not only the right one. Fields of an object that all requests share (the server) are not asked, because a field of the request's own object looks the same: add FieldWrite to see them.
+# limits: Read-then-write of the database is only listed: under `reads`, a read outside a transaction whose function also writes the same table is a place to read.
+# limits: The parameters of the handler are the rows, so each handler comes several times; one row a handler is enough. A framework without a rule in the graph gives no handler.
+# limits: `reads` had no row on stash though it has a database: the graph does not know of its calls whether they only read. Ask ops(effect: [Store]) then.
+{ handlers: functions(entry: HTTPRoute) { total complete rows(first: 500) { name place
+    ops(op: [Param]) { total complete rows(first: 20) { id place
+      never_shared: then(op: [GlobalWrite], claim: SomePath, before: {effect: [LockAcquire]}) { result witness gaps { reason place } } } } } }
+  reads: ops(reads: [Store], op: [Call]) { total complete rows(first: 500) { place owner { name collections(mode: [Insert, Update, Delete]) { complete rows { name } } } storeTouches { collection { name } } storeTransactions { total complete } } } }

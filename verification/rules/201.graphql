@@ -1,0 +1,14 @@
+# rule 201: No request, message, job or other input from outside can crash or end the program or the task.
+# kind: proof
+# names: none
+# limits: the rule row asks only for calls that never return (exit, a raise that always happens). A panic from an index, nil or a division is not in it; `prove` adds its own checks of these at the same rows, and recipe panics lists them.
+# limits: a framework without a rule in the graph gives no entry, so no row; whether a raise is caught by the framework is not asked. Registered handlers are not all reached from outside.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ requests: functions(entry: HTTPRoute) { total complete rows(first: 100) { name place
+    never_exits: then(effect: [NoReturn], claim: SomePath) { result } } }
+  remote: functions(entry: RPC) { total complete rows(first: 100) { name place
+    never_exits: then(effect: [NoReturn], claim: SomePath) { result } } }
+  messages: functions(entry: Consumer) { total complete rows(first: 100) { name place
+    never_exits: then(effect: [NoReturn], claim: SomePath) { result } } }
+  registered: functions(entry: Registered) { total complete rows(first: 100) { name place
+    never_exits: then(effect: [NoReturn], claim: SomePath) { result } } } }

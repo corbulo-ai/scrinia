@@ -1,0 +1,9 @@
+# rule 92: Text is cut, counted and limited in the intended unit, never inside a character.
+# kind: proof
+# names: none
+# limits: It shows that a text parameter is not cut or indexed by bytes in Go. A cut at a place that was searched for (strings.Index) is right and may come out Broken; a text cut after it was changed or read from a field is not followed.
+# limits: Counting is not in the proof: counted lists each len() of a text, which counts bytes.
+# checked: on one repository, no Broken and no Safe if: 3 results, all Safe.
+{ given: ops(op: [Param], basic: ["String"], language: "Go") { total complete rows(first: 500) { id place local owner { name }
+    never_cut_in_bytes: then(op: [Slice, ElemRead], claim: SomePath, same: Result) { result witness } } }
+  counted: conditions(origin: ["Len"], language: "Go") { total complete rows(first: 300) { place source operands { type operands { op { type } } } } } }

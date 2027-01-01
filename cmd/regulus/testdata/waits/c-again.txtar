@@ -1,0 +1,20 @@
+A function takes a mutex that its caller has. What a mutex that was made without a kind does then is not said: it may wait for ever, fail or go on.
+-- main.c --
+#include <pthread.h>
+
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static int total;
+
+static int value(void) {
+  pthread_mutex_lock(&lock); /* = Safe if */
+  int is = total;
+  pthread_mutex_unlock(&lock);
+  return is;
+}
+
+int main(void) {
+  pthread_mutex_lock(&lock); /* = Safe */
+  total = value() + 1;
+  pthread_mutex_unlock(&lock);
+  return 0;
+}

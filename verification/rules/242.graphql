@@ -1,0 +1,8 @@
+# rule 242: Every condition can come out true and can come out false.
+# kind: graph
+# (then speaks of what comes after a row, not of the value of a condition; the graph lists the conditions whose value is fixed in the code)
+# names: none
+# limits: Only conditions that test a constant are found. One that is always true because of an earlier test is not; one that is so because of its type (an unsigned number < 0) has to be read out of below_zero by the type.
+# limits: A switch for a build (a constant for debugging) is a row and no fault. Comparisons of a value with itself are rule 235.
+{ fixed: conditions(origin: ["Constant"]) { total complete rows(first: 300) { place source operator literal branch { owner { name } } } }
+  below_zero: conditions(literal: "0", operator: ["Lt", "Ge"]) { total complete rows(first: 300) { place source operator tests { type width } } } }

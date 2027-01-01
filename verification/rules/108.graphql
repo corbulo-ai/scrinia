@@ -1,0 +1,7 @@
+# rule 108: A query changes nothing.
+# kind: proof
+# names: none of a repository; the callees are the writes of the Cosmos SDK's stores and collections. One of them has to exist in the repository; another framework needs its own.
+# limits: All ten rows tried came out Not finished within 20 s a place: the calls of a store are wide (a cache in front of the store is one of them, and writes to it are not writes of the chain). Narrow with in: to one module and give a place more time; `result` of the graph alone names the first way it finds.
+# limits: For contracts the compiler already keeps view functions from writing. HTTP GET routes that write are not asked here.
+{ queries: functions(entry: Query) { total complete rows(first: 500) { name place
+    never_writes: then(callee: ["KVStore.Set", "KVStore.Delete", "Item.Set", "Map.Set", "Map.Remove", "KeySet.Set", "IndexedMap.Set", "Sequence.Next"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } } } } }

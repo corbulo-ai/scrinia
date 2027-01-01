@@ -1,0 +1,11 @@
+# rule 24: Scripts, templates and plug-ins from outside can reach only what they were given.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks the first half: text from a request, or from a file that was read, does not itself become a template, a program to run or a plug-in. A tool whose purpose is to run given commands or templates comes out as Broken.
+# limits: what a template can reach is only listed: under handed, data and functions show what is given to it, and a reader decides whether that is too much. Script engines and sandboxes need their own names.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ given: ops(callRole: [source], op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_a_program: then(callee: ["template.Template.Parse", "exec.Command", "exec.CommandContext", "plugin.Open"], match: EndsWith, same: Result, claim: SomePath) { result witness } } }
+  loaded: ops(callee: ["os.ReadFile", "io.ReadAll"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place
+    never_a_program: then(callee: ["template.Template.Parse", "exec.Command", "exec.CommandContext", "plugin.Open"], match: EndsWith, same: Result, claim: SomePath) { result witness } } }
+  handed: ops(callee: ["template.Template.Funcs", "template.Template.Execute"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { place owner { name } data: origins(argument: 1) { complete rows { kind at { place op type } } } functions: origins(argument: 0) { complete rows { kind at { place op type } } } } } }

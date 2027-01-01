@@ -1,0 +1,20 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query routes($after: String) {
+  routes {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { method path place middlewareComplete handler { complexity ...function } }
+  }
+}
+
+query handed {
+  candidate: routes {
+    total complete
+    rows(first: 10000) {
+      name: path place method middlewareComplete middlewareOpen
+      middleware { name place }
+      handler { name place ops(op: [Call, OpaqueCall]) { total complete rows(first: 10000) { place effect callee { name } } } }
+    }
+  }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

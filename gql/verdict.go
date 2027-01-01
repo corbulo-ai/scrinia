@@ -49,8 +49,34 @@ func (e *Engine) verdict(ctx context.Context, name, h string) (*obj, error) {
 		wit = append(wit, fmt.Sprintf("%s (%s) %s", e.short(n.Name), ek, place(n)))
 	}
 	witnesses(o, len(wit), func(i int) (string, error) { return wit[i], nil })
+	way, err := e.wayOf(sec)
+	if err != nil {
+		return nil, err
+	}
+	if name != "recovered" { // the question goes back from what runs last
+		slices.Reverse(way)
+	}
+	o.vals["path"] = way
 	o.vals["assumed"] = []*obj{} // a stored question states no assumption
 	return o, nil
+}
+
+// wayOf are the operations on the path that the verdict of sec names (query.Verdict Way), in the order the question took them.
+func (e *Engine) wayOf(sec *section) ([]*obj, error) {
+	out := []*obj{}
+	if sec.Verdict == nil {
+		return out, nil
+	}
+	for _, id := range sec.Verdict.Way {
+		n, ok := sec.byID[id]
+		if !ok {
+			return nil, fmt.Errorf("gql: the verdict's path passes %s, no node of its answer", id)
+		}
+		if isValue(n) {
+			out = append(out, e.opRow(n, sec))
+		}
+	}
+	return out, nil
 }
 
 // witnessesShown is how many ends of a verdict's paths are written unless more are asked (Verdict.witness(first:)).
@@ -139,6 +165,11 @@ func (e *Engine) claimed(r recipe, sec *section, id string) (*obj, error) {
 		wit = v.Witness
 	}
 	witnesses(o, len(wit), func(i int) (string, error) { return e.witness(sec, wit[i]) })
+	way, err := e.wayOf(sec)
+	if err != nil {
+		return nil, err
+	}
+	o.vals["path"] = way
 	assumed := []*obj{}
 	if v := sec.Verdict; v != nil {
 		for _, a := range v.Assumed {

@@ -1,0 +1,44 @@
+A worker takes a lock and gives it back in a function literal that runs when it is left. Neither who started it nor who called that one has the lock: what they wait for is no wait under it.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+type service struct {
+	mu   sync.Mutex
+	work sync.WaitGroup
+	n    int
+}
+
+func main() {
+	s := &service{}
+	s.work.Add(1)
+	s.upload()
+	s.add()
+	s.work.Wait()
+}
+
+func (s *service) upload() {
+	go func() {
+		defer s.work.Done()
+		s.mu.Lock() // = Safe
+		defer func() {
+			s.n = 0
+			s.mu.Unlock()
+		}()
+		s.n++
+	}()
+}
+
+func (s *service) add() {
+	s.mu.Lock() // = Safe
+	defer func() {
+		s.n++
+		s.mu.Unlock()
+	}()
+	s.n++
+}

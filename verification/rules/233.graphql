@@ -1,0 +1,8 @@
+# rule 233: A flag or option does what its name says when it is true, not the opposite.
+# kind: graph
+# (what a flag's name says is only known to a reader; the graph gives each test of a flag with what runs when it is true)
+# names: none
+# limits: Only flags that are fields and are tested by themselves; a flag that is a parameter or is first copied to a local is not in the list.
+# limits: succs gives both sides, CTrue and CFalse; whether that side fits the name (Disable, Skip, Insecure) is read, not shown.
+{ flags: conditions(kind: Truth, origin: ["Field"]) { total complete rows(first: 300) { place source tests { field { name } } branch { owner { name } succs { kind to { ops { place op callee { name } } } } } } }
+  negated: conditions(kind: Not) { total complete rows(first: 300) { place source children { kind tests { field { name } } } } } }

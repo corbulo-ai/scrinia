@@ -1,0 +1,8 @@
+# rule 211: The test looks at the value that is used afterwards.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that a file is not looked at first and then used by its name, when it can already be another one. That both name the same file is not asked, so a Broken row may be about two files.
+# limits: A test of one variable and the use of another is not asked, nor a text that is changed (unescaped, cleaned) after its test.
+# checked: on one repository, 1 Broken read: 1 real, 0 false, 0 unclear.
+{ looked: ops(callee: ["os.Stat", "os.Lstat"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_then_used_by_name: then(callee: ["os.Open", "os.OpenFile", "os.Create", "os.ReadFile", "os.WriteFile", "os.Remove", "os.RemoveAll", "os.Rename"], match: Exact, claim: SomePath) { result witness } } } }

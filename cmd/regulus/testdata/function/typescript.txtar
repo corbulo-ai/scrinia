@@ -1,0 +1,22 @@
+-- package.json --
+{ "name": "m" }
+-- tsconfig.json --
+{ "compilerOptions": { "strict": false, "target": "es2020" } }
+-- main.ts --
+// A division fails nowhere in this language, so the ways to a call on what may be nothing are shown.
+export class Box { n = 1; f(): number { return this.n; } }
+
+export function ways(x: number, y: number, s: string, b: Box): number {
+  if (y !== 0) {
+    return b.f(); // Gap MODEL Call@6 if Ne(y, 0)
+  }
+  if (x) {
+    return b.f(); // Gap MODEL Call@9 if not Ne(y, 0) and Untold @4
+  }
+  if (s === "0" || y >= 2.5) {
+    return b.f(); // Gap MODEL Call@12 if Either(Operator Eq@11, Ge(y, 2.5))
+  }
+  return x / y;
+}
+
+console.log(ways(1, 2, "", new Box()));

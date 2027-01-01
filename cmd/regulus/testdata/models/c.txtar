@@ -1,0 +1,28 @@
+What the lines of the table make of a program in C. After MODEL a line says, of an entry of the table, what the model of its function holds there; a mark on the
+line of a function is of all of it.
+-- main.c --
+#include <stddef.h>
+
+struct box {
+	int count;
+};
+
+// The truth of a number is that it is not 0, and that of a pointer that it is not nothing.
+int share(int a, int n) { // MODEL Truth: next to 1 if (n != 0)
+	if (n)
+		return a / n;
+	return 0;
+}
+
+int counted(struct box *b, int a) {
+	if (!b)
+		return 0;
+	if (!!b->count)
+		return a / b->count;
+	return 1;
+}
+
+int main(void) {
+	struct box b = {2};
+	return share(4, 2) + counted(&b, 4);
+}

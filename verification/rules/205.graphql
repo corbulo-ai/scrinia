@@ -1,0 +1,9 @@
+# rule 205: Clean-up runs after the last use, in the right order, not only at the end of a long loop, and its own failure is not lost.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks that a file opened is closed before the same function opens another (a deferred close in a loop breaks this), and that nothing is read or written through it once it is closed. Two files that are meant to be open together, as in a copy, come out as Broken.
+# limits: the order of several clean-ups is not asked. Closes whose own failure is dropped are listed: a row of `closes` with resultUsed false.
+{ files_opened: ops(callee: ["os.Open", "os.OpenFile", "os.Create"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name } loops { region }
+    never_piled_up: then(callee: ["os.Open", "os.OpenFile", "os.Create"], match: Exact, claim: SomePath, before: {callee: ["os.File.Close"]}) { result witness } } }
+  closes: ops(callee: ["os.File.Close"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place mode resultUsed loops { region }
+    never_used_closed: then(callee: ["os.File.Read", "os.File.Write", "os.File.WriteString", "os.File.Sync", "io.Copy"], match: Exact, same: Subject, claim: SomePath) { result witness } } } }

@@ -3,6 +3,7 @@ package gql
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -21,23 +22,42 @@ import (
 var flowEdgeKinds = []string{"CNext", "CTrue", "CFalse", "CDefault", "CBack", "CBreak", "CContinue", "CGoto", "CFallthrough",
 	"CSelectArm", "CReturn", "CPanic", "CCleanup", "CRecover", "CExit"}
 
-// flowQuery is the follow from a function to its flow: its blocks (owns), their control rows, their ops (in-block),
-// the conditions deciding them (pred, pred-operand) and the regions protecting them (try).
-var flowQuery = map[string]any{"ask": "follow", "direction": "forward",
-	"rules": []any{
-		map[string]any{"via": "owns", "family": "owns", "adj": "out", "from": map[string]any{"kinds": []string{"callable"}},
-			"to": map[string]any{"kinds": []string{"block"}}},
-		map[string]any{"via": "flows to", "family": "control", "adj": "out", "from": map[string]any{"kinds": []string{"block", "callable"}},
-			"edge": map[string]any{"kinds": flowEdgeKinds}},
-		map[string]any{"via": "holds", "family": "in-block", "adj": "in", "from": map[string]any{"kinds": []string{"block"}}},
-		map[string]any{"via": "decided by", "family": "pred", "adj": "out", "from": map[string]any{"kinds": []string{"block", "pred"}}},
-		map[string]any{"via": "tests", "family": "pred-operand", "adj": "out", "from": map[string]any{"kinds": []string{"pred"}}},
-		map[string]any{"via": "protected by", "family": "try", "adj": "out", "from": map[string]any{"kinds": []string{"block"}}},
-	},
-	"ends": []any{map[string]any{"name": "block", "when": map[string]any{"kinds": []string{"block"}}}},
-	"breaks": []any{map[string]any{"kind": "absent", "fromAttr": "deriveReason",
-		"detail": "its derived facts are absent: its derived control rows (return, raise, cleanup, recovery, cut) and conditions are not stored",
-		"when":   map[string]any{"kinds": []string{"callable"}, "deriveStatus": []string{"Absent"}}, "farKey": "self", "far": "none_stored"}},
+// controlDependence is the one kind of control row that is no way from a block: it leads from a decision to what it decides.
+const controlDependence = "CControlDep"
+
+// FlowEdgeKinds are the values of FlowEdge.kind: what a reader outside the package checks against the control rows the
+// index stores and the text of the schema.
+func FlowEdgeKinds() []string { return append(slices.Clone(flowEdgeKinds), query.FlowMayRaise) }
+
+// flowQuery is flowQueryOf the kinds a flow lists.
+var flowQuery = flowQueryOf(flowEdgeKinds)
+
+// flowQueryOf is the follow from a function to its flow: its blocks (owns), their control rows of the kinds listed, their
+// ops (in-block), the conditions deciding them (pred, pred-operand) and the regions protecting them (try). A block with a
+// way out of another kind is a break: a flow that left it out without a word would read as whole.
+func flowQueryOf(listed []string) map[string]any {
+	return map[string]any{"ask": "follow", "direction": "forward",
+		"rules": []any{
+			map[string]any{"via": "owns", "family": "owns", "adj": "out", "from": map[string]any{"kinds": []string{"callable"}},
+				"to": map[string]any{"kinds": []string{"block"}}},
+			map[string]any{"via": "flows to", "family": "control", "adj": "out", "from": map[string]any{"kinds": []string{"block", "callable"}},
+				"edge": map[string]any{"kinds": listed}},
+			map[string]any{"via": "holds", "family": "in-block", "adj": "in", "from": map[string]any{"kinds": []string{"block"}}},
+			map[string]any{"via": "decided by", "family": "pred", "adj": "out", "from": map[string]any{"kinds": []string{"block", "pred"}}},
+			map[string]any{"via": "tests", "family": "pred-operand", "adj": "out", "from": map[string]any{"kinds": []string{"pred"}}},
+			map[string]any{"via": "protected by", "family": "try", "adj": "out", "from": map[string]any{"kinds": []string{"block"}}},
+		},
+		"ends": []any{map[string]any{"name": "block", "when": map[string]any{"kinds": []string{"block"}}}},
+		"breaks": []any{
+			map[string]any{"kind": "absent", "fromAttr": "deriveReason",
+				"detail": "its derived facts are absent: its derived control rows (return, raise, cleanup, recovery, cut) and conditions are not stored",
+				"when":   map[string]any{"kinds": []string{"callable"}, "deriveStatus": []string{"Absent"}}, "farKey": "self", "far": "none_stored"},
+			map[string]any{"kind": "not_modelled", "reason": "InternalFailure",
+				"detail": "control leaves it in a way of a kind that a flow does not list",
+				"when": map[string]any{"kinds": []string{"block", "callable"}, "has": []any{map[string]any{"family": "control", "adj": "out",
+					"edge": map[string]any{"notKinds": append(slices.Clone(listed), controlDependence)}}}}, "farKey": "self", "far": "none_stored"},
+		},
+	}
 }
 
 // flow answers Function.flow: the flow of the function (handle h, full name owner), reduced to the blocks holding
@@ -201,8 +221,11 @@ func (e *Engine) flowEdges(s *section, reduced bool) ([]flowEdge, error) {
 		if reduced && ed.Family != query.FlowContracted && (ed.Family != "control" || ed.EdgeKind != "CCleanup") {
 			continue
 		}
-		if !reduced && ed.EdgeKind != query.FlowMayRaise && (ed.Family != "control" || !slices.Contains(flowEdgeKinds, ed.EdgeKind)) {
+		if !reduced && ed.EdgeKind != query.FlowMayRaise && (ed.Family != "control" || ed.EdgeKind == controlDependence) {
 			continue
+		}
+		if !reduced && ed.EdgeKind != query.FlowMayRaise && !slices.Contains(flowEdgeKinds, ed.EdgeKind) {
+			return nil, fmt.Errorf("control leaves a block in a way of the kind %s, which a flow does not list", ed.EdgeKind)
 		}
 		from, ok := s.byID[ed.From]
 		if !ok || from.Kind != query.NodeBlock {
@@ -376,6 +399,8 @@ func (e *Engine) blockFields(o *obj, n *query.Node) {
 		return out, nil
 	}
 	o.lazy["ops"] = func(ctx context.Context, _ call) (any, error) { return ops(ctx) }
+	o.lazy["joins"] = func(ctx context.Context, _ call) (any, error) { return e.blockJoins(ctx, o.hops, h) }
+	o.lazy["returned"] = func(ctx context.Context, _ call) (any, error) { return e.blockReturned(ctx, o.hops, h) }
 	lines := func(ctx context.Context, last bool) (any, error) {
 		os, err := ops(ctx)
 		if err != nil || len(os) == 0 {

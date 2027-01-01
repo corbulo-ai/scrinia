@@ -1,0 +1,21 @@
+A function takes a mutex whose guard its caller still has. The lock of the standard library never comes back then.
+-- Cargo.toml --
+[package]
+name = "again"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+use std::sync::Mutex;
+
+static TOTAL: Mutex<i32> = Mutex::new(0);
+
+fn value() -> i32 {
+    let is = TOTAL.lock().unwrap(); // = Broken
+    *is
+}
+
+fn main() {
+    let mut n = TOTAL.lock().unwrap(); // = Safe
+    let is = value();
+    *n = is + 1;
+}

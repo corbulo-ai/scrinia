@@ -1,0 +1,10 @@
+# rule 45: In a sum or a count, nothing is counted twice and nothing is left out.
+# kind: proof
+# names: none; Counter.Inc is of the Prometheus library, the others of Go's sync/atomic
+# limits: It shows that one counter is not raised twice on one way through a function (never_counted_twice), and that a round of a loop does not pass to the next with nothing at all done to the element (never_left_out). In a loop the same counter is raised once a round on purpose and may come out Broken.
+# limits: Sums made in a query or with + on a local are not compared with what they should add up to; an element that is compared and then skipped counts as treated.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ counted: ops(callee: ["Counter.Inc", "sync/atomic.Int64.Add", "sync/atomic.Int32.Add", "sync/atomic.Uint64.Add"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place
+    never_counted_twice: then(callee: ["Counter.Inc", "sync/atomic.Int64.Add", "sync/atomic.Int32.Add", "sync/atomic.Uint64.Add"], match: EndsWith, claim: SomePath, same: Subject) { result witness } } }
+  elements: ops(op: [IterElem]) { total complete rows(first: 200) { id place
+    never_left_out: then(op: [IterNext], claim: SomePath, before: {op: [Append, ElemWrite, Operator, Call, OpaqueCall]}) { result witness } } } }

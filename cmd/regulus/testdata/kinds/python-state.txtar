@@ -1,0 +1,41 @@
+Python, a program with something of each kind of state. After MAP a line names the kinds and the candidates that it
+holds, after MISSED those the graph does not show there, both written from the program.
+Group: State
+-- migrations/001_jobs.sql --
+CREATE TABLE jobs (id bigint PRIMARY KEY, state text NOT NULL); -- MAP table jobs
+-- main.py --
+import sqlite3
+import time
+
+
+class Worker:  # MAP changing-type Worker
+    def __init__(self):
+        self.mode = "slow"  # MAP status mode
+        self.done = False  # MISSED status done
+        self.runs = 0  # MAP counter runs
+        self.seen = {}  # MAP cache seen
+
+    def step(self, name):  # MISSED clock step
+        if self.mode == "slow":
+            self.mode = "fast"
+        self.runs += 1
+        if not self.seen[name]:
+            self.seen[name] = 1
+        self.done = time.time() > 3
+        if not self.done:
+            f = open(name)  # MISSED opened open
+            f.close()
+
+
+shared = None  # MAP variable shared
+
+
+def get():
+    global shared
+    if shared is None:
+        shared = Worker()
+    return shared
+
+
+get().step("a")
+sqlite3.connect("jobs.db").execute("UPDATE jobs SET state = 'busy'")

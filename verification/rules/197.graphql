@@ -1,0 +1,10 @@
+# rule 197: After a failure, nothing is done that needed the success.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that what a call for a file or a web address gave is not used before something was compared. Any comparison counts, not only one of this call's error, so Safe says little and a Broken row is the one to read.
+# limits: That the way on which the call failed ends (a missing return after the error was logged) is not asked.
+# checked: on one repository, no Broken and no Safe if: 25 results, all Safe.
+{ files: ops(callee: ["os.Open", "os.OpenFile", "os.Create"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_used_untested: then(callee: ["os.File.Read", "os.File.Write", "os.File.WriteString", "os.File.Close", "os.File.Stat", "io.ReadAll", "io.Copy"], match: Exact, claim: SomePath, before: {op: [Operator]}) { result witness } } }
+  answers: ops(callee: ["net/http.Client.Do", "net/http.Client.Get", "net/http.Client.Post", "net/http.Get", "net/http.Post"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_read_untested: then(op: [FieldRead], claim: SomePath, before: {op: [Operator]}) { result witness } } } }

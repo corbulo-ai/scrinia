@@ -1,0 +1,8 @@
+# rule 187: A dead connection is noticed.
+# kind: proof
+# names: none of a repository; the callees are of gorilla/websocket and Go's net
+# limits: asks that after a connection is made or taken a time limit for reading, or keep-alive, is set on every way, also in the functions called. A limit set in a task started for the connection is listed under `limits_set`, not counted.
+# limits: a way on which the connection was not made comes out as Broken. HTTP servers and clients set theirs in fields (IdleTimeout, ReadTimeout): those are not asked.
+{ made: ops(callee: ["Upgrader.Upgrade", "Dialer.Dial", "Dialer.DialContext", "net.Dial", "net.DialTimeout", "net.Listener.Accept", "net.TCPListener.AcceptTCP"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_limit_reading: then(callee: ["*.SetReadDeadline", "*.SetDeadline", "*.SetKeepAlive"], claim: EveryPath) { result witness gaps { reason place } } } }
+  limits_set: ops(callee: ["*.SetReadDeadline", "*.SetDeadline", "*.SetKeepAlive", "*.SetPongHandler"], op: [Call]) { total complete rows(first: 100) { place callee { name } owner { name } } } }

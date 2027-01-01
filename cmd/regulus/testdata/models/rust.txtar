@@ -1,0 +1,16 @@
+What the lines of the table make of a program in Rust. After MODEL a line says, of an entry of the table, what the model of its function holds there; a mark on the
+line of a function is of all of it.
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+fn next(n: u8) -> u8 {
+    n + 1 // MODEL OverflowChecked: check never (OverflowChecked) | Exceeds
+}
+
+fn main() {
+    let n = std::env::args().count() as u8;
+    println!("{}", next(n));
+}

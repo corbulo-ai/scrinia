@@ -69,6 +69,9 @@ func (e *Engine) functionRow(n *query.Node, _ *section) *obj {
 	o.lazy["then"] = func(ctx context.Context, c call) (any, error) {
 		args := maps.Clone(c.args)
 		args["fromEntry"] = true
+		if cut, _ := args["before"].(map[string]any); strArg(cut, "same") != "" {
+			return nil, refuse("before: same is about the object of the operation asked: a function's paths start at none")
+		}
 		return e.then(ctx, h, args)
 	}
 	o.lazy["ops"] = func(ctx context.Context, c call) (any, error) { return e.ops(ctx, c.args, n) }
@@ -141,7 +144,10 @@ func (e *Engine) opRow(n *query.Node, _ *section) *obj {
 	o.vals["field"] = (*obj)(nil)
 	if f := attr(n, "field"); f != "" {
 		delete(o.vals, "field")
-		o.lazy["field"] = func(ctx context.Context, _ call) (any, error) { return e.fieldOf(ctx, h, f) }
+		o.lazy["field"] = func(ctx context.Context, _ call) (any, error) { return e.fieldOf(ctx, o.hops, h, f) }
+	} else if _, v, ok := strings.Cut(attr(n, "globalSymbol"), " "); ok { // "Kind name"
+		delete(o.vals, "field")
+		o.lazy["field"] = func(ctx context.Context, _ call) (any, error) { return e.variableOf(ctx, o.hops, h, v) }
 	}
 	o.vals["dispatch"] = dispatchKinds[attr(n, "dispatch")]
 	via := attrs(n, "dispatchType")
@@ -302,42 +308,73 @@ func (e *Engine) fieldRow(n *query.Node, _ *section) *obj {
 }
 
 // fieldOf is the field operation h reads or writes, named member as the operation names it: the declaration its
-// stored link row names, with that declaration's place, readers and writers. The row runs as the value does: from the
-// declaration to a read of it, from a write to the declaration. An access no stored row links to a declaration (its
-// type is not known) is the member's name alone: its readers and writers are not held, and say so.
-func (e *Engine) fieldOf(ctx context.Context, h, member string) (*obj, error) {
+// stored link row names, with that declaration's place, readers and writers. An access no stored row links to a
+// declaration (its type is not known) is the member's name alone: its readers and writers are not held, and say so.
+func (e *Engine) fieldOf(ctx context.Context, b *hopBatch, h, member string) (*obj, error) {
+	o, _, err := e.linked(ctx, b, h)
+	if err != nil {
+		return nil, err
+	}
+	if o == nil {
+		return notLinked(member), nil
+	}
+	o.vals["name"] = member
+	return o, nil
+}
+
+// variableOf is the variable or constant declared outside functions that operation h reads, writes or takes the address
+// of, named as fields names it. One outside the repository has no declaration here that names it, so it has the name the
+// operation states.
+func (e *Engine) variableOf(ctx context.Context, b *hopBatch, h, name string) (*obj, error) {
+	o, of, err := e.linked(ctx, b, h)
+	if err != nil {
+		return nil, err
+	}
+	if o == nil {
+		return notLinked(e.short(name)), nil
+	}
+	if of == nodeDeclaration {
+		o.vals["name"] = e.short(name)
+	}
+	return o, nil
+}
+
+// nodeDeclaration is the kind of a declaration outside the repository.
+const nodeDeclaration query.NodeKind = "declaration"
+
+// linked is the declaration that operation h's stored link row names, and its kind; nil where no row links it to one. The
+// row runs as the value does: from the declaration to a read of it, from a write to the declaration. Read with the rows
+// of batch b (nil: h alone).
+func (e *Engine) linked(ctx context.Context, b *hopBatch, h string) (*obj, query.NodeKind, error) {
 	for _, dir := range []query.Direction{query.Backward, query.Forward} {
-		s, err := e.rn.run(ctx, recipe{{Do: doNeighbours, Starts: []string{h}, Family: "link", Dir: dir}})
+		edges, err := e.hopEdges(ctx, b, h, "link", dir)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		w := wrap(s)
-		for _, ed := range s.Edges {
-			for _, id := range []string{ed.From, ed.To} {
-				d, ok := w.byID[id]
-				if !ok || d.Handle == h {
-					continue
-				}
-				switch d.Kind {
-				case query.NodeField, query.NodeGlobal, query.NodeConstant, "declaration": // "declaration": one outside the repository
-					o := e.fieldRow(d, w)
-					o.vals["name"] = member
-					return o, nil
-				}
+		for _, x := range edges {
+			switch x.node.Kind {
+			case query.NodeField, query.NodeGlobal, query.NodeConstant, nodeDeclaration:
+				return e.fieldRow(x.node, nil), x.node.Kind, nil
 			}
 		}
 	}
+	return nil, "", nil
+}
+
+// notLinked is what an access no stored row links to a declaration names.
+func notLinked(name string) *obj {
 	o := newObj("Field")
-	o.vals["name"], o.vals["place"], o.vals["visibility"], o.vals["visibleIn"] = member, nil, nil, nil
+	o.vals["name"], o.vals["place"], o.vals["visibility"], o.vals["visibleIn"] = name, nil, nil, nil
+	o.vals["kind"], o.vals["value"], o.vals["readOnly"] = nil, nil, nil // what a declaration says, and none is known
 	for _, side := range []string{"readers", "writers"} {
 		o.lazy[side] = func(context.Context, call) (any, error) {
-			return nil, refuse("no stored row links this access of %s to a declaration: its %s are not held", member, side)
+			return nil, refuse("no stored row links this access of %s to a declaration: its %s are not held", name, side)
 		}
 	}
 	o.lazy["types"] = func(context.Context, call) (any, error) {
-		return nil, refuse("no stored row links this access of %s to a declaration: its declared type is not held", member)
+		return nil, refuse("no stored row links this access of %s to a declaration: its declared type is not held", name)
 	}
-	return o, nil
+	return o
 }
 
 // accesses is a declaration's stored readers or writers answer: each states only its own side's rules and its own

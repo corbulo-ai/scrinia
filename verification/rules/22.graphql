@@ -1,0 +1,8 @@
+# rule 22: No single role can do both halves of an action that needs two.
+# kind: proof
+# names: all are of an example (Lido dual governance): submit is the first half, execute and schedule are the second. Put in the repository's own pair (propose/approve, request/confirm).
+# limits: It proves that a call of the first half never does the second half in the same go. Whether the two halves ask for different roles is only listed: compare callerTests of `first` and `second`, and read under `grants` who gets which role. That one person holds both roles is decided when the roles are given out, which the code does not say.
+{ first: functions(named: "submit", match: Contains, language: "Solidity", entry: Exported) { total complete rows(first: 200) { name place callerTests { complete text }
+    never_both: then(callee: ["execute", "schedule"], match: EndsWith, claim: SomePath) { result witness } } }
+  second: functions(named: "execute", match: Contains, language: "Solidity", entry: Exported) { total complete rows(first: 200) { name place callerTests { complete text } } }
+  grants: ops(callee: ["grantRole", "_grantRole", "_setupRole"], match: EndsWith, op: [Call], language: "Solidity") { total complete rows(first: 200) { place owner { name } arguments { position op { op local literal field { name } } } } } }

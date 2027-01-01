@@ -1,0 +1,9 @@
+# rule 91: Dates and times are computed in the right time zone, also when the clocks change and at the end of a month.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It shows that no day, month or text is taken from the time of the machine's own zone: a UTC() or In() between makes the row Safe. Whether that zone is the right one is not judged. A time kept in a field or handed to a function first is not followed.
+# limits: End of month and change of clocks: steps lists each AddDate (a month after 31 January is in March) and Truncate (cuts at UTC days), to be read.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ now: ops(callee: ["time.Now"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place
+    never_local_day: then(callee: ["Time.Format", "Time.Date", "Time.Year", "Time.Month", "Time.Day", "Time.Weekday", "Time.YearDay", "Time.ISOWeek", "Time.Hour", "Time.AddDate"], claim: SomePath, same: Result) { result witness } } }
+  steps: ops(callee: ["Time.AddDate", "Time.Truncate", "time.ParseInLocation", "time.LoadLocation", "Time.Local"], op: [Call]) { total complete rows(first: 100) { place callee { name } owner { name } } } }

@@ -1,0 +1,11 @@
+# rule 240: Every implementation keeps what its interface or base class promises.
+# kind: proof
+# names: the two interfaces are of the Go library and stand for an example; put the repository's own interfaces and base classes in (implements), alike lists the groups to choose from
+# limits: asks one part of the promise: no implementation ends the program or always raises (a method that is "not supported"). What the interface promises in words (order, nil, errors) has to be added as a must or never of its own.
+# limits: an implementation through a call the graph cannot resolve is missing from the list.
+# checked: on two repositories, nothing was read, for it had no results.
+{ writers: functions(implements: "io.Writer.Write") { total complete rows(first: 100) { name place
+    never_dies: then(effect: [NoReturn], claim: SomePath) { result witness } } }
+  readers: functions(implements: "io.Reader.Read") { total complete rows(first: 100) { name place
+    never_dies: then(effect: [NoReturn], claim: SomePath) { result witness } } }
+  alike: similarities(basis: [Implementation]) { total complete rows(first: 100) { key functions { total rows(first: 20) { name place } } } } }

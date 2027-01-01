@@ -1,0 +1,8 @@
+# rule 95: Foreign code never runs on this contract's own storage.
+# kind: proof
+# names: none of a repository; the callees are Solidity's and OpenZeppelin's
+# limits: Shows that no exported function comes to a delegatecall. Where the repository has none at all, every row is Safe if with the reason that nothing is called by this name: read that as Safe. A proxy or a library with external functions runs other code on purpose: read runs. Code outside the repository is taken to return.
+{ entries: functions(entry: Exported, language: "Solidity", stateEffect: [Mutating, Payable]) { total complete rows(first: 500) { name place
+    never_foreign: then(callee: ["address.delegatecall", "address.callcode", "functionDelegateCall", "yul.delegatecall", "yul.callcode"], claim: SomePath, assume: [OutsideReturns]) { result witness } } }
+  runs: ops(callee: ["delegatecall", "callcode", "functionDelegateCall"], op: [Call, OpaqueCall], language: "Solidity") { total complete rows(first: 200) { place runsAs callee { name }
+    address: origins { complete rows { kind at { place } } } } } }

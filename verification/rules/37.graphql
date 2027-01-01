@@ -1,0 +1,10 @@
+# rule 37: A file that is secret or will be run is closed to other users.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks that a file made with os.Create (open to all by default) is closed afterwards. It does not know which files are secret, so every ordinary file comes out as Broken.
+# limits: for os.WriteFile, os.OpenFile and the folders the graph lists the mode as a literal: anything but 0600 or 0700 (384, 448) is to be read. The umask, and files that a library writes, are not known.
+# checked: on one repository, 3 Broken read: 0 real, 2 false, 1 unclear.
+{ created: ops(callee: ["os.Create"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place
+    must_closed_to_others: then(callee: ["os.File.Chmod", "os.Chmod"], match: Exact, claim: EveryPath) { result witness } } }
+  written: ops(callee: ["os.WriteFile", "os.OpenFile"], match: Exact, op: [Call]) { total complete rows(first: 300) { place callee { name } owner { name } mode: origins(argument: 2) { complete rows { kind at { literal } } } } }
+  folders: ops(callee: ["os.MkdirAll", "os.Mkdir", "os.Chmod"], match: Exact, op: [Call]) { total complete rows(first: 300) { place callee { name } owner { name } mode: origins(argument: 1) { complete rows { kind at { literal } } } } } }

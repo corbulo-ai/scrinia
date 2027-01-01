@@ -1,0 +1,8 @@
+# rule 253: Secrets go only to code that cannot be changed unnoticed.
+# kind: graph   (programs are no operations or functions, the only places where must and never can stand)
+# names: none
+# limits: breaks the rule: a row of uses with `by: Name` that has rows under secrets, or a step with a secret in env. `by: Unknown` is not decided.
+# limits: workflow files (.github/) were left out of every index tried, so no workflow row was seen.
+{ programs { total complete gaps { reason read } rows(first: 2000) { name part place
+    env { complete rows { name refersTo place } }
+    uses { complete gaps { place read } rights { key value isDefault } rows { reference by place secrets { complete rows { name key } } } } } } }

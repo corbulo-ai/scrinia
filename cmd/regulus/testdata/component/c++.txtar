@@ -1,0 +1,55 @@
+Each lock says after LOCK what the order of the locks is there, and before it what it comes to.
+-- main.cpp --
+#include <mutex>
+#include <thread>
+
+static std::mutex outer; // Safe LOCK in order
+static std::mutex inner; // Safe LOCK in order
+static std::mutex left;  // Broken LOCK circle left right
+static std::mutex right; // Broken LOCK circle left right
+static int n;
+
+class Bank {
+  public:
+    void move(int by) {
+        outer.lock();
+        if (by != 0) {
+            add(by);
+        }
+        outer.unlock();
+    }
+
+  private:
+    void add(int by) {
+        inner.lock();
+        held += by;
+        inner.unlock();
+    }
+
+    int held = 0;
+};
+
+static void there() {
+    left.lock();
+    right.lock();
+    n++;
+    right.unlock();
+    left.unlock();
+}
+
+static void back() {
+    right.lock();
+    left.lock();
+    n--;
+    left.unlock();
+    right.unlock();
+}
+
+int main(int argc, char **argv) {
+    Bank b;
+    b.move(argc);
+    std::thread t(there);
+    back();
+    t.join();
+    return n;
+}

@@ -1,0 +1,47 @@
+TypeScript, a program with something of each kind of state. After MAP a line names the kinds and the candidates that it
+holds, after MISSED those the graph does not show there, both written from the program.
+Group: State
+-- package.json --
+{"name": "m", "version": "1.0.0", "type": "module", "main": "index.ts", "dependencies": {"pg": "8.11.3"}}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022", "module": "esnext"}}
+-- migrations/001_jobs.sql --
+CREATE TABLE jobs (id bigint PRIMARY KEY, state text NOT NULL); -- MAP table jobs
+-- index.ts --
+import { Pool } from "pg";
+import { open } from "node:fs/promises";
+
+enum Phase { Idle, Busy }
+
+class Worker { // MAP changing-type Worker
+  state: Phase = Phase.Idle; // MAP status state
+  done = false; // MISSED status done
+  mode = "slow"; // MAP status mode
+  runs = 0; // MAP counter runs
+  seen: Record<string, number> = {}; // MAP cache seen
+  entries = new Map<string, number>(); // MISSED cache entries
+
+  async step(name: string): Promise<void> { // MAP clock step
+    this.state = Phase.Busy;
+    if (this.mode === "slow") this.mode = "fast";
+    this.runs++;
+    if (!this.seen[name]) this.seen[name] = 1;
+    this.entries.set(name, 1);
+    this.done = Date.now() > 3;
+    this.state = Phase.Idle;
+    const f = await open(name); // MISSED opened open
+    await f.close();
+  }
+}
+
+let shared: Worker | null = null; // MAP variable shared
+const pool = new Pool(); // MAP variable pool behind
+
+function get(): Worker {
+  if (shared === null) shared = new Worker();
+  return shared;
+}
+
+await get().step("a");
+if (get().done) console.log("done");
+await pool.query("UPDATE jobs SET state = 'busy'");

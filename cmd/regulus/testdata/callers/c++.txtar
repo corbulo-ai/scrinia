@@ -1,0 +1,49 @@
+-- main.cpp --
+int getpid();
+
+namespace {
+
+int literal(int x, int n) { return x / n; } // = Safe
+
+int zero(int x, int n) { return x / n; } // = Broken
+
+int unknown(int x, int n) { return x / n; } // = Gap
+
+int tested(int x, int n) { return x / n; } // = Safe
+
+int twice(int x, int n) { return x / n; } // = Broken
+
+int third(int x, int n) { return x / n; } // = Broken
+
+int second(int x, int n) { return third(x, n); }
+
+int first(int x, int n) { return second(x, n); }
+
+int less(int x, int n) { return x / n; } // = Safe
+
+int itself(int x, int n) {
+  if (n > 5) {
+    return 0;
+  }
+  return x / n + itself(x, n + 1); // = Gap
+}
+
+} // namespace
+
+int main() {
+  int n = getpid();
+  literal(7, 2);
+  zero(7, 0);
+  unknown(7, n);
+  if (n != 0) {
+    tested(7, n);
+  }
+  twice(7, 1);
+  twice(7, 0);
+  first(7, 0);
+  if (n > 1) {
+    less(7, n - 1);
+  }
+  itself(7, 1);
+  return 0;
+}

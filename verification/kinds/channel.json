@@ -1,0 +1,32 @@
+{
+  "title": "Channel or queue",
+  "asked": [
+    "Everything sent between",
+    "Nothing is sent",
+    "When a queue",
+    "Messages are handled"
+  ],
+  "events": ["Send", "Receive", "RangeReceive", "Close"],
+  "lists": ["kept", "made", "drops"],
+  "named": "name",
+  "place": "place",
+  "file": "place",
+  "functions": ["events.rows.owner"],
+  "byList": {
+    "made": {"named": "events.rows.callee.name"},
+    "drops": {"named": "owner.name", "place": "owner.place", "line": "first", "functions": ["owner"], "file": "owner.place"}
+  },
+  "counts": {
+    "held": { "members": {"kept": "events.rows", "made": "events.rows"} }
+  },
+  "order": {"text": "first those that most functions use", "by": [{"count": "held", "distinct": ["owner.place"]}]},
+  "excluded": [
+    {"reason": "made in a function", "field": "kind", "in": ["Made"], "lists": ["kept"]},
+    {"reason": "a field or variable", "field": "kind", "notIn": ["Made"], "lists": ["made"]},
+    {"reason": "it sends nothing", "field": "ops.op", "notIn": ["ChanSend"], "lists": ["drops"]}
+  ],
+  "search": [
+    "Queues the program keeps in a list, in a store or in another service, and what happens when one is full.",
+    "By name: Queue, BlockingQueue, deque, EventEmitter, Subject."
+  ]
+}

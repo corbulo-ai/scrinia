@@ -1,0 +1,7 @@
+# rule 48: People can get their own money out, or end the contract, in every state.
+# kind: proof
+# names: withdraw is the usual name of the way out (add claim, redeem, exit, unlock); the callees are the usual pause checks, whenResumed, _checkResumed and _whenNotStopped are of an example (Lido). One of them has to exist in the repository.
+# limits: It proves one part: no pause stands in the way out. Other conditions (a queue, a lock time, an empty balance, a receiver that refuses the money) are not asked; read callerTests. A pause that is meant to stop withdrawals comes out Broken. Functions that only look (withdrawalQueue()) are rows too. Solidity only.
+# checked: on one repository, 1 Broken read: 1 real, 0 false, 0 unclear.
+{ exits: functions(named: "withdraw", match: Contains, language: "Solidity", entry: Exported) { total complete rows(first: 200) { name place stateEffect callerTests { complete neverReturns text }
+    never_paused: then(callee: ["whenNotPaused", "_requireNotPaused", "whenResumed", "_checkResumed", "_whenNotStopped"], match: EndsWith, claim: SomePath) { result witness } } } }

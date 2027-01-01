@@ -1,0 +1,47 @@
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+// An object stays the same one where what it holds is changed: its length is not what it was.
+fn text(x: usize) -> usize {
+    let mut s = String::from("ab");
+    if s.len() != 0 {
+        s.clear();
+        return x / s.len(); // Gap MODEL Eq(Call@6, 0) if Ne(Call@4, 0)
+    }
+    0
+}
+
+fn made(x: usize) -> usize {
+    let mut xs = vec![1];
+    if !xs.is_empty() && xs.len() > 0 {
+        xs.clear();
+        return x / xs.len(); // Gap MODEL Eq(Call@15, 0) if Both(Neither(Untold @13), Gt(Call@13, 0))
+    }
+    0
+}
+
+fn bytes(x: usize, s: &str, xs: &[u8]) -> usize {
+    if s.as_bytes().len() > 0 && xs.len() > 0 {
+        let r = x / s.len(); // Gap MODEL Eq(Call@22, 0) if Both(Gt(Call@21, 0), Gt(Call@21, 0))
+        return r / xs.len(); // Gap MODEL Eq(Call@23, 0) if Both(Gt(Call@21, 0), Gt(Call@21, 0))
+    }
+    x / "ab".len() // Gap MODEL Eq(Call@25, 0)
+}
+
+fn equal(x: i32, y: i32, xs: &mut Vec<i32>, ys: &Vec<i32>) -> i32 {
+    if xs == ys {
+        xs.clear();
+        if xs != ys {
+            return x / y; // Gap MODEL Eq(y, 0) if Eq(xs, ys) and Ne(xs, ys)
+        }
+    }
+    0
+}
+
+fn main() {
+    println!("{}", equal(1, 0, &mut vec![1], &vec![1]));
+    println!("{} {} {}", text(1), made(1), bytes(1, "a", &[1]));
+}

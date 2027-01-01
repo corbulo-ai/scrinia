@@ -1,0 +1,90 @@
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+struct S { n: i32 }
+
+fn reset(a: &mut S) { a.n = 0; }
+
+fn deeper(a: &mut S) { reset(a); }
+
+fn field(x: i32, a: &mut S) -> i32 {
+    if a.n != 0 {
+        let r = x / a.n; // Safe MODEL Eq(n@8,9, 0) if Ne(n@8,9, 0)
+        reset(a);
+        return r / a.n; // Gap MODEL Eq(n@11, 0) if Ne(n@8,9, 0)
+    }
+    if a.n > 0 {
+        deeper(a);
+        return x / a.n; // Gap MODEL Eq(n@15, 0) if Gt(n@13, 0)
+    }
+    0
+}
+
+fn pick(x: u8, y: u8) -> u8 {
+    let n = if y > 3 { y - 3 } else { 1 };
+    let m = match y { 0 => 1, k => k };
+    let r = x / n; // Safe MODEL Eq(Meet(1, SubWrapsStops(y, 3)), 0)
+    let r = r % m; // Safe MODEL Eq(Meet(y, 1), 0)
+    r / (y + 1) // Gap MODEL Eq(AddWrapsStops(y, 1), 0)
+}
+
+fn hidden(x: i32, c: bool, d: bool) -> i32 {
+    let mut n = x;
+    if c { let n; n = 5; println!("{}", n); }
+    if d { n = 3; }
+    x / n // Gap MODEL Eq(Meet(Meet(x, Which(5, x)), Which(3, Meet(x, Which(5, x)))), 0)
+}
+
+fn shadow(x: usize, v: &[usize]) -> usize {
+    let n = x + 1;
+    let n = n * 2;
+    if v.is_empty() { return 0; }
+    let x = x / n; // Gap MODEL Eq(MulWrapsStops(AddWrapsStops(x, 1), 2), 0) if not Call@38
+    let x = x / v.len(); // Gap MODEL Eq(Call@40, 0) if not Call@38
+    x / (n as u8 as usize) // Gap MODEL Eq(ResizeWraps(ResizeWraps(MulWrapsStops(AddWrapsStops(x, 1), 2))), 0) if not Call@38
+}
+
+fn replaced(x: u32, mut n: u32) -> u32 {
+    if n == 0 { n = 1; }
+    x / n // Gap, else Safe MODEL Eq(Meet(n, Which(1, n)), 0)
+}
+
+fn enclosed(x: i32, ok: bool) -> i32 {
+    let mut n = 1;
+    let mut clear = || n = 0;
+    if ok { clear(); }
+    x / n // Gap MODEL Eq(OtherCode n@53, 0)
+}
+
+fn clear(xs: &mut [i32]) { xs[0] = 0; }
+
+fn further(xs: &mut [i32]) { clear(xs); }
+
+static mut SIZE: i32 = 1;
+
+fn reset_size() { unsafe { SIZE = 0; } }
+
+fn shared(x: i32, xs: &mut [i32]) -> i32 {
+    if xs[0] != 0 {
+        let r = x / xs[0]; // Safe MODEL Eq([]@65,66, 0) if Ne([]@65,66, 0)
+        further(xs);
+        return r / xs[0]; // Gap MODEL Eq([]@68, 0) if Ne([]@65,66, 0)
+    }
+    unsafe {
+        if SIZE != 0 {
+            reset_size();
+            return x / SIZE; // Gap MODEL Eq(m/bin/m.SIZE@73, 0) if Ne(m/bin/m.SIZE@71, 0)
+        }
+    }
+    0
+}
+
+fn main() {
+    println!("{}", shared(1, &mut [1]));
+    println!("{}", enclosed(1, true));
+    let mut a = S { n: 1 };
+    println!("{} {} {} {} {}", field(1, &mut a), pick(1, 2), hidden(1, true, false), shadow(1, &[1]), replaced(1, 0));
+}

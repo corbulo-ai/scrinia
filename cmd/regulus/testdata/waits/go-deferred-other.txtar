@@ -1,0 +1,39 @@
+The lock of one object is taken, and the function literal that runs when the function is left gives back that of another one. The caller may still have the first while it waits, so this is not called safe.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+type service struct {
+	mu   sync.Mutex
+	work sync.WaitGroup
+	n    int
+}
+
+func main() {
+	a, b := &service{}, &service{}
+	a.work.Add(1)
+	go a.other()
+	b.mu.Lock() // = Not finished
+	move(a, b)
+	a.work.Wait()
+}
+
+func move(from, to *service) {
+	from.mu.Lock() // = Not finished
+	defer func() {
+		to.mu.Unlock()
+	}()
+	from.n++
+}
+
+func (s *service) other() {
+	defer s.work.Done()
+	s.mu.Lock() // = Not finished
+	s.n++
+	s.mu.Unlock()
+}

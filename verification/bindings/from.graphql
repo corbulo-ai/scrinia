@@ -1,0 +1,21 @@
+# Where the value of an operation comes from, or that of an argument of a call: with an argument that is null, its own. Nothing asks
+# for one operation, so what is known of it keeps those few that are asked beside it.
+query from($name: String!, $file: String, $op: [OpKind!], $callee: [String!], $argument: Int, $roles: Boolean = false) {
+  ops(owner: $name, in: $file, match: Exact, op: $op, callee: $callee, tests: true) { total complete rows(first: 100000) { id origins(argument: $argument, path: true) {
+    total complete gaps { kind reason place at read }
+    rows(first: 100000) { kind inputs entry at { ...passed } path { total rows(first: 100000) { evidence defUse op { ...passed } } } }
+  } } }
+}
+
+# What is known of the library functions that a function calls.
+query library($name: String!, $file: String) {
+  ops(owner: $name, in: $file, match: Exact, op: [Call, OpaqueCall], tests: true) { total complete rows(first: 100000) { id library { hops gaps } } }
+}
+
+fragment passed on Op {
+  id place op sub literal local type effect
+  field { name place }
+  callee { name place stableKey }
+  callRoles @include(if: $roles) { kind arguments }
+  owner { name place stableKey }
+}

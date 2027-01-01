@@ -1,0 +1,9 @@
+# rule 46: An amount of zero or less is refused or does no harm.
+# kind: graph
+# (then cannot look at a value, so "is the amount above zero" is no must or never; the graph lists where amounts change and every comparison with 0)
+# names: Queries.IncrementQuota and Queries.DecrementQuota are s3-orchestrator's; put in the calls that change an amount. The rest has no names.
+# limits: changes and tests are two lists: that a test is of the amount that is changed has to be read (origins of the amount, tests of the condition). A change whose function and callers have no row in tests is the one to look at.
+# limits: A column with a Check in constraints is guarded by the database; what the check says is not told. A size read from a file or a length cannot be below zero and still is a row.
+{ changes: ops(callee: ["Queries.IncrementQuota", "Queries.DecrementQuota", "sync/atomic.Int64.Add"], op: [Call]) { total complete rows(first: 100) { place callee { name } owner { name } amount: origins(argument: 1) { complete rows { kind inputs at { place literal } } } } }
+  tests: conditions(literal: "0", operator: ["Le", "Lt", "Gt", "Ge"]) { total complete rows(first: 200) { place operator tests { op local type } branch { owner { name } } } }
+  columns: storeFields { total complete rows(first: 300) { qualifiedName type constraints } } }

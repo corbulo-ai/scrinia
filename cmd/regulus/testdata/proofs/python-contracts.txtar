@@ -1,0 +1,70 @@
+Python. The module's own code is the entry. After MAP a line says what the map says of the places on it, written from
+the program. The graph does not have a match statement as one thing, so 2.7 has no place.
+Rows: 2
+-- main.py --
+import sqlite3
+
+
+class Box:
+    def __init__(self):
+        self.v = 0
+
+    def fill(self, n):  # MAP 2.1 To verify, rests on: only the calls seen here
+        self.v = 10 // n
+
+
+def divide(a, b):  # MAP 2.1 To verify, rests on: only the calls seen here
+    return a // b
+
+
+def typed(n: int) -> int:
+    return n
+
+
+# It gives nothing back, and the graph has no type for that.
+def says(n) -> None:
+    print(n)
+
+
+def parse(s):
+    try:
+        return int(s)
+    except ValueError:
+        return None
+
+
+def total(xs):
+    n = 0
+    for x in xs:
+        n += x
+    return n
+
+
+def split(x):  # MAP 2.1 To verify, rests on: only the calls seen here
+    n = 0
+    while n < 3:
+        n += 1 // x
+    return n
+
+
+# The graph does not recognise the statement that is run, only that the store is opened.
+def clear():
+    sqlite3.connect("x").execute("DELETE FROM runs")
+
+
+class Small(Box):
+    def __init__(self):
+        self.a = 1
+        self.b = 2
+
+    def size(self):
+        return self.a
+
+
+b = Box()
+b.fill(2)
+print(divide(4, 2), typed(1), parse("1"))
+says(1)
+print(total([1]), split(2))
+clear()
+print(Small().size())

@@ -1,0 +1,21 @@
+{
+  "title": "Deployment to a chain",
+  "asked": [
+    "A deployment sets",
+    "A key that",
+    "The contract on",
+    "The address in",
+    "A contract is"
+  ],
+  "lists": ["sends", "deployed", "addresses"],
+  "named": "contract",
+  "byList": {
+    "sends": {"named": "by", "place": "place"},
+    "deployed": {"placeElse": "places"},
+    "addresses": {"named": "program", "placeElse": "declared.place"}
+  },
+  "search": [
+    "Scripts that send to a chain, the keys and the addresses they use, and the files that keep the addresses of what was deployed, one for each chain.",
+    "The arguments a contract is made with on each chain."
+  ]
+}

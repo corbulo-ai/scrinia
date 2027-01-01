@@ -1,0 +1,9 @@
+# rule 77: What is stored in a column comes back the same (type, time zone, precision, missing or empty).
+# kind: graph
+# (types on both sides are compared, no path is followed)
+# names: none
+# limits: The value of a write is the operand whose slot is storeUses.operand; compare its type and width with the column's type. Look for: a time in a column without zone, a wide number in a narrow one, a float for money, a Null or a missing value in a column that is not Required.
+# limits: The variable a column is read into is not named: read it at readers. What an ORM or a driver converts by itself is not shown.
+{ storeFields { total complete rows(first: 300) { qualifiedName type default flags
+    writers { total complete rows(first: 20) { place owner { name } operands { slot op { type width } } storeUses { field { qualifiedName } role value operand texts } } }
+    readers { total complete rows(first: 20) { place owner { name } } } } } }

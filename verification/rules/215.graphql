@@ -1,0 +1,8 @@
+# rule 215: The work for one request grows no faster than the request.
+# kind: proof
+# names: none
+# limits: It shows that no round of a loop calls a database or another service, once for each element. All loops are rows, not only those that a request reaches: ask Function.routes of the owner.
+# limits: Loops in a loop, and lists read whole into memory, are not asked. A Broken row may run over a short fixed list.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ rounds: ops(op: [IterElem]) { total complete rows(first: 300) { id place owner { name }
+    never_one_by_one: then(effect: [Store, Network], claim: SomePath, before: {op: [IterNext]}) { result witness } } } }

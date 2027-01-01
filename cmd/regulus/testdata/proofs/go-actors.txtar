@@ -1,0 +1,131 @@
+Go, several actors and the outside world. main is the entry. After MAP a line says what the map says of the places on
+it, written from the program.
+Rows: 5
+-- go.mod --
+module example.com/m
+
+go 1.22
+-- main.go --
+package main
+
+import (
+	"context"
+	"crypto/hmac"
+	"encoding/json"
+	"flag"
+	"net/http"
+	"os"
+	"os/exec"
+	"sync"
+	"time"
+)
+
+var hits int
+
+// A lock is state of its own. The library is handed its address, so the code seen here is not all that writes it.
+var mu sync.Mutex // MAP 5.4 To verify
+
+var setup sync.Once
+
+// What a variable holds where it is declared is written there.
+var start int
+
+// Read, and written nowhere.
+type note struct{ text string }
+
+// Only code that nothing calls writes it.
+type left struct{ n int }
+
+func dead(l *left) { l.n = 1 }
+
+func main() {
+	results := make(chan int)
+	stop := make(chan struct{})
+	go work(results, stop)
+	<-results
+	close(stop)
+	setup.Do(prepare)
+	time.AfterFunc(time.Second, prepare)
+	limited()
+	timed()
+	handed()
+	level()
+	setting(os.Args[1])
+	forever("http://example.com/")
+	run("git")
+	first("notes")
+	print(os.Getenv("MODE"))
+	print(len(signed(nil, nil)), start, len(new(note).text))
+	http.HandleFunc("/", reply)
+	http.ListenAndServe(":8080", nil)
+}
+
+func work(results chan int, stop chan struct{}) {
+	mu.Lock()
+	hits++
+	mu.Unlock()
+	results <- 1
+	<-stop
+}
+
+func prepare() {
+	if hits == 0 {
+		hits = 1
+	}
+}
+
+func reply(w http.ResponseWriter, _ *http.Request) {
+	w.Write([]byte("done"))
+}
+
+func limited() {
+	client := &http.Client{Timeout: time.Second}
+	client.Get("http://example.com/")
+}
+
+// A timer of the library runs in the call.
+func timed() {
+	_, stop := context.WithTimeout(context.Background(), time.Second)
+	stop()
+}
+
+// The library is handed the address of the task, so the code seen here is not all that says what is started.
+func handed() {
+	task := prepare
+	json.Unmarshal(nil, &task)
+	go task()
+}
+
+// What else than the command line the library takes a flag from, the graph does not see.
+func level() {
+	flag.String("level", "low", "how much is logged")
+}
+
+// The name of the setting is given on the command line.
+func setting(name string) {
+	os.Getenv(name)
+}
+
+func forever(url string) {
+	http.Get(url)
+}
+
+// The library reads the search path to find the tool, and the graph does not say so.
+func run(tool string) {
+	cmd := exec.Command(tool)
+	cmd.Run()
+}
+
+func first(path string) {
+	f, err := os.Open(path)
+	if err == nil {
+		f.Close()
+	}
+}
+
+func signed(mac, want []byte) []byte {
+	if !hmac.Equal(mac, want) {
+		return nil
+	}
+	return mac
+}

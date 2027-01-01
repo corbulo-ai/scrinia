@@ -1,0 +1,9 @@
+# rule 236: A list that is read as sorted, or in the order of dependence, is in that order.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: asks one part: a list that was appended to is not searched as a sorted one before it is sorted. Lists that are sorted by the way they are built come out as Broken, and lists sorted in the database are not rows.
+# limits: the order of dependence (a before b) and a list handed over as sorted to a caller are not asked. The first 500 appends. The list under searched gives the places that need the order.
+# checked: on one repository, no Broken and no Safe if: 16 results, all Safe.
+{ grown: ops(op: [Append]) { total complete rows(first: 500) { id place
+    never_searched: then(callee: ["sort.Search", "sort.SearchStrings", "sort.SearchInts", "slices.BinarySearch", "slices.BinarySearchFunc", "slices.Compact"], match: Exact, same: Result, claim: SomePath, before: {callee: ["sort.Slice", "sort.Strings"], same: Result}) { result witness } } }
+  searched: ops(callee: ["sort.Search", "sort.SearchStrings", "sort.SearchInts", "slices.BinarySearch", "slices.BinarySearchFunc", "slices.Compact"], op: [Call]) { total complete rows(first: 100) { place owner { name } } } }

@@ -39,17 +39,31 @@ var runsUnderAnyName = regexp.MustCompile(javaMadeMethod + "|" + solidityAnyMeth
 
 // openTo is the callee's name predicate of names that is undecided only at the calls that may run one of them.
 func openTo(names []string, tests bool) map[string]any {
-	var asked []any
-	for i := 0; i < len(names); {
-		one := names[i : i+1] // a name, and the functions it means by a base (functionNames)
-		for i++; i < len(names) && strings.HasPrefix(names[i], exactName); i++ {
-			one = names[i-len(one) : i+1]
-		}
-		asked = append(asked, map[string]any{"name": anyRegex(one), "own": ownRegex(one[0]), "last": lastRegex(one[0])})
-	}
 	out := nameOf("callee", anyRegex(names))
-	out["open"] = map[string]any{"asked": asked, "tests": tests, "languages": openLanguages}
+	out["open"] = openFor(eachWithBases(names), tests)
 	return out
+}
+
+// eachWithBases are the names functionNames gives, each name asked with the functions it means by a base.
+func eachWithBases(names []string) [][]string {
+	var out [][]string
+	for i := 0; i < len(names); {
+		start := i
+		for i++; i < len(names) && strings.HasPrefix(names[i], exactName); i++ {
+		}
+		out = append(out, names[start:i])
+	}
+	return out
+}
+
+// openFor is the "open" of a callee's name predicate that asks each of asked, the names of one function by any of its
+// types: the first is the one whose own name a dispatch is decided by.
+func openFor(asked [][]string, tests bool) map[string]any {
+	each := make([]any, len(asked))
+	for i, one := range asked {
+		each[i] = map[string]any{"name": anyRegex(one), "own": ownRegex(one[0]), "last": lastRegex(one[0])}
+	}
+	return map[string]any{"asked": each, "tests": tests, "languages": openLanguages}
 }
 
 // lastRegex is the expression of the names that hold the last part of name: what did not resolve is named by it alone.
@@ -109,8 +123,7 @@ func (e *Engine) addOpenCalls(ctx context.Context, o *obj, a map[string]any, sc 
 		}
 	}
 	if len(passedTo) > 0 {
-		made := map[string]any{"kinds": []string{"value"}, "has": []any{map[string]any{"family": "link", "adj": "out",
-			"edge": map[string]any{"kinds": callEdgeKinds, "auxAll": []string{"Creation"}}}}}
+		made := map[string]any{"kinds": []string{"value"}, "has": []any{makesFunctionValue()}}
 		m, err := e.openCalls(ctx, passedTo, boolArg(a, "tests"), sc, nil, map[string]any{"family": "operand", "adj": "in", "to": made})
 		if err != nil {
 			return err

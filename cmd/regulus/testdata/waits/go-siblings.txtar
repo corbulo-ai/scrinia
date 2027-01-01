@@ -1,0 +1,42 @@
+A lock is taken in one function literal and given back in another one, which runs when the function is left. Whoever calls the function does not have the lock: what it waits for later is no wait under it.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+type service struct {
+	mu   sync.Mutex
+	work sync.WaitGroup
+	n    int
+}
+
+func main() {
+	s := &service{}
+	s.work.Add(1)
+	go s.other()
+	s.upload()
+	s.work.Wait()
+}
+
+func (s *service) upload() {
+	func() {
+		s.mu.Lock() // = Safe
+		s.n++
+	}()
+	defer func() {
+		s.n = 0
+		s.mu.Unlock()
+	}()
+	s.n++
+}
+
+func (s *service) other() {
+	defer s.work.Done()
+	s.mu.Lock() // = Safe
+	s.n++
+	s.mu.Unlock()
+}

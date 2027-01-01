@@ -1,0 +1,12 @@
+# rule 93: Nothing is cut off silently (a long password, name, text or list).
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: The proof is for reads with a limit: after io.LimitReader or io.CopyN something has to be compared on every way. That it is the length that is compared is not shown, and an error test counts.
+# limits: The other ways to cut are lists to read: narrowed (numbers put in fewer bits), slices (a text cut at a place), passwords (bcrypt uses 72 bytes), columns (a varchar(n) that some databases cut).
+# checked: on one repository, no Broken; 2 Safe if read.
+{ limited: ops(callee: ["io.LimitReader", "io.CopyN"], op: [Call]) { total complete rows(first: 100) { id place
+    must_measured: then(op: [Operator], claim: EveryPath) { result witness } } }
+  narrowed: ops(op: [Convert], width: ["8", "16", "32"]) { total complete rows(first: 200) { place type width owner { name } operands { op { type width } } } }
+  slices: ops(op: [Slice], basic: ["String"]) { total complete rows(first: 200) { place owner { name } } }
+  passwords: ops(callee: ["bcrypt.GenerateFromPassword"], op: [Call]) { total complete rows(first: 50) { place owner { name } } }
+  columns: storeFields { total complete rows(first: 500) { qualifiedName type } } }

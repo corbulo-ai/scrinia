@@ -207,6 +207,27 @@ func TestDecide(t *testing.T) {
 	requireRefused(t, err)
 }
 
+// TestOutsideOnly: a call into code outside is taken to return where the asker says so. That the call may run the function
+// asked, or another one (nothing is stored past its node), is another matter, and no such call.
+func TestOutsideOnly(t *testing.T) {
+	node := []Edge{{Kind: DispatchNode}}
+	for _, tt := range []struct {
+		name string
+		b    Break
+		want bool
+	}{
+		{"a call with no rule", Break{At: "a", FarKey: "a", Kind: "no_rule", Far: FarCandidates}, true},
+		{"a dispatch no stored callee answers", Break{At: "a", FarKey: "a", Kind: "open_dispatch", Far: FarCandidates, Candidates: node}, true},
+		{"a dispatch with a stored callee", Break{At: "a", FarKey: "a", Kind: "open_dispatch", Far: FarCandidates,
+			Candidates: append(node, Edge{Kind: "dispatch candidate"})}, false},
+		{"about another node", Break{At: "a", FarKey: "b", Kind: "no_rule", Far: FarCandidates}, false},
+		{"whether the call runs what is asked is not decided", Break{At: "a", FarKey: "a", Kind: "open_dispatch", Far: FarNoneStored}, false},
+		{"a call with no rule, whose effect is what is asked", Break{At: "a", FarKey: "a", Kind: "no_rule", Far: FarNoneStored}, true},
+	} {
+		require.Equal(t, tt.want, OutsideOnly(tt.b), tt.name)
+	}
+}
+
 // TestGroupSpecTrajectory: a trajectory key groups the answer's nodes; over result is refused for it.
 func TestGroupSpecTrajectory(t *testing.T) {
 	for _, by := range []string{GroupEnd, GroupStartEnd} {

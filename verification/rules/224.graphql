@@ -1,0 +1,10 @@
+# rule 224: Every element of a list is handled, none twice, also when one fails or the list is read page by page.
+# kind: proof
+# names: ListObjectsV2, ListObjects, ListParts and ListMultipartUploads are of Amazon's S3 library; put in the calls of the repository that give a list page by page
+# limits: It shows that no round of a loop passes with nothing done to its element, and that after a page is read its answer is looked at (a field of it is read), not that the field is the one that says there is more.
+# limits: An element that is compared and skipped counts as handled. That none is handled twice, also when pages move under the reader, is not asked; early ends of a loop are rule 198.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ elements: ops(op: [IterElem]) { total complete rows(first: 300) { id place owner { name }
+    never_passed_over: then(op: [IterNext], claim: SomePath, before: {op: [Append, ElemWrite, FieldWrite, Operator, Call, OpaqueCall]}) { result witness } } }
+  pages: ops(callee: ["s3.Client.ListObjectsV2", "s3.Client.ListObjects", "s3.Client.ListParts", "s3.Client.ListMultipartUploads"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_look_for_more: then(op: [FieldRead], same: Result, claim: EveryPath) { result witness } } } }

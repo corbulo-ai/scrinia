@@ -1,0 +1,30 @@
+Two methods of a library take two locks in opposite orders. Nothing here calls them, so whether two run at the same time on one object is for others to say.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- store.go --
+package m
+
+import "sync"
+
+type Store struct {
+	index, data sync.Mutex
+	n           int
+}
+
+func (s *Store) Put() {
+	s.index.Lock() // = Safe if: whether two functions run at the same time on one object
+	defer s.index.Unlock()
+	s.data.Lock() // = Safe if: whether two functions run at the same time on one object
+	defer s.data.Unlock()
+	s.n++
+}
+
+func (s *Store) Compact() {
+	s.data.Lock() // = Safe if: whether two functions run at the same time on one object
+	defer s.data.Unlock()
+	s.index.Lock() // = Safe if: whether two functions run at the same time on one object
+	defer s.index.Unlock()
+	s.n--
+}

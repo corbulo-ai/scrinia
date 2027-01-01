@@ -7,13 +7,15 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/corbulo-ai/scrinia/internal/local"
 )
 
 // TestBuildFilesAreReadInTheCheckoutAlone: a build file can be a link: to a device that never ends, or to a file of the
 // machine. Both are left, one to a file of the checkout is followed.
 func TestBuildFilesAreReadInTheCheckoutAlone(t *testing.T) {
 	clang := program(t, "clang-14")
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	const database = `[{"directory":"/b","file":"/b/a.c","arguments":["cc","-DWORD=\"told\"","-c","a.c"]}]`
 	outside := filepath.Join(t.TempDir(), "outside.json")
 	require.NoError(t, os.WriteFile(outside, []byte(database), 0o644))
@@ -38,7 +40,7 @@ func TestBuildFilesAreReadInTheCheckoutAlone(t *testing.T) {
 // TestJoinedWithoutTheOneThatLeadsOut: of checkouts joined as one, that with a manifest that is a link out of it is left
 // out and named; the others are indexed.
 func TestJoinedWithoutTheOneThatLeadsOut(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	outside := filepath.Join(t.TempDir(), "outside.mod")
 	require.NoError(t, os.WriteFile(outside, []byte("module example.com/secret\n"), 0o644))
 	good := repo(t, filepath.Join(t.TempDir(), "good"), api)

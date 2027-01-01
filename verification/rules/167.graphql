@@ -1,0 +1,8 @@
+# rule 167: How much runs, is lent out or is open at the same time is limited, and the limit is kept.
+# kind: proof
+# names: none
+# limits: asks that after a task is started no other is started on the way before something limits it (a semaphore taken, a wait). Two fixed tasks started one after the other come out as Broken too; look at loops.
+# limits: whether the limit is the right number is not asked, nor limits on open connections, files or things lent out: add their takers by name (database/sql.DB.SetMaxOpenConns, semaphore.Weighted.Acquire). A limit by a full channel is not known as one.
+# checked: on one repository, 2 Broken read: 0 real, 2 false, 0 unclear.
+{ started: ops(effect: [Spawn], op: [Call]) { total complete rows(first: 200) { id place loops { region rounds { is } }
+    never_another: then(effect: [Spawn], claim: SomePath, before: {effect: [Acquire, Join]}) { result witness } } } }

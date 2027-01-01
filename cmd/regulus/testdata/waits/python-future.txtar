@@ -1,0 +1,37 @@
+A function has a lock and waits for the result of work that a thread of a pool does, itself or in a function that it calls. That work takes the same lock: neither goes on.
+-- main.py --
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
+here = threading.Lock()
+called = threading.Lock()
+count = 0
+
+
+def one():
+    global count
+    with here:  # = Not finished
+        count += 1
+
+
+def two():
+    global count
+    with called:  # = Not finished
+        count += 1
+
+
+def finish(f):
+    return f.result()
+
+
+def main():
+    pool = ThreadPoolExecutor(2)
+    f = pool.submit(one)
+    with here:  # = Not finished
+        f.result()
+    g = pool.submit(two)
+    with called:  # = Not finished
+        finish(g)
+
+
+main()

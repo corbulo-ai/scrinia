@@ -1,0 +1,8 @@
+# rule 125: An object is used only between its start and its end: not before it is opened, not after it is closed or given back.
+# kind: proof
+# names: none; the callees are of the Go library, database/sql and pgx
+# limits: It covers use after the end, in the same function and through the same variable. Use before the start is not covered. Rows are the plain calls: a defer (mode Defer) runs last and gives Not finished as a row of its own.
+# limits: Copies of the object, and other tasks that still use it, are not seen. Objects of the repository need their own names added.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ ended: ops(callee: ["os.File.Close", "io.Closer.Close", "ReadCloser.Close", "Rows.Close", "Conn.Close", "Tx.Commit", "Tx.Rollback"], op: [Call], mode: [Plain]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_used: then(callee: ["Read", "Write", "WriteString", "Seek", "Sync", "Exec", "ExecContext", "Query", "QueryContext", "QueryRow", "Next", "Scan"], claim: SomePath, same: Subject) { result witness } } } }

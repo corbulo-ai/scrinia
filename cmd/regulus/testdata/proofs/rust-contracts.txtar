@@ -1,0 +1,72 @@
+Rust. main is the entry. After MAP a line says what the map says of the places on it, written from the program. Rust has
+no handler for a failure, which is a value there, so 2.3 has no place. A match that does not take
+every value does not compile, so 2.7 has none.
+Rows: 2
+-- Cargo.toml --
+[package]
+name = "m"
+version = "0.1.0"
+edition = "2021"
+-- src/main.rs --
+struct Holder {
+    v: u32,
+}
+
+impl Holder {
+    fn fill(&mut self, n: u32) { // MAP 2.1 To verify, rests on: only the calls seen here
+        self.v = 10 / n;
+    }
+}
+
+fn divide(a: u32, b: u32) -> u32 { // MAP 2.1 To verify, rests on: only the calls seen here
+    a / b
+}
+
+// The value it worked with and the failure are both put into a new object.
+fn checked(a: u32) -> Result<u32, u32> {
+    if a > 2 {
+        return Err(a);
+    }
+    Ok(a)
+}
+
+fn last(xs: &[u32]) -> u32 {
+    let mut n = 0;
+    for x in xs {
+        n = *x;
+    }
+    n
+}
+
+fn split(x: u32) -> u32 { // MAP 2.1 To verify, rests on: only the calls seen here
+    let mut n = 0;
+    while n < 3 {
+        n = 1 / x;
+    }
+    n
+}
+
+trait Shape {
+    fn size(&self) -> u32;
+}
+
+struct Pair {
+    a: u32,
+    b: u32,
+}
+
+impl Shape for Pair {
+    fn size(&self) -> u32 {
+        self.a
+    }
+}
+
+fn main() {
+    let n = std::env::args().count() as u32;
+    let mut h = Holder { v: 1 };
+    h.fill(n);
+    let p = Pair { a: 1, b: 2 };
+    println!("{}", p.size());
+    println!("{} {}", last(&[1]), split(n));
+    println!("{} {} {}", divide(6, n), h.v, checked(1).is_ok());
+}

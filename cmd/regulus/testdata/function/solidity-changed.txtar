@@ -1,0 +1,25 @@
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/Main.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+// The length of a string or of a list in memory does not change: every read of it is one value.
+contract Main {
+    function known(uint256 x) external pure returns (uint256) {
+        string memory t = "ab";
+        if (bytes(t).length > 0) {
+            return x / bytes(t).length; // Safe MODEL Eq(Length@8, 0) if Gt(Length@8, 0)
+        }
+        return 0;
+    }
+
+    function array(uint256 x, uint256[] memory xs) external pure returns (uint256) {
+        if (xs.length > 0) {
+            xs[0] = 0;
+            return x / xs.length; // Safe MODEL Eq(Length@15, 0) if Gt(Length@15, 0)
+        }
+        return 0;
+    }
+}

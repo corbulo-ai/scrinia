@@ -1,0 +1,9 @@
+# rule 193: What is used instead after a failure is no weaker than the first choice.
+# kind: proof
+# names: none; the callees are of the Go library, add the pairs of the repository (first choice, what is used instead)
+# limits: It shows for two pairs only that the weaker one is not reached after the stronger: random numbers for secrets, then the ordinary ones; a listener with TLS, then one without. That it is used only after a failure is not told apart.
+# limits: weaker lists where checking of certificates is a setting. Fallbacks to an old password, a default key or an open rule are not known to the graph as such.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ first_choice: ops(callee: ["crypto/rand.Read", "crypto/rand.Int", "crypto/tls.LoadX509KeyPair", "crypto/x509.SystemCertPool", "net/http.Server.ListenAndServeTLS", "net/http.ListenAndServeTLS"], op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_weaker: then(callee: ["math/rand.Read", "math/rand.Intn", "math/rand.Int", "net/http.Server.ListenAndServe", "net/http.ListenAndServe"], claim: SomePath) { result witness } } }
+  weaker: ops(field: ["tls.Config.InsecureSkipVerify"], op: [FieldWrite]) { total complete rows(first: 100) { place source owner { name } } } }

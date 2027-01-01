@@ -1,0 +1,34 @@
+# rows(first:) is how many rows one answer holds, no limit: the pages are read to the total.
+query made($after: String) {
+  collections { total complete gaps { kind reason place } rows(first: 10000, after: $after) { ...table } }
+}
+
+query used($after: String) {
+  collections { total complete gaps { kind reason place } rows(first: 10000, after: $after) { ...table } }
+}
+
+query unread($after: String) {
+  storeCallsUnread {
+    total complete gaps { kind reason place }
+    rows(first: 10000, after: $after) { id place storeOpen owner { ...function } }
+  }
+}
+
+query handed($name: String = "", $in: String = "") {
+  table: collections(named: [$name]) {
+    total complete
+    rows(first: 10000) {
+      name flags steps
+      fields { total complete rows(first: 10000) { name type default allowed constraints flags } }
+      accesses { total complete rows(first: 10000) { place writes reads owner { name place } } }
+    }
+  }
+  calls: ops(effect: [Store], owner: $name, match: Exact, in: $in, tests: true) { total complete rows(first: 10000) { place storeOpen } }
+}
+
+fragment table on Collection {
+  id name flags steps
+  accesses { total complete rows(first: 10000) { place owner { ...function } } }
+}
+
+fragment function on Function { name place language fileClass reached testOnly }

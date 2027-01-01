@@ -1,0 +1,54 @@
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/A.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract A {
+    uint256 kept;
+
+    function add(uint256 a, uint256 b) external pure returns (uint256) {
+        return a + b; // = Gap
+    }
+
+    function tested(uint256 a, uint256 b) external pure returns (uint256) {
+        if (b > a) {
+            return 0;
+        }
+        return a - b;
+    }
+
+    function required(uint256 a, uint256 b) external pure returns (uint256) {
+        require(a < 1000 && b < 1000);
+        return a * b; // = Safe
+    }
+
+    function less(uint256 a) external pure returns (uint256) {
+        return a - 1; // = Gap
+    }
+
+    function unchecked_(uint256 a) external pure returns (uint256) {
+        unchecked {
+            return a + 1;
+        }
+    }
+
+    function small(uint8 a) external pure returns (uint8) {
+        return a * 2; // = Gap
+    }
+
+    function wide(uint8 a) external pure returns (uint256) {
+        return uint256(a) * 2; // = Safe
+    }
+
+    function counted(uint256 n) external pure returns (uint256 s) {
+        for (uint256 i = 0; i < n; i++) { // = Safe
+            s = i;
+        }
+    }
+
+    function take(uint256 n) external {
+        kept -= n; // = Gap
+    }
+}

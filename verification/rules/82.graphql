@@ -1,0 +1,10 @@
+# rule 82: Only allowed kinds of files are stored, under a name we choose.
+# kind: proof
+# names: fiber/v2.Ctx.* is the web library of an example (versity/versitygw): replace it by the request readers of yours; the other callees are of the Go library
+# limits: asks the second half only: a text from the request does not become the name of a stored file before it is cut to its last part or replaced. Which kinds of files are allowed is not asked. A store that keeps the caller's names on purpose comes out as Broken.
+# limits: names that arrive inside a decoded form (multipart.FileHeader.Filename) are not rows, and calls through an interface are often Not finished.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ given: ops(callRole: [source], op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_our_name: then(callee: ["os.Create", "os.OpenFile", "os.WriteFile", "os.Rename", "os.Mkdir", "os.MkdirAll"], match: EndsWith, same: Result, claim: SomePath, before: {callee: ["filepath.Base", "uuid.New", "uuid.NewString"], match: EndsWith, same: Result}) { result witness } } }
+  read: ops(callee: ["fiber/v2.Ctx.Params", "fiber/v2.Ctx.Query", "fiber/v2.Ctx.Get", "fiber/v2.Ctx.Body", "fiber/v2.Ctx.FormValue", "fiber/v2.Ctx.Path"], match: EndsWith, op: [Call]) { total complete rows(first: 1000) { id place callee { name }
+    never_our_name: then(callee: ["os.Create", "os.OpenFile", "os.WriteFile", "os.Rename", "os.Mkdir", "os.MkdirAll"], match: EndsWith, same: Result, claim: SomePath, before: {callee: ["filepath.Base", "uuid.New", "uuid.NewString"], match: EndsWith, same: Result}) { result witness } } } }

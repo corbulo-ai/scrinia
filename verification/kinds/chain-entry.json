@@ -1,0 +1,23 @@
+{
+  "title": "What a chain runs: message, query, block hook, start, upgrade",
+  "asked": [
+    "Users reach only",
+    "Code that runs on",
+    "The same input",
+    "A query changes",
+    "What is encoded"
+  ],
+  "languages": ["Go", "Rust"],
+  "lists": ["entries"],
+  "named": "handler.name",
+  "place": "place",
+  "file": "place",
+  "functions": ["handler"],
+  "order": {"text": "first those whose function has the most ways through it", "by": [{"number": "handler.complexity"}]},
+  "unknown": [
+    {"text": "which function it runs", "field": "handler", "is": "null"}
+  ],
+  "search": [
+    "The function of an upgrade, the messages that change parameters (their name begins with Update), and in a program written for Solana every instruction."
+  ]
+}

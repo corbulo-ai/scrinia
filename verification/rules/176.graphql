@@ -1,0 +1,10 @@
+# rule 176: A message tells only of a change that is stored, and every such change is told, also if the program dies in between.
+# kind: proof
+# names: none
+# limits: asks the first half: once a message is sent, nothing is stored any more that it might have told of. The store is a database or a file; an unrelated write after it comes out as Broken.
+# limits: the second half is only listed: under stored, a row that does not Hold changes something and tells nobody. That both happen together if the program dies in between (an outbox table) is not asked.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ sent: ops(effect: [Publish], op: [Call]) { total complete rows(first: 500) { id place callee { name } owner { name }
+    never_stored_after: then(effect: [Store, File], claim: SomePath) { result witness } } }
+  stored: ops(writes: [Store, File], op: [Call]) { total complete rows(first: 500) { place owner { name } callee { name }
+    then(effect: [Publish], claim: EveryPath) { result } } } }

@@ -1,0 +1,10 @@
+# rule 256: What is downloaded is what was fixed (digest, version, origin).
+# kind: graph
+# (references and dependencies are not operations or functions, the only places where must and never can stand)
+# names: none
+# limits: breaks the rule: `by: Name` under uses, an Image without a digest, a dependency without version or integrity (its versionGap says why). What a script downloads with curl or wget is not covered.
+# limits: tried only on indexes that left out .github/ (a gap says so), so no workflow row was seen; ask an index that holds the workflow files. Rows of compose files and Dockerfiles may be there too.
+{ programs { total complete gaps { reason read } rows(first: 2000) { name part place
+    properties(of: [Image, Uses]) { property key value literal refersTo place }
+    uses { complete gaps { place read } rows { reference by place } } } }
+  dependencies { total complete gaps { reason place read } rows(first: 2000) { name ecosystem version requested form source revision registry location integrity place versionGap { reason read } } } }

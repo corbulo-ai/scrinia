@@ -1,0 +1,8 @@
+# rule 254: Something is published only on our own events, after tests and approval.
+# kind: graph   (programs are no operations or functions, the only places where must and never can stand)
+# names: none
+# limits: a row with publishes: read Event (pull_request_target, issue_comment and workflow_run are events of others), After (the tests it waits for), Approval and Condition. Who has to approve is in no file.
+# limits: workflow files (.github/) were left out of every index tried, so no workflow row was seen. What a script publishes that nothing runs is not listed.
+{ programs { total complete gaps { reason read } rows(first: 2000) { name part place
+    properties(of: [Event, After, Condition, Approval, Right]) { property key value literal place scope }
+    publishes { gaps { place read } rows { what place command environment credentials { complete rows { kind name place } } } } } } }

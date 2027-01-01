@@ -1,0 +1,47 @@
+One function takes the locks of two accounts in the order in which it is given them. It has more callers than are followed, and one of these gives them in the opposite order: that is no reason to call it safe.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+type account struct {
+	mu sync.Mutex
+	n  int
+}
+
+func main() {
+	a, b := &account{}, &account{}
+	move(a, b)
+	go east(a, b)
+	go west(a, b)
+	go north(a, b)
+	go south(a, b)
+	go inner(a, b)
+	go outer(a, b)
+	select {}
+}
+
+func move(from, to *account) {
+	from.mu.Lock() // = Safe if: whether two functions run at the same time on one object
+	defer from.mu.Unlock()
+	to.mu.Lock() // = Safe if
+	defer to.mu.Unlock()
+	from.n--
+	to.n++
+}
+
+func east(a, b *account) { move(a, b) }
+
+func west(a, b *account) { move(a, b) }
+
+func north(a, b *account) { move(a, b) }
+
+func south(a, b *account) { move(b, a) }
+
+func inner(a, b *account) { move(a, b) }
+
+func outer(a, b *account) { move(a, b) }

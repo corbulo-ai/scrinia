@@ -1,0 +1,7 @@
+# rule 265: Every place that starts the program gives it all the variables it needs.
+# kind: graph   (programs are no operations or functions, the only places where must and never can stand)
+# names: none
+# limits: compare by hand: a key under needs without a default (no value of source Default) that is not in env of the program that starts that code. What the host or a secret store gives is in no file.
+# limits: Which program a read belongs to is known only where starts has a row. Settings read by a library that fills a structure often have no key.
+{ gives: programs { total complete gaps { reason read } rows(first: 500) { name part place env { complete gaps { place read } rows { name value refersTo place } } starts { total complete rows { function { name place } } } } }
+  needs: ops(effect: [EnvRead], op: [Call]) { total complete rows(first: 1000) { place owner { name } origins { complete rows { config { key flag unknown defaultRecorded values { source value place } } } } } } }

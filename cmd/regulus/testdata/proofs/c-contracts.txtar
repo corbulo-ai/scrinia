@@ -1,0 +1,63 @@
+C. main is the entry. After MAP a line says what the map says of the places on it, written from the program. C has no
+handler for a failure, so 2.3 has no place, and its standard library no store, so 2.8 has none. No type of C
+extends another, so 3.4 has none.
+Rows: 2
+-- main.c --
+struct box {
+    int v;
+};
+
+struct pair {
+    int a;
+    int b;
+};
+
+static void fill(struct box *b, int n) { // MAP 2.1 To verify, rests on: only the calls seen here
+    b->v = 10 / n;
+}
+
+static int divide(int a, int b) { // MAP 2.1 To verify, rests on: only the calls seen here
+    return a / b;
+}
+
+static int turns(int n) {
+    int s = 0;
+    for (int i = 0; i < n; i++) {
+        s ^= i;
+    }
+    return s;
+}
+
+static int split(int x) { // MAP 2.1 To verify, rests on: only the calls seen here
+    int n = 0;
+    while (n < 3) {
+        n = 1 / x;
+    }
+    return n;
+}
+
+static int kind(int n) {
+    switch (n) {
+    case 1:
+        return 2;
+    }
+    return 0;
+}
+
+static int named(int n) {
+    switch (n) {
+    case 1:
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+int main(int argc, char **argv) {
+    struct box b;
+    struct pair p;
+    p.a = 1;
+    p.b = 2;
+    fill(&b, argc);
+    return divide(6, argc) + b.v + p.a + turns(1) + split(1) + kind(1) + named(1);
+}

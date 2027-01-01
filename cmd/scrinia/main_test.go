@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/corbulo-ai/scrinia/internal/local"
 )
 
 // The tests run commands as main does. They set SCRINIA_HOME, so none is parallel.
@@ -71,7 +73,7 @@ func find(id string) string { return id }
 // TestIndexThenAsk: a checkout is indexed by its path, asked by its name, by a path in it and from inside it; new, deleted and ignored
 // files are read as the working tree has them; and removing it leaves the checkout.
 func TestIndexThenAsk(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	dir := repo(t, filepath.Join(t.TempDir(), "api"), api)
 
 	out, errs, code := scrinia(t, with("index", dir)...)
@@ -133,7 +135,7 @@ func TestIndexThenAsk(t *testing.T) {
 
 // TestJoined: checkouts indexed as one graph: the browser's request is a call of the handler in the other repository.
 func TestJoined(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	root := t.TempDir()
 	a := repo(t, filepath.Join(root, "api"), api)
 	w := repo(t, filepath.Join(root, "web"), map[string]string{"package.json": `{"name":"web","version":"1.0.0"}`,
@@ -151,7 +153,7 @@ func TestJoined(t *testing.T) {
 // TestWithoutGit: a directory outside git is read whole, and a language whose program is missing is said to be left
 // out, by the run (status 3) and by every answer after it.
 func TestWithoutGit(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	dir := filepath.Join(t.TempDir(), "plain")
 	write(t, dir, map[string]string{"go.mod": api["go.mod"], "main.go": api["main.go"], "a.rb": "def hi\nend\n"})
 	gitOnly := t.TempDir()
@@ -169,7 +171,7 @@ func TestWithoutGit(t *testing.T) {
 
 // TestRefusals: what is wrong with a command line is said, with status 2; a document that is wrong does not stop the next.
 func TestRefusals(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
+	t.Setenv(local.EnvHome, t.TempDir())
 	dir := repo(t, filepath.Join(t.TempDir(), "api"), api)
 	for _, c := range []struct {
 		says string
@@ -202,7 +204,7 @@ func TestRefusals(t *testing.T) {
 	require.Contains(t, out, `Cannot query field "frob"`)
 	require.Contains(t, out, "functions → a1 · 3")
 
-	t.Setenv(envHome, filepath.Join(dir, ".scrinia"))
+	t.Setenv(local.EnvHome, filepath.Join(dir, ".scrinia"))
 	_, errs, code = scrinia(t, with("index", dir)...)
 	require.Equal(t, exitUsage, code)
 	require.Contains(t, errs, "inside the checkout")
@@ -225,28 +227,28 @@ func TestSchema(t *testing.T) {
 
 func TestByteSize(t *testing.T) {
 	for in, want := range map[string]int64{"8G": 8 << 30, "8GB": 8 << 30, "1.5g": 3 << 29, "512M": 512 << 20, "4096": 4096, "2GiB": 2 << 30} {
-		var b byteSize
+		var b local.ByteSize
 		require.NoError(t, b.Set(in), in)
 		require.Equal(t, want, int64(b), in)
 	}
 	for _, in := range []string{"", "G", "-1G", "0", "8X"} {
-		var b byteSize
+		var b local.ByteSize
 		require.Error(t, b.Set(in), in)
 	}
 }
 
 // TestEntriesAreJSON: an index's entry is a file a program can read.
 func TestEntriesAreJSON(t *testing.T) {
-	t.Setenv(envHome, t.TempDir())
-	h, err := openHome()
+	t.Setenv(local.EnvHome, t.TempDir())
+	h, err := local.OpenHome()
 	require.NoError(t, err)
-	x := newIndex("a b", "/src/a b")
-	require.NoError(t, h.save(x))
-	b, err := os.ReadFile(h.dir("indexes", x.ID+".json"))
+	x := local.NewIndex("a b", "/src/a b")
+	require.NoError(t, h.Save(x))
+	b, err := os.ReadFile(h.Dir("indexes", x.ID+".json"))
 	require.NoError(t, err)
-	var got index
+	var got local.Index
 	require.NoError(t, json.Unmarshal(b, &got))
 	require.Equal(t, x, got)
 	require.NotContains(t, x.ID, " ")
-	require.NotEqual(t, x.ID, newIndex("a b", "/other/a b").ID)
+	require.NotEqual(t, x.ID, local.NewIndex("a b", "/other/a b").ID)
 }

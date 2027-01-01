@@ -1,0 +1,9 @@
+# rule 32: A number that may be used only once (a nonce) is never used twice with the same key.
+# kind: proof
+# names: none; the callees are of Go's crypto packages
+# limits: Shows that between two encryptions in one run of a function new random bytes are read, and that the read is tested. Two calls of the function are not compared, so read nonce: what the bytes come from (for ciphers whose nonce is argument 1). Nonces made by a counter, and too many random ones under one key, are not covered.
+{ sealed: ops(callee: ["cipher.AEAD.Seal", "cipher.NewCFBEncrypter", "cipher.NewCTR", "cipher.NewCBCEncrypter"], op: [Call]) { total complete rows(first: 100) { id place callee { name } owner { name }
+    never_again: then(callee: ["cipher.AEAD.Seal", "cipher.NewCFBEncrypter", "cipher.NewCTR", "cipher.NewCBCEncrypter"], claim: SomePath, before: {callee: ["crypto/rand.Read", "io.ReadFull"]}) { result witness }
+    nonce: origins(argument: 1) { complete rows { kind inputs at { place literal } } } } }
+  made: ops(callee: ["io.ReadFull", "crypto/rand.Read"], op: [Call]) { total complete rows(first: 100) { id place
+    must_be_looked_at: then(op: [Operator, Extract], same: Result, claim: EveryPath) { result witness } } } }

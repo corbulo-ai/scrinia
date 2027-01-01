@@ -1,0 +1,86 @@
+-- src/main/java/m/Main.java --
+package m;
+
+public class Main {
+  interface Divider { int by(int n); }
+
+  static class Halves implements Divider {
+    public int by(int n) { return 7 / n; } // = Gap
+  }
+
+  static class Thirds implements Divider {
+    public int by(int n) { return n / 3; } // = Safe
+  }
+
+  static int literal(int x, int n) { return x / n; } // = Safe
+
+  static int zero(int x, int n) { return x / n; } // = Broken
+
+  static int unknown(int x, int n) { return x / n; } // = Gap
+
+  static int tested(int x, int n) { return x / n; } // = Safe
+
+  static int early(int x, int n) { return x / n; } // = Gap
+
+  static int twice(int x, int n) { return x / n; } // = Broken
+
+  static int first(int x, int n) { return second(x, n); }
+
+  static int second(int x, int n) { return third(x, n); }
+
+  static int third(int x, int n) { return x / n; } // = Broken
+
+  static int less(int x, int n) { return x / n; } // = Safe
+
+  static int divided(int x, int n) { return x / n; } // = Safe
+
+  static int itself(int x, int n) {
+    if (n > 5) {
+      return 0;
+    }
+    return x / n + itself(x, n + 1); // = Gap
+  }
+
+  static long wide(long x, long n) { return x / n; } // = Broken
+
+  static long wideGood(long x, long n) { return x / n; } // = Safe
+
+  static int boxed(int x, Integer n) { return x / n; } // = Gap
+
+  static int caught(int x, int n) {
+    try {
+      return x / n; // = Broken
+    } catch (ArithmeticException e) {
+      return 0;
+    }
+  }
+
+  public static void main(String[] args) {
+    int n = args.length;
+    literal(7, 2);
+    zero(7, 0);
+    unknown(7, n);
+    if (n != 0) {
+      tested(7, n);
+    }
+    early(7, n);
+    twice(7, 1);
+    twice(7, 0);
+    first(7, 0);
+    if (n > 1) {
+      less(7, n - 1);
+    }
+    itself(7, 1);
+    wide(7, 0);
+    int three = n + 3;
+    if (three > 0) {
+      wideGood(7, three);
+    }
+    boxed(7, 1);
+    caught(7, 0);
+    Divider d = n > 2 ? new Halves() : new Thirds();
+    d.by(0);
+    System.out.println(7 / n); // = Gap
+    divided(7, n);
+  }
+}

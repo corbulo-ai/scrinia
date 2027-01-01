@@ -1,0 +1,12 @@
+{
+  "title": "Order or equality of a type",
+  "asked": [
+    "A comparison function",
+    "Two objects that",
+    "A list that"
+  ],
+  "search": [
+    "The functions that a sort is given, and those that say when two things are equal, with the one that gives their hash.",
+    "By name: Less, Compare, Equal, compareTo, Comparator, equals, hashCode, __lt__, __eq__, __hash__, sort, sorted, SortFunc, Ord, Eq, Hash."
+  ]
+}

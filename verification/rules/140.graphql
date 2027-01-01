@@ -1,0 +1,10 @@
+# rule 140: What is deleted is gone everywhere: no row, index, route, session, copy or file still points to it.
+# kind: proof
+# names: all are of an example (afreidah/s3-orchestrator) and must be replaced: CircuitBreakerStore.DeleteObject deletes the row, LocationCache.Delete the cached copy, ObjectBackend.DeleteObject the file and enqueueCleanup leaves the file for later.
+# limits: asks that after the row is deleted the other two are deleted on every way; a way on which the deletion failed, or found nothing, comes out as Broken. That it is the same key is not asked.
+# limits: what else points to the row is only listed for tables with a reference or trigger (storeImplied): a column that names another table by habit only is not known.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ row_deleted: ops(callee: ["CircuitBreakerStore.DeleteObject"], op: [Call], owner: "BackendManager.", match: Contains) { total complete rows(first: 200) { id place owner { name }
+    must_drop_copy: then(callee: ["LocationCache.Delete", "LocationCache.Clear"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } }
+    must_drop_file: then(callee: ["S3Backend.DeleteObject", "BackendManager.enqueueCleanup"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  deletions: ops(writes: [Store], op: [Call]) { total complete rows(first: 500) { place owner { name } storeImplied storeTouches { mode collection { name } } } } }

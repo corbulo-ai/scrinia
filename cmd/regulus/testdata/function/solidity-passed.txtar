@@ -1,0 +1,28 @@
+-- foundry.toml --
+[profile.default]
+src = "src"
+-- src/Main.sol --
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.20;
+
+contract Main {
+    uint256 n;
+
+    function parts(uint256 x, uint256 k) external pure returns (uint256) {
+        uint256 a = x / k; // Gap MODEL Eq(k, 0)
+        return a + x % k; // Safe MODEL Eq(k, 0)
+    }
+
+    function given(uint256 x, uint256 y) external returns (uint256) {
+        uint256 a = x / n; // Gap MODEL Eq(n@13, 0)
+        n = y;
+        return a + x % n; // Gap MODEL Eq(n@15, 0)
+    }
+
+    function called(uint256 x, address to) external returns (uint256) {
+        uint256 a = x / n; // Gap MODEL Eq(n@19, 0)
+        (bool ok, ) = to.call("");
+        require(ok);
+        return a + x % n; // Gap MODEL Eq(n@22, 0) if Extract@20
+    }
+}

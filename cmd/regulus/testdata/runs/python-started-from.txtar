@@ -1,0 +1,32 @@
+-- main.py --
+import os
+
+import steps
+
+
+def main():
+    steps.run_all(len(os.listdir(".")))
+
+
+main()
+-- steps.py --
+import os
+
+
+def kept(n):
+    os.system("ls")  # = Not finished
+    return 10 // n
+
+
+def nowhere(n):
+    os.system("ps")  # = Not finished
+    return 10 // n
+
+
+STEPS = (("1", kept),)
+
+
+def run_all(n):
+    os.system("df")  # = Safe
+    for name, step in STEPS:
+        step(n)

@@ -1,0 +1,13 @@
+# rule 23: Another website cannot make the user's browser act on our site, nor read our answers.
+# kind: proof
+# names: none of a repository; the callees and fields are of Go's net/http, go-chi/cors, gorilla/sessions and gorilla/websocket
+# limits: The proof is of one part: a value that the browser sent in a header is not written back into a header (an Origin that is echoed lets every site read the answers). Headers other than Origin are rows too: read `header`.
+# limits: The rest is only listed: who sets the allowed origins, SameSite and CheckOrigin. An empty and complete list of writers of SameSite or of the origins means that the library's own setting holds. Whether a request that changes something asks for a token against forged requests is not asked: name the token check and ask rule 1's way.
+# limits: A cors field that the graph does not hold gives an empty list, not an error.
+{ echoed: ops(callee: ["net/http.Header.Get"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place header: arguments { op { literal } }
+    never_echoed: then(callee: ["net/http.Header.Set", "net/http.Header.Add"], match: EndsWith, same: Result, claim: SomePath) { result witness gaps { reason place } } } }
+  origins: fields(named: "Options.AllowedOrigins", match: EndsWith) { total complete rows(first: 20) { name writers { total complete rows(first: 50) { place owner { name } } } } }
+  credentials: fields(named: "Options.AllowCredentials", match: EndsWith) { total complete rows(first: 20) { name writers { total complete rows(first: 50) { place owner { name } } } } }
+  same_site: fields(named: "SameSite", match: EndsWith) { total complete rows(first: 20) { name writers { total complete rows(first: 50) { place owner { name } } } } }
+  sockets: fields(named: "Upgrader.CheckOrigin", match: EndsWith) { total complete rows(first: 20) { name writers { total complete rows(first: 50) { place owner { name } } } } }
+  cookies: ops(callee: ["net/http.SetCookie", "Session.Save"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { place owner { name } } } }

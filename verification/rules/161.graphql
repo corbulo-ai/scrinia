@@ -1,0 +1,9 @@
+# rule 161: Two runs of the same timed job do not get in each other's way.
+# kind: proof
+# names: none
+# limits: the proof is for timers of the Go library: the loop that waits for the timer starts nothing beside itself, so its next run waits for the last. A run started beside the loop that takes a lock first is still Broken: read it.
+# limits: For jobs of a cluster or a queue the graph gives Overlap, Schedule and TimeLimit (jobs) and concurrent (handlers). Two copies of the program: rule 154.
+{ timers: ops(callee: ["time.NewTicker", "time.Tick", "time.AfterFunc"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_beside: then(effect: [Spawn], claim: SomePath) { result witness } } }
+  handlers: entries(kind: [Scheduled, Consumer]) { total complete rows(first: 200) { kind path place concurrent handler { name place } } }
+  jobs: programs { total complete gaps { reason read } rows(first: 500) { name part place properties(of: [Schedule, Overlap, TimeLimit, Attempts]) { property key value isDefault place } } } }

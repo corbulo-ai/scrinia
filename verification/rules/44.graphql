@@ -1,0 +1,10 @@
+# rule 44: A contract never owes more than it holds.
+# kind: proof
+# names: none of a repository; the callees are the usual ways to send coins or tokens. One of them has to exist in the repository.
+# limits: Shows one half: no payment is reached before some state is written on the way. It does not say that the write is of the debt that is paid. In changes a modifier may hide the body: behindModifier has these bodies as rows of their own. A contract that keeps no debts gives results without meaning. That the sum of what is owed stays under the balance is not asked: read payments, with where each amount comes from. Solidity only.
+{ changes: functions(entry: Exported, language: "Solidity", kind: Method, stateEffect: [Mutating, Payable]) { total complete rows(first: 500) { name place
+    never_paid_unwritten: then(callee: ["SafeERC20.safeTransfer", "IERC20.transfer", "address.call", "address.transfer", "address.send", "sendValue"], claim: SomePath, before: {op: [FieldWrite, ElemWrite]}) { result witness } } }
+  behindModifier: functions(kind: Closure, language: "Solidity") { total complete rows(first: 500) { name place
+    never_paid_unwritten: then(callee: ["SafeERC20.safeTransfer", "IERC20.transfer", "address.call", "address.transfer", "address.send", "sendValue"], claim: SomePath, before: {op: [FieldWrite, ElemWrite]}) { result witness } } }
+  payments: ops(callee: ["safeTransfer", "sendValue", "IERC20.transfer", "transferFrom"], op: [Call], language: "Solidity") { total complete rows(first: 200) { id place callee { name } owner { name }
+    amount: origins(argument: 2) { complete rows { kind at { place } } } } } }

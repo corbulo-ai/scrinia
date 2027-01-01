@@ -1,0 +1,8 @@
+# rule 69: A name from outside never reaches an object's inner properties, such as its prototype.
+# kind: proof
+# names: none of a repository; the callees are JavaScript's own
+# limits: asks that a parameter does not end in a write of an element before a test for an own property. It does not tell the key from the value written, so a parameter that is only the value comes out the same: under writes, the operand with role RoleKey is the key.
+# limits: every parameter is a row, also of functions that nobody outside reaches; a test of the name __proto__ itself, a Map, and a library that merges (lodash.merge) are not known. JavaScript only.
+{ given: ops(op: [Param], language: "TypeScript/JavaScript") { total complete rows(first: 500) { id place local owner { name exported }
+    never_a_key: then(op: [ElemWrite], same: Result, claim: SomePath, before: {callee: ["hasOwnProperty", "Object.hasOwn", "Object.create"], match: EndsWith, same: Result}) { result witness } } }
+  writes: ops(op: [ElemWrite], language: "TypeScript/JavaScript") { total complete rows(first: 300) { place owner { name } operands { role op { place local literal } } } } }

@@ -1,0 +1,10 @@
+[
+  { "write": "FieldWrite", "root": "ConstructObject", "making": true,
+    "because": "it is a part of the expression that makes the object" },
+  { "write": "FieldWrite", "owner": "Constructor", "ownInstance": true,
+    "because": "it fills the object that its constructor makes" },
+  { "write": "GlobalWrite", "owner": "PackageInit",
+    "because": "it gives a variable its first value when the program starts" },
+  { "write": "GlobalWrite", "owner": "InitFunc",
+    "because": "it gives a variable a value when the program starts" }
+]

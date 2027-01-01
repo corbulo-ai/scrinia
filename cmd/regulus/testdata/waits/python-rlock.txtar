@@ -1,0 +1,20 @@
+A function takes a lock that its caller has. An RLock knows the thread that has it, so the second take goes on at once.
+-- main.py --
+import threading
+
+lock = threading.RLock()
+total = 0
+
+
+def value():
+    with lock:  # = Safe
+        return total
+
+
+def add():
+    global total
+    with lock:  # = Safe
+        total = value() + 1
+
+
+add()

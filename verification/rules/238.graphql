@@ -1,0 +1,8 @@
+# rule 238: A default value is the same at every call.
+# kind: proof
+# names: none
+# limits: Python only: it shows that a parameter itself is not changed (added to, written into, emptied), so a list or dictionary that stands as its default stays the same. All parameters are rows: read only those whose hasDefault is true and whose default is not a plain value (default empty).
+# limits: A default that is computed once (the time, a new id) and one that is kept in a field and changed later are not asked.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ given: ops(op: [Param], language: "Python") { total complete rows(first: 1000) { id place local owner { name } parameter { hasDefault default type }
+    never_changed: then(op: [Append, ElemWrite, Invalidate], claim: SomePath, same: Result) { result witness } } } }

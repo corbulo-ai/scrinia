@@ -155,6 +155,18 @@ Scrinia gives facts, and leaves the judgment to you or your agent.
 it with `scrinia ask`. On a large repository, run `scrinia serve` beside the agent: it keeps the graph in memory, so that each
 question starts at once. [docs/agents.md](docs/agents.md) has the prompt to paste and what works well.
 
+## Regulus: what there is to verify
+
+Regulus is a second program that works on Scrinia's graph. `regulus map` lists the places in a codebase where one of 273 rules
+should be checked, such as "a total equals the sum of its parts". `regulus model` collects every operation on a piece of data,
+each with its line, as the start of a formal proof. [How to run it](docs/verification/running.md).
+
+```console
+$ cd your/repository
+$ scrinia index
+$ regulus map
+```
+
 ## Documentation
 
 - [Manual](docs/manual.md): every command, where files are kept, memory, exit codes.
@@ -162,6 +174,7 @@ question starts at once. [docs/agents.md](docs/agents.md) has the prompt to past
 - [For agents](docs/agents.md)
 - [Languages and frameworks](docs/languages.md): what is read, what it needs, known limits.
 - [How it works](docs/architecture.md)
+- [Regulus](docs/verification/README.md): rules, models and results.
 - [Benchmarks](bench/README.md) and the [paper](docs/paper/scrinia.md)
 
 ## The name

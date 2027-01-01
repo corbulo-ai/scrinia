@@ -1,0 +1,18 @@
+# rule 73: The server calls only allowed addresses, never inner ones, also after a redirect and after the name is resolved.
+# kind: graph
+# (which addresses are allowed is not in the code's facts, so the tool does not check an address, it only says "asked"; the graph says which addresses come from a request, which calls stand behind a look-up or test of the address, and who sets the redirect and dial hooks of the client)
+# names: none of a repository; the callees and the two fields are of the Go, Python and Node libraries, and another client needs its own names added
+# limits: a row under `reached` is a place to read and not a broken rule, `incomplete` is not "none"; a `guarded` row shows that a test stands before the call, not that it refuses inner addresses.
+# limits: where the repository calls none of the tests under `guarded`, that list is refused with "the graph holds no function of this name": nothing there tests an address.
+# limits: the redirect and dial hooks are only of Go's net/http, and no row there does not say which client a request uses.
+{ first: ops(callee: ["net/http.Get", "net/http.Post", "net/http.Head", "net/http.PostForm", "net/http.Client.Get", "net/http.Client.Post", "npm:axios.Axios.get", "npm:axios.Axios.post", "npm:axios.default", "fetch", "requests.get", "requests.post", "requests.request", "httpx.get"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { place callee { name } }
+    url: cohorts(along: Origins, argument: 0, target: {input: true, threat: [remote]}) { key count exact rows(first: 100) { place name reached path } }
+    guarded: cohorts(along: Guards, target: {callee: "LookupIP|LookupIPAddr|LookupHost|LookupNetIP|IsPrivate|IsLoopback|IsLinkLocalUnicast|getaddrinfo|ip_address"}) { key count exact rows(first: 100) { place name } } }
+  second: ops(callee: ["net/http.NewRequest"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { place callee { name } }
+    url: cohorts(along: Origins, argument: 1, target: {input: true, threat: [remote]}) { key count exact rows(first: 100) { place name reached path } }
+    guarded: cohorts(along: Guards, target: {callee: "LookupIP|LookupIPAddr|LookupHost|LookupNetIP|IsPrivate|IsLoopback|IsLinkLocalUnicast"}) { key count exact rows(first: 100) { place name } } }
+  third: ops(callee: ["net/http.NewRequestWithContext"], op: [Call]) { total complete rows(first: 200) { place callee { name } }
+    url: cohorts(along: Origins, argument: 2, target: {input: true, threat: [remote]}) { key count exact rows(first: 100) { place name reached path } }
+    guarded: cohorts(along: Guards, target: {callee: "LookupIP|LookupIPAddr|LookupHost|LookupNetIP|IsPrivate|IsLoopback|IsLinkLocalUnicast"}) { key count exact rows(first: 100) { place name } } }
+  redirects: fields(named: "Client.CheckRedirect", match: EndsWith) { total complete rows(first: 20) { name writers { total complete rows(first: 100) { place owner { name } } } } }
+  dials: fields(named: "Transport.DialContext", match: EndsWith) { total complete rows(first: 20) { name writers { total complete rows(first: 100) { place owner { name } } } } } }

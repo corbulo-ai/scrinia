@@ -166,6 +166,13 @@ type Reader interface {
 	// DefUseReasons are, per edge of edges (edges of an answer of this reader), the stored reason of the definition
 	// and use row it is (a DefUseReason name: Exact, PointerReceiver, …), "" for an edge of another family.
 	DefUseReasons(ctx context.Context, edges []Edge) ([]string, error)
+	// Definitions are what the value at each handle is taken from: of an operation that reads a local, the operations and joins that
+	// may have given it its value; of a join or a Merge operation, one per way by which control comes, in their stored order; of a block, the
+	// joins at its start. A handle of a function whose derived facts are absent has no entry. It reads stored rows and decides nothing.
+	Definitions(ctx context.Context, handles []string) (map[string][]Definition, error)
+	// Returned are, for each block of blocks that returns, what gives its results, one operation per result in their order. A
+	// block that control leaves in another way has no entry.
+	Returned(ctx context.Context, blocks []string) (map[string][]Definition, error)
 }
 
 // Sharer is a Reader that gives a view whose questions share their sub-query tabulations (memgraph.SubShare): a

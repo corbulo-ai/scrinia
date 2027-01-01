@@ -1,0 +1,37 @@
+{
+  "title": "Text that becomes a command, a query, a page or an address",
+  "asked": [
+    "Scripts, templates and",
+    "Text from outside stays",
+    "When a program",
+    "Text from outside never",
+    "Text from outside is",
+    "Secrets and personal",
+    "The browser is",
+    "Text from outside cannot",
+    "An error message"
+  ],
+  "effects": ["ProcExec"],
+  "lists": ["sinks", "programs"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"sinks": "owner.callers.rows", "programs": "owner.callers.rows"} },
+    "read": { "members": {"sinks": "callRoles"}, "but": [
+      {"field": "kind", "in": ["response_body"]}
+    ] }
+  },
+  "order": {"text": "first those whose text is read as a command, a query, a program, a path or an address, then the answers", "by": [{"count": "read", "distinct": ["kind"]}, {"count": "callers", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "done inside a library", "field": "libraryFact", "is": "given", "named": "callee.name", "lists": ["programs"]},
+    {"text": "made of text written in the code alone", "field": "arguments.op.literal", "notIn": [null], "with": {"field": "arguments.op.literal", "is": "given"}}
+  ],
+  "unknown": [
+    {"text": "all its callers", "field": "owner.callers.complete", "is": "false"}
+  ],
+  "search": [
+    "Text that is put together and then read by somebody else as more than text: SQL, a shell, a template, a page, a redirect, a pattern.",
+    "By name: subprocess, eval, ProcessBuilder, innerHTML, dangerouslySetInnerHTML, redirect, format in a query."
+  ]
+}

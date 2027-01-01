@@ -18,6 +18,7 @@ import (
 	"github.com/corbulo-ai/scrinia/fanout"
 	"github.com/corbulo-ai/scrinia/held"
 	"github.com/corbulo-ai/scrinia/internal/capacity"
+	"github.com/corbulo-ai/scrinia/internal/local"
 	"github.com/corbulo-ai/scrinia/internal/registry"
 )
 
@@ -28,8 +29,8 @@ type reader struct {
 	scratch string
 }
 
-func newReader(h home, given byteSize, cpus int) (_ *reader, err error) {
-	claim, err := memory(given)
+func newReader(h local.Home, given local.ByteSize, cpus int) (_ *reader, err error) {
+	claim, err := local.Memory(given)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +40,7 @@ func newReader(h home, given byteSize, cpus int) (_ *reader, err error) {
 	}
 	debug.SetMemoryLimit(limit)
 	r := &reader{}
-	if r.scratch, err = os.MkdirTemp(h.dir("scratch"), "ask-"); err != nil {
+	if r.scratch, err = os.MkdirTemp(h.Dir("scratch"), "ask-"); err != nil {
 		return nil, fmt.Errorf("making a scratch directory: %w", err)
 	}
 	defer func() {
@@ -51,7 +52,7 @@ func newReader(h home, given byteSize, cpus int) (_ *reader, err error) {
 		ClaimsSince: registry.ClaimsSince(), Now: time.Now, Heartbeat: time.Minute}); err != nil {
 		return nil, fmt.Errorf("preparing to read the graph: %w", err)
 	}
-	if r.store, err = held.OpenStore(h.dir("store")); err != nil {
+	if r.store, err = held.OpenStore(h.Dir("store")); err != nil {
 		return nil, fmt.Errorf("opening the store: %w", err)
 	}
 	return r, nil
@@ -81,11 +82,11 @@ type told struct {
 }
 
 // socket is where `scrinia serve` listens: a file only its user can open.
-func (h home) socket() string { return h.dir("serve.sock") }
+func socket(h local.Home) string { return h.Dir("serve.sock") }
 
 func runServe(ctx context.Context, std streams, args []string) (err error) {
 	fs := flags("serve", std)
-	var given byteSize
+	var given local.ByteSize
 	fs.Var(&given, "memory", "memory to use, such as 8G (default: half of what is free)")
 	cpus := fs.Int("cpus", runtime.NumCPU(), "processors to use")
 	if err := parse(fs, args); err != nil {
@@ -94,22 +95,22 @@ func runServe(ctx context.Context, std streams, args []string) (err error) {
 	if *cpus < 1 {
 		return usage("-cpus %d: want 1 or more", *cpus)
 	}
-	h, err := openHome()
+	h, err := local.OpenHome()
 	if err != nil {
 		return err
 	}
-	var first []index
+	var first []local.Index
 	for _, name := range fs.Args() {
-		x, err := h.find(name)
+		x, err := h.Find(name)
 		if err != nil {
 			return err
 		}
 		first = append(first, x)
 	}
-	if c, err := net.Dial("unix", h.socket()); err == nil {
+	if c, err := net.Dial("unix", socket(h)); err == nil {
 		return errors.Join(usage("scrinia serve is running already"), c.Close())
 	}
-	if err := os.Remove(h.socket()); err != nil && !errors.Is(err, os.ErrNotExist) { // left by one that was killed
+	if err := os.Remove(socket(h)); err != nil && !errors.Is(err, os.ErrNotExist) { // left by one that was killed
 		return fmt.Errorf("removing an old socket: %w", err)
 	}
 	r, err := newReader(h, given, *cpus)
@@ -126,11 +127,11 @@ func runServe(ctx context.Context, std streams, args []string) (err error) {
 		}
 		fmt.Fprintf(std.err, "%s is loaded (%s)\n", x.Name, time.Since(start).Round(time.Millisecond))
 	}
-	l, err := net.Listen("unix", h.socket())
+	l, err := net.Listen("unix", socket(h))
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
-	if err := os.Chmod(h.socket(), 0o600); err != nil {
+	if err := os.Chmod(socket(h), 0o600); err != nil {
 		return errors.Join(fmt.Errorf("listening: %w", err), l.Close())
 	}
 	fmt.Fprintln(std.err, "Serving. scrinia ask, code and overview answer from here until this is stopped.")
@@ -139,7 +140,7 @@ func runServe(ctx context.Context, std streams, args []string) (err error) {
 
 // server keeps the newest graph of each index it was asked about in memory.
 type server struct {
-	h  home
+	h  local.Home
 	r  *reader
 	mu sync.Mutex
 	// kept is the pin that keeps an index's graph loaded, by its id
@@ -147,8 +148,8 @@ type server struct {
 }
 
 // keep has the newest graph of x stay in memory, in place of the one before it. Questions under way on that one keep their own pin.
-func (s *server) keep(ctx context.Context, x index) error {
-	pin, err := s.r.holder.Pin(ctx, s.r.store, x.ID, repository, 0)
+func (s *server) keep(ctx context.Context, x local.Index) error {
+	pin, err := s.r.holder.Pin(ctx, s.r.store, x.ID, local.Repository, 0)
 	if err != nil {
 		return err
 	}
@@ -167,7 +168,7 @@ func (s *server) keep(ctx context.Context, x index) error {
 }
 
 // drop lets go of the graph kept of x.
-func (s *server) drop(x index) error {
+func (s *server) drop(x local.Index) error {
 	s.mu.Lock()
 	pin := s.kept[x.ID]
 	delete(s.kept, x.ID)
@@ -229,7 +230,7 @@ func (s *server) one(ctx context.Context, c net.Conn) (err error) {
 	})
 	var t told
 	var out, errs bytes.Buffer
-	x, err := s.h.byID(a.Index)
+	x, err := s.h.ByID(a.Index)
 	if err == nil && a.Drop {
 		err = s.drop(x)
 	} else if err == nil {
@@ -240,9 +241,9 @@ func (s *server) one(ctx context.Context, c net.Conn) (err error) {
 				verbose: a.Verbose, hints: a.Hints, code: a.Code, budget: a.Budget}, a.Documents)
 		}
 	}
-	var f failure
+	f, known := failed(err)
 	switch {
-	case errors.As(err, &f):
+	case known:
 		t.Status = f.code
 		if f.err != nil {
 			t.Fault = f.err.Error()
@@ -260,19 +261,19 @@ func (s *server) one(ctx context.Context, c net.Conn) (err error) {
 }
 
 // askServer has a running `scrinia serve` answer q; ok false when none runs.
-func askServer(ctx context.Context, std streams, h home, x index, q question, docs []string) (ok bool, err error) {
+func askServer(ctx context.Context, std streams, h local.Home, x local.Index, q question, docs []string) (ok bool, err error) {
 	a := asked{Index: x.ID, Generation: q.generation, JSON: q.json, Limit: q.limit, Verbose: q.verbose, Hints: q.hints, Code: q.code, Budget: q.budget, Documents: docs}
 	if q.session != "" {
 		if a.Session, err = filepath.Abs(q.session); err != nil {
 			return true, fmt.Errorf("the session directory: %w", err)
 		}
 	}
-	return h.send(ctx, std, a)
+	return send(ctx, std, h, a)
 }
 
 // send gives a running `scrinia serve` a and passes on what it is told; ok false when none runs.
-func (h home) send(ctx context.Context, std streams, a asked) (ok bool, err error) {
-	c, err := net.Dial("unix", h.socket())
+func send(ctx context.Context, std streams, h local.Home, a asked) (ok bool, err error) {
+	c, err := net.Dial("unix", socket(h))
 	if err != nil {
 		return false, nil // none runs, or one was killed: the question is answered here
 	}

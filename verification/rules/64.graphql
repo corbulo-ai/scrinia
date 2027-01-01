@@ -1,0 +1,8 @@
+# rule 64: Reading data from outside makes only the kinds of objects that are meant.
+# kind: proof
+# names: none; the callees are of the Go library and the yaml package
+# limits: asks that nothing is run or called by name after data was read; it does not tie the call to the data read, so another program started later comes out as Broken.
+# limits: Go makes only the stated types, so arguments (type any) shows where the kind is left open. The languages where this matters most (Python pickle and yaml.load, Java readObject, Ruby Marshal, PHP unserialize) need their readers named in a callee list of rows to forbid.
+# checked: on one repository, no Broken and no Safe if: 16 results, all Safe.
+{ read: ops(callee: ["encoding/json.Unmarshal", "encoding/json.Decoder.Decode", "encoding/gob.Decoder.Decode", "yaml.v3.Unmarshal", "yaml.v2.Unmarshal"], match: EndsWith, op: [Call]) { total complete rows(first: 500) { id place callee { name } arguments { position op { type } }
+    never_run: then(callee: ["exec.Command", "exec.CommandContext", "plugin.Open", "reflect.Value.Call", "reflect.Value.MethodByName"], match: EndsWith, claim: SomePath) { result witness } } } }

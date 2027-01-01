@@ -1,0 +1,211 @@
+Go, a program with something of each kind of state. After MAP a line names the kinds and the candidates that it holds,
+after MISSED those the graph does not show there, both written from the program.
+Group: State
+-- go.mod --
+module example.com/m
+
+go 1.22
+-- migrations/001_jobs.sql --
+CREATE TABLE jobs (id bigint PRIMARY KEY, state text NOT NULL); -- MAP table jobs
+CREATE TABLE seen (id bigint PRIMARY KEY); -- MAP table seen
+-- main.go --
+package main
+
+import (
+	"context"
+	"database/sql"
+	"log"
+	"os"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+type phase int
+
+const (
+	idle phase = iota
+	busy
+)
+
+type worker struct { // MAP changing-type worker
+	state phase          // MAP status state
+	done  bool           // MAP status done
+	mode  string         // MAP status mode
+	runs  int            // MAP counter runs
+	open  int32          // MAP counter open
+	seen  map[string]int // MAP cache seen
+	queue []string       // MAP cache queue behind
+	hits  map[string]int // MAP cache hits; counter hits
+	wg    sync.WaitGroup // MAP opened wg
+}
+
+type point struct{ x int } // MAP changing-type point behind
+
+var db *sql.DB        // MAP variable db behind
+var shared *worker    // MAP variable shared
+var limits = []int{3} // MAP variable limits behind
+
+func main() {
+	if shared == nil {
+		shared = &worker{seen: map[string]int{}, mode: "slow"}
+	}
+	shared.step(os.Args[0])
+	log.Println("done")
+	println(shared.done, point{limits[0]}.x, (&maker{}).save())
+}
+
+func (w *worker) step(name string) { // MAP clock step
+	w.state = busy
+	if w.mode == "slow" {
+		w.mode = "fast"
+	}
+	w.runs++
+	if w.seen[name] == 0 {
+		w.seen[name] = 1
+	}
+	w.hits[name]++
+	w.queue = append(w.queue, name)
+	if atomic.LoadInt32(&w.open) < 3 {
+		atomic.AddInt32(&w.open, 1)
+	}
+	w.done = time.Now().Hour() > 3
+	w.wg.Add(1)
+	go w.wg.Done()
+	f, err := os.Open(name) // MAP opened Open
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	tx, err := db.BeginTx(context.Background(), nil) // MAP transaction step
+	if err != nil {
+		return
+	}
+	_, _ = tx.Exec("UPDATE jobs SET state = 'busy'")
+	_ = tx.Commit()
+	w.state = idle
+}
+
+// settings is made once and then only read, stamp changes in one field in one function alone.
+type settings struct { // MAP changing-type settings behind
+	fast  bool         // MAP status fast behind
+	level phase        // MAP status level behind
+	names map[int]bool // MAP cache names behind
+}
+
+type stamp struct { // MAP changing-type stamp behind
+	at   time.Time
+	size int // MAP counter size behind
+}
+
+type maker struct { // MAP changing-type maker
+	made  *stamp // MAP variable made
+	other *stamp // MAP variable other behind
+	given *stamp // MAP variable given behind
+}
+
+func (m *maker) get() *stamp {
+	if m.made == nil {
+		m.made = &stamp{}
+	}
+	return m.made
+}
+
+// whole answers with a new one where a part is missing, and leaves the old one as it is.
+func (m *maker) whole() *maker {
+	if m.given == nil {
+		return &maker{given: &stamp{}}
+	}
+	return m
+}
+
+func (m *maker) mark(s settings) { // MAP clock mark behind
+	if m.other == nil && s.fast && s.level != idle && s.names[1] {
+		return
+	}
+	m.get().at = time.Now()
+}
+
+func (m *maker) set(n int) settings {
+	m.other = &stamp{size: n}
+	fresh := stamp{}
+	fresh.size = fresh.size + n
+	return settings{fast: n > 1, level: busy, names: map[int]bool{n: fresh.size > 1}}
+}
+
+// options is only replaced whole.
+type options struct { // MAP changing-type options behind
+	loud bool // MAP status loud behind
+	long bool // MAP status long behind
+}
+
+type owner struct{ with options } // MAP changing-type owner behind
+
+func (o *owner) read(n int) bool {
+	o.with = options{loud: n > 1, long: n > 2}
+	return o.with.loud || o.with.long
+}
+
+// config is read once; the graph does not tell a value handed to the function from one it read.
+type config struct { // MAP changing-type config
+	loud   bool // MAP status loud behind
+	paused bool // MAP status paused behind
+	closed bool // MAP status closed
+	turned bool // MAP status turned
+}
+
+func (c *config) read()           { c.loud = strconv.CanBackquote(os.Getenv("LOUD")) }
+func (c *config) pause(is bool)   { c.paused = is }
+func (c *config) close()          { c.closed = true }
+func (c *config) turn()           { c.turned = !c.turned }
+func (c *config) quiet() bool     { return !c.loud || c.paused || c.closed || c.turned }
+
+func inTransaction(run func(*sql.Tx) error) error {
+	tx, err := begin() // the transaction is begun there
+	if err != nil {
+		return err
+	}
+	if err := run(tx); err != nil {
+		return tx.Rollback()
+	}
+	return tx.Commit()
+}
+
+func audit() error {
+	_, err := db.Exec("DELETE FROM audits") // MAP table audits
+	return err
+}
+
+func begin() (*sql.Tx, error) {
+	return db.BeginTx(context.Background(), nil) // MAP transaction begin behind
+}
+
+func (m *maker) save() error {
+	m.mark(m.set(1))
+	println((&owner{}).read(1), m.whole())
+	c := &config{}
+	c.read()
+	c.pause(true)
+	c.turn()
+	c.close()
+	println(c.quiet(), audit())
+	return inTransaction(func(tx *sql.Tx) error { // MAP transaction func1
+		_, err := tx.Exec("DELETE FROM jobs")
+		return err
+	})
+}
+-- main_test.go --
+package main
+
+import (
+	"testing"
+	"time"
+)
+
+type fake struct{ done bool }
+
+func TestStep(t *testing.T) {
+	f := &fake{}
+	f.done = time.Now().IsZero()
+}

@@ -1,0 +1,36 @@
+All methods here may be called from outside.
+-- main.rb --
+def literal(x, n)
+  x / n # = Gap, with no outside caller Safe
+end
+
+def zero(x, n)
+  x / n # = Broken
+end
+
+def unknown(x, n)
+  x / n # = Gap
+end
+
+def tested(x, n)
+  x / n # = Gap, with no outside caller Safe
+end
+
+def first(x, n)
+  second(x, n)
+end
+
+def second(x, n)
+  x / n # = Broken
+end
+
+def main
+  n = Process.pid
+  literal(7, 2)
+  zero(7, 0)
+  unknown(7, n)
+  tested(7, n) if n != 0
+  first(7, 0)
+end
+
+main

@@ -1,0 +1,31 @@
+{
+  "title": "Function of a contract that everybody can call and that changes something",
+  "asked": [
+    "Every way to",
+    "Money is taken",
+    "The initial set-up",
+    "No single role",
+    "What is booked",
+    "People can get",
+    "An inherited or",
+    "What needs a",
+    "In each state",
+    "A limit that"
+  ],
+  "languages": ["Solidity"],
+  "lists": ["functions"],
+  "named": "name",
+  "place": "place",
+  "isFunction": true,
+  "counts": {
+    "changes": { "members": {"functions": "ops.rows"} }
+  },
+  "order": {"text": "first those with the most writes and calls", "by": [{"count": "changes", "distinct": ["place"]}]},
+  "behind": [
+    {"text": "declared, and its code is elsewhere", "field": "kind", "in": ["InterfaceMethod"]}
+  ],
+  "search": [
+    "What an inherited or library function opens, and what a proxy passes on.",
+    "The function that sets the contract up, and who may call it a second time."
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "title": "Switch of a protection",
+  "asked": [
+    "What serves only",
+    "The certificate and",
+    "The protections a",
+    "A switch that"
+  ],
+  "search": [
+    "Settings of a library that turn a check off or leave it out: InsecureSkipVerify, rejectUnauthorized, verify=False; HttpOnly, Secure and SameSite of a cookie; the headers of an answer.",
+    "Settings of the program that switch a login, a check or a limit, and code that is meant for tests or for development only."
+  ]
+}

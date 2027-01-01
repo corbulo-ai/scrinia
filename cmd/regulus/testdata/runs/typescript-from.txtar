@@ -1,0 +1,55 @@
+-- package.json --
+{"name": "m", "dependencies": {"express": "4.18.2"}}
+-- main.ts --
+import { exec } from "child_process";
+import express from "express";
+import { Request, Response } from "express-serve-static-core";
+
+const app = express();
+
+function joined(req: Request, res: Response): void {
+  exec(`ls ${req.get("name")}`); // = Broken
+  res.end();
+}
+
+function same(req: Request, res: Response): void {
+  exec("ls " + req.get("name")!.toString()); // = Broken
+  res.end();
+}
+
+function fixed(req: Request, res: Response): void {
+  exec("ls " + (req.get("all") ? "-a" : "-l")); // = Safe
+  res.end();
+}
+
+function counted(req: Request, res: Response): void {
+  exec("head -n " + Number(req.get("n"))); // = Safe
+  res.end();
+}
+
+function cleaned(req: Request, res: Response): void {
+  exec("ls " + String(req.get("name")).replace(/[^a-z]/g, "")); // = Not finished
+  res.end();
+}
+
+function lists(name: string): void {
+  exec("ls " + name); // = Not finished
+}
+
+function declared(req: Request, res: Response): void {
+  first(req.get("n") as any);
+  res.end();
+}
+
+function first(n: number): void {
+  exec("head -n " + n); // = Not finished
+}
+
+app.get("/declared", declared);
+app.get("/joined", joined);
+app.get("/same", same);
+app.get("/fixed", fixed);
+app.get("/counted", counted);
+app.get("/cleaned", cleaned);
+lists(process.argv[2]);
+app.listen(80);

@@ -1,0 +1,8 @@
+# rule 185: A failure that keeps repeating is not reported at every try.
+# kind: proof
+# names: none
+# limits: asks that after a pause nothing is logged again: a Broken row is a loop or a retry that may report at every try. A log line of the success after the wait counts as well.
+# limits: whether the reports are thinned out (only the first, only a change, a growing pause) is not known. Loops without a pause and alerts sent by mail or a service are not rows.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ waits: ops(effect: [Sleep], op: [Call]) { total complete rows(first: 200) { id place owner { name } loops { region counted }
+    never_reported_again: then(effect: [Log], claim: SomePath) { result witness } } } }

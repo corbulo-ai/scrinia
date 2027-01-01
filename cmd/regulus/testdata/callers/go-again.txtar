@@ -1,0 +1,52 @@
+F is called by G and by H, which G calls too, and only on the longer way it gets a 0. Whether H or G is asked first who
+calls it is by their names: with one half of these G has been asked before it is found to call H.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+func main() {
+	gaAsks(0)
+	hbAsks(0)
+	leftAsks(0)
+	upAsks(0)
+	northAsks(0)
+	oneAsks(0)
+	good(1)
+	opens(0)
+}
+
+func gaAsks(n int) { faDivides(7, n+1); haAsks(n) }
+func haAsks(n int) { faDivides(7, n) }
+func faDivides(x, n int) int { return x / n } // = Broken
+
+func hbAsks(n int) { fbDivides(7, n+1); gbAsks(n) }
+func gbAsks(n int) { fbDivides(7, n) }
+func fbDivides(x, n int) int { return x / n } // = Broken
+
+func leftAsks(n int) { f1Divides(7, n+1); rightAsks(n) }
+func rightAsks(n int) { f1Divides(7, n) }
+func f1Divides(x, n int) int { return x / n } // = Broken
+
+func upAsks(n int) { f2Divides(7, n+1); downAsks(n) }
+func downAsks(n int) { f2Divides(7, n) }
+func f2Divides(x, n int) int { return x / n } // = Broken
+
+func northAsks(n int) { f3Divides(7, n+1); southAsks(n) }
+func southAsks(n int) { f3Divides(7, n) }
+func f3Divides(x, n int) int { return x / n } // = Broken
+
+func oneAsks(n int) { f4Divides(7, n+1); twoAsks(n) }
+func twoAsks(n int) { f4Divides(7, n) }
+func f4Divides(x, n int) int { return x / n } // = Broken
+
+func good(n int)                { fGood(7, n+1); goodToo(n) }
+func goodToo(n int)             { fGood(7, n) }
+func fGood(x, n int) int        { return x / n } // = Safe
+
+// By its own call it passes nothing that fails, whatever it is given; by the longer way it does.
+func opens(n int)               { fOpens(7, 3); opensToo(n) }
+func opensToo(n int)            { fOpens(7, n) }
+func fOpens(x, n int) int       { return x / n } // = Broken

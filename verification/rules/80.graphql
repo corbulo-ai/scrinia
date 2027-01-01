@@ -1,0 +1,14 @@
+# rule 80: What is reported as saved is on the disk.
+# kind: proof
+# (for what is written through an open file: on every way the same file is synced. os.WriteFile and os.Rename give no file to follow, so for them the graph lists the syncs of the path and of its folder; a complete list without rows breaks the rule)
+# names: none; the callees are of the Go library
+# limits: a way that returns an error after a failed write needs no sync and still counts as one without it; a function that writes for a caller who syncs is not Safe either.
+# limits: where nothing in the repository syncs a file the result is an error or "Safe if ... nothing in the application is called by this name": read both as "never synced", not as safe.
+# limits: `same: Subject` is refused for all rows where one write has no known file (seen on erigon); narrow the list with in: then.
+# limits: every write counts, also of logs and temporary files that nobody was told are saved. Writes through bufio, io.Copy or an encoder are not rows. Go only.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ writes: ops(callee: ["os.File.Write", "os.File.WriteString", "os.File.ReadFrom"], match: Exact, op: [Call]) { total complete rows(first: 400) { id place
+    must_synced: then(callee: ["os.File.Sync"], claim: EveryPath, same: Subject) { result witness } } }
+  whole: ops(callee: ["os.WriteFile", "os.Rename"], match: Exact, op: [Call]) { total complete rows(first: 400) { id place callee { name }
+    file: syncs(argument: 0) { complete rows { op { place } calledAt { place } } }
+    directory: syncs(argument: 1, directory: true) { complete rows { op { place } calledAt { place } } } } } }

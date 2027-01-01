@@ -1,0 +1,64 @@
+Each lock says after LOCK what the order of the locks is there, and before it what it comes to.
+-- app.rb --
+class Bank # Gap and Safe LOCK in order | unknown call app.rb:11
+  def initialize
+    @mu = Mutex.new
+    @ledger = Mutex.new
+    @n = 0
+  end
+
+  def move(n)
+    @mu.synchronize do
+      @n -= n
+      add(n)
+    end
+  end
+
+  def add(n)
+    @ledger.lock
+    @n += n
+    @ledger.unlock
+  end
+end
+
+class Cross # Gap LOCK circle @left @right | circle @left @right
+  def initialize
+    @left = Mutex.new
+    @right = Mutex.new
+    @n = 0
+  end
+
+  def start
+    t = Thread.new { there }
+    back
+    t.join
+  end
+
+  def there
+    @left.synchronize do
+      @right.synchronize { @n += 1 }
+    end
+  end
+
+  def back
+    @right.synchronize do
+      @left.synchronize { @n -= 1 }
+    end
+  end
+end
+
+class Hook # Gap LOCK unknown call app.rb:55
+  def initialize(on_done)
+    @mu = Mutex.new
+    @on_done = on_done
+  end
+
+  def done
+    @mu.synchronize { @on_done.call }
+  end
+end
+
+b = Bank.new
+b.move(ARGV.length)
+Cross.new.start
+Hook.new(ARGV.empty? ? nil : proc { 1 }).done

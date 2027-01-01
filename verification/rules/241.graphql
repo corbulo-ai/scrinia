@@ -1,0 +1,8 @@
+# rule 241: Every argument reaches the parameter it is meant for, and none that is needed is missing.
+# kind: graph
+# (for which parameter an argument is meant is only known by its name; the graph gives each argument beside the parameter it goes to)
+# names: none; for a part of the repository add in: with the folder, the repository's name in front
+# limits: A reader compares local with binds: two of the same type whose names are crossed are the ones to look at. A missing argument is refused by the compiler in most languages; in Python and JavaScript compare with the parameters without a default.
+# limits: Arguments of library calls have no binds where the library is not read. The list is long: page it with after:.
+{ calls: ops(op: [Call]) { total complete rows(first: 500) { place callee { name } arguments { position keyword exact op { local literal field { name } type } binds { name type position } } } }
+  alike: similarities(basis: [ShapeArgument]) { total complete rows(first: 100) { key count ops { total rows(first: 20) { place source } } } } }

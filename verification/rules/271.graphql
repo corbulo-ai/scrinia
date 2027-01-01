@@ -1,0 +1,8 @@
+# rule 271: What is shipped is compiled with the same checks it was tested with.
+# kind: graph   (commands and build files are no operations of the code)
+# names: none
+# limits: compare by hand: the options of the commands that build (-race, -tags, -O, --release, tsc) with those of the commands that test. builds has rows only for cargo, Foundry and Hardhat; there compare the profile release with test.
+# limits: workflow files (.github/) were left out of every index tried, so no workflow row was seen. So the commands of the tests may be missing.
+{ commands { total complete rows(first: 1000) { text place starts { tests { tags names skips through } } startedBy { complete rows { through asTest program { name part place } } } } }
+  scripts: packageScripts { total complete rows(first: 500) { module text place } }
+  builds { total complete gaps { reason read } rows(first: 200) { module manifest profile settings { setting value isDefault further place open } } } }

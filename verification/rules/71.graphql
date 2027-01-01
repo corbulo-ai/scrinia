@@ -1,0 +1,10 @@
+# rule 71: A partial update leaves the fields it does not name as they were.
+# kind: proof
+# names: all are of an example (stashapp/stash) and must be replaced: mutationResolver.sceneUpdate is the function that serves a partial update, SceneStore.Update is what writes the whole object, UpdatePartial what writes only the named fields.
+# limits: It proves that the partial update never goes through the function that writes the whole object. Reading the object first, changing it and writing it back whole is allowed by the rule and comes out Broken. That a field left out is told apart from a field set to empty is not asked: read how the request's type marks it (a pointer, a list of changed fields).
+# limits: On stash the one row of never_whole came out Not finished within 20 s: give the place more time.
+# limits: must_be_partial was answered by the graph only (open on stash), not by the solver yet.
+{ partial: functions(named: "mutationResolver.sceneUpdate", match: EndsWith) { total complete rows(first: 50) { name place
+    never_whole: then(callee: ["SceneStore.Update"], match: EndsWith, claim: SomePath) { result witness gaps { reason place } }
+    must_be_partial: then(callee: ["SceneStore.UpdatePartial"], match: EndsWith, claim: EveryPath) { result witness } } }
+  updates: ops(callee: ["UpdatePartial"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { place owner { name } } } }

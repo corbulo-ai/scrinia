@@ -1,0 +1,48 @@
+-- main.rb --
+# An object stays the same one where what it holds is changed: its length is not what it was.
+
+def made(x)
+  xs = [1]
+  if xs.length > 0
+    xs.clear
+    return x / xs.length # Gap MODEL Eq(Call@7, 0) if Gt(Call@5, 0)
+  end
+  0
+end
+
+def text(x)
+  s = "ab"
+  if s.length > 0
+    s.clear
+    return x / s.length # Gap MODEL Eq(Call@16, 0) if Gt(Call@14, 0)
+  end
+  0
+end
+
+def known(x)
+  s = "ab"
+  s.clear
+  x / s.length # Gap MODEL Eq(Call@24, 0)
+end
+
+def equal(x, y, ks, others)
+  if ks == others
+    ks.clear
+    return 0 if ks == others
+    return x / y # Gap MODEL Eq(y, 0) if Eq(ks, others) and not Eq(ks, others)
+  end
+  0
+end
+
+def named(x, y, k)
+  if k == "a"
+    k.replace("b")
+    return 0 if k == "a"
+    return x / y # Gap MODEL Eq(y, 0) if Operator Eq@37 and not Operator Eq@39
+  end
+  0
+end
+
+puts named(1, 0, "b")
+puts equal(1, 0, [1], [1])
+puts made(1), text(1), known(1)

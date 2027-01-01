@@ -95,6 +95,8 @@ func (x *executor) fieldError(ctx context.Context, err error, path []any) (gqlEr
 	switch {
 	case errors.As(err, &fe), errors.Is(err, ErrStale):
 		return gqlError{Message: err.Error(), Path: path}, true
+	case errors.Is(err, errKeysOnly):
+		return gqlError{Message: err.Error(), Path: path, Extensions: &gqlExtensions{Code: CodeNoCallRoles}}, true
 	case errors.As(err, &r):
 		return gqlError{Message: r.Error(), Path: path}, true
 	case errors.As(err, &sd):

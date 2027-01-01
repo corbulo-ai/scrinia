@@ -1,0 +1,8 @@
+# rule 259: A start that fails halfway ends with an error, and no work is taken before the start is complete.
+# kind: proof
+# names: LoadConfig, Migrate and RunMigrations are what the start does in s3-orchestrator and grlx; add the other steps of the start
+# limits: part: once the program takes work, no step of the start is still to come. A server that is started in a goroutine beside the start is not compared with what its starter does later.
+# limits: That a failed start ends with an error is only listed: dropped has the calls of those steps, and guards of what follows show whether their error is tested.
+{ takes_work: ops(callee: ["ListenAndServe", "ListenAndServeTLS", "Serve"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    never_set_up_later: then(callee: ["LoadConfig", "RunMigrations", "Migrate", "sql.Open"], match: EndsWith, claim: SomePath) { result witness } } }
+  steps: ops(callee: ["LoadConfig", "RunMigrations", "Migrate", "sql.Open"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { place mode owner { name } callee { name } } } }

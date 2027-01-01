@@ -1,0 +1,65 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+// A map stays the same one where what it holds is changed: its length is not what it was.
+func made(x int) int {
+	m := map[int]int{1: 1}
+	if len(m) > 0 {
+		clear(m)
+		return x / len(m) // Gap MODEL Eq(Length@8, 0) if Gt(Length@6, 0)
+	}
+	return 0
+}
+
+func bytesOf(x int, b *[]byte, s string) int {
+	if len(*b) > 0 {
+		*b = nil
+		x /= len(*b) // Gap MODEL Eq(Length@16, 0) if Gt(Length@14, 0)
+	}
+	if len(s) > 0 {
+		x /= len(s) // Safe MODEL Eq(Length@18, 0) if Gt(Length@18, 0)
+	}
+	x /= len("ab")
+	var none []int
+	return x / len(none) // Gap MODEL Eq(Length@23, 0)
+}
+
+type pair struct{ a, b int }
+
+func equal(x, y int, p, q *pair) int {
+	if *p == *q {
+		p.a++
+		if *p == *q {
+			return 0
+		}
+		return x / y // Gap MODEL Eq(y, 0) if Eq(Load@29, Load@29) and not Eq(Load@31, Load@31)
+	}
+	return 0
+}
+
+func arrays(x, y int, q [2]int) int {
+	p := q
+	if p == q {
+		p[0]++
+		if p != q {
+			return x / y // Gap MODEL Eq(y, 0) if Eq(OtherCode p@41, OtherCode q@41) and Ne(OtherCode p@43, OtherCode q@43)
+		}
+	}
+	return 0
+}
+
+func keyed(x, y int, m map[int]bool) int {
+	if m[1] {
+		clear(m)
+		if !m[1] {
+			return x / y // Gap MODEL Eq(y, 0) if []@51 and Neither([]@53)
+		}
+	}
+	return 0
+}
+
+func main() { println(equal(1, 0, &pair{}, &pair{}), arrays(1, 0, [2]int{}), keyed(1, 0, nil), made(1), bytesOf(1, &[]byte{1}, "")) }

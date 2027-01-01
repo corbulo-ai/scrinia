@@ -1,0 +1,8 @@
+# rule 35: Neither the answer nor the time it takes shows whether a name or a secret was right.
+# kind: proof
+# names: none; the field names are the usual ones (a part is enough), the callees are Go's
+# limits: Only the comparison in constant time is covered. Any operator counts, also a test for an empty value or a length, so Broken has to be read. That the answer and the time are the same for an unknown name and a wrong password is not covered.
+{ computed: ops(callee: ["hash.Hash.Sum", "sha256.Sum256", "md5.Sum"], op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_plain: then(op: [Operator], same: Result, claim: SomePath, before: {callee: ["crypto/hmac.Equal", "subtle.ConstantTimeCompare", "bcrypt.CompareHashAndPassword"], same: Result}) { result witness } } }
+  secrets: ops(op: [FieldRead, GlobalRead], field: ["ClientSecret", "Password", "ApiKey", "APIKey"]) { total complete rows(first: 300) { id place access { path }
+    never_plain: then(op: [Operator], same: Result, claim: SomePath) { result witness } } } }

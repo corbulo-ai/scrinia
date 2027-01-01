@@ -1,0 +1,131 @@
+What the lines of the table make of a program in Python. After MODEL a line says, of an entry of the table, what the model of its function holds there; a mark on the
+line of a function is of all of it.
+-- main.py --
+import asyncio
+import threading
+
+
+def half(n):  # MODEL MayRaise: raise to
+    try:
+        return check(n) // n
+    except ValueError:
+        return 0
+
+
+def check(n):
+    if n < 0:
+        raise ValueError("below 0")
+    return n
+
+
+class Box:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.count = 0
+
+    def add(self, n):
+        with self.lock:
+            self.count += n
+
+
+async def later(n):
+    await asyncio.to_thread(half, n)  # MODEL Spawn: step start
+    return 100 // n
+
+
+def same(a, b, n):  # MODEL Is: next to 1 if Same(a, b) | Is: next to 3 if (a = nothing) | Eq: next to 5 if (a = b)
+    if a is b:
+        return 100 / n
+    if a is None:
+        return 100 / n
+    if a == b:
+        return 100 / n
+    for x in a:
+        n = n / x  # MODEL IterElem: ([IterElem main.py:40] = 0)
+    return n
+
+
+def before(parts, i):  # an index below 0 counts from the end
+    if i >= len(parts):
+        return 0
+    return parts[i - 1]  # MODEL Sub: >= Length(parts)) or (
+
+
+def gone(names: list[int], n: int, obj):
+    first = names[0]
+    del names[0]  # MODEL Invalidate: forget
+    obj.value = first  # MODEL OpaqueStmt: forget
+    if not n:
+        return 0
+    return first // n
+
+
+def quiet(n: int):  # MODEL GivesNothing: leave with nothing
+    if n > 0:
+        return n
+
+
+def takes(n: int):  # CHAIN init:main, quiet
+    return 100 // quiet(n)
+
+
+same(1, 2, 3)
+half(3)
+before([1], 0)
+gone([1], 2, Box())
+takes(1)
+Box().add(1)
+asyncio.run(later(2))
+-- results.py --
+def replaced():  # MODEL leave with 0
+    try:
+        return 1
+    finally:
+        return 0
+
+
+def over_replaced():
+    return 10 // replaced()
+
+
+def untouched():  # MODEL leave with 1
+    n = 1
+    try:
+        return n
+    finally:
+        n = 0
+
+
+def over_untouched():
+    return 10 // untouched()
+
+
+over_replaced()
+over_untouched()
+-- started.py --
+import threading
+
+
+def started():
+    n = 5
+
+    def clear():
+        nonlocal n
+        n = 0
+
+    threading.Thread(target=clear).start()
+    n = 1
+    return 10 // n  # MODEL read Use n on s
+
+
+started()
+-- given.py --
+import pickle
+
+
+def given(text, data):
+    eval(text)  # MODEL code_eval: check notFrom (code_eval)
+    return pickle.loads(data)  # MODEL deserialize: check notFrom (deserialize)
+
+
+given("1", b"")

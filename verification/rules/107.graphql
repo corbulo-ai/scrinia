@@ -1,0 +1,5 @@
+# rule 107: A contract is set up the same on every chain, except where a difference is intended.
+# kind: graph   (it compares records of chains, which are no operations)
+# names: none
+# limits: Only constructor arguments that deployment records state, for contracts of the same name on two chains or more. What was set after the deployment is not in it, and whether a difference is intended has to be read.
+{ differences: deploymentDifferences { total complete gaps { reason read } rows { contract chains { chain contracts addresses } declaration { name place } arguments { position name type comparison values { chain values notKnown } } } } }

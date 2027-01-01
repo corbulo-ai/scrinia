@@ -1,0 +1,9 @@
+# rule 174: Trying again does no harm if the first try had worked after all; the tries end, wait in between, start clean, and repeat only what may be repeated.
+# kind: proof
+# names: none
+# limits: asks that after a pause nothing is sent or stored again: a Broken row is therefore a place that tries again, and is to be read. It is the list of retries, not yet a fault.
+# limits: whether the call may be repeated (a key against doubles), whether the tries end, and whether each starts clean is not proven; under in_loops, counted and rounds show a limit. A library that retries by itself is not seen.
+# checked: on one repository, no Broken and no Safe if: 8 results, all Safe.
+{ waits: ops(effect: [Sleep], op: [Call]) { total complete rows(first: 200) { id place owner { name } loops { region counted rounds { is } }
+    never_sent_again: then(effect: [Network, Store], claim: SomePath) { result witness } } }
+  in_loops: ops(effect: [Network], op: [Call]) { total complete rows(first: 500) { place callee { name } loops { region counted rounds { is } } } } }

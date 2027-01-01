@@ -1,0 +1,68 @@
+-- main.cpp --
+struct S {
+    int n = 1;
+    void reset() { n = 0; }
+    void deeper() { reset(); }
+    int field(int x) {
+        if (n) {
+            x = x / n; // Gap MODEL Eq(n@6,7, 0) if Convert Value@6
+            deeper();
+            x = x / n; // Gap MODEL Eq(n@9, 0) if Convert Value@6
+        }
+        return x;
+    }
+};
+
+static int byReference(int x, int &r, int &q) {
+    if (r != 0) {
+        q = 0;
+        return x / r; // Gap MODEL Eq(Load@18, 0) if Ne(Load@16, 0)
+    }
+    return 0;
+}
+
+static int replaced(int x, int n) {
+    if (n == 0) { n = 1; }
+    return x / n; // Gap, else Safe MODEL Eq(Meet(n, Which(1, n)), 0)
+}
+
+static int hidden(int x, bool c, bool d) {
+    int n = x;
+    if (c) { int n; n = 5; x += n; }
+    if (d) n = 3;
+    return x / n; // Gap MODEL Eq(Meet(Meet(x, Which(5, x)), Which(3, Meet(x, Which(5, x)))), 0)
+}
+
+static int captured(int x) {
+    int n = 1;
+    auto f = [&] { n = 0; };
+    if (x > 1) { f(); } else { n = 2; }
+    return x / n; // Gap MODEL Eq(OtherCode n@39, 0)
+}
+
+static int decided(int x, unsigned char y) {
+    if (y == 0 or x < 0) { return 0; }
+    return x / y; // Safe MODEL Eq(ResizeAnyValue(y), 0) if not Either(Eq(ResizeAnyValue(y), 0), Lt(x, 0))
+}
+
+static int g = 1;
+
+static void clear() { g = 0; }
+
+static int shared(int x, int *xs, int *ys) {
+    if (g != 0) {
+        clear();
+        x = x / g; // Gap MODEL Eq(c-family/program.g@54, 0) if Ne(c-family/program.g@52, 0)
+    }
+    if (xs[0] != 0) {
+        ys[0] = 0;
+        x = x / xs[0]; // Gap MODEL Eq([]@58, 0) if Ne([]@56, 0)
+    }
+    return x;
+}
+
+int main() {
+    S s;
+    int a = 1;
+    return s.field(1) + byReference(1, a, a) + replaced(1, 0) + hidden(1, true, false) + captured(1) + decided(1, 2) + shared(1, &a, &a);
+}

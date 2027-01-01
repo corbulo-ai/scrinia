@@ -1,0 +1,8 @@
+# rule 246: Code that somebody relies on is really run: some entry point leads to it.
+# kind: graph
+# (must and never speak of the paths after a row; this asks what leads to a function, which `reached` answers)
+# names: none
+# limits: who relies on a function is not known: every unreached one is listed. An exported function of a library counts as reached, and a React component used only as JSX may be listed.
+# limits: reached means some path of calls, not that its conditions ever hold.
+{ unreached: functions(reached: false, synthetic: false) { total complete gaps { reason place read } rows(first: 500) { name place lines callers { total complete } } }
+  tests_only: functions(testOnly: true, synthetic: false) { total complete rows(first: 500) { name place } } }

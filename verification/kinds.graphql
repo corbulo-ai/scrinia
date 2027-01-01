@@ -1,0 +1,2 @@
+# The languages of the application, and what the graph looks for in each.
+query looked { overview { languages { key count } effectCoverage { language recorded effects eventsRecorded events } } }

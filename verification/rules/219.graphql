@@ -1,0 +1,9 @@
+# rule 219: Every loop comes nearer to its end with each round, and an outsider cannot raise the number of rounds at will.
+# kind: proof
+# names: none
+# limits: It shows that no call to the network or sleep is followed by a further call to the network without any test between, so a try cannot repeat with nothing that could end it. Any comparison counts, also one that ends nothing.
+# limits: That each round comes nearer to the end is not shown: open_ended lists the loops without a counter, with their test and what they go over. Who can raise the number of rounds: ask origins of rounds.of.
+# checked: on one repository, no Broken and no Safe if: 3 results, all Safe.
+{ tries: ops(effect: [Network, Sleep], op: [Call]) { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_repeated_untested: then(effect: [Network], claim: SomePath, before: {op: [Operator, IterNext, ChanRecv]}) { result witness } } }
+  open_ended: loops(counter: false) { total complete rows(first: 300) { region counted header { owner { name place } } test { place source } over { place type } rounds { is } } } }

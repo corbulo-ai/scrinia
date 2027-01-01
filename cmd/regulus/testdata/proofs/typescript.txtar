@@ -1,0 +1,54 @@
+TypeScript. The module's own code is the entry. After MAP a line says what the map says of the places on it, written
+from the program.
+Rows: 1
+-- package.json --
+{"name": "m", "version": "0.1.0", "private": true, "type": "module", "main": "main.ts", "devDependencies": {"vitest": "3.0.0"}}
+-- tsconfig.json --
+{"compilerOptions": {"strict": true, "target": "es2022", "module": "esnext"}}
+-- main.ts --
+type Box = { v: number };
+
+function open(n: number): Box | null {
+  return n > 2 ? null : { v: n };
+}
+
+function deref(p: Box | null): number {
+  return p!.v;
+}
+
+function add(a: number, b: number): number {
+  return a + b;
+}
+
+// The graph says what an overflow does in TypeScript, and of the place that it is TypeScript or JavaScript.
+function shift(a: number, n: number): number {
+  return a << n;
+}
+
+function join(s: string): string {
+  return s + s;
+}
+
+// The constructor throws for a length that is none, and the graph does not say when.
+function sized(n: number): number[] {
+  return new Array<number>(n);
+}
+
+// Nothing calls it, and nothing outside can.
+function dead(p: Box | null): number {
+  return p!.v;
+}
+
+export const all = [deref(open(3)), add(1, 2), shift(1, 2), join("a"), sized(3)];
+-- helper.test.ts --
+import { test } from "vitest";
+
+type Box = { v: number };
+
+function none(): Box | null {
+  return null;
+}
+
+test("a value", () => {
+  none()!.v;
+});

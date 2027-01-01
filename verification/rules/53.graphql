@@ -1,0 +1,9 @@
+# rule 53: The count of what is in use equals what is in use: every up has exactly one down, on every way.
+# kind: proof
+# names: none; Gauge.Inc and Gauge.Dec are of the Prometheus library. For a counter of the repository put its up and down in.
+# limits: A down in another function (the end of a connection, a callback) comes out Broken or Not finished. A counter moved with Add(1) and Add(-1) is no row: then cannot tell the two apart. sync.WaitGroup is left out for the same reason: its Done runs in the task.
+# checked: on one repository, no Broken, nothing to read.
+{ up: ops(callee: ["Gauge.Inc"], op: [Call]) { total complete rows(first: 100) { id place
+    must_down: then(callee: ["Gauge.Dec"], claim: EveryPath, same: Subject) { result witness } } }
+  down: ops(callee: ["Gauge.Dec"], op: [Call]) { total complete rows(first: 100) { id place
+    never_down_twice: then(callee: ["Gauge.Dec"], claim: SomePath, same: Subject) { result witness } } } }

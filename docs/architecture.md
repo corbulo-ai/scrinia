@@ -23,6 +23,8 @@ answer keeps the places where a path ended without a stated fact, and shows them
 | Package | Holds |
 |---|---|
 | `cmd/scrinia` | the command |
+| `cmd/regulus`, `verification` | testing rules about code with a solver, over GraphQL documents ([docs/verification](verification/README.md)) |
+| `internal/local` | what both commands know of this machine: where the graphs are, which checkout is meant, how much memory is free |
 | `indexer` | one index run |
 | `held` | opening a store and holding a graph in memory |
 | `gql` | the schema, the engine, both forms of an answer |

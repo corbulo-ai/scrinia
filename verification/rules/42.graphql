@@ -1,0 +1,12 @@
+# rule 42: What leaves one place arrives in the other, and a total equals the sum of its parts (money, shares, stock, quota).
+# kind: proof
+# names: all are s3-orchestrator's: Queries.Insert… and Queries.Delete… write the parts, Queries.IncrementQuota and Queries.DecrementQuota the total. Put in the repository's own.
+# limits: It shows that a part and the total are changed together, not that the two amounts are equal. A way that ends with an error, and is rolled back, counts as one without the total; so does a move done with other names.
+# limits: Changes that the database makes by itself (a trigger, a cascade) are not rows.
+# checked: on one repository, 2 Broken read: 0 real, 2 false, 0 unclear.
+{ added: ops(callee: ["Queries.InsertObjectLocation", "Queries.InsertObjectLocationIfNotExists", "Queries.InsertReplicaConditional"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_raise_total: then(callee: ["Queries.IncrementQuota"], claim: EveryPath) { result witness } } }
+  removed: ops(callee: ["Queries.DeleteObjectFromBackend", "Queries.DeleteObjectCopies"], match: EndsWith, op: [Call]) { total complete rows(first: 100) { id place owner { name }
+    must_lower_total: then(callee: ["Queries.DecrementQuota"], claim: EveryPath) { result witness } } }
+  totals: functions(calls: ["Queries.IncrementQuota"]) { total complete rows(first: 100) { name place
+    never_raised_alone: then(callee: ["Queries.IncrementQuota"], claim: SomePath, before: {callee: ["Queries.InsertObjectLocation", "Queries.InsertObjectLocationIfNotExists", "Queries.InsertReplicaConditional"]}) { result witness } } } }

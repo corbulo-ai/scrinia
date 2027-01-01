@@ -1,0 +1,7 @@
+# rule 47: A limit that callers set to protect themselves is kept (smallest amount, highest fee, latest date).
+# kind: proof
+# names: permit is of ERC-2612 and an example: put in the functions that take a limit (swap, bid, withdraw). Of their parameters only those that are a limit count (`local`: _deadline, minAmountOut, maxFee).
+# limits: Parameters cannot be chosen by name, so all of a function are rows; read only those of limits. It proves that the value goes into an operator (a comparison or a sum) on every way, not that it is the right comparison. A limit that is only handed on to another contract comes out Broken. Solidity only.
+{ limited: functions(named: "permit", match: EndsWith, language: "Solidity") { total complete rows(first: 200) { name place
+    ops(op: [Param]) { total complete rows(first: 100) { id place local type
+      must_be_compared: then(op: [Operator], same: Result, claim: EveryPath) { result witness gaps { reason place } } } } } } }

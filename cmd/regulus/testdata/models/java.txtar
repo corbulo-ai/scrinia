@@ -1,0 +1,39 @@
+What the lines of the table make of a program in Java. After MODEL a line says, of an entry of the table, what the model of its function
+holds there.
+-- src/Results.java --
+class Results {
+    static int replaced() { // MODEL leave with 0
+        try {
+            return 1;
+        } finally {
+            return 0;
+        }
+    }
+
+    static int overReplaced() {
+        return 10 / replaced();
+    }
+
+    static int untouched() { // MODEL leave with 1
+        int n = 1;
+        try {
+            return n;
+        } finally {
+            n = 0;
+        }
+    }
+
+    static int overUntouched() {
+        return 10 / untouched();
+    }
+
+    public static void main(String[] args) {
+        System.out.println(overReplaced() + overUntouched());
+        beside(args.length);
+    }
+
+    static void beside(int n) {
+        int by = n; // MODEL ByValue: write Define by on s
+        new Thread(() -> System.out.println(10 / by)).start(); // MODEL CaptureIn: ([by src/Results.java:34] = 0)
+    }
+}

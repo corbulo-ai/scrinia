@@ -159,3 +159,18 @@ func TestOpCallbacks_subQueriesDoNotGrowWithRows(t *testing.T) {
 	}
 	require.Equal(t, few, many, "reader queries: %d for %d rows, %d for %d", few, len(small), many, len(large))
 }
+
+// TestOpForms_subQueriesDoNotGrowWithRows: what an operation's own node holds of it is asked for no row on its own.
+func TestOpForms_subQueriesDoNotGrowWithRows(t *testing.T) {
+	t.Parallel()
+	asked := func(n int, fields string) int {
+		rd := &countingReader{Reader: pinned(t, relationFiles(n)).Internal().Reader}
+		sess, err := gql.OpenSession("")
+		require.NoError(t, err)
+		out, err := gql.Run(context.Background(), gql.Config{Reader: rd, Session: sess}, `{ ops { total rows(first: 100000) { `+fields+` } } }`, gql.JSON)
+		require.NoError(t, err, out)
+		require.NotContains(t, out, `"errors"`)
+		return rd.queries
+	}
+	require.Equal(t, asked(4, "place"), asked(24, "place typeForm iterSource spread"))
+}

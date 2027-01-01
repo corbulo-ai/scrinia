@@ -1,0 +1,10 @@
+# rule 162: A timer, schedule or subscription runs as often as intended, and stops when it is cancelled or what it serves is gone.
+# kind: proof
+# names: nats.go.* is an example library; the timers are of the Go library. Put in the starters and stops of other libraries (setInterval / clearInterval, Subscribe / Unsubscribe)
+# limits: asks only that what is started is stopped on every way of the function that starts it; one that serves the whole life of the program, or is kept in a field and stopped elsewhere, comes out as Broken or Safe if.
+# limits: how often it runs is not asked. In a ticker's own loop the answer is mostly Safe if.
+# checked: on one repository, 3 Broken read: 0 real, 3 false, 0 unclear.
+{ tickers: ops(callee: ["time.NewTicker", "time.NewTimer", "time.AfterFunc"], match: Exact, op: [Call]) { total complete rows(first: 200) { id place
+    must_stop: then(callee: ["time.Ticker.Stop", "time.Timer.Stop"], same: Result, claim: EveryPath) { result witness } } }
+  subscriptions: ops(callee: ["nats.go.Conn.Subscribe", "nats.go.Conn.QueueSubscribe"], match: EndsWith, op: [Call]) { total complete rows(first: 200) { id place
+    must_end: then(callee: ["nats.go.Subscription.Unsubscribe", "nats.go.Subscription.Drain"], same: Result, claim: EveryPath) { result witness } } } }

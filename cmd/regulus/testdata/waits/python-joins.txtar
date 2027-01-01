@@ -1,0 +1,22 @@
+The program waits for a thread while it has the lock that the thread takes: neither goes on.
+-- main.py --
+import threading
+
+lock = threading.Lock()
+count = 0
+
+
+def add():
+    global count
+    with lock:  # = Not finished: whether something ends that is waited for while a lock is held
+        count += 1
+
+
+def main():
+    t = threading.Thread(target=add)
+    t.start()
+    with lock:
+        t.join()
+
+
+main()

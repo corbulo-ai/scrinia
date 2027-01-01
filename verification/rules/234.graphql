@@ -1,0 +1,8 @@
+# rule 234: Every branch has its effect, once: none falls through into the next or skips what follows.
+# kind: proof
+# names: none; http.Error is of the Go library. Put in the repository's own way to refuse (writeError, RespondError).
+# limits: asks one part: the branch that refuses a request ends there, so no second reply follows. A forgotten return shows up as Broken.
+# limits: branches that have no effect, and cases of a switch that run into the next, are not asked; the switches without a default are listed.
+{ refusals: ops(callee: ["net/http.Error"], match: Exact, op: [Call]) { total complete rows(first: 500) { id place owner { name }
+    never_second_reply: then(callee: ["net/http.Error", "*.WriteHeader", "encoding/json.Encoder.Encode"], claim: SomePath) { result witness } } }
+  switches: regions(kind: [Switch]) { total complete rows(first: 200) { hasDefault owner { name place } } } }

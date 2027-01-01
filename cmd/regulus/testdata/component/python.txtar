@@ -1,0 +1,94 @@
+Each lock says after LOCK what the order of the locks is there, and before it what it comes to.
+-- app/__init__.py --
+-- app/main.py --
+import sys
+
+from app.bank import Bank
+from app.cross import Again, Hook, start
+
+
+def main():
+    b = Bank()
+    b.move(1)
+    b.read()
+    start()
+    Again().add()
+    Hook(sys.argv.pop()).done()
+
+
+if __name__ == "__main__":
+    main()
+-- app/bank.py --
+import threading
+
+
+class Bank:
+    def __init__(self):
+        self.mu = threading.Lock()  # Safe LOCK in order
+        self.ledger = threading.Lock()  # Safe LOCK in order
+        self.n = 0
+
+    def move(self, n):
+        with self.mu:
+            if n == 0:
+                return
+            self.n -= n
+            self.add(n)
+
+    def add(self, n):
+        with self.ledger:
+            self.n += n
+
+    def read(self):
+        self.mu.acquire()
+        n = self.n
+        self.mu.release()
+        with self.ledger:
+            return n
+-- app/cross.py --
+import threading
+
+first = threading.Lock()  # Gap LOCK circle first second
+second = threading.Lock()  # Gap LOCK circle first second
+
+
+def there():
+    with first:
+        with second:
+            pass
+
+
+def back():
+    with second:
+        with first:
+            pass
+
+
+def start():
+    t = threading.Thread(target=there)
+    t.start()
+    back()
+
+
+class Hook:
+    def __init__(self, on_done):
+        self.mu = threading.Lock()  # Gap LOCK unknown call cross.py:32
+        self.on_done = on_done
+
+    def done(self):
+        with self.mu:
+            self.on_done()
+
+
+class Again:
+    def __init__(self):
+        self.mu = threading.RLock()  # Gap LOCK circle mu
+        self.n = 0
+
+    def add(self):
+        with self.mu:
+            self.reset()
+
+    def reset(self):
+        with self.mu:
+            self.n = 0

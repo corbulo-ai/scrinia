@@ -1,0 +1,33 @@
+Two functions written where they start take the locks of one object in opposite orders.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+type bank struct {
+	from, to sync.Mutex
+	n        int
+}
+
+func main() {
+	b := &bank{}
+	go func() {
+		b.from.Lock() // = Safe
+		b.to.Lock()   // = Broken
+		b.n++
+		b.to.Unlock()
+		b.from.Unlock()
+	}()
+	go func() {
+		b.to.Lock()   // = Safe
+		b.from.Lock() // = Broken
+		b.n--
+		b.from.Unlock()
+		b.to.Unlock()
+	}()
+	select {}
+}

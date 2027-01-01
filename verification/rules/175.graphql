@@ -1,0 +1,8 @@
+# rule 175: When no answer comes, the program assumes neither success nor failure.
+# kind: proof
+# names: none
+# limits: asks that after a call into the network nothing is stored before some comparison was made. Any comparison counts, not only one of the call's error, so Safe says little; a Broken row is certain to have tested nothing.
+# limits: that a time-out is kept apart from a refusal, and that the open case is asked again later or put right, is not asked: read the ways after the error.
+# checked: on one repository, no Broken and no Safe if: 3 results, all Safe.
+{ asked: ops(effect: [Network], op: [Call]) { total complete rows(first: 500) { id place callee { name } resultUsed
+    never_taken_as_done: then(effect: [Store, File], claim: SomePath, before: {op: [Operator]}) { result witness } } } }

@@ -1,0 +1,9 @@
+# rule 245: A number or name that must be the same in several places is the same.
+# kind: graph
+# (which numbers and names have to be the same is not in the code's facts, and no must or never compares two literals)
+# names: 5405 (a port) is of an example (gogrlx/grlx) and must be replaced by the value in question; the list all has no names
+# limits: literals gives the places that write the value of a constant without naming it; small numbers (0, 1, 64) give many rows that have nothing to do with it.
+# limits: a value that is wrong in one place is not found by searching for the right one; settings files, SQL and scripts are not in the list.
+{ constants: fields(kind: [Constant, Variable], value: "5405") { total complete rows(first: 100) { name place value literals { total rows(first: 50) { place owner { name } } } } }
+  written: uses(literal: "5405") { total complete rows(first: 100) { place owner { name } } }
+  all: fields(kind: [Constant]) { total complete rows(first: 500) { name place value literals { total } } } }

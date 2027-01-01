@@ -1,0 +1,60 @@
+A lock is taken where an attribute is not there yet. That reading it fails so is no way in the graph: each operation in the try may come to the handler, so the function there may wait for the lock. Who calls it has another lock and waits for nobody, for who has the first lock never takes that one. In the second class who has the lock of the handler takes the other one: the two wait for each other, if the code goes that way. No operation stands in the last try, and how control comes to its handler is not known.
+-- main.py --
+import threading
+
+
+class Table:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.log = threading.Lock()
+
+    def get(self):
+        try:
+            return self.found
+        except AttributeError:
+            with self.lock:  # = Safe
+                self.found = 1
+                return self.found
+
+    def told(self):
+        with self.log:  # = Safe
+            return self.get()
+
+
+class Crossed:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.log = threading.Lock()
+
+    def get(self):
+        try:
+            return self.found
+        except AttributeError:
+            with self.lock:  # = Safe if: whether two functions run at the same time on one object
+                with self.log:  # = Safe if: how control comes there
+                    self.found = 1
+                    return self.found
+
+    def told(self):
+        with self.log:  # = Safe if
+            return self.get()
+
+
+class Empty:
+    def __init__(self):
+        self.lock = threading.Lock()
+
+    def get(self):
+        try:
+            pass
+        except AttributeError:
+            with self.lock:  # = Not finished: which way control takes
+                return 1
+
+
+table = Table()
+table.told()
+crossed = Crossed()
+threading.Thread(target=crossed.told).start()
+threading.Thread(target=crossed.get).start()
+Empty().get()

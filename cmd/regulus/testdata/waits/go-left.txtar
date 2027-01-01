@@ -1,0 +1,47 @@
+One function takes a lock, and the one that calls it is left with it too. Several call that one: which of them have it is not followed, so whoever waits for it is not called safe.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+import "sync"
+
+var (
+	outer sync.Mutex
+	inner sync.Mutex
+	n     int
+)
+
+func main() {
+	go add()
+	begin()
+	n++
+	outer.Lock() // = Not finished
+	n++
+	outer.Unlock()
+	inner.Unlock()
+	enter()
+	inner.Unlock()
+}
+
+func begin() { enter() }
+
+func enter() { take() }
+
+func take() {
+	inner.Lock() // = Not finished
+}
+
+func add() {
+	outer.Lock() // = Not finished
+	use()
+	outer.Unlock()
+}
+
+func use() {
+	inner.Lock() // = Not finished
+	n++
+	inner.Unlock()
+}

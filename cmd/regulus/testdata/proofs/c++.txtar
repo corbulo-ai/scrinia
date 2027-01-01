@@ -1,0 +1,70 @@
+C++, with a header. main is the entry. After MAP a line says what the map says of the places on it, written from the
+program.
+Rows: 1
+-- box.h --
+struct box {
+    int v;
+};
+
+// Only the test calls it, and nothing outside can.
+static inline int for_tests(int a, int b) {
+    return a / b; // MAP 1.3 No impact: only tests reach it
+}
+-- main.cpp --
+#include "box.h"
+
+static int divide(int a, int b) {
+    return a / b; // MAP 1.3 To verify
+}
+
+static int deref(const box* p) {
+    return p->v;
+}
+
+// The graph names the language of the header C/C++, as it does the place's, and says what an overflow does in both.
+static int add(int a, int b) {
+    return a + b;
+}
+
+// The size is an unsigned number: a negative one does not keep its value.
+static int* sized(int n) {
+    return new int[n];
+}
+
+// Nothing calls it, and nothing outside can.
+static int dead(int a, int b) {
+    return a / b; // MAP 1.3 No impact: not reached
+}
+
+int main(int argc, char** argv) {
+    box b = {argc};
+    delete[] sized(argc);
+    deref(&b);
+    add(argc, 1);
+    return divide(argc, 2);
+}
+-- gtest/gtest.h --
+#pragma once
+
+namespace testing {
+class Test {
+  public:
+    virtual ~Test() = default;
+    virtual void TestBody() = 0;
+};
+}  // namespace testing
+
+#define TEST(suite, name)                                \
+    class suite##_##name##_Test : public testing::Test { \
+      public:                                            \
+        void TestBody() override;                        \
+    };                                                   \
+    void suite##_##name##_Test::TestBody()
+-- box_test.cpp --
+#include "box.h"
+#include "gtest/gtest.h"
+
+TEST(Box, Three) {
+    int three = for_tests(6, 2);
+    three = 6 / three; // MAP 1.3 No impact: test or generated code
+}

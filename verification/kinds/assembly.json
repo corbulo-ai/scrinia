@@ -1,0 +1,18 @@
+{
+  "title": "Block of assembly",
+  "asked": [
+    "Hand-written assembly does"
+  ],
+  "lists": ["blocks"],
+  "named": "owner.name",
+  "place": "owner.place",
+  "line": "first",
+  "functions": ["owner"],
+  "counts": {
+    "callers": { "members": {"blocks": "owner.callers.rows"} }
+  },
+  "order": {"text": "first those that most calls lead to", "by": [{"count": "callers", "distinct": ["place"]}]},
+  "search": [
+    "Files of assembly beside the code, and assembly that is written as text into it."
+  ]
+}

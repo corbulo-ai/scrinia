@@ -1,0 +1,9 @@
+# rule 111: When many try to make the same thing at once, one thing results, and all go on with that one.
+# kind: proof
+# names: none
+# limits: It shows that after a lock was given back no entry of a map or list is written without a look at one first: the mistake of look, unlock, make, put. Which map is written is not told apart, so a write into a local list comes out Broken too, and a look at another map makes it Safe.
+# limits: The first 200 releases. In a database one thing results through a unique key: inserts lists which inserts name what to do on a conflict (keyOp Conflict).
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ released: ops(effect: [LockRelease], op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_made_blind: then(op: [ElemWrite], claim: SomePath, before: {op: [ElemRead]}) { result witness } } }
+  inserts: collections { rows(first: 300) { name accesses(mode: [Insert]) { complete rows(first: 50) { place owner { name } storeUses { field { qualifiedName } role keyOp } } } } } }

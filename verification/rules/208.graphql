@@ -1,0 +1,8 @@
+# rule 208: Memory is filled before it is read.
+# kind: proof
+# names: none
+# limits: Go only: it shows that nothing is read out of a new collection before something was written to it or it was handed to a call. A list written with its elements is filled from the start and still is a row.
+# limits: Go fills all memory with zeros, so a Broken row is a wrong value and no danger. Memory of C or Rust (MaybeUninit, set_len) is not asked; mayPanic Uninitialized lists reads that the language itself checks. How much of a buffer a read has filled is not asked.
+# checked: on one repository, no Broken; 1 Safe if read.
+{ made: ops(op: [ConstructCollection], language: "Go") { total complete rows(first: 300) { id place owner { name }
+    never_read_first: then(op: [ElemRead], claim: SomePath, same: Result, before: {op: [ElemWrite, CopyElems, Call], same: Result}) { result witness } } } }

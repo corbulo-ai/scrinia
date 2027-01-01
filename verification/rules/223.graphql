@@ -1,0 +1,8 @@
+# rule 223: Callers give a function what it asks for: arguments, state, order of calls.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: Only the order of calls, for one library: after the status or the body of an answer is written, no header and no second status is set.
+# limits: Arguments are rule 241. What a function of the repository asks of its callers has to be given as names in the same form: callee that ends the state, then what may no longer be called.
+# checked: on one repository, no Broken and no Safe if: 11 results, all Safe.
+{ written: ops(callee: ["net/http.ResponseWriter.WriteHeader", "net/http.ResponseWriter.Write"], match: Exact, op: [Call]) { total complete rows(first: 300) { id place callee { name } owner { name }
+    never_header_after: then(callee: ["net/http.Header.Set", "net/http.Header.Add", "net/http.ResponseWriter.WriteHeader"], match: Exact, claim: SomePath) { result witness } } } }

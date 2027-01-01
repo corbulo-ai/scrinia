@@ -1,0 +1,6 @@
+# rule 105: Each variable of a contract has the place in storage that the proxy and the previous version give it.
+# kind: graph   (it is about places in storage, which are facts of a type and no operations)
+# names: none
+# limits: Gives the layout of this version. The previous version is another checkout or generation: ask there too and compare variable, slot and offset. Which proxy runs which contract has to be read from proxies or the deployment records. Test contracts are rows too: narrow with in.
+{ contracts: types(in: "", kind: [Class]) { total complete rows(first: 500) { name place storage { complete total gaps { reason place } rows(first: 200) { variable slot offset transient } } ancestors { rows { name distance } } } }
+  proxies: ops(callee: ["upgradeTo", "upgradeToAndCall", "ERC1967Proxy", "TransparentUpgradeableProxy", "_setImplementation", "delegatecall"], op: [Call], language: "Solidity") { total complete rows(first: 100) { place callee { name } owner { name } } } }

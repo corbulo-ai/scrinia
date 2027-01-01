@@ -1,0 +1,126 @@
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- main.go --
+package main
+
+func outside() int
+
+type box struct{ n int }
+
+func batches(xs []int) int {
+	n := outside()
+	b := len(xs) / n // Gap MODEL Eq(Call@8, 0)
+	if len(xs)%n != 0 { // Safe MODEL Eq(Call@8, 0)
+		b++
+	}
+	return b
+}
+
+func rounded(x, n int) int {
+	if x%n == 0 { // Gap MODEL Eq(n, 0)
+		return x
+	}
+	return x + (n - x%n) // Safe MODEL Eq(n, 0) if not Eq(Rem(x, n), 0)
+}
+
+func (b *box) parts(x int) int {
+	a := x / b.n // Gap MODEL Eq(n@24,25, 0)
+	return a + x%b.n // Safe MODEL Eq(n@24,25, 0)
+}
+
+func (b *box) given(x int) int {
+	a := x / b.n // Gap MODEL Eq(n@29, 0)
+	b.n = outside()
+	return a + x%b.n // Gap MODEL Eq(n@31, 0)
+}
+
+type ring struct {
+	items       []int
+	zero, count int
+}
+
+func (r *ring) add(x int) {
+	i := (r.zero + r.count) % len(r.items) // Gap MODEL Eq(Length@40, 0)
+	r.items[i] = x
+	if r.count < len(r.items) {
+		r.count++
+	} else {
+		r.zero = (r.zero + 1) % len(r.items) // Safe MODEL Eq(Length@40, 0) if not Lt(count@40,42, Length@40)
+	}
+}
+
+func less(x, n int) int {
+	x = x / n // Gap MODEL Eq(n, 0)
+	n--
+	return x / n // Gap MODEL Eq(SubWraps(n, 1), 0)
+}
+
+func onOneWay(x, n int, ok bool) int {
+	if ok {
+		x = x / n // Gap MODEL Eq(n, 0) if ok
+	}
+	return x / n // Gap MODEL Eq(n, 0)
+}
+
+func onEachWay(x, n int, ok bool) int {
+	if ok {
+		x = x / n // Gap MODEL Eq(n, 0) if ok
+	} else {
+		x = x % n // Gap MODEL Eq(n, 0) if not ok
+	}
+	return x / n // Safe MODEL Eq(n, 0)
+}
+
+func afterRounds(x, n int, xs []int) int {
+	for range xs {
+		x = x / n // Gap MODEL Eq(n, 0) if Untold @72
+		x = x % n // Safe MODEL Eq(n, 0) if Untold @72
+	}
+	return x / n // Gap MODEL Eq(n, 0) if not Untold @72
+}
+
+func another(x, n, m int) int {
+	x = x / n // Gap MODEL Eq(n, 0)
+	return x / m // Gap MODEL Eq(m, 0)
+}
+
+func deciding(x, n, m int) int {
+	x = x / n // Gap MODEL Eq(n, 0)
+	if n == 0 {
+		return x / m // Safe MODEL Eq(m, 0) if Eq(n, 0)
+	}
+	return x
+}
+
+func fraction(x, n float64, m int) int {
+	x = x / n
+	if n == 0 {
+		return int(x) / m // Gap MODEL Eq(m, 0) if Eq(n, 0)
+	}
+	return 0
+}
+
+func recovered(x, n int) (out int) {
+	defer func() {
+		if recover() != nil {
+			out = x / n // Gap MODEL Eq(n@101, 0) if Neither(Untold @102)
+		}
+	}()
+	return x / n // Gap MODEL Eq(n, 0)
+}
+
+func (b *box) tested(x int) int {
+	if b.n == 0 {
+		return 0
+	}
+	return x / b.n // Safe MODEL Eq(n@110,113, 0) if not Eq(n@110,113, 0)
+}
+
+func main() {
+	b := &box{1}
+	(&ring{items: []int{1}}).add(1)
+	println(batches(nil), rounded(1, 1), b.parts(1), b.given(1), b.tested(1), less(1, 2), onOneWay(1, 1, true), onEachWay(1, 1, true),
+		afterRounds(1, 1, nil), another(1, 1, 1), deciding(1, 1, 1), fraction(1, 1, 1), recovered(1, 1))
+}

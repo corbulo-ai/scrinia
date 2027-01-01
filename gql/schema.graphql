@@ -709,10 +709,19 @@ type Function {
   "Whether a panic leaving it is recovered before it ends the program."
   recovered: Verdict! @stored(query: "recovered")
   """
-  Whether paths from its entry reach a matching operation:
+  Whether paths from its entry reach a matching operation; one that only names `callee` is no call of it:
     then(callee: ["checkAdmin"], claim: EveryPath) { result witness }
   """
-  then(callee: [String!], match: NameMatch, effect: [Effect!], op: [OpKind!], claim: PathClaim!, assume: [Assumption!]): Verdict! @follow(family: "cflow")
+  then(
+    callee: [String!]
+    match: NameMatch
+    effect: [Effect!]
+    op: [OpKind!]
+    claim: PathClaim!
+    "Ends a path at the first match of this. Without `same`: the paths start at no operation."
+    before: Cut
+    assume: [Assumption!]
+  ): Verdict! @follow(family: "cflow")
   "Its loops, switches, selects, try blocks and other control regions."
   regions(
     kind: [RegionKind!],
@@ -983,6 +992,13 @@ type Block {
   id: ID!
   "In the order they run; a deferred call where it is registered."
   ops: [Op!]! @follow(family: "in-block", direction: "backward")
+  "The locals whose value at its start depends on the way by which control came. Null: not known."
+  joins: [Join!]
+  """
+  For a return: the operations whose values it gives, one for each result, in their order. Empty: it gives no value. Null:
+  control leaves in another way, or not known.
+  """
+  returned: [Op!]
   succs: [FlowEdge!]! @follow(family: "control")
   first: Int
   last: Int
@@ -1276,6 +1292,15 @@ type Op {
   width: String
   "The declared length of an array type."
   arrayLength: Int
+  "What its type is made as, where `type` does not name it: a slice, a map. Null: `type` names it, or no type is held."
+  typeForm: TypeForm
+  "For an IterNext, and for an IterDerived: what the loop goes over."
+  iterSource: IterSource
+  """
+  true: the last operand of a call or an Append is spread into several (`append(a, b...)`). false: an Append's is not.
+  Null: another operation, or a call of which `arguments` tells it (form Spread).
+  """
+  spread: Boolean
   """
   For an Operator: its name, as in ops(operator:). For a Convert: Value, ToInterface, Reinterpret, StringToBytes,
   BytesToString, StringToRunes, RunesToString, IntToString, SliceToArray, SliceToArrayPointer, TypeOnly or Coerce.
@@ -1283,6 +1308,14 @@ type Op {
   sub: String
   "The local it defines, assigns or reads, or the parameter it is."
   local: String
+  """
+  For a read of a local: what gave it the value it has there. Empty: on no way from the start of the function is it given
+  one, or control never comes here. Null: another operation, or not known. Example:
+    { ops(op: [Use]) { complete rows { place local definitions { reason op { place } join { inputs { from op { place } } } } } } }
+  """
+  definitions: [Definition!]
+  "For a Merge (a && b, a || b, a choice of two): its value on each way by which control comes to it."
+  inputs: [JoinInput!]
   "What it does to synchronise, with the object it acts on: locks, channels, waits, spawns, transactions."
   events: [Event!]! @follow(family: "event")
   "The repository functions it hands over to be run. `callbacksOpen` says why one may be missing."
@@ -1333,6 +1366,10 @@ type Op {
   NotBuilt: not worked out.
   """
   closerOpen: Reason
+  """
+  What it reads, writes or takes the address of: a field, or with GlobalRead, GlobalWrite and AddrGlobal the variable or
+  constant, named as `fields` names it. One of a library has a name (os.Args) and no `place`.
+  """
   field: Field
   "For a call into a library: what that code does, in lines of text, and whether that is all."
   libraryFact: [String!]!
@@ -1384,7 +1421,8 @@ type Op {
   """
   guards(kind: GuardKind = Any): ConditionList! @stored(query: "guards")
   """
-  Whether paths from it reach a matching operation before the function returns, inside called functions too:
+  Whether paths from it reach a matching operation before the function returns, inside called functions too. A place
+  that only names `callee` is no call of it:
     then(effect: [LockRelease], claim: EveryPath) { result witness }
   """
   then(
@@ -1650,6 +1688,53 @@ type Origin {
   config: [ConfigRead!]
   "Only in origins(path: true): the way from the operation asked."
   path: PathStepList
+}
+
+"What gave a local the value that it has where it is read."
+type Definition {
+  "The operation whose value it was given: the right side of the assignment, a parameter, a captured variable. Null for a join."
+  op: Op
+  join: Join
+  reason: DefinitionReason!
+}
+
+enum DefinitionReason {
+  "This function gives it no other value between there and here. A function that was started before and still runs may."
+  Exact
+  "A method that may change it was called on it in between."
+  PointerReceiver
+  "Something refers to it, and a write by reference or a call came in between."
+  AddressEscaped
+  "A function made here writes it, and a call came in between."
+  ClosureMayWrite
+  "It is a variable of the function around this one, which others may write too."
+  CapturedByReference
+  "A field or an element of it was written in between."
+  PartialWrite
+}
+
+"A local at the start of a block that control reaches by several ways: it has the value of the way that control came by."
+type Join {
+  id: ID!
+  "Null for a local that the language makes itself."
+  local: String
+  "`Block.id` of the block."
+  block: ID!
+  """
+  True: the block runs after a failure. Then any of the inputs may be the last value, and `from` is the block that input
+  stands in.
+  """
+  recovered: Boolean!
+  inputs: [JoinInput!]!
+}
+
+type JoinInput {
+  "`Block.id` of the block that control comes from."
+  from: ID!
+  "Null, with `join` null too: nothing gives it a value on this way."
+  op: Op
+  "A join before this one, or, in a loop, this one: compare `id`."
+  join: Join
 }
 
 "A local a closure captures."
@@ -2962,6 +3047,12 @@ type Verdict {
   witness(first: Int = 5): [String!]!
   "How many ends there are: `witness(first:)` shows more than five."
   witnessTotal: Int!
+  """
+  The operations on one path that shows it, not always the shortest, in the order they run; for `reachable`, the calls
+  from the entry to the function. Empty: no single path shows it, or the function is itself the entry. Example:
+    { functions(named: "render") { complete rows { reachable { result path { place owner { name } } } } } }
+  """
+  path: [Op!]!
   gaps: [Gap!]!
   "Steps from production into test code, not followed."
   testCodeLeftOut: Int!
@@ -3693,6 +3784,55 @@ enum Closer {
   "It may be: the send may panic."
   Closed
   NeverClosed Unknown
+}
+"What a type without a name is made as."
+enum TypeForm {
+  Named Pointer
+  "Also a dynamic array of Solidity, in storage and in memory."
+  Slice
+  "`arrayLength` has its length, where it is known."
+  Array
+  Map Chan Func Struct Interface
+  "The several results of a call, or a tuple."
+  Tuple
+  "A type parameter."
+  Param
+  "A generic type with its arguments."
+  Instance
+  "Could not be established."
+  Unresolved
+  Union Intersection
+  "One value (\"left\")."
+  Literal
+  "A class or type as a value."
+  Meta
+  "The type of a member (`T['id']`)."
+  MemberType
+  "One variant of an enum."
+  Variant
+}
+"What a loop goes over."
+enum IterSource {
+  Slice Array ArrayPointer
+  "By character."
+  String
+  "In no order."
+  Map
+  "Until it is closed."
+  Channel
+  "The whole numbers from 0 on, below the operand."
+  Integer
+  "Whole numbers from another than 0, or up to and with the operand; which of the two is not told."
+  IntegerRange
+  "A function that hands out the values."
+  Function
+  "Its type is not known."
+  Unknown
+  "What the language asks for the next value (an iterator)."
+  Protocol
+  AsyncProtocol
+  "The names of an object's members."
+  Keys
 }
 "How an operation can panic without the code raising it."
 enum Panic {

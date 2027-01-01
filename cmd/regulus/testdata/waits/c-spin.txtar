@@ -1,0 +1,21 @@
+A function takes a spin lock that its caller has. What then happens is not defined, and nothing says that the program goes on.
+-- main.c --
+#include <pthread.h>
+
+static pthread_spinlock_t lock;
+static int total;
+
+static int value(void) {
+  pthread_spin_lock(&lock); /* = Broken */
+  int is = total;
+  pthread_spin_unlock(&lock);
+  return is;
+}
+
+int main(void) {
+  pthread_spin_init(&lock, 0);
+  pthread_spin_lock(&lock); /* = Safe */
+  total = value() + 1;
+  pthread_spin_unlock(&lock);
+  return 0;
+}

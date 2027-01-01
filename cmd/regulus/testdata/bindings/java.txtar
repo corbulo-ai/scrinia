@@ -1,0 +1,52 @@
+And and Or of two truths, and the shift that brings in zeros.
+-- Main.java --
+class Main {
+  static int andBroken(int a) {
+    boolean near = a < 10 & a > -10;
+    if (near) {
+      return 100 / a; // = Broken: And
+    }
+    return 0;
+  }
+
+  static int andSafe(int a) {
+    boolean near = a < 10 & a > 0;
+    if (near) {
+      return 100 / a; // = Safe: And
+    }
+    return 0;
+  }
+
+  static int orBroken(int a) {
+    boolean far = a > 10 | a < 5;
+    if (far) {
+      return 100 / a; // = Broken: Or
+    }
+    return 0;
+  }
+
+  static int orSafe(int a) {
+    boolean far = a > 0 | a < 0;
+    if (far) {
+      return 100 / a; // = Safe: Or
+    }
+    return 0;
+  }
+
+  static int unsignedShiftBroken(int a) {
+    return 100 / ((a >>> 28) - 15); // = Broken: UShr
+  }
+
+  static int unsignedShiftSafe(int a) {
+    return 100 / ((a >>> 28) + 1); // = Safe: UShr
+  }
+
+  public static void main(String[] args) {
+    andBroken(0);
+    andSafe(args.length);
+    orBroken(0);
+    orSafe(args.length);
+    unsignedShiftBroken(-8);
+    unsignedShiftSafe(-8);
+  }
+}

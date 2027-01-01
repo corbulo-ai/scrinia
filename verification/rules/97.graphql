@@ -1,0 +1,10 @@
+# rule 97: A price or voting weight read from elsewhere is fresh, comes from a known source, and cannot be manipulated within the same transaction.
+# kind: proof
+# names: none of a repository; the callees are of Chainlink, Uniswap and OpenZeppelin, mulDiv is of the usual mathematics libraries
+# limits: Asks for some operator on the answer and for a look at the clock after it, not that the age is compared with a limit; one asked before the price is read, or a way that reverts, comes out Broken. The known source is not asked. Prices made with plain * and / instead of mulDiv are not seen in momentary.
+# checked: on one repository, 1 Broken read: 0 real, 1 false, 0 unclear.
+{ prices: ops(callee: ["latestRoundData", "getRoundData", "latestAnswer", "getPriceUnsafe"], op: [Call], language: "Solidity") { total complete rows(first: 200) { id place callee { name } owner { name }
+    must_be_tested: then(op: [Operator], same: Result, claim: EveryPath) { result witness }
+    must_ask_the_time: then(callee: ["block.timestamp"], claim: EveryPath, assume: [OutsideReturns]) { result witness } } }
+  momentary: ops(callee: ["balanceOf", "getReserves", "slot0", "address.balance", "getVotes"], op: [Call], language: "Solidity") { total complete rows(first: 200) { id place callee { name } owner { name }
+    never_a_price: then(callee: ["mulDiv", "mulDivUp", "mulDivDown"], same: Result, claim: SomePath) { result witness } } } }

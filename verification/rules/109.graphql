@@ -1,0 +1,9 @@
+# rule 109: What a contract reports in its events is what it did.
+# kind: proof
+# names: none
+# limits: Shows that a function that may change state emits some event on every way, and that no element is written after it. That the event names the right values is not asked, and an event that the called token emits is not seen. A plain variable written after the event is left out, because the arguments of an event count as field writes. A modifier that ends the call may give Broken or Safe if.
+# checked: on one repository, 3 Broken read: 1 real, 0 false, 2 unclear.
+{ changes: functions(entry: Exported, language: "Solidity", kind: Method, stateEffect: [Mutating, Payable]) { total complete rows(first: 500) { name place
+    must_report: then(callee: ["solidity:builtin.emit"], claim: EveryPath, assume: [OutsideReturns]) { result witness } } }
+  reports: ops(callee: ["solidity:builtin.emit"], op: [Call], language: "Solidity") { total complete rows(first: 500) { id place owner { name }
+    never_changed_after: then(op: [ElemWrite, Store, Invalidate], claim: SomePath, assume: [OutsideReturns]) { result witness } } } }

@@ -1,0 +1,10 @@
+# rows(first:) is how many places one answer holds, no limit: the pages are read to the total.
+query places($after: String) {
+  ops(mayPanic: [DivideByZero], tests: true) { total complete gaps { kind reason place at read } rows(first: 10000, after: $after) { ...place } }
+}
+
+fragment place on Op {
+  id place open
+  owner { name language fileClass reached testOnly }
+  operands { op { id } }
+}

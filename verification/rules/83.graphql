@@ -1,0 +1,11 @@
+# rule 83: Input from outside is within the range that later code assumes, or is refused before anything is changed.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: Rows are numbers read from a text, wherever the text comes from: read `from` for those that come from a request. It asks two things: the number (or its error) goes into an operator on every way, and it is no index before that. That the comparison has both ends (below zero, above the size) is not asked.
+# limits: The result has two parts, the number and the error: a test of the error alone counts as a test. Numbers that a framework or a JSON decoder reads are no rows.
+# limits: On stash all eight rows of must_be_tested came out Not finished within 20 s a place; narrow with in: and give a place more time.
+# limits: never_index_untested was answered by the graph only (open on stash), not by the solver yet.
+{ numbers: ops(callee: ["strconv.Atoi", "strconv.ParseInt", "strconv.ParseUint", "strconv.ParseFloat"], op: [Call]) { total complete rows(first: 500) { id place owner { name }
+    must_be_tested: then(op: [Operator], same: Result, claim: EveryPath) { result witness gaps { reason place } }
+    never_index_untested: then(op: [Slice, ElemRead, ElemWrite], same: Result, claim: SomePath, before: {op: [Operator], same: Result}) { result witness gaps { reason place } } }
+    from: cohorts(along: Origins, argument: 0, target: {input: true, threat: [remote]}) { key count exact rows(first: 200) { place name reached } } } }

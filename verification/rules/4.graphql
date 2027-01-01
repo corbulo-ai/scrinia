@@ -1,0 +1,11 @@
+# rule 4: Money is taken only from whoever asked for the transfer or agreed to it.
+# kind: proof
+# names: none of a repository; the callees are the usual ways to pull tokens (ERC20, ERC721, SafeERC20). One of them has to exist in the repository.
+# limits: It proves that the function which pulls the tokens looks at who calls it on every way, not that the payer is that caller. For that read `payer`: under `reached` the payer is the caller; under `none` it is somebody else and an agreement has to be found. `payer` is argument 0 of transferFrom and argument 1 of a library form (safeTransferFrom(token, from, ...)).
+# limits: An internal function that is handed the payer comes out Broken: read who calls it. A modifier that reads the caller counts as looking. Solidity only; coins sent along (msg.value) and signed permits are not asked. prove says "not checked" of the rows of `payer`, which is expected.
+# checked: on one repository, 3 Broken read: 0 real, 2 false, 1 unclear.
+{ pulls: functions(calls: ["transferFrom", "safeTransferFrom"], match: EndsWith, language: "Solidity") { total complete rows(first: 200) { name place
+    must_ask_caller: then(callee: ["msg.sender", "_msgSender"], match: EndsWith, claim: EveryPath, assume: [OutsideReturns]) { result witness } } }
+  payer: ops(callee: ["transferFrom", "safeTransferFrom"], match: EndsWith, op: [Call, OpaqueCall], language: "Solidity") { total complete
+    first: cohorts(along: Origins, argument: 0, target: {input: true, threat: [identity]}) { key count exact rows(first: 200) { place name reached } }
+    second: cohorts(along: Origins, argument: 1, target: {input: true, threat: [identity]}) { key count exact rows(first: 200) { place name reached } } } }

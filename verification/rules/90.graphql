@@ -1,0 +1,9 @@
+# rule 90: A clock reading is never used as an identifier, or to order events between machines.
+# kind: proof
+# names: none; the callees are of the Go library
+# limits: It finds a time that is turned at once into text or a path, as names are made. A time in a log line or an answer is found too; one stored in a field first is not.
+# limits: The order between machines is not proved: compared lists each comparison of two times, with where they come from; one that comes from outside or a database and one from time.Now are of two clocks.
+# checked: on one repository, no Broken; 2 Safe if read.
+{ readings: ops(callee: ["Time.UnixNano", "Time.UnixMilli", "Time.Unix", "Time.Format", "Time.String"], op: [Call]) { total complete rows(first: 200) { id place owner { name }
+    never_name: then(callee: ["strconv.FormatInt", "strconv.Itoa", "fmt.Sprintf", "fmt.Sprint", "filepath.Join", "path.Join"], claim: SomePath, same: Result) { result witness } } }
+  compared: ops(callee: ["Time.Before", "Time.After", "Time.Compare"], op: [Call]) { total complete rows(first: 100) { place owner { name } other: origins(argument: 0) { complete rows { kind inputs at { place } } } } } }

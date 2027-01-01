@@ -1,0 +1,51 @@
+Each lock says after LOCK what the order of the locks is there, and before it what it comes to.
+-- main.c --
+#include <pthread.h>
+
+static pthread_mutex_t outer = PTHREAD_MUTEX_INITIALIZER; /* Safe LOCK in order */
+static pthread_mutex_t inner = PTHREAD_MUTEX_INITIALIZER; /* Safe LOCK in order */
+static pthread_mutex_t left = PTHREAD_MUTEX_INITIALIZER; /* Broken LOCK circle left right */
+static pthread_mutex_t right = PTHREAD_MUTEX_INITIALIZER; /* Broken LOCK circle left right */
+static pthread_t t;
+static int n;
+
+static void add(int by) {
+    pthread_mutex_lock(&inner);
+    n += by;
+    pthread_mutex_unlock(&inner);
+}
+
+static void move(int by) {
+    pthread_mutex_lock(&outer);
+    if (by == 0) {
+        pthread_mutex_unlock(&outer);
+        return;
+    }
+    add(by);
+    pthread_mutex_unlock(&outer);
+}
+
+static void *there(void *arg) {
+    pthread_mutex_lock(&left);
+    pthread_mutex_lock(&right);
+    n++;
+    pthread_mutex_unlock(&right);
+    pthread_mutex_unlock(&left);
+    return 0;
+}
+
+static void back(void) {
+    pthread_mutex_lock(&right);
+    pthread_mutex_lock(&left);
+    n--;
+    pthread_mutex_unlock(&left);
+    pthread_mutex_unlock(&right);
+}
+
+int main(int argc, char **argv) {
+    move(argc);
+    pthread_create(&t, 0, there, 0);
+    back();
+    pthread_join(t, 0);
+    return 0;
+}

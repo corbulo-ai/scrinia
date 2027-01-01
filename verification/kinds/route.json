@@ -1,0 +1,36 @@
+{
+  "title": "Route",
+  "asked": [
+    "Nobody reaches a",
+    "A request can",
+    "Who somebody is",
+    "A response shows",
+    "When a check",
+    "Checks run in",
+    "A refused or",
+    "Another website cannot",
+    "An error message",
+    "Guessing is slowed",
+    "The function that",
+    "A partial update",
+    "Input from outside",
+    "Two requests handled",
+    "No request, message",
+    "The work for"
+  ],
+  "lists": ["routes"],
+  "named": "path",
+  "place": "place",
+  "file": "place",
+  "functions": ["handler"],
+  "order": {"text": "first those whose function has the most ways through it", "by": [{"number": "handler.complexity"}]},
+  "unknown": [
+    {"text": "which function answers it", "field": "handler", "is": "null"},
+    {"text": "all the checks before it", "field": "middlewareComplete", "is": "false"}
+  ],
+  "search": [
+    "What the program itself has to register a route: the callers of its register function give the path and the function.",
+    "Classes that stand for an endpoint: by their base class in Python, the public methods of the resource classes in Java, the files under pages, app and api and the routers of tRPC in TypeScript.",
+    "An open function that sets the first owner or administrator; an object that is filled from a request and stored whole; a header, cookie or field of the request that decides who somebody is."
+  ]
+}

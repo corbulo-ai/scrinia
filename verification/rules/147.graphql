@@ -1,0 +1,10 @@
+# rule 147: Of two changes to one value at the same time, none is lost.
+# kind: proof
+# names: none of a repository; the statements are named as database/sql, sqlx, pgx and the code that sqlc writes (Queries.Get…) name them
+# limits: asks that a read of the database is not followed by a change in the same function or its callees, unless a transaction begins in between. A read that already runs in a transaction is listed by storeTransactions; there the isolation level or FOR UPDATE decides, which is not looked at.
+# limits: that the change is of the row that was read is not asked, and a change that adds to the stored value (SET n = n + 1) is no breach. The rows of sqlc_reads do not say whether they run in a transaction.
+# checked: on one repository, 2 Broken read: 0 real, 2 false, 0 unclear.
+{ reads_first: ops(reads: [Store], op: [Call]) { total complete rows(first: 500) { id place owner { name } storeTransactions { total complete } storeTouches { collection { name } }
+    never_changed_after: then(callee: ["DB.Exec", "DB.ExecContext", "DB.NamedExec", "Conn.Exec", "Conn.ExecContext", "Pool.Exec", "Tx.Exec", "Tx.ExecContext", "Tx.NamedExec", "Stmt.Exec", "Stmt.ExecContext"], match: EndsWith, claim: SomePath, before: {callee: ["DB.Begin", "DB.BeginTx", "DB.Beginx", "DB.BeginTxx", "Pool.Begin", "Pool.BeginTx", "Conn.BeginTx"], match: EndsWith}) { result witness gaps { reason place } } } }
+  sqlc_reads: ops(callee: ["*.Queries.Get*", "*.Queries.List*", "*.Queries.Count*"], op: [Call]) { total complete rows(first: 500) { id place callee { name } owner { name }
+    never_changed_after_read: then(callee: ["*.Queries.Update*", "*.Queries.Delete*", "*.Queries.Insert*", "*.Queries.Upsert*", "*.Queries.Increment*", "*.Queries.Decrement*"], claim: SomePath) { result witness gaps { reason place } } } } }

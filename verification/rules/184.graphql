@@ -1,0 +1,10 @@
+# rule 184: A message that fails every time ends up where somebody sees it, and does not hold up the others.
+# kind: proof
+# names: all are of an example (babylonlabs-io/staking-api-service) and must be replaced: HandleUnprocessedMessage is where the repository gives a message up, recordErrorLog and Collection.InsertOne are where that is seen.
+# limits: It proves the first half: every giving up leaves a record. A library that gives up by itself (a dead letter queue of the broker) is a setting and not in the code's functions.
+# limits: How often a message is tried before it is given up, and whether one that is given back stands in front of the others again, is not proved: `again` lists the calls that give a message back and the conditions in front of them.
+{ given_up: ops(callee: ["HandleUnprocessedMessage"], match: EndsWith, op: [Call, OpaqueCall]) { total complete rows(first: 200) { id place owner { name }
+    must_be_seen: then(callee: ["recordErrorLog", "Collection.InsertOne"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  kept: functions(named: "HandleUnprocessedMessage", match: EndsWith) { total complete rows(first: 50) { name place
+    must_be_stored: then(callee: ["Collection.InsertOne"], match: EndsWith, claim: EveryPath) { result witness gaps { reason place } } } }
+  again: ops(callee: ["ReQueueMessage"], match: EndsWith, op: [Call, OpaqueCall]) { total complete rows(first: 100) { place owner { name } guards { complete rows { place source when } } } } }

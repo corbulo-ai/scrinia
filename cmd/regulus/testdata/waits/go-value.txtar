@@ -1,0 +1,32 @@
+A function is called while a lock is held, and which one it is came from outside: it may take the lock again or wait for ever, itself or in a function that is called for it. So the lock is not called safe.
+-- go.mod --
+module example.com/m
+
+go 1.25
+-- table.go --
+package m
+
+import "sync"
+
+type Table struct {
+	here   sync.Mutex
+	called sync.Mutex
+	Told   func(int)
+	n      int
+}
+
+func (t *Table) Add() {
+	t.here.Lock() // = Not finished
+	t.n++
+	t.Told(t.n)
+	t.here.Unlock()
+}
+
+func (t *Table) Take() {
+	t.called.Lock() // = Not finished
+	t.n--
+	t.tell()
+	t.called.Unlock()
+}
+
+func (t *Table) tell() { t.Told(t.n) }

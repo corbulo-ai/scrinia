@@ -1,0 +1,9 @@
+# rule 96: An inherited or library function opens up nothing that the contract itself protects.
+# kind: graph
+# (the inherited functions are of a library and no functions of the graph, so must and never have no place to stand; the graph lists them with who may call each and what it writes. A row without a test of the caller that writes what the contract guards elsewhere breaks the rule)
+# names: none
+# limits: whether an open inherited function touches something the contract protects is judged by hand: compare `inherited` with callerTests of the contract's own functions, under `own`.
+# limits: tried on three projects (Lido, Optimism, Chainlink) and `inherited` had no row in any of them, though they use OpenZeppelin's AccessControl: the list may be empty because the index does not hold it, so an empty list is no proof.
+# limits: inherited functions whose code is in the repository itself are rows of `own`, under the contract that declares them, not under the one that inherits. Solidity only.
+{ own: functions(entry: Exported, language: "Solidity", stateEffect: [Mutating, Payable]) { total inheritedTotal complete rows(first: 1000) { name place callerTests { complete neverReturns text } }
+    inherited { name contract place base stateEffect callerTests { complete neverReturns text } writes { complete rows { text } } } } }

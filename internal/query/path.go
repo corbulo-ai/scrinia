@@ -227,7 +227,9 @@ func StartAssumed(starts []string, b Break) bool {
 // OutsideOnly reports a break about its own node's call that runs only code outside the repository: a no_rule break
 // (no rule and no held body: the call names no callee it can follow), or an open_dispatch break whose every candidate
 // is the dispatch node itself (none is a stored callee; a call through a function value names repository functions
-// that may run: no).
+// that may run: no). An open_dispatch break with nothing stored past its node is none: it says that the call may run the
+// function the question asks, or another one, which the call returning does not decide. A no_rule break is one either way:
+// what is not known of such a call, its effects too, is what the asker takes on.
 func OutsideOnly(b Break) bool {
 	if b.FarKey != b.At {
 		return false
@@ -236,7 +238,7 @@ func OutsideOnly(b Break) bool {
 	case "no_rule":
 		return true
 	case "open_dispatch":
-		return !slices.ContainsFunc(b.Candidates, func(c Edge) bool { return c.Kind != DispatchNode })
+		return b.Far != FarNoneStored && !slices.ContainsFunc(b.Candidates, func(c Edge) bool { return c.Kind != DispatchNode })
 	}
 	return false
 }
