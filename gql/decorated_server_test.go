@@ -11,40 +11,40 @@ import (
 // decoratedProgram is a fastify server whose services are put on it by decorate and called by a route of another file.
 func decoratedProgram(decorate string) (files, libraries map[string]string) {
 	return map[string]string{
-		"package.json":      `{"name":"m","version":"1.0.0","dependencies":{"fastify":"5.0.0"}}`,
-		"package-lock.json": `{"name":"m","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"m","version":"1.0.0","dependencies":{"fastify":"5.0.0"}},"node_modules/fastify":{"version":"5.0.0","resolved":"https://registry.npmjs.org/fastify/-/fastify-5.0.0.tgz","integrity":"sha512-a29h"}}}`,
-		"tsconfig.json":     `{"compilerOptions":{"strict":true,"module":"commonjs","target":"es2020"}}`,
-		"types.d.ts": `import "fastify";
+			"package.json":      `{"name":"m","version":"1.0.0","dependencies":{"fastify":"5.0.0"}}`,
+			"package-lock.json": `{"name":"m","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"m","version":"1.0.0","dependencies":{"fastify":"5.0.0"}},"node_modules/fastify":{"version":"5.0.0","resolved":"https://registry.npmjs.org/fastify/-/fastify-5.0.0.tgz","integrity":"sha512-a29h"}}}`,
+			"tsconfig.json":     `{"compilerOptions":{"strict":true,"module":"commonjs","target":"es2020"}}`,
+			"types.d.ts": `import "fastify";
 import { TSecret } from "./secret";
 declare module "fastify" {
   interface FastifyInstance { services: { secret: TSecret } }
   interface FastifyRequest { who: { secret: TSecret } }
 }
 `,
-		"zod.d.ts": `import { FastifyInstance } from "fastify";
+			"zod.d.ts": `import { FastifyInstance } from "fastify";
 declare global { type Server = FastifyInstance<string> }
 `,
-		"secret.ts": `export type TSecret = ReturnType<typeof secretFactory>;
+			"secret.ts": `export type TSecret = ReturnType<typeof secretFactory>;
 export const secretFactory = (dep: string) => {
   const getSecret = async (id: string) => dep + id;
   return { getSecret };
 };
 `,
-		"route.ts": `import { FastifyRequest } from "fastify";
+			"route.ts": `import { FastifyRequest } from "fastify";
 export const register = async (server: Server) => {
   server.services.secret.getSecret("x");
 };
 export const handle = (req: FastifyRequest) => req.who.secret.getSecret("y");
 `,
-		"app.ts": `import { secretFactory } from "./secret";
+			"app.ts": `import { secretFactory } from "./secret";
 export const main = async (server: Server, name: "services") => {
   const secretService = secretFactory("d");
   ` + decorate + `
 };
 `}, map[string]string{
-		"npm/fastify/@v/5.0.0/package.json": `{"name":"fastify","version":"5.0.0","main":"fastify.js","types":"fastify.d.ts"}`,
-		"npm/fastify/@v/5.0.0/fastify.js":   "module.exports = function fastify() { return {}; };\n",
-		"npm/fastify/@v/5.0.0/fastify.d.ts": `import { FastifyInstance } from './types/instance'
+			"npm/fastify/@v/5.0.0/package.json": `{"name":"fastify","version":"5.0.0","main":"fastify.js","types":"fastify.d.ts"}`,
+			"npm/fastify/@v/5.0.0/fastify.js":   "module.exports = function fastify() { return {}; };\n",
+			"npm/fastify/@v/5.0.0/fastify.d.ts": `import { FastifyInstance } from './types/instance'
 import { FastifyRequest } from './types/request'
 declare namespace fastify {
   export type { FastifyInstance, FastifyRequest }
@@ -52,7 +52,7 @@ declare namespace fastify {
 declare function fastify(): FastifyInstance
 export = fastify
 `,
-		"npm/fastify/@v/5.0.0/types/instance.d.ts": `import { FastifyRequest } from './request'
+			"npm/fastify/@v/5.0.0/types/instance.d.ts": `import { FastifyRequest } from './request'
 type DecorationMethod<This, Return = This> = { <T>(property: string | symbol, value: T, dependencies?: string[]): Return }
 export interface FastifyInstance<T = string> {
   raw: T;
@@ -60,9 +60,9 @@ export interface FastifyInstance<T = string> {
   decorateRequest: DecorationMethod<FastifyRequest, FastifyInstance<T>>;
 }
 `,
-		"npm/fastify/@v/5.0.0/types/request.d.ts": "export interface FastifyRequest { id: string }\n",
-		"npm/fastify/@v/5.0.0/VERIFIED":           "sha512-a29h\n",
-	}
+			"npm/fastify/@v/5.0.0/types/request.d.ts": "export interface FastifyRequest { id: string }\n",
+			"npm/fastify/@v/5.0.0/VERIFIED":           "sha512-a29h\n",
+		}
 }
 
 // TestDecorated: what fastify's decorate puts on the server is what a route calls through it, and the function put there has the route as

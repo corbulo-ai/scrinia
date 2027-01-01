@@ -213,9 +213,9 @@ func TestCxxLibraryFiles(t *testing.T) {
 		callee, writes, from string
 		none                 bool
 	}{
-		`std::ofstream o(n); o << 1;`:      {"c++.std::basic_ofstream.basic_ofstream", "File", "EntryInput n", false},
-		`std::ifstream i; i.open(n);`:      {"c++.std::basic_ifstream.open", "", "EntryInput n", false},
-		`std::ifstream i; std::cout << 1;`: {none: true},
+		`std::ofstream o(n); o << 1;`:                                                {"c++.std::basic_ofstream.basic_ofstream", "File", "EntryInput n", false},
+		`std::ifstream i; i.open(n);`:                                                {"c++.std::basic_ifstream.open", "", "EntryInput n", false},
+		`std::ifstream i; std::cout << 1;`:                                           {none: true},
 		`std::filesystem::path p = "/data"; p /= n; std::filesystem::remove_all(p);`: {"c++.std::filesystem::remove_all", "File", "EntryInput n; /data", false},
 		`std::filesystem::exists(std::filesystem::path("/data") / n);`:               {"c++.std::filesystem::exists", "", "EntryInput n", false},
 		`std::string s = "/data/"; s += n; std::ofstream o(s.c_str());`:              {"c++.std::basic_ofstream.basic_ofstream", "File", "/data/", false},
