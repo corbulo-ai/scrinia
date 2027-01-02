@@ -178,9 +178,8 @@ In memos, a note-taking server, what happens to your data when you delete a note
 layer with separate versions for MySQL, PostgreSQL and SQLite.
 
 In 2.1 seconds Scrinia lists 15 delete statements, five for each database, over five tables, each with the way that
-leads to it. It also shows that deleting a note removes its shared links through a rule in the database itself, which
-no line of the Go code mentions. We read all three versions: these are all the delete statements, with none missing
-and none extra.
+leads to it. Besides the note itself, its reactions, attachments, shared links and links to other notes go too. We read
+all three versions: these are all the delete statements, with none missing and none extra.
 
 You can also ask whether the three versions agree. Of the 46 operations that change data, 43 change the same tables in
 all three. The other three build their PostgreSQL statement while running, so those are the ones to read.
